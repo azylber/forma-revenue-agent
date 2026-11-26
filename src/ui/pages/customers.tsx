@@ -10,7 +10,7 @@ import { readXlsx } from "../../domain/xlsx";
 import { deleteCustomer, importCustomers, saveSegment, setOptOut } from "../../demo/state";
 import { RuleEditor } from "../rule-editor";
 import { navigate, useStore } from "../store";
-import { Badge, Button, Callout, Drawer, Empty, fmtBRL, fmtInt, inputCls, PageHeader, Section, Tabs } from "../ui";
+import { ask, Badge, Button, Callout, Drawer, Empty, fmtBRL, fmtInt, inputCls, PageHeader, Section, Tabs } from "../ui";
 
 type Tab = "lista" | "segmentos" | "importar";
 
@@ -160,7 +160,7 @@ function CustomerDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         <div className="flex flex-wrap gap-2">
           {c.consent !== "opt_out" && <Button size="sm" onClick={() => { update((st, t) => setOptOut(st, c.id, t)); toast("Cliente não receberá mais campanhas"); }}>Registrar opt-out</Button>}
           <Button size="sm" onClick={exportData}>Exportar dados</Button>
-          <Button size="sm" variant="danger" onClick={() => { if (confirm(`Excluir definitivamente os dados de ${c.name}? O telefone fica apenas como hash na lista de supressão para nunca mais receber mensagens.`)) { update((st, t) => deleteCustomer(st, c.id, t)); toast("Dados excluídos"); onClose(); } }}>Excluir dados</Button>
+          <Button size="sm" variant="danger" onClick={async () => { if (await ask(`Excluir definitivamente os dados de ${c.name}? O telefone fica apenas como hash na lista de supressão para nunca mais receber mensagens.`)) { update((st, t) => deleteCustomer(st, c.id, t)); toast("Dados excluídos"); onClose(); } }}>Excluir dados</Button>
         </div>
       </Section>
     </Drawer>

@@ -3,7 +3,7 @@ import { META_RATES_BRL, RATE_CARD_NOTE } from "../../domain/costs";
 import { committedThisMonth, logAction, runAutomationCycle, setAutomations, setRules } from "../../demo/state";
 import type { ExecutionMode, SendingRules } from "../../domain/types";
 import { navigate, useStore } from "../store";
-import { Badge, Button, Callout, cx, fmtBRL, fmtRelative, Field, inputCls, PageHeader, Section, Tabs, Toggle } from "../ui";
+import { ask, Badge, Button, Callout, cx, fmtBRL, fmtRelative, Field, inputCls, PageHeader, Section, Tabs, Toggle } from "../ui";
 
 type Tab = "negocio" | "whatsapp" | "regras" | "ia" | "equipe" | "privacidade";
 
@@ -52,7 +52,7 @@ function Rules() {
           <div className="text-[15px] font-semibold">{r.emergencyStop ? "Parada de emergência ATIVA" : "Parada de emergência"}</div>
           <p className="mt-1 text-[13px] text-ink/60">Interrompe imediatamente todos os envios e automações deste negócio. Campanhas agendadas ficam paradas até você reativar.</p>
         </div>
-        <Button variant={r.emergencyStop ? "primary" : "danger"} onClick={() => { if (r.emergencyStop || confirm("Parar todos os envios agora?")) { set({ emergencyStop: !r.emergencyStop }, r.emergencyStop ? "Parada de emergência desativada" : "Parada de emergência ATIVADA"); toast(r.emergencyStop ? "Envios liberados" : "Todos os envios foram parados"); } }}>
+        <Button variant={r.emergencyStop ? "primary" : "danger"} onClick={async () => { if (r.emergencyStop || (await ask("Parar todos os envios agora?", "Parar envios"))) { set({ emergencyStop: !r.emergencyStop }, r.emergencyStop ? "Parada de emergência desativada" : "Parada de emergência ATIVADA"); toast(r.emergencyStop ? "Envios liberados" : "Todos os envios foram parados"); } }}>
           {r.emergencyStop ? "Reativar envios" : "Parar todos os envios"}
         </Button>
       </div>
@@ -106,7 +106,7 @@ function Rules() {
           <Toggle checked={r.allowSunday} onChange={(v) => set({ allowSunday: v }, v ? "Envios aos domingos permitidos" : "Envios aos domingos bloqueados")} label="Permitir envios aos domingos" />
           <Toggle checked disabled onChange={() => {}} label={<>Validar consentimento antes de cada envio <span className="text-ink/45">(sempre ativo)</span></>} />
           <Toggle checked disabled onChange={() => {}} label={<>Respeitar opt-out e lista de supressão <span className="text-ink/45">(sempre ativo · {state.suppressed.length} números)</span></>} />
-          <Toggle checked={r.autonomousReplies} onChange={(v) => { if (!v || confirm("Permitir que o agente responda clientes sozinho quando tiver alta confiança? Reclamações e pedidos continuam indo para humanos.")) set({ autonomousReplies: v }, v ? "Respostas automáticas LIGADAS" : "Respostas automáticas desligadas"); }} label="Respostas automáticas na caixa de conversas" />
+          <Toggle checked={r.autonomousReplies} onChange={async (v) => { if (!v || (await ask("Permitir que o agente responda clientes sozinho quando tiver alta confiança? Reclamações e pedidos continuam indo para humanos."))) set({ autonomousReplies: v }, v ? "Respostas automáticas LIGADAS" : "Respostas automáticas desligadas"); }} label="Respostas automáticas na caixa de conversas" />
         </div>
       </Section>
 
@@ -125,7 +125,7 @@ function Rules() {
               </div>
               <div className="flex flex-wrap items-center gap-4">
                 <label className="flex items-center gap-1.5 text-[12.5px] text-ink/60">
-                  <input type="checkbox" checked={a.authorizedForAutomatic} disabled={!a.enabled} onChange={(e) => { if (!e.target.checked || confirm(`Autorizar “${a.name}” a enviar sem aprovação quando o modo automático estiver ativo?`)) update((s, t) => setAutomations(s, s.automations.map((x) => (x.id === a.id ? { ...x, authorizedForAutomatic: e.target.checked } : x)), t, `${a.name}: ${e.target.checked ? "autorizada" : "desautorizada"} para envio automático`)); }} />
+                  <input type="checkbox" checked={a.authorizedForAutomatic} disabled={!a.enabled} onChange={async (e) => { const on = e.target.checked; if (!on || (await ask(`Autorizar “${a.name}” a enviar sem aprovação quando o modo automático estiver ativo?`, "Autorizar"))) update((s, t) => setAutomations(s, s.automations.map((x) => (x.id === a.id ? { ...x, authorizedForAutomatic: on } : x)), t, `${a.name}: ${on ? "autorizada" : "desautorizada"} para envio automático`)); }} />
                   envio automático
                 </label>
                 <Toggle checked={a.enabled} disabled={!!a.requiresData} onChange={(v) => update((s, t) => setAutomations(s, s.automations.map((x) => (x.id === a.id ? { ...x, enabled: v, authorizedForAutomatic: v ? x.authorizedForAutomatic : false } : x)), t, `${a.name}: ${v ? "ativada" : "desativada"}`))} />

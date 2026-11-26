@@ -24,7 +24,7 @@ try:
         ctx = b.new_context(viewport={"width": 1440, "height": 900})
         pg = ctx.new_page()
         pg.on("pageerror", lambda e: errors.append(str(e)))
-        pg.on("dialog", lambda d: d.accept())
+        pg.on("dialog", lambda d: (errors.append("native dialog used: " + d.message), d.dismiss()))
         network = []
         pg.on("request", lambda r: network.append(r.url))
 
@@ -106,7 +106,8 @@ try:
         check("Meta approval schedules campaign", pg.get_by_text("Agendada").first.is_visible())
         pg.get_by_role("button", name="Pausar").click(); pg.wait_for_timeout(200)
         check("pause works", pg.get_by_text("Pausada").first.is_visible())
-        pg.get_by_role("button", name="Cancelar campanha").click(); pg.wait_for_timeout(200)
+        pg.get_by_role("button", name="Cancelar campanha").click()
+        pg.get_by_role("alertdialog").get_by_role("button", name="Cancelar campanha").click(); pg.wait_for_timeout(200)
         check("cancel works", pg.get_by_text("Cancelada").first.is_visible())
 
         # ── 6. Import with validation
@@ -135,7 +136,9 @@ try:
         # ── 8. Emergency stop blocks approvals
         pg.goto(BASE + "configuracoes/regras"); pg.wait_for_timeout(300)
         check("assisted mode is default", pg.locator("button[aria-pressed=true]", has_text="Assistido").count() == 1)
-        pg.get_by_role("button", name="Parar todos os envios").click(); pg.wait_for_timeout(300)
+        pg.get_by_role("button", name="Parar todos os envios").click()
+        check("in-page confirmation shown (no browser dialog)", pg.get_by_role("alertdialog").is_visible())
+        pg.get_by_role("alertdialog").get_by_role("button", name="Parar envios").click(); pg.wait_for_timeout(300)
         check("emergency stop active", pg.get_by_text("Parada de emergência ATIVA").is_visible())
         pg.goto(BASE + "agente"); pg.wait_for_timeout(300)
         box = pg.get_by_label("Instrução para o agente")

@@ -10,7 +10,7 @@ import { addCampaignFromProposal, applyCampaignAction, duplicate, executeSimulat
 import { CampaignEditor } from "../campaign-editor";
 import { Funnel } from "../charts";
 import { navigate, useStore } from "../store";
-import { Badge, Button, Callout, Drawer, Empty, fmtBRL, fmtInt, fmtPct, PageHeader, Section, SimTag, Stat, StatusBadge, Tabs } from "../ui";
+import { ask, Badge, Button, Callout, Drawer, Empty, fmtBRL, fmtInt, fmtPct, PageHeader, Section, SimTag, Stat, StatusBadge, Tabs } from "../ui";
 import { WhatsAppPreview } from "../whatsapp";
 
 type Filter = "todas" | "atencao" | "agendadas" | "concluidas" | "outras";
@@ -195,7 +195,7 @@ function CampaignDetail({ id }: { id: string }) {
             {c.status === "agendada" && <Button variant="primary" onClick={simulate} disabled={sending !== null}>Simular envio agora</Button>}
             {EDITABLE.includes(c.status) && <Button onClick={() => setEditing(true)}>Editar</Button>}
             {actions.map((a) => (
-              <Button key={a} variant={a === "aprovar" ? "primary" : a === "cancelar" ? "ghost" : "secondary"} onClick={() => (a !== "cancelar" || confirm("Cancelar esta campanha?")) && act(a)}>
+              <Button key={a} variant={a === "aprovar" ? "primary" : a === "cancelar" ? "ghost" : "secondary"} onClick={async () => (a !== "cancelar" || (await ask("Cancelar esta campanha?", "Cancelar campanha"))) && act(a)}>
                 {ACTION_LABEL[a]}
               </Button>
             ))}

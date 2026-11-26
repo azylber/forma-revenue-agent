@@ -223,3 +223,43 @@ export function Bar({ value, max, className }: { value: number; max: number; cla
     </div>
   );
 }
+
+/** In-page confirmation. Browser confirm() is blocked in sandboxed frames (e.g. claude.ai pages). */
+export function ask(message: string, okLabel = "Confirmar"): Promise<boolean> {
+  return new Promise((resolve) => {
+    const prev = document.activeElement as HTMLElement | null;
+    const wrap = document.createElement("div");
+    wrap.className = "fixed inset-0 z-[70] flex items-center justify-center bg-ink/25 p-4";
+    wrap.setAttribute("role", "alertdialog");
+    wrap.setAttribute("aria-modal", "true");
+    const box = document.createElement("div");
+    box.className = "anim-rise w-full max-w-sm rounded-xl bg-paper p-6 shadow-2xl";
+    const p = document.createElement("p");
+    p.className = "text-[14.5px] leading-relaxed";
+    p.textContent = message;
+    const row = document.createElement("div");
+    row.className = "mt-5 flex justify-end gap-2";
+    const mk = (label: string, primary: boolean) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.className = primary
+        ? "inline-flex h-10 items-center rounded-md bg-ink px-4 text-[14px] font-medium text-paper hover:bg-ink/85"
+        : "inline-flex h-10 items-center rounded-md border border-line bg-card px-4 text-[14px] font-medium hover:border-ink/25";
+      return b;
+    };
+    const cancel = mk("Cancelar", false);
+    const ok = mk(okLabel, true);
+    const done = (v: boolean) => { wrap.remove(); window.removeEventListener("keydown", onKey); prev?.focus(); resolve(v); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") done(false); };
+    cancel.onclick = () => done(false);
+    ok.onclick = () => done(true);
+    wrap.onclick = (e) => { if (e.target === wrap) done(false); };
+    window.addEventListener("keydown", onKey);
+    row.append(cancel, ok);
+    box.append(p, row);
+    wrap.append(box);
+    document.body.append(wrap);
+    ok.focus();
+  });
+}

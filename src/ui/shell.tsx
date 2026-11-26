@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useStore } from "./store";
-import { Button, cx } from "./ui";
+import { ask, Button, cx } from "./ui";
 
 const NAV = [
   { id: "", label: "Visão geral" },
@@ -50,7 +50,7 @@ export function Shell({ section, children }: { section: string; children: ReactN
       <div className="sticky top-0 z-40 flex items-center justify-center gap-3 bg-ink px-4 py-1.5 text-[12px] text-paper/85" role="status">
         <span className="anim-pulse inline-block h-1.5 w-1.5 rounded-full bg-[#e9c46a]" />
         <span><b className="font-semibold text-paper">Modo demonstração</b> · dados fictícios · nenhuma mensagem real é enviada e nada é cobrado</span>
-        <button className="hidden underline-offset-2 hover:underline sm:inline" onClick={() => confirm("Recriar a demonstração do zero? As alterações feitas serão perdidas.") && reset()}>Reiniciar demo</button>
+        <button className="hidden underline-offset-2 hover:underline sm:inline" onClick={async () => (await ask("Recriar a demonstração do zero? As alterações feitas serão perdidas.")) && reset()}>Reiniciar demo</button>
       </div>
       <div className="mx-auto flex max-w-[1440px]">
         <aside className="sticky top-[30px] hidden h-[calc(100vh-30px)] w-60 shrink-0 flex-col justify-between border-r border-line px-4 py-6 lg:flex">
@@ -81,7 +81,7 @@ export function Shell({ section, children }: { section: string; children: ReactN
                 </div>
                 <div className="px-3">
                   {footer}
-                  <button className="mt-4 text-[12.5px] text-ink/55 underline" onClick={() => confirm("Recriar a demonstração do zero?") && reset()}>Reiniciar demo</button>
+                  <button className="mt-4 text-[12.5px] text-ink/55 underline" onClick={async () => (await ask("Recriar a demonstração do zero?")) && reset()}>Reiniciar demo</button>
                 </div>
               </div>
             </div>
