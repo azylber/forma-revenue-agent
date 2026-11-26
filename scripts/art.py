@@ -63,7 +63,17 @@ def operations() -> str:
     return _svg("operations", "0 0 300 180", "<g>" + "".join(p) + "</g>")
 
 
-SIGNATURE = {"revenue": lambda: wave(22, 300, 180, "revenue"), "support": support, "sales": sales, "knowledge": knowledge, "operations": operations}
+# Pages carry placeholders; assets/site.js draws the same formulas client-side (keeps pages light).
+def slot(spec: str) -> str:
+    return f'<i class="sig-slot" data-sig="{spec}"></i>'
+
+
+def wave_slot(n: int, w: int, h: int, kind: str) -> str:
+    return slot(f"wave:{n}:{w}:{h}:{kind}")
+
+
+SIGNATURE = {k: (lambda k=k: slot(k)) for k in ["revenue", "support", "sales", "knowledge", "operations"]}
+SVG_SIGNATURE = {"revenue": lambda: wave(22, 300, 180, "revenue"), "support": support, "sales": sales, "knowledge": knowledge, "operations": operations}
 
 # ───────────── icons (24px grid, 1.6 stroke) ─────────────
 ICONS = {
@@ -99,5 +109,10 @@ ICONS = {
 
 
 def icon(name: str, size: int = 22, cls: str = "") -> str:
-    return (f'<svg class="ic {cls}" width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" '
-            f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="{ICONS[name]}"/></svg>')
+    assert name in ICONS, name
+    return (f'<svg class="ic {cls}" width="{size}" height="{size}" fill="none" stroke="currentColor" stroke-width="1.6" '
+            f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#{name}"/></svg>')
+
+
+def sprite() -> str:
+    return ('<svg xmlns="http://www.w3.org/2000/svg">' + "".join(f'<symbol id="{k}" viewBox="0 0 24 24"><path d="{v}"/></symbol>' for k, v in ICONS.items()) + "</svg>\n")

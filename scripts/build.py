@@ -11,7 +11,7 @@ animation), extracted from _original/forma-human-v2.html at build time.
 import html, pathlib, re, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from art import SIGNATURE, icon, wave  # noqa: E402
+from art import SIGNATURE, icon, sprite, wave_slot as wave  # noqa: E402
 from demos import DEMOS, MINI, network  # noqa: E402
 from site_data import PRODUCTS, STATUS_LABEL  # noqa: E402
 
@@ -180,6 +180,8 @@ about += header("about") + f"""<main id="main" tabindex="-1">
 {final_cta("Let’s get to work.", "Tell us what you’d like to automate.", "Let’s talk", "")}
 </main>""" + tail()
 (ROOT / "about.html").write_text(about)
+
+(ROOT / "assets/icons.svg").write_text(sprite())
 
 # ───────────────────────── robots + sitemap ─────────────────────────
 (ROOT / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITE}/sitemap.xml\n")

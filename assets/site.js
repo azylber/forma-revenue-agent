@@ -4,6 +4,35 @@
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  // ── Signature artwork (same formulas as scripts/art.py), drawn into [data-sig] placeholders
+  const F = (n) => String(Math.round(n * 10) / 10);
+  const svg = (kind, vb, body) => `<svg class="sig sig-${kind}" viewBox="${vb}" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true" focusable="false"><g>${body}</g></svg>`;
+  const range = (n) => [...Array(n).keys()];
+  const wave = (n, w, h, kind) => svg(kind, `0 0 ${w} ${h}`, range(n).map((i) => {
+    const t = i / (n - 1);
+    return `<path d="M0 ${F(h * (0.98 - 0.3 * t))}C${F(w * 0.34)} ${F(h * (1.1 - 0.05 * t))} ${F(w * 0.58)} ${F(h * (-0.05 + 0.75 * t))} ${w} ${F(h * (0.06 + 0.42 * (1 - t)))}" stroke-opacity="${F(0.22 + 0.5 * Math.sin(Math.PI * t))}"/>`;
+  }).join(""));
+  const SIG = {
+    revenue: () => wave(22, 300, 180, "revenue"),
+    support: () => svg("support", "0 0 300 180", range(22).map((i) => {
+      const a = (2 * Math.PI * i) / 22, cx = 150 + 26 * Math.cos(a), cy = 90 + 12 * Math.sin(a);
+      return `<ellipse cx="${F(cx)}" cy="${F(cy)}" rx="96" ry="44" transform="rotate(-14 ${F(cx)} ${F(cy)})" stroke-opacity="${F(0.35 + 0.45 * (0.5 + 0.5 * Math.sin(a)))}"/>`;
+    }).join("")),
+    sales: () => svg("sales", "0 0 300 180", range(16).map((i) => {
+      const t = i / 15;
+      return `<path d="M24 168Q${F(120 + 40 * t)} ${F(40 - 10 * t)} ${F(290 - 10 * t)} ${F(14 + 70 * t)}" stroke-opacity="${F(0.35 + 0.5 * (1 - t))}"/>`;
+    }).join("")),
+    knowledge: () => svg("knowledge", "0 0 300 180", range(9).map((i) => {
+      const z = 104 - i * 3;
+      return `<rect x="${F(150 - z / 2)}" y="${F(90 - z / 2)}" width="${z}" height="${z}" transform="rotate(${i * 10} 150 90)" stroke-opacity="${F(0.3 + 0.06 * i)}"/>`;
+    }).join("")),
+    operations: () => svg("operations", "0 0 300 180", range(12).map((i) => `<ellipse cx="150" cy="${58 + i * 7}" rx="92" ry="24" stroke-opacity="${F(0.3 + 0.04 * i)}"/>`).join("") + '<path d="M58 58V135M242 58V135" stroke-opacity=".6"/>'),
+  };
+  $$("[data-sig]").forEach((el) => {
+    const [k, ...a] = el.dataset.sig.split(":");
+    el.outerHTML = k === "wave" ? wave(+a[0], +a[1], +a[2], a[3]) : SIG[k]();
+  });
+
   // ── Products dropdown
   $$(".has-dd").forEach((li) => {
     const btn = $("[data-dd]", li);
