@@ -1,0 +1,49 @@
+// Offline build: esbuild bundles the React app, Tailwind v4 compiles CSS from scanned class candidates.
+import { build } from "esbuild";
+import { compile } from "tailwindcss";
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, copyFileSync, rmSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const root = new URL("..", import.meta.url).pathname;
+const out = join(root, "dist");
+const prod = process.argv.includes("--prod");
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+
+await build({
+  entryPoints: [join(root, "src/ui/main.tsx")],
+  bundle: true,
+  minify: prod,
+  sourcemap: !prod,
+  format: "esm",
+  target: "es2022",
+  jsx: "automatic",
+  outfile: join(out, "app.js"),
+  define: { "process.env.NODE_ENV": JSON.stringify(prod ? "production" : "development"), "process.env.META_GRAPH_VERSION": "undefined" },
+  logLevel: "warning",
+});
+
+function walk(dir) {
+  return readdirSync(dir).flatMap((f) => {
+    const p = join(dir, f);
+    return statSync(p).isDirectory() ? walk(p) : /\.(tsx?|html)$/.test(f) ? [p] : [];
+  });
+}
+const candidates = new Set();
+for (const f of [...walk(join(root, "src")), join(root, "public/index.html")]) {
+  for (const m of readFileSync(f, "utf8").matchAll(/[A-Za-z0-9_\-:/.\[\]#%()!@,]+/g)) candidates.add(m[0]);
+}
+const twDir = dirname(require.resolve("tailwindcss/package.json"));
+const compiler = await compile(readFileSync(join(root, "src/ui/styles.css"), "utf8"), {
+  base: root,
+  loadStylesheet: async (id, base) => {
+    const path = id === "tailwindcss" ? join(twDir, "index.css") : join(base, id);
+    return { content: readFileSync(path, "utf8"), base: dirname(path), path };
+  },
+});
+writeFileSync(join(out, "app.css"), compiler.build([...candidates]));
+copyFileSync(join(root, "public/index.html"), join(out, "index.html"));
+for (const f of readdirSync(join(root, "public"))) if (f !== "index.html") copyFileSync(join(root, "public", f), join(out, f));
+console.log(`built ${prod ? "production" : "dev"} bundle in dist/`);

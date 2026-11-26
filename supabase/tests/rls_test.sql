@@ -1,0 +1,134 @@
+-- Tenant isolation and safeguard tests. Run against a scratch database:
+--   psql -v ON_ERROR_STOP=1 -f supabase_shim.sql -f ../migrations/*.sql -f rls_test.sql
+\set QUIET on
+create or replace function t_ok(cond boolean, msg text) returns void language plpgsql as $$
+begin if not coalesce(cond, false) then raise exception 'FAIL: %', msg; end if; raise notice 'ok - %', msg; end $$;
+create or replace function t_err(stmt text, msg text) returns void language plpgsql as $$
+begin
+  begin execute stmt; exception when others then raise notice 'ok - % (blocked: %)', msg, sqlerrm; return; end;
+  raise exception 'FAIL (no error): %', msg;
+end $$;
+create or replace function t_as(uid uuid, r text default 'authenticated') returns void language plpgsql as $$
+begin perform set_config('request.jwt.claim.sub', coalesce(uid::text, ''), false); perform set_config('request.jwt.claim.role', r, false); end $$;
+grant execute on function t_ok(boolean, text), t_err(text, text), t_as(uuid, text) to authenticated, anon;
+
+-- fixtures (as superuser)
+insert into workspaces (id, name, is_demo, features) values
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'Leve à Mesa', true, '{"real_sending": false}'),
+  ('bbbbbbbb-0000-0000-0000-000000000002', 'Outra Empresa', false, '{"real_sending": false}');
+insert into workspace_members values
+  ('aaaaaaaa-0000-0000-0000-000000000001', '11111111-0000-0000-0000-00000000000a', 'owner'),
+  ('aaaaaaaa-0000-0000-0000-000000000001', '11111111-0000-0000-0000-00000000000b', 'operator'),
+  ('aaaaaaaa-0000-0000-0000-000000000001', '11111111-0000-0000-0000-00000000000c', 'viewer'),
+  ('bbbbbbbb-0000-0000-0000-000000000002', '22222222-0000-0000-0000-00000000000a', 'owner');
+insert into agency_staff values ('99999999-0000-0000-0000-000000000001', 'admin');
+insert into customers (id, workspace_id, name, phone_e164, consent, consent_source) values
+  ('c0000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'Ana', '+5548990000001', 'opt_in', 'checkout_site'),
+  ('c0000000-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000001', 'Bruno', '+5548990000002', 'opt_out', 'whatsapp'),
+  ('c0000000-0000-0000-0000-000000000003', 'bbbbbbbb-0000-0000-0000-000000000002', 'Carla', '+5548990000003', 'opt_in', 'balcao');
+insert into message_templates (id, workspace_id, meta_name, category, status, body) values
+  ('d0000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'reativacao_v1', 'marketing', 'aprovado', 'Oi {{1}}');
+insert into campaigns (id, workspace_id, name, objective, status, created_by, segment_rule, template_id, message_body, simulated) values
+  ('e0000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'Demo', 'reativacao', 'aguardando_aprovacao', 'agente', '{}', 'd0000000-0000-0000-0000-000000000001', 'Oi {{1}}', true),
+  ('e0000000-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000001', 'Real', 'reativacao', 'aguardando_aprovacao', 'agente', '{}', 'd0000000-0000-0000-0000-000000000001', 'Oi {{1}}', false);
+insert into integrations (workspace_id, provider, config, secret_ciphertext, status) values
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'whatsapp', '{"phone_number_id":"PN1"}', 'v1:iv:tag:ct', 'conectado');
+insert into deliveries (workspace_id, campaign_id, customer_id, idempotency_key, simulated) values
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000001', 'e1:c1', true);
+insert into job_queue (workspace_id, kind, idempotency_key) values ('aaaaaaaa-0000-0000-0000-000000000001', 'send_campaign', 'job1');
+
+set role authenticated;
+
+-- 1. Tenant isolation
+select t_as('11111111-0000-0000-0000-00000000000a');
+select t_ok((select count(*) from customers) = 2, 'owner A sees only workspace A customers');
+select t_ok((select count(*) from workspaces) = 1, 'owner A sees only workspace A');
+select t_as('22222222-0000-0000-0000-00000000000a');
+select t_ok((select count(*) from customers) = 1 and (select name from customers) = 'Carla', 'owner B sees only workspace B customers');
+select t_ok((select count(*) from campaigns) = 0, 'owner B cannot see workspace A campaigns');
+select t_ok((select count(*) from deliveries) = 0, 'owner B cannot see workspace A deliveries');
+select t_err($$insert into customers (workspace_id, name, phone_e164) values ('aaaaaaaa-0000-0000-0000-000000000001','X','+5548990000009')$$, 'owner B cannot insert into workspace A');
+update customers set name = 'hacked' where workspace_id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select t_as(null, 'anon');
+select t_ok((select count(*) from customers) = 0, 'anonymous sees nothing');
+
+-- 2. Roles
+select t_as('11111111-0000-0000-0000-00000000000c');
+select t_ok((select count(*) from customers) = 2, 'viewer can read');
+select t_err($$insert into customers (workspace_id, name, phone_e164) values ('aaaaaaaa-0000-0000-0000-000000000001','X','+5548990000010')$$, 'viewer cannot write');
+select t_as('11111111-0000-0000-0000-00000000000b');
+select t_err($$update campaigns set status = 'agendada' where id = 'e0000000-0000-0000-0000-000000000001'$$, 'operator cannot approve a campaign');
+select t_err($$update sending_rules set emergency_stop = false where true; insert into sending_rules (workspace_id) values ('aaaaaaaa-0000-0000-0000-000000000001')$$, 'operator cannot change budgets/emergency stop');
+select t_err($$insert into automation_rules (workspace_id, objective, enabled, authorized_for_automatic) values ('aaaaaaaa-0000-0000-0000-000000000001','vip',true,true)$$, 'operator cannot authorize automatic mode');
+select t_as('11111111-0000-0000-0000-00000000000a');
+update campaigns set status = 'agendada' where id = 'e0000000-0000-0000-0000-000000000001';
+select t_ok((select status = 'agendada' and approved_by = '11111111-0000-0000-0000-00000000000a' from campaigns where id = 'e0000000-0000-0000-0000-000000000001'), 'owner approves; approver recorded');
+select t_ok((select count(*) from campaign_events where campaign_id = 'e0000000-0000-0000-0000-000000000001') = 1, 'status change logged');
+select t_err($$update campaigns set status = 'agendada' where id = 'e0000000-0000-0000-0000-000000000002'$$, 'real (non-simulated) sending blocked until feature flag enabled');
+insert into automation_rules (workspace_id, objective, enabled, authorized_for_automatic) values ('aaaaaaaa-0000-0000-0000-000000000001','vip',true,true);
+select t_ok((select authorized_by = '11111111-0000-0000-0000-00000000000a' from automation_rules where objective='vip'), 'owner authorizes automatic rule; authorizer recorded');
+
+-- 3. Secrets are not readable by clients
+select t_err($$select secret_ciphertext from integrations$$, 'secret column not selectable even by owner');
+select t_ok((select status from integrations where provider='whatsapp') = 'conectado', 'non-secret integration status readable by owner');
+select t_as('11111111-0000-0000-0000-00000000000b');
+select t_ok((select count(*) from integrations) = 0, 'operator cannot see integrations');
+select t_err($$select * from job_queue$$, 'clients cannot read the job queue');
+select t_err($$select claim_jobs('w1')$$, 'clients cannot claim jobs');
+
+-- 4. Idempotency
+select t_as('11111111-0000-0000-0000-00000000000a');
+select t_err($$insert into deliveries (workspace_id, campaign_id, customer_id, idempotency_key) values ('aaaaaaaa-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-000000000001','other-key')$$, 'second delivery for same campaign+customer rejected');
+
+-- 5. Consent ledger and sticky opt-out
+select t_ok((select count(*) from consent_events where customer_id = 'c0000000-0000-0000-0000-000000000002') = 1, 'consent recorded on insert');
+select t_err($$update customers set consent = 'opt_in', consent_source = 'importacao' where id = 'c0000000-0000-0000-0000-000000000002'$$, 'import cannot reverse an opt-out');
+update customers set consent = 'opt_out' where id = 'c0000000-0000-0000-0000-000000000001';
+select t_ok((select opt_out_at is not null from customers where id = 'c0000000-0000-0000-0000-000000000001'), 'opt-out timestamp set automatically');
+
+-- 6. Audit log is append-only and only via log_audit
+select log_audit('aaaaaaaa-0000-0000-0000-000000000001', 'teste', 'x');
+select t_ok((select count(*) from audit_logs where action = 'teste') = 1, 'log_audit writes');
+select t_err($$insert into audit_logs (actor_type, action) values ('user','forjado')$$, 'direct insert into audit log blocked');
+select t_err($$update audit_logs set action = 'x'$$, 'audit log cannot be updated');
+select t_err($$delete from audit_logs$$, 'audit log cannot be deleted');
+select t_as('22222222-0000-0000-0000-00000000000a');
+select t_err($$select log_audit('aaaaaaaa-0000-0000-0000-000000000001', 'forjado', 'x')$$, 'cannot write audit entries for another workspace');
+
+-- 7. Agency access requires explicit, audited authorization
+select t_as('99999999-0000-0000-0000-000000000001');
+select t_ok((select count(*) from workspaces) = 2, 'agency staff see workspace metadata for administration');
+select t_ok((select count(*) from customers) = 0, 'agency staff cannot read customer tables directly');
+select t_err($$select * from agency_read_customers('aaaaaaaa-0000-0000-0000-000000000001')$$, 'agency read without grant blocked');
+select agency_pause_agent('aaaaaaaa-0000-0000-0000-000000000001', true, 'investigação de erro');
+select t_as('11111111-0000-0000-0000-00000000000a');
+select t_ok((select agent_paused from workspaces where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'agency can pause an agent');
+insert into agency_access_grants (workspace_id, granted_to, granted_by, scope, reason, expires_at)
+values ('aaaaaaaa-0000-0000-0000-000000000001', '99999999-0000-0000-0000-000000000001', '11111111-0000-0000-0000-00000000000a', 'customer_data', 'suporte na importação', now() + interval '2 days');
+select t_err($$insert into agency_access_grants (workspace_id, granted_to, granted_by, scope, reason, expires_at) values ('aaaaaaaa-0000-0000-0000-000000000001','99999999-0000-0000-0000-000000000001','11111111-0000-0000-0000-00000000000a','customer_data','x', now() + interval '90 days')$$, 'grants cannot exceed 30 days');
+select t_as('99999999-0000-0000-0000-000000000001');
+select t_ok((select count(*) from agency_read_customers('aaaaaaaa-0000-0000-0000-000000000001')) = 2, 'agency reads with active grant');
+select t_err($$select * from agency_read_customers('bbbbbbbb-0000-0000-0000-000000000002')$$, 'grant for A does not open B');
+select t_as('11111111-0000-0000-0000-00000000000a');
+select t_ok((select count(*) from audit_logs where action in ('agency_read_customers','agency_paused_agent')) = 2, 'agency actions are audited and visible to the owner');
+update agency_access_grants set revoked_at = now();
+select t_as('99999999-0000-0000-0000-000000000001');
+select t_err($$select * from agency_read_customers('aaaaaaaa-0000-0000-0000-000000000001')$$, 'revoked grant blocks access');
+
+-- 8. LGPD export and deletion
+select t_as('11111111-0000-0000-0000-00000000000b');
+select t_err($$select lgpd_export_customer('c0000000-0000-0000-0000-000000000001')$$, 'operator cannot export personal data');
+select t_as('11111111-0000-0000-0000-00000000000a');
+select t_ok((select lgpd_export_customer('c0000000-0000-0000-0000-000000000001')->'cliente'->>'name') = 'Ana', 'owner exports a customer');
+select lgpd_delete_customer('c0000000-0000-0000-0000-000000000001');
+select t_ok((select count(*) from customers where id = 'c0000000-0000-0000-0000-000000000001') = 0, 'customer erased');
+select t_ok((select count(*) from deliveries where customer_id = 'c0000000-0000-0000-0000-000000000001') = 0, 'erasure cascades to deliveries');
+select t_ok((select count(*) from suppression_list where phone_e164 like 'sha256:%') = 1, 'erased phone kept only as hash in suppression list');
+select t_as('22222222-0000-0000-0000-00000000000a');
+select t_err($$select lgpd_delete_customer('c0000000-0000-0000-0000-000000000002')$$, 'cannot erase customers of another workspace');
+
+-- 9. Job queue (service role)
+reset role;
+select t_ok((select count(*) from claim_jobs('worker-1')) = 1, 'worker claims queued job');
+select t_ok((select count(*) from claim_jobs('worker-2')) = 0, 'claimed job is not handed to a second worker');
+select 'ALL RLS TESTS PASSED' as result;

@@ -1,0 +1,99 @@
+// Official Meta WhatsApp Cloud API client (Graph API). No WhatsApp Web automation, ever.
+// Each workspace uses its own WABA, phone number and billing; credentials come from the
+// encrypted store and are only used server-side.
+import type { MessageTemplate } from "../../domain/types";
+
+export interface WhatsAppCredentials {
+  wabaId: string;
+  phoneNumberId: string;
+  accessToken: string; // System User token from Embedded Signup — never the owner's Meta password
+  graphVersion?: string;
+}
+
+export type FetchLike = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{
+  ok: boolean;
+  status: number;
+  json(): Promise<unknown>;
+}>;
+
+export class MetaApiError extends Error {
+  constructor(message: string, readonly httpStatus: number, readonly code?: number, readonly subcode?: number, readonly details?: string) {
+    super(message);
+  }
+}
+
+export const DEFAULT_GRAPH_VERSION = process.env.META_GRAPH_VERSION ?? "v23.0";
+
+export class WhatsAppCloudClient {
+  constructor(private creds: WhatsAppCredentials, private fetchFn: FetchLike = fetch as unknown as FetchLike) {}
+
+  private url(path: string) {
+    return `https://graph.facebook.com/${this.creds.graphVersion ?? DEFAULT_GRAPH_VERSION}/${path}`;
+  }
+
+  private async call<T>(path: string, method: "GET" | "POST", body?: unknown): Promise<T> {
+    const res = await this.fetchFn(this.url(path), {
+      method,
+      headers: { authorization: `Bearer ${this.creds.accessToken}`, "content-type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: { message: string; code?: number; error_subcode?: number; error_data?: { details?: string } } } & T;
+    if (!res.ok || data.error) {
+      const e = data.error;
+      throw new MetaApiError(e?.message ?? `HTTP ${res.status}`, res.status, e?.code, e?.error_subcode, e?.error_data?.details);
+    }
+    return data;
+  }
+
+  /** Business-initiated template message. Marketing messages may only go to opted-in customers (checked before calling). */
+  async sendTemplate(input: { toWaId: string; templateName: string; language: string; bodyParams: string[] }): Promise<{ wamid: string }> {
+    const data = await this.call<{ messages: { id: string }[] }>(`${this.creds.phoneNumberId}/messages`, "POST", {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to: input.toWaId,
+      type: "template",
+      template: {
+        name: input.templateName,
+        language: { code: input.language },
+        components: input.bodyParams.length ? [{ type: "body", parameters: input.bodyParams.map((text) => ({ type: "text", text })) }] : [],
+      },
+    });
+    return { wamid: data.messages[0].id };
+  }
+
+  /** Free-form text — only allowed inside the 24h customer service window (checked by caller). */
+  async sendText(toWaId: string, body: string): Promise<{ wamid: string }> {
+    const data = await this.call<{ messages: { id: string }[] }>(`${this.creds.phoneNumberId}/messages`, "POST", {
+      messaging_product: "whatsapp", recipient_type: "individual", to: toWaId, type: "text", text: { body, preview_url: false },
+    });
+    return { wamid: data.messages[0].id };
+  }
+
+  async listTemplates(): Promise<{ name: string; status: string; category: string; language: string; components: { type: string; text?: string }[] }[]> {
+    const data = await this.call<{ data: { name: string; status: string; category: string; language: string; components: { type: string; text?: string }[] }[] }>(
+      `${this.creds.wabaId}/message_templates?fields=name,status,category,language,components&limit=200`, "GET",
+    );
+    return data.data;
+  }
+
+  async submitTemplate(t: MessageTemplate, exampleValues: string[]): Promise<{ id: string; status: string }> {
+    const components: unknown[] = [{ type: "BODY", text: t.body, ...(exampleValues.length ? { example: { body_text: [exampleValues] } } : {}) }];
+    if (t.footer) components.push({ type: "FOOTER", text: t.footer });
+    if (t.buttons?.length) components.push({ type: "BUTTONS", buttons: t.buttons.map((b) => ({ type: b.type === "url" ? "URL" : "QUICK_REPLY", text: b.text })) });
+    return this.call(`${this.creds.wabaId}/message_templates`, "POST", { name: t.name, language: t.language, category: t.category.toUpperCase(), components });
+  }
+
+  /** Health check used by the connection status screen. */
+  async phoneNumberInfo(): Promise<{ display_phone_number: string; verified_name: string; quality_rating?: string; messaging_limit_tier?: string }> {
+    return this.call(`${this.creds.phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier`, "GET");
+  }
+}
+
+/** Maps Meta template statuses to ours. */
+export function mapTemplateStatus(s: string): MessageTemplate["status"] {
+  switch (s.toUpperCase()) {
+    case "APPROVED": return "aprovado";
+    case "REJECTED": case "DISABLED": case "PAUSED": return "rejeitado";
+    default: return "pendente";
+  }
+}
