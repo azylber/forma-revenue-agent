@@ -1,9 +1,9 @@
-"""End-to-end browser test of the demo workflow (Playwright + Chrome).
-Identify opportunity -> Create campaign -> Edit audience -> Preview WhatsApp -> Approve -> Simulate send -> View results,
-plus every example agent instruction, Meta template approval, CSV import, inbox opt-out and emergency stop.
+"""End-to-end browser test of the demo (Playwright + Chrome).
+Covers: homepage hierarchy, agent proposals and follow-ups, manual 3-step campaign creation, weekly automation
+calendar, customer segments, import, inbox, settings, safety controls and mobile layouts.
 usage: python3 tests/e2e.py [screenshot_dir]"""
-import os, re, subprocess, sys, time
-from playwright.sync_api import sync_playwright, expect
+import json, os, re, subprocess, sys, time
+from playwright.sync_api import sync_playwright
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "dist")
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else "/tmp/e2e"
@@ -12,11 +12,19 @@ PORT = 8792
 srv = subprocess.Popen(["python3", "-m", "http.server", str(PORT)], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1)
 BASE = f"http://localhost:{PORT}/#/"
+KEY = "forma-revenue-agent-demo-v4"
 results, errors = [], []
 
 def check(name, cond):
     results.append((name, bool(cond)))
     print(("PASS " if cond else "FAIL ") + name)
+
+def saved(pg):
+    pg.wait_for_timeout(450)  # persistence is debounced
+    return json.loads(pg.evaluate(f"localStorage.getItem('{KEY}')"))
+
+def num(text):
+    return int(re.sub(r"[^\d]", "", text) or 0)
 
 try:
     with sync_playwright() as p:
@@ -28,142 +36,280 @@ try:
         network = []
         pg.on("request", lambda r: network.append(r.url))
 
-        # ── 1. Opportunity -> campaign
-        pg.goto(BASE); pg.wait_for_timeout(1000)
-        check("demo banner visible", pg.get_by_text("Modo demonstração").first.is_visible())
-        check("opportunities section is first section", pg.locator("section").first.inner_text().startswith("Oportunidades identificadas pelo agente"))
-        ops = pg.locator("#oportunidades li")
-        check("at least 3 opportunities", ops.count() >= 3)
-        target = ops.filter(has_text="não compram há 30 dias")
-        target.get_by_role("button", name="Preparar campanha").click()
-        pg.wait_for_url("**/#/agente"); pg.wait_for_timeout(600)
-        editor = pg.locator("div.rounded-xl.border").last
-        n_before = int(editor.locator(".display.text-\\[32px\\]").first.inner_text().replace(".", ""))
-        check("proposal shows eligible audience", n_before > 0)
-        check("exclusions explained", editor.get_by_text("Sem consentimento para marketing").count() > 0)
-        check("approved template badge", editor.get_by_text("Modelo aprovado").count() > 0)
-        check("WhatsApp preview rendered", pg.get_by_label("Pré-visualização no WhatsApp").count() > 0)
-        preview_text = pg.get_by_label("Pré-visualização no WhatsApp").last.inner_text()
-        check("preview personalized (no raw placeholders)", "{{" not in preview_text and "Oi, " in preview_text)
+        # ── 1. Homepage hierarchy
+        pg.goto(BASE); pg.wait_for_timeout(1500)
+        check("greeting asks to sell more", pg.get_by_text("Vamos vender mais hoje?").is_visible())
+        check("agent status indicator", "Agente ativo" in pg.get_by_test_id("agent-status").inner_text())
+        check("summary mentions prepared campaign for review", pg.get_by_text(re.compile(r"preparei \d+ campanha")).count() > 0)
+        check("command bar placeholder", pg.get_by_placeholder("O que vamos fazer hoje?").is_visible())
+        for s in ["Criar uma promoção", "Recuperar clientes inativos", "Planejar minha semana"]:
+            check(f"suggestion chip: {s}", pg.get_by_role("button", name=s).first.is_visible())
+        check("quick action: Nova campanha", pg.get_by_role("button", name="Nova campanha").count() >= 1)
+        check("quick action: Calendário de campanhas", pg.get_by_role("button", name="Calendário de campanhas").is_visible())
+        for m in ["Receita atribuída às campanhas", "Clientes reativados", "Mensagens entregues", "Investimento em disparos"]:
+            check(f"metric: {m}", pg.get_by_text(m).first.is_visible())
+        pg.get_by_role("radio", name="7 dias").click(); pg.wait_for_timeout(200)
+        check("shared date range selector", pg.get_by_role("radio", name="7 dias").get_attribute("aria-checked") == "true")
+        feat = pg.get_by_test_id("featured-opportunity")
+        check("one featured opportunity with estimate", feat.count() == 1 and "estimativa" in feat.inner_text() and "Custo estimado" in feat.inner_text())
+        check("upcoming campaigns + activity", pg.get_by_text("Próximas campanhas").is_visible() and pg.get_by_text("Atividade recente").is_visible())
+        check("subtle demo indicator", pg.get_by_role("button", name="Sobre o modo demonstração").first.is_visible())
+        check("agency admin not in navigation", pg.get_by_role("navigation", name="Navegação principal").get_by_text("agência").count() == 0)
+        check("persistent agent control", pg.get_by_role("button", name="Falar com o agente").is_visible())
+        pg.screenshot(path=f"{SHOTS}/01-home.png", full_page=True)
 
-        # ── 2. Edit audience: add criterion (gasto total >= 500) and remove one customer manually
-        editor.get_by_role("button", name="+ critério").click()
-        editor.get_by_role("button", name="Gasto total (R$)").click()
-        pg.wait_for_timeout(300)
-        n_after = int(editor.locator(".display.text-\\[32px\\]").first.inner_text().replace(".", ""))
-        check("adding a criterion narrows the audience", 0 < n_after < n_before)
-        editor.get_by_text("Ver e ajustar clientes").click()
-        drawer = pg.get_by_role("dialog")
-        first_box = drawer.locator("input[type=checkbox]:not([disabled])").first
-        first_box.uncheck()
-        drawer.get_by_role("button", name="Fechar").first.click()
-        pg.wait_for_timeout(300)
-        n_manual = int(editor.locator(".display.text-\\[32px\\]").first.inner_text().replace(".", ""))
-        check("manual removal reduces audience by one", n_manual == n_after - 1)
-        check("manual removal listed as exclusion", editor.get_by_text("Removido manualmente da campanha").count() > 0)
-        pg.screenshot(path=f"{SHOTS}/01-proposal.png", full_page=True)
+        # ── 2. Agent: structured proposal + follow-up updates the same proposal
+        box = pg.get_by_label("Mensagem para o agente")
+        box.fill("Quero mandar 15% de desconto para quem não compra há mais de 30 dias."); box.press("Enter")
+        pg.wait_for_url("**/#/agente"); pg.wait_for_timeout(900)
+        check("agent reply: eligible customers found", pg.get_by_text(re.compile(r"Encontrei [\d.]+ clientes elegíveis e preparei uma campanha")).count() == 1)
+        card = pg.get_by_test_id("proposal-card")
+        check("interactive proposal rendered", card.count() == 1)
+        txt = card.inner_text()
+        for k in ["Público", "Custo estimado", "Envio", "Potencial estimado", "15%", "VOLTA15"]:
+            check(f"proposal shows {k}", k in txt)
+        check("WhatsApp preview personalized", "{{" not in card.get_by_label("Pré-visualização no WhatsApp").inner_text())
+        check("edit and review buttons", card.get_by_role("button", name="Editar proposta").is_visible() and card.get_by_role("button", name="Revisar envio").is_visible())
+        camps_before = len(saved(pg)["campaigns"])
+        box = pg.get_by_label("Mensagem para o agente")
+        box.fill("Muda para 20% e manda amanhã"); box.press("Enter"); pg.wait_for_timeout(900)
+        card = pg.get_by_test_id("proposal-card")
+        check("follow-up keeps a single live proposal", card.count() == 1)
+        check("follow-up applied (20%, VOLTA20)", "20%" in card.inner_text() and "VOLTA20" in card.inner_text())
+        check("follow-up explained", pg.get_by_text(re.compile("Atualizei a proposta")).count() == 1)
+        check("no campaign created by chatting", len(saved(pg)["campaigns"]) == camps_before)
+        pg.screenshot(path=f"{SHOTS}/02-agent-proposal.png", full_page=True)
 
-        # ── 3. Approve -> scheduled -> simulate send -> results
-        editor.get_by_role("button", name="Aprovar e agendar").click()
-        pg.wait_for_url("**/#/campanhas/*"); pg.wait_for_timeout(500)
-        check("campaign scheduled after approval", pg.get_by_text("Agendada").first.is_visible())
+        card.get_by_role("button", name="Editar proposta").click(); pg.wait_for_timeout(300)
+        dlg = pg.get_by_role("dialog")
+        dlg.get_by_label("Nome da campanha").fill("Volta com 20%")
+        dlg.get_by_role("button", name="Salvar alterações").click(); pg.wait_for_timeout(300)
+        check("edited proposal updated in place", "Volta com 20%" in pg.get_by_test_id("proposal-card").inner_text())
+        pg.get_by_test_id("proposal-card").get_by_role("button", name="Revisar envio").click(); pg.wait_for_timeout(300)
+        dlg = pg.get_by_role("dialog")
+        check("review shows recipients and cost", num(dlg.get_by_test_id("review-eligible").inner_text()) > 0 and "Custo estimado" in dlg.inner_text())
+        dlg.get_by_role("button", name="Enviar teste").click(); pg.wait_for_timeout(200)
+        check("test message to authorized number (simulated)", pg.get_by_text("Teste simulado").count() > 0)
+        dlg.get_by_role("button", name="Aprovar e agendar").click()
+        check("final confirmation required", pg.get_by_role("alertdialog").is_visible())
+        pg.get_by_role("alertdialog").get_by_role("button", name="Aprovar").click()
+        pg.wait_for_url("**/#/campanhas/cmp_*"); pg.wait_for_timeout(500)
+        check("approved campaign scheduled", pg.get_by_text("Agendada").first.is_visible())
         pg.get_by_role("button", name="Simular envio agora").click()
-        check("progress shown while sending", pg.get_by_text("Enviando (simulação)").is_visible())
-        pg.get_by_text("Resultados").first.wait_for(timeout=10000)
-        pg.wait_for_timeout(400)
-        check("campaign concluded", pg.get_by_text("Concluída").first.is_visible())
-        check("funnel with conversions", pg.get_by_text("Compraram").count() > 0)
-        check("results labelled simulated", pg.get_by_text("simulado").count() > 0)
-        check("estimated vs actual cost shown", pg.get_by_text("Custo real × estimado").count() > 0)
-        pg.screenshot(path=f"{SHOTS}/02-results.png", full_page=True)
+        pg.get_by_text("Resultados").first.wait_for(timeout=10000); pg.wait_for_timeout(300)
+        check("simulated send concluded with labelled results", pg.get_by_text("Concluída").first.is_visible() and pg.get_by_text("simulado").count() > 0)
 
-        # ── 4. Agent: every example instruction
         pg.goto(BASE + "agente"); pg.wait_for_timeout(400)
-        box = pg.get_by_label("Instrução para o agente")
-        for instr, expect_text in [
-            ("Quero recuperar clientes que não compram há 30 dias.", "Preparei uma proposta"),
-            ("Divulgue o novo cardápio para clientes que gostam de frango.", "Preparei uma proposta"),
-            ("Quero incentivar a segunda compra dos clientes novos.", "Preparei uma proposta"),
-            ("Quais oportunidades de vendas temos esta semana?", "Encontrei"),
-            ("Prepare uma campanha para sexta-feira.", "Preparei uma proposta"),
-            ("oi", "Qual é o objetivo"),
-        ]:
-            before = pg.get_by_text(expect_text).count()
-            box.fill(instr); box.press("Enter")
-            pg.wait_for_timeout(1100)
-            check(f"agent answers: {instr[:45]}", pg.get_by_text(expect_text).count() > before)
-        check("friday proposal scheduled on a Friday", pg.get_by_text("sexta-feira,").count() > 0)
-        pg.screenshot(path=f"{SHOTS}/03-agent.png", full_page=True)
+        box = pg.get_by_label("Mensagem para o agente")
+        box.fill("Planejar minha semana"); box.press("Enter"); pg.wait_for_timeout(800)
+        check("weekly plan card", pg.get_by_text("Aqui está a sua semana comercial").count() == 1 and pg.get_by_role("button", name="Abrir calendário").count() == 1)
+        box.fill("Como está meu negócio?"); box.press("Enter"); pg.wait_for_timeout(800)
+        check("performance summary card", pg.get_by_text("Resumo dos últimos 30 dias").count() == 1)
+        box.fill("Quais oportunidades de vendas temos esta semana?"); box.press("Enter"); pg.wait_for_timeout(800)
+        check("segment/opportunity recommendations", pg.get_by_role("button", name="Preparar").count() >= 2)
+        threads = len(saved(pg)["threads"])
+        pg.get_by_role("button", name="Nova conversa").first.click(); pg.wait_for_timeout(300)
+        check("new conversation + history kept", len(saved(pg)["threads"]) == threads + 1)
+        check("voice input control with text fallback", pg.get_by_role("button", name="Ditar mensagem por voz").count() >= 1)
 
-        # ── 5. Edited message requires Meta approval, then simulated Meta approval schedules it
-        box.fill("Recuperar inativos com 15% de desconto"); box.press("Enter"); pg.wait_for_timeout(1100)
-        last = pg.locator("div.rounded-xl.border").last
-        check("15% discount flagged as new template", last.get_by_text("Novo modelo · requer aprovação da Meta").count() > 0)
-        last.get_by_role("button", name="Aprovar e enviar modelo à Meta").click()
-        pg.wait_for_url("**/#/campanhas/*"); pg.wait_for_timeout(500)
-        check("status awaiting Meta", pg.get_by_text("Aguardando aprovação da Meta").first.is_visible())
-        pg.get_by_role("button", name="Simular aprovação da Meta").click(); pg.wait_for_timeout(300)
-        check("Meta approval schedules campaign", pg.get_by_text("Agendada").first.is_visible())
-        pg.get_by_role("button", name="Pausar").click(); pg.wait_for_timeout(200)
-        check("pause works", pg.get_by_text("Pausada").first.is_visible())
-        pg.get_by_role("button", name="Cancelar campanha").click()
-        pg.get_by_role("alertdialog").get_by_role("button", name="Cancelar campanha").click(); pg.wait_for_timeout(200)
-        check("cancel works", pg.get_by_text("Cancelada").first.is_visible())
+        # Persistent agent panel from another screen
+        pg.goto(BASE + "clientes"); pg.wait_for_timeout(400)
+        pg.get_by_role("button", name="Falar com o agente").click(); pg.wait_for_timeout(300)
+        check("agent panel opens from any screen", pg.get_by_role("dialog", name="Agente").is_visible())
+        pg.keyboard.press("Escape")
 
-        # ── 6. Import with validation
-        pg.goto(BASE + "clientes/importar"); pg.wait_for_timeout(300)
-        pg.get_by_role("button", name="Usar planilha de exemplo").click(); pg.wait_for_timeout(300)
-        check("columns auto-mapped", pg.locator("select").nth(1).input_value() == "telefone")
-        check("duplicate detected", pg.get_by_text("Duplicado na planilha").count() == 1)
-        check("invalid phone reported", pg.get_by_text("Telefone inválido").count() >= 1)
-        check("landline warned", pg.get_by_text("Telefone fixo").count() == 1)
-        total_before = pg.evaluate("JSON.parse(localStorage.getItem('forma-revenue-agent-demo-v3')).customers.length")
-        pg.get_by_role("button", name="Importar").last.click(); pg.wait_for_timeout(500)
-        total_after = pg.evaluate("JSON.parse(localStorage.getItem('forma-revenue-agent-demo-v3')).customers.length")
-        check("valid rows imported", total_after - total_before == 6)
-        pg.screenshot(path=f"{SHOTS}/04-import.png", full_page=True)
+        # ── 3. Manual campaign: Público → Mensagem → Revisão
+        pg.goto(BASE); pg.wait_for_timeout(500)
+        pg.get_by_role("button", name="Nova campanha").last.click(); pg.wait_for_url("**/#/campanhas/nova"); pg.wait_for_timeout(500)
+        check("three-step flow", pg.get_by_text("Quem vai receber a campanha?").is_visible() and pg.get_by_text("Revisão e envio").count() > 0)
+        for o in ["Todos os clientes elegíveis", "Seleção personalizada", "Importar lista de contatos"]:
+            check(f"audience option: {o}", pg.get_by_text(o).first.is_visible())
+        pg.get_by_text("Clientes VIP").first.click(); pg.wait_for_timeout(300)
+        n_vip = num(pg.get_by_test_id("audience-eligible").inner_text())
+        check("audience count and exclusions", n_vip > 0 and "Fora deste envio" in pg.get_by_test_id("audience-summary").inner_text())
+        pg.get_by_role("button", name="Avançar: Mensagem").click(); pg.wait_for_timeout(300)
+        check("approved template selected", pg.get_by_text("Modelo aprovado pela Meta").count() > 0)
+        pg.get_by_role("button", name="Sugerir texto").click(); pg.wait_for_timeout(200)
+        check("optional AI copy suggestions", pg.get_by_text("Sugestões do agente").count() > 0)
+        pg.get_by_role("button", name="Sugerir texto").click()
+        pg.get_by_role("button", name="Adicionar botão").click(); pg.wait_for_timeout(200)
+        check("new button requires Meta approval", pg.get_by_text("Precisa de aprovação da Meta.").count() > 0)
+        check("CTA button in WhatsApp preview", "Fazer pedido" in pg.get_by_label("Pré-visualização no WhatsApp").inner_text())
+        pg.get_by_role("button", name="Remover botão").click(); pg.wait_for_timeout(200)
+        pg.get_by_role("button", name="Avançar: Revisão").click(); pg.wait_for_timeout(300)
+        check("send now or schedule", pg.get_by_text("Enviar agora").first.is_visible() and pg.get_by_text("Agendar").first.is_visible())
+        pg.get_by_text("Enviar agora").first.click(); pg.wait_for_timeout(200)
+        pg.get_by_role("button", name="Enviar agora").last.click()
+        pg.get_by_role("alertdialog").get_by_role("button", name="Enviar agora").click()
+        pg.wait_for_url("**/#/campanhas/cmp_*"); pg.wait_for_timeout(600)
+        check("manual 'send now' sent through simulator", pg.get_by_text("Concluída").first.is_visible())
+        cid = pg.url.split("/")[-1]
+        pg.get_by_role("button", name="Duplicar").click(); pg.wait_for_url("**/campanhas/nova?duplicar=*"); pg.wait_for_timeout(400)
+        check("duplication opens prefilled flow", pg.get_by_text("Seleção personalizada").is_visible())
+        pg.get_by_role("button", name="Avançar: Mensagem").click(); pg.wait_for_timeout(200)
+        check("duplicate keeps name", "(cópia)" in pg.get_by_label("Nome da campanha").input_value() if pg.get_by_label("Nome da campanha").count() else pg.locator("input").first.input_value())
+        pg.get_by_label("Texto da mensagem").fill("Oi, {{primeiro_nome}}! Texto novo para teste com {{prato_favorito}}.")
+        check("edited text blocks premature sending", pg.get_by_text("O texto é diferente do modelo aprovado").count() > 0)
+        pg.get_by_role("button", name="Avançar: Revisão").click(); pg.wait_for_timeout(300)
+        check("'send now' disabled until Meta approves", pg.get_by_role("radio", name=re.compile("Enviar agora")).is_disabled())
+        pg.get_by_role("button", name="Aprovar e enviar à Meta").click()
+        pg.get_by_role("alertdialog").get_by_role("button", name="Aprovar").click()
+        pg.wait_for_url("**/#/campanhas/cmp_*"); pg.wait_for_timeout(400)
+        check("awaiting Meta status", pg.get_by_text("Aguardando aprovação da Meta").first.is_visible())
+        pg.screenshot(path=f"{SHOTS}/03-campaign.png", full_page=True)
 
-        # ── 7. Inbox: escalated conversation and 24h window
-        pg.goto(BASE + "conversas"); pg.wait_for_timeout(400)
-        pg.get_by_role("button", name="Escaladas").click()
+        # ── 4. Automations: weekly calendar
+        pg.goto(BASE + "automacoes"); pg.wait_for_timeout(600)
+        week = pg.get_by_test_id("week")
+        check("weekly calendar is default view", week.is_visible())
+        for d, name in [(0, "Cardápio da semana"), (1, "Sentimos sua falta"), (2, "Segunda compra"), (3, "Recomendações personalizadas"), (4, "Oferta especial")]:
+            check(f"day {d}: {name}", name in pg.get_by_test_id(f"day-{d}").inner_text())
+        check("active automations summary", "Automações ativas" in pg.get_by_test_id("automation-summary").inner_text())
+        check("audience overlap warning", pg.get_by_text("Sobreposição de públicos").count() == 1)
+        check("drafts awaiting approval listed", pg.get_by_text("Aguardando sua aprovação").count() == 1)
+        pg.get_by_test_id("day-5").get_by_role("button", name="Adicionar automação").click(); pg.wait_for_timeout(300)
+        dlg = pg.get_by_role("dialog")
+        dlg.get_by_label("Descreva a automação em uma frase").fill("Toda sexta-feira às 11h, preparar uma campanha para clientes que não compram há mais de 45 dias")
+        dlg.get_by_role("button", name="Preencher com o agente").click(); pg.wait_for_timeout(200)
+        check("natural language understood", "Entendi" in dlg.inner_text())
+        check("natural-language rule summary", "Toda sexta-feira às 11h" in dlg.inner_text() and "45 dias" in dlg.inner_text())
+        dlg.get_by_role("button", name="Criar automação").click(); pg.wait_for_timeout(400)
+        check("new automation on Friday", "Sentimos sua falta" in pg.get_by_test_id("day-5").inner_text())
+        auto = saved(pg)["automations"]
+        check("automation saved in assisted mode", any(a["weekday"] == 5 and a["hour"] == 11 and a["mode"] == "assistido" for a in auto))
+        pg.get_by_test_id("day-5").get_by_role("switch").first.click(); pg.wait_for_timeout(300)
+        check("pause control", any(a["weekday"] == 5 and not a["enabled"] for a in saved(pg)["automations"]))
+        pg.get_by_test_id("day-1").get_by_role("button", name=re.compile("Ações de")).click()
+        pg.get_by_role("menuitem", name="Editar").click(); pg.wait_for_timeout(300)
+        dlg = pg.get_by_role("dialog")
+        dlg.get_by_label("Horário").fill("09:30")
+        dlg.get_by_text("Enviar automaticamente").click()
+        check("automatic mode requires explicit authorization", dlg.get_by_role("button", name="Salvar").is_disabled())
+        dlg.get_by_role("checkbox").check()
+        check("warns workspace automatic sending is off", "desligado nas regras" in dlg.inner_text())
+        dlg.get_by_role("button", name="Salvar").click(); pg.wait_for_timeout(300)
+        a1 = [a for a in saved(pg)["automations"] if a["id"] == "aut_seg"][0]
+        check("edit saved with authorization record", a1["hour"] == 9 and a1["minute"] == 30 and a1["mode"] == "automatico" and a1.get("authorizedAt"))
+        pg.get_by_test_id("day-2").get_by_role("button", name=re.compile("Ações de")).click()
+        pg.get_by_role("menuitem", name="Duplicar").click(); pg.wait_for_timeout(300)
+        check("duplicate control opens prefilled editor", "(cópia)" in pg.get_by_role("dialog").get_by_label("Nome da automação").input_value())
+        pg.keyboard.press("Escape")
+        pg.get_by_role("tab", name="Calendário mensal").click(); pg.wait_for_timeout(300)
+        check("monthly view", pg.get_by_test_id("month").is_visible())
+        pg.get_by_role("tab", name=re.compile("Automações ativas")).click(); pg.wait_for_timeout(300)
+        check("list view with natural-language rules", pg.get_by_text(re.compile("Toda segunda-feira às 9h30")).count() == 1)
+        pg.screenshot(path=f"{SHOTS}/04-automations.png", full_page=True)
+        # Assisted-mode automation never sends without approval: the prepared Sunday campaign is awaiting approval.
+        st = saved(pg)
+        check("automation-prepared campaigns wait for approval", any(c.get("automationId") and c["status"] == "aguardando_aprovacao" for c in st["campaigns"]))
+
+        # ── 5. Customers: segments first
+        pg.goto(BASE + "clientes"); pg.wait_for_timeout(700)
+        ov = pg.get_by_test_id("customer-overview").inner_text()
+        for k in ["Total de clientes", "Clientes ativos", "Clientes inativos", "Elegíveis para campanhas"]:
+            check(f"overview: {k}", k in ov)
+        total = num(ov.split("Total de clientes")[1].split("\n")[1])
+        check("demo scale 15k+ customers", total >= 15000)
+        check("six segment cards", pg.get_by_test_id("segment-card").count() == 6)
+        for s in ["Novos clientes", "Clientes recorrentes", "Clientes VIP", "Clientes inativos", "Compraram apenas uma vez", "Em risco de abandono"]:
+            check(f"segment card: {s}", pg.get_by_test_id("segment-card").filter(has_text=s).count() >= 1)
+        pg.get_by_label("Descrever segmento").fill("clientes que gostam de frango e não compram há 45 dias")
+        pg.get_by_role("button", name="Criar com o agente").click(); pg.wait_for_timeout(300)
+        dlg = pg.get_by_role("dialog")
+        check("natural-language segment rule", "Prefere frango" in dlg.inner_text() and "45" in dlg.inner_text())
+        dlg.get_by_role("button", name="Salvar segmento").click(); pg.wait_for_timeout(300)
+        check("custom segment saved", pg.get_by_test_id("segment-card").count() == 7)
+        pg.get_by_test_id("segment-card").filter(has_text="Clientes VIP").get_by_role("button", name="Criar campanha").click()
+        pg.wait_for_url("**/campanhas/nova?segmento=seg_vip"); pg.wait_for_timeout(400)
+        check("segment → Nova campanha preselected", pg.get_by_role("radio", name=re.compile("Clientes VIP")).first.is_checked() if pg.get_by_role("radio", name=re.compile("Clientes VIP")).count() else pg.locator("label", has_text="Clientes VIP").locator("input").is_checked())
+        pg.goto(BASE + "clientes/lista?segmento=seg_vip"); pg.wait_for_timeout(500)
+        rows_vip = pg.locator("tbody tr").count()
+        pg.get_by_label("Segmento").select_option(""); pg.wait_for_timeout(300)
+        check("customer filtering by segment", 0 < rows_vip and pg.locator("tbody tr").count() >= rows_vip)
+        pg.get_by_label("Buscar cliente").fill("Silva"); pg.wait_for_timeout(300)
+        names = pg.locator("tbody tr td:first-child button").all_inner_texts()[:20]
+        check("customer search filter", names and all("silva" in n.lower() for n in names))
+        pg.goto(BASE + "clientes/importar"); pg.wait_for_timeout(400)
+        hist = len(saved(pg)["imports"])
+        pg.get_by_role("button", name="Usar exportação de exemplo").click(); pg.wait_for_timeout(300)
+        check("Consumer columns auto-mapped", pg.locator("select").nth(1).input_value() == "telefone" and pg.locator("select").nth(4).input_value() == "ultima_compra")
+        pg.get_by_role("button", name="Validar dados").click(); pg.wait_for_timeout(300)
+        check("validation + duplicate detection", pg.get_by_text("Duplicado na planilha").count() == 1 and pg.get_by_text("Telefone inválido").count() >= 1)
+        pg.get_by_role("button", name=re.compile(r"^Importar \d+ clientes")).click(); pg.wait_for_timeout(500)
+        check("import summary", pg.get_by_test_id("import-summary").is_visible())
+        st = saved(pg)
+        check("import history + last updated", len(st["imports"]) == hist + 1)
+        pg.screenshot(path=f"{SHOTS}/05-customers.png", full_page=True)
+
+        # ── 6. Inbox
+        pg.goto(BASE + "conversas"); pg.wait_for_timeout(500)
+        for f in ["Precisa de atenção", "Oportunidades de venda", "Não lidas", "Todas"]:
+            check(f"inbox filter: {f}", pg.get_by_role("tab", name=re.compile(f)).count() == 1)
         pg.locator("ul li button").first.click(); pg.wait_for_timeout(300)
-        check("escalation banner", pg.get_by_text("Escalada para atendimento humano").is_visible())
-        check("low-confidence suggestion", pg.get_by_text("baixa confiança").count() > 0)
-        pg.get_by_role("button", name="Todas").click()
-        check("opt-out reply handled", pg.evaluate("JSON.parse(localStorage.getItem('forma-revenue-agent-demo-v3')).conversations.some(c => c.messages.some(m => m.text === 'SAIR'))"))
-        pg.screenshot(path=f"{SHOTS}/05-inbox.png", full_page=True)
+        check("needs-attention conversation first", pg.get_by_text(re.compile("^Precisa de você ·")).is_visible())
+        pg.get_by_role("button", name=re.compile("Sugestão")).first.click()
+        draft = pg.get_by_label("Resposta").input_value()
+        check("AI suggestion editable before sending", len(draft) > 10)
+        pg.get_by_label("Resposta").fill(draft + " Obrigado!")
+        pg.get_by_role("button", name="Enviar", exact=True).click(); pg.wait_for_timeout(300)
+        check("human reply clearly labelled", pg.get_by_text("Equipe · humano").count() > 0)
+        pg.get_by_role("tab", name=re.compile("Oportunidades de venda")).click(); pg.wait_for_timeout(200)
+        pg.locator("ul li button").first.click(); pg.wait_for_timeout(300)
+        check("originating campaign shown", pg.get_by_text("Veio da campanha").count() > 0)
+        check("purchase history shown", pg.get_by_text("Últimos pedidos").count() > 0)
+        pg.screenshot(path=f"{SHOTS}/06-inbox.png", full_page=True)
 
-        # ── 8. Emergency stop blocks approvals
-        pg.goto(BASE + "configuracoes/regras"); pg.wait_for_timeout(300)
+        # ── 7. Settings, safety
+        pg.goto(BASE + "configuracoes"); pg.wait_for_timeout(400)
+        check("business settings by default", pg.get_by_text("Cor da marca").is_visible())
+        check("no tokens/WABA in business settings", pg.get_by_text("WABA").count() == 0)
+        pg.get_by_role("button", name="Cor #2f4b6e").click(); pg.get_by_role("button", name="Salvar").click(); pg.wait_for_timeout(300)
+        check("brand color configurable", saved(pg)["business"]["brandColor"] == "#2f4b6e")
+        pg.get_by_role("tab", name="Integrações técnicas").click(); pg.wait_for_timeout(300)
+        check("technical integrations separated for admins", pg.get_by_text("WABA").count() > 0 and pg.get_by_text("Área para administradores").count() == 1)
+        pg.get_by_role("tab", name="Envio e limites").click(); pg.wait_for_timeout(300)
         check("assisted mode is default", pg.locator("button[aria-pressed=true]", has_text="Assistido").count() == 1)
         pg.get_by_role("button", name="Parar todos os envios").click()
-        check("in-page confirmation shown (no browser dialog)", pg.get_by_role("alertdialog").is_visible())
         pg.get_by_role("alertdialog").get_by_role("button", name="Parar envios").click(); pg.wait_for_timeout(300)
         check("emergency stop active", pg.get_by_text("Parada de emergência ATIVA").is_visible())
         pg.goto(BASE + "agente"); pg.wait_for_timeout(300)
-        box = pg.get_by_label("Instrução para o agente")
-        box.fill("Quero recuperar clientes que não compram há 60 dias"); box.press("Enter"); pg.wait_for_timeout(1100)
-        check("approve disabled during emergency stop", pg.get_by_role("button", name="Aprovar e agendar").last.is_disabled())
-        pg.goto(BASE + "configuracoes/regras"); pg.wait_for_timeout(300)
-        pg.get_by_role("button", name="Reativar envios").click()
-        pg.get_by_role("button", name="Executar análise agora").click(); pg.wait_for_timeout(500)
-        check("automation prepares campaigns for approval (assisted)", pg.evaluate("JSON.parse(localStorage.getItem('forma-revenue-agent-demo-v3')).campaigns.some(c => c.createdBy === 'automacao' && c.status === 'aguardando_aprovacao')"))
-
-        # ── 9. Audit trail + no external traffic
+        box = pg.get_by_label("Mensagem para o agente")
+        box.fill("Quero recuperar clientes que não compram há 60 dias"); box.press("Enter"); pg.wait_for_timeout(900)
+        pg.get_by_test_id("proposal-card").last.get_by_role("button", name="Revisar envio").click(); pg.wait_for_timeout(300)
+        check("approval blocked during emergency stop", pg.get_by_role("dialog").get_by_role("button", name="Aprovar e agendar").is_disabled())
+        pg.keyboard.press("Escape")
+        pg.goto(BASE + "configuracoes/envio"); pg.wait_for_timeout(300)
+        pg.get_by_role("button", name="Reativar envios").click(); pg.wait_for_timeout(200)
         pg.goto(BASE + "configuracoes/privacidade"); pg.wait_for_timeout(300)
-        check("audit log records actions", pg.get_by_text("Parada de emergência ATIVADA").count() > 0)
+        check("audit log records actions", pg.get_by_text("Parada de emergência ATIVADA").count() > 0 and pg.get_by_text("Automação alterada").count() > 0)
+        pg.goto(BASE + "agencia"); pg.wait_for_timeout(300)
+        check("agency area still available by URL", pg.locator("main").inner_text().strip() != "")
         external = [u for u in network if not u.startswith(f"http://localhost:{PORT}") and not u.startswith("blob:") and not u.startswith("data:")]
         check("no external network requests (nothing really sent)", len(external) == 0)
 
-        # ── 10. Mobile layout
+        # ── 8. Mobile
         m = b.new_context(viewport={"width": 390, "height": 844}).new_page()
-        m.goto(BASE); m.wait_for_timeout(800)
-        for r in ["", "agente", "campanhas", "clientes", "conversas", "configuracoes/regras", "agencia", "onboarding"]:
-            m.goto(BASE + r); m.wait_for_timeout(400)
+        m.on("pageerror", lambda e: errors.append("mobile: " + str(e)))
+        m.goto(BASE); m.wait_for_timeout(1500)
+        for r in ["", "agente", "campanhas", "campanhas/nova", "automacoes", "clientes", "clientes/lista", "clientes/importar", "conversas", "configuracoes", "configuracoes/envio", "agencia", "onboarding"]:
+            m.goto(BASE + r); m.wait_for_timeout(450)
             check(f"mobile no horizontal overflow: /{r}", not m.evaluate("document.documentElement.scrollWidth > innerWidth + 1"))
-        m.goto(BASE); m.get_by_role("button", name="Abrir menu").click()
-        check("mobile menu opens", m.get_by_role("link", name="Campanhas").is_visible())
-        m.screenshot(path=f"{SHOTS}/06-mobile-menu.png")
+        m.goto(BASE); m.wait_for_timeout(400)
+        nav = m.get_by_role("navigation", name="Navegação")
+        check("mobile bottom navigation", nav.is_visible() and nav.get_by_role("link", name="Nova campanha").is_visible())
+        check("mobile page title readable", m.locator("header h1").inner_text() == "Visão geral")
+        nav.get_by_role("button", name="Mais opções").click(); m.wait_for_timeout(300)
+        check("mobile 'Mais' sheet", m.get_by_role("dialog", name="Mais opções").get_by_role("link", name=re.compile("Automações")).is_visible())
+        m.screenshot(path=f"{SHOTS}/07-mobile-more.png")
+        m.goto(BASE + "automacoes"); m.wait_for_timeout(500)
+        check("mobile weekly calendar", m.get_by_test_id("week").is_visible())
+        m.screenshot(path=f"{SHOTS}/08-mobile-automations.png", full_page=True)
+        m.goto(BASE + "agente"); m.wait_for_timeout(400)
+        mb = m.get_by_label("Mensagem para o agente")
+        mb.fill("Recuperar clientes inativos"); mb.press("Enter"); m.wait_for_timeout(900)
+        check("mobile proposal card", m.get_by_test_id("proposal-card").last.is_visible())
+        check("mobile agent no overflow", not m.evaluate("document.documentElement.scrollWidth > innerWidth + 1"))
+        m.screenshot(path=f"{SHOTS}/09-mobile-agent.png", full_page=True)
         b.close()
 finally:
     srv.terminate()

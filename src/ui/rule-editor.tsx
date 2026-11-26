@@ -25,6 +25,7 @@ function defaultFor(field: SegmentCondition["field"]): SegmentCondition {
     case "ciclo_de_vida": return { field, op: "in", value: ["em_risco"] };
     case "rfm_valor": return { field, op: "gte", value: 4 };
     case "tag": return { field, op: "has", value: "assinante" };
+    case "todos": return { field, op: "all", value: true };
   }
 }
 

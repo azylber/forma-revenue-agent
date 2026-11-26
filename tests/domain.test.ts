@@ -232,3 +232,80 @@ test("automation: assisted by default, automatic only for authorized rules withi
   assert.equal(withOpen.find((d) => d.ruleId === "auto_reativacao")!.action, "ignorar");
   assert.match((runAutomations({ ...base, mode: "assistido" }).find((d) => d.ruleId === "auto_carrinho") as { reason: string }).reason, /desativada|carrinho/);
 });
+
+// ── weekly automations ──
+import { canRunAutomatically, describeAutomation, duePreparations, nextOccurrence, occurrencesBetween, weeklyOverlap, type WeeklyAutomation } from "../src/domain/schedule";
+import { localParts as lp } from "../src/domain/dates";
+import { parseAutomationText } from "../src/agent/demo-interpreter";
+
+const WA: WeeklyAutomation = {
+  id: "a1", name: "Sentimos sua falta", objective: "reativacao", weekday: 1, hour: 10, minute: 0, rule: { match: "all", conditions: [] },
+  audienceName: "Clientes inativos há mais de 30 dias", enabled: true, mode: "assistido", maxCostPerRun: 200, createdAt: "2026-11-01T00:00:00Z",
+};
+
+test("schedule: occurrences use São Paulo local time and are prepared once", () => {
+  const thu = new Date("2026-11-26T18:00:00Z"); // Thursday 15:00 local
+  const next = nextOccurrence(WA, thu);
+  assert.deepEqual([lp(next).weekday, lp(next).hour, lp(next).day], [1, 10, 30]);
+  assert.equal(occurrencesBetween(WA, thu, new Date("2026-12-28T00:00:00Z")).length, 4);
+  assert.equal(duePreparations([WA], [], thu, 3).length, 0, "Monday is outside a 3-day lead window on Thursday");
+  const due = duePreparations([WA], [], thu, 5);
+  assert.equal(due.length, 1);
+  assert.equal(duePreparations([WA], [{ automationId: "a1", occurrenceAt: due[0].occurrenceAt.toISOString() }], thu, 5).length, 0, "idempotent");
+  assert.equal(duePreparations([{ ...WA, enabled: false }], [], thu, 5).length, 0, "paused automations prepare nothing");
+  assert.match(describeAutomation(WA), /^Toda segunda-feira às 10h, preparar para minha aprovação/);
+});
+
+test("schedule: automatic execution needs every safeguard", () => {
+  const base = { automation: { ...WA, mode: "automatico" as const, authorizedAt: "2026-11-02T00:00:00Z" }, workspaceMode: "automatico" as const, emergencyStop: false, templateApproved: true, estimatedCost: 50, perCampaignBudget: 250, remainingMonthlyBudget: 500, eligible: 100 };
+  assert.ok(canRunAutomatically(base).ok);
+  assert.ok(!canRunAutomatically({ ...base, automation: WA }).ok, "assisted rule");
+  assert.ok(!canRunAutomatically({ ...base, workspaceMode: "assistido" }).ok, "workspace not automatic");
+  assert.ok(!canRunAutomatically({ ...base, automation: { ...base.automation, authorizedAt: undefined } }).ok, "not authorized");
+  assert.ok(!canRunAutomatically({ ...base, emergencyStop: true }).ok, "emergency stop");
+  assert.ok(!canRunAutomatically({ ...base, templateApproved: false }).ok, "template pending Meta");
+  assert.ok(!canRunAutomatically({ ...base, estimatedCost: 300 }).ok, "over per-run limit");
+  assert.ok(!canRunAutomatically({ ...base, remainingMonthlyBudget: 10 }).ok, "over monthly budget");
+});
+
+test("schedule: overlap and natural-language parsing", () => {
+  const o = weeklyOverlap([WA, { ...WA, id: "a2", weekday: 3 }, { ...WA, id: "a3", weekday: 4 }], new Map([["a1", ["x", "y"]], ["a2", ["y", "z"]], ["a3", ["y"]]]), 2);
+  assert.equal(o.uniqueReach, 3);
+  assert.equal(o.inMultiple, 1);
+  assert.equal(o.overCap, 1);
+  const r = parseAutomationText("Toda segunda-feira às 10h, preparar uma campanha para clientes que não compram há mais de 30 dias.");
+  assert.equal(r.weekday, 1); assert.equal(r.hour, 10); assert.equal(r.objective, "reativacao"); assert.equal(r.inactiveDays, 30);
+  const v = parseAutomationText("Toda quinta às 18h30 oferta especial para clientes VIP");
+  assert.equal(v.weekday, 4); assert.equal(v.hour, 18); assert.equal(v.minute, 30); assert.equal(v.segmentId, "seg_vip");
+  assert.equal(parseAutomationText("Toda terça, segunda compra para quem comprou uma vez").weekday, 2);
+});
+
+test("import: updating customers never loses consent or opt-out records", () => {
+  const prior: Customer[] = [
+    { id: "p1", name: "Ana", phone: "+5548990001111", consent: "opt_in", consentSource: "checkout_site", consentAt: "2026-01-10", tags: [], createdAt: "2026-01-10" },
+    { id: "p2", name: "Bia", phone: "+5548990002222", consent: "opt_out", consentSource: "whatsapp", optOutAt: "2026-05-01", tags: [], createdAt: "2026-01-10" },
+  ];
+  const r = buildImport([["Cliente", "Telefone Celular", "Valor Total Compras"], ["Ana Lima", "48990001111", "300"], ["Bia", "48990002222", "100"]], autoMapColumns(["Cliente", "Telefone Celular", "Valor Total Compras"]), prior, { now: new Date("2026-11-26T12:00:00Z") });
+  const ana = r.updates.find((c) => c.id === "p1")!;
+  assert.equal(ana.consent, "opt_in");
+  assert.equal(ana.consentSource, "checkout_site");
+  assert.equal(ana.consentAt, "2026-01-10");
+  assert.equal(r.updates.find((c) => c.id === "p2")!.consent, "opt_out");
+});
+
+test("demo workspace: 15k+ customers, 3k+ bought this year, weekly program prepared once for approval", async () => {
+  const { createInitialState, runScheduleCycle } = await import("../src/demo/state");
+  const now = new Date("2026-11-26T22:00:00Z");
+  const s = createInitialState(now);
+  assert.ok(s.customers.length >= 15000);
+  assert.ok(new Set(s.orders.filter((o) => o.date >= "2026-01-01").map((o) => o.customerId)).size >= 3000);
+  assert.ok(s.customers.some((c) => c.consent === "unknown") && s.customers.some((c) => c.consent === "opt_out"), "consent is not assumed");
+  assert.equal(s.automations.length, 5);
+  assert.deepEqual(s.automations.map((a) => a.weekday), [0, 1, 2, 3, 4]);
+  const prepared = s.campaigns.filter((c) => c.automationId && c.status === "aguardando_aprovacao");
+  assert.ok(prepared.length >= 1, "assisted mode prepares for approval");
+  assert.ok(s.campaigns.filter((c) => c.automationId).every((c) => c.status !== "agendada" || c.history.some((h) => /Aprovada/.test(h.note ?? ""))), "nothing scheduled without approval");
+  const again = runScheduleCycle(s, now);
+  assert.equal(again.prepared, 0, "scheduler is idempotent");
+  assert.ok(s.deliveries.every((d) => d.simulated), "demo never sends for real");
+});

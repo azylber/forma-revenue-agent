@@ -1,133 +1,86 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { assembleProposal } from "../../agent/orchestrator";
 import { allowedActions, EDITABLE, STATUS_LABEL, type CampaignAction } from "../../domain/campaigns";
 import { OBJECTIVE_LABEL } from "../../domain/catalog";
 import { formatDateTimePt } from "../../domain/dates";
-import { SYSTEM_SEGMENTS, describeRule } from "../../domain/segments";
+import { describeRule } from "../../domain/segments";
 import { renderMessage } from "../../domain/templates";
-import type { CampaignObjective, CampaignStatus } from "../../domain/types";
-import { addCampaignFromProposal, applyCampaignAction, duplicate, executeSimulatedSend, updateCampaign, workspaceContext } from "../../demo/state";
+import type { CampaignStatus } from "../../domain/types";
+import { applyCampaignAction, executeSimulatedSend, updateCampaign, workspaceContext } from "../../demo/state";
 import { CampaignEditor } from "../campaign-editor";
 import { Funnel } from "../charts";
 import { navigate, useStore } from "../store";
-import { ask, Badge, Button, Callout, Drawer, Empty, fmtBRL, fmtInt, fmtPct, PageHeader, Section, SimTag, Stat, StatusBadge, Tabs } from "../ui";
+import { ask, Badge, Button, Callout, Drawer, Empty, fmtBRL, fmtInt, fmtPct, Menu, PageHeader, Section, SimTag, Stat, StatusBadge, Tabs } from "../ui";
 import { WhatsAppPreview } from "../whatsapp";
 
-type Filter = "todas" | "atencao" | "agendadas" | "concluidas" | "outras";
+type Filter = "atencao" | "agendadas" | "enviadas" | "todas";
 const GROUP: Record<Filter, CampaignStatus[] | null> = {
-  todas: null,
-  atencao: ["rascunho", "aguardando_aprovacao", "aguardando_meta", "pausada"],
+  atencao: ["rascunho", "aguardando_aprovacao", "aguardando_meta", "pausada", "falhou"],
   agendadas: ["agendada", "em_andamento"],
-  concluidas: ["concluida"],
-  outras: ["falhou", "cancelada"],
+  enviadas: ["concluida"],
+  todas: null,
 };
+const ORIGIN: Record<string, string> = { agente: "Agente", automacao: "Automação", usuario: "Você" };
 
 export function CampaignsPage({ id }: { id?: string }) {
-  const { state } = useStore();
-  const [filter, setFilter] = useState<Filter>("todas");
-  const [creating, setCreating] = useState(false);
+  const { state, update, toast } = useStore();
+  const attention = state.campaigns.filter((c) => GROUP.atencao!.includes(c.status)).length;
+  const [filter, setFilter] = useState<Filter>(attention ? "atencao" : "todas");
   if (id) return <CampaignDetail id={id} />;
-  const list = state.campaigns.filter((c) => !GROUP[filter] || GROUP[filter]!.includes(c.status));
+  const list = state.campaigns
+    .filter((c) => !GROUP[filter] || GROUP[filter]!.includes(c.status))
+    .sort((a, b) => (filter === "enviadas" || filter === "todas" ? (b.scheduledAt ?? b.createdAt).localeCompare(a.scheduledAt ?? a.createdAt) : (a.scheduledAt ?? "9").localeCompare(b.scheduledAt ?? "9")));
   const count = (f: Filter) => state.campaigns.filter((c) => !GROUP[f] || GROUP[f]!.includes(c.status)).length;
   return (
-    <div>
-      <PageHeader eyebrow="Campanhas" title="Campanhas" subtitle="Tudo o que o agente propôs, o que você aprovou e os resultados de cada envio." actions={<Button variant="primary" onClick={() => setCreating(true)}>Nova campanha</Button>} />
+    <div className="mx-auto max-w-[1080px]">
+      <PageHeader subtitle="Tudo o que você e o agente prepararam, o que está agendado e os resultados." actions={<><Button icon="calendar" onClick={() => navigate("/automacoes")}>Calendário</Button><Button variant="primary" icon="plus" onClick={() => navigate("/campanhas/nova")}>Nova campanha</Button></>} />
       <Tabs
         value={filter}
         onChange={setFilter}
         tabs={[
-          { id: "todas", label: `Todas · ${count("todas")}` },
           { id: "atencao", label: `Precisam de atenção · ${count("atencao")}` },
           { id: "agendadas", label: `Agendadas · ${count("agendadas")}` },
-          { id: "concluidas", label: `Concluídas · ${count("concluidas")}` },
-          { id: "outras", label: `Canceladas e falhas · ${count("outras")}` },
+          { id: "enviadas", label: `Enviadas · ${count("enviadas")}` },
+          { id: "todas", label: `Todas · ${count("todas")}` },
         ]}
       />
       {list.length === 0 ? (
-        <Empty title="Nenhuma campanha aqui">Peça uma campanha ao agente ou prepare uma a partir das oportunidades da visão geral.</Empty>
+        <Empty title="Nenhuma campanha aqui">Crie uma campanha ou peça uma ao agente.</Empty>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-[13.5px]">
-            <thead>
-              <tr className="border-b border-line text-left text-[12px] text-ink/50">
-                <th className="py-2.5 pr-4 font-normal">Campanha</th>
-                <th className="py-2.5 pr-4 font-normal">Status</th>
-                <th className="py-2.5 pr-4 text-right font-normal">Público</th>
-                <th className="py-2.5 pr-4 text-right font-normal">Resposta</th>
-                <th className="py-2.5 pr-4 text-right font-normal">Receita atribuída</th>
-                <th className="py-2.5 text-right font-normal">Custo est. / real</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((c) => (
-                <tr key={c.id} className="cursor-pointer border-b border-line hover:bg-soft/60" onClick={() => navigate(`/campanhas/${c.id}`)}>
-                  <td className="py-3.5 pr-4">
-                    <a href={`#/campanhas/${c.id}`} className="font-medium hover:underline">{c.name}</a>
-                    <div className="text-[12px] text-ink/50">
-                      {c.createdBy === "agente" ? "Proposta do agente" : c.createdBy === "automacao" ? "Automação" : "Manual"} · {c.scheduledAt ? formatDateTimePt(c.scheduledAt) : "sem data"}
-                    </div>
-                  </td>
-                  <td className="py-3.5 pr-4"><StatusBadge status={c.status} /></td>
-                  <td className="tnum py-3.5 pr-4 text-right">{fmtInt(c.audienceSize)}</td>
-                  <td className="tnum py-3.5 pr-4 text-right">{c.metrics?.delivered ? fmtPct(c.metrics.responded / c.metrics.delivered) : "—"}</td>
-                  <td className="tnum py-3.5 pr-4 text-right">{c.metrics ? <span className="inline-flex items-center gap-1.5">{fmtBRL(c.metrics.attributedRevenue, 0)} <SimTag /></span> : "—"}</td>
-                  <td className="tnum py-3.5 text-right text-ink/70">{fmtBRL(c.estimatedCost)} / {c.actualCost !== undefined ? fmtBRL(c.actualCost) : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card" data-testid="campaign-list">
+          {list.map((c) => (
+            <li key={c.id} className="flex items-center gap-3 px-4 py-3.5 hover:bg-soft/40 sm:px-5">
+              <a href={`#/campanhas/${c.id}`} className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2"><span className="truncate text-[14.5px] font-medium">{c.name}</span><StatusBadge status={c.status} /></div>
+                <div className="mt-0.5 text-[12.5px] text-ink/50">
+                  {ORIGIN[c.createdBy]} · {c.scheduledAt ? formatDateTimePt(c.scheduledAt) : "sem data"} · {fmtInt(c.audienceSize)} clientes
+                </div>
+              </a>
+              <div className="hidden shrink-0 text-right sm:block">
+                {c.metrics ? (
+                  <>
+                    <div className="tnum text-[14px] font-medium">{fmtBRL(c.metrics.attributedRevenue, 0)}</div>
+                    <div className="flex items-center justify-end gap-1 text-[11.5px] text-ink/50">receita <SimTag /></div>
+                  </>
+                ) : (
+                  <>
+                    <div className="tnum text-[14px] font-medium">≈ {fmtBRL(c.estimatedCost)}</div>
+                    <div className="text-[11.5px] text-ink/50">custo estimado</div>
+                  </>
+                )}
+              </div>
+              <Menu
+                items={[
+                  { label: "Abrir", icon: "arrowRight", onClick: () => navigate(`/campanhas/${c.id}`) },
+                  { label: "Duplicar", icon: "copy", onClick: () => navigate(`/campanhas/nova?duplicar=${c.id}`) },
+                  ...(c.status === "agendada" ? [{ label: "Pausar", icon: "pause" as const, onClick: () => { update((s, t) => applyCampaignAction(s, c.id, "pausar", t)); toast("Campanha pausada"); } }] : []),
+                ]}
+              />
+            </li>
+          ))}
+        </ul>
       )}
-      <NewCampaignDrawer open={creating} onClose={() => setCreating(false)} />
     </div>
-  );
-}
-
-function NewCampaignDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { state, stats, now, update, toast } = useStore();
-  const [objective, setObjective] = useState<CampaignObjective | null>(null);
-  const proposal = useMemo(() => {
-    if (!objective) return null;
-    const rule =
-      objective === "reativacao" ? SYSTEM_SEGMENTS[0].rule
-      : objective === "segunda_compra" ? SYSTEM_SEGMENTS[1].rule
-      : objective === "vip" ? SYSTEM_SEGMENTS[2].rule
-      : objective === "carrinho_abandonado" ? { match: "all" as const, conditions: [{ field: "tag" as const, op: "has" as const, value: "carrinho_aberto" }] }
-      : { match: "all" as const, conditions: [{ field: "dias_sem_compra" as const, op: "lte" as const, value: 60 }] };
-    return assembleProposal({ objective, rule, coupon: objective === "segunda_compra" ? "SEGUNDA10" : undefined, rationale: "Campanha criada manualmente." }, workspaceContext(state, stats, now));
-  }, [objective, state, stats, now]);
-  const close = () => { setObjective(null); onClose(); };
-  return (
-    <Drawer open={open} onClose={close} title="Nova campanha" wide>
-      {!proposal ? (
-        <div>
-          <p className="mb-4 text-[14px] text-ink/65">Qual é o objetivo?</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {(Object.keys(OBJECTIVE_LABEL) as CampaignObjective[]).map((o) => (
-              <button key={o} onClick={() => setObjective(o)} className="rounded-lg border border-line bg-card px-4 py-3.5 text-left text-[14px] hover:border-ink/30">{OBJECTIVE_LABEL[o]}</button>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <CampaignEditor
-          initial={proposal}
-          compact
-          approveLabel="Enviar para aprovação"
-          onApprove={(r) => {
-            let id = "";
-            update((s, t) => { const res = addCampaignFromProposal(s, r.proposal, "usuario", t, r.excluded, r.name); id = res.id; return res.state; });
-            toast("Campanha criada · aguardando aprovação");
-            close();
-            setTimeout(() => navigate(`/campanhas/${id}`), 200);
-          }}
-          onDraft={(r) => {
-            update((s, t) => { const res = addCampaignFromProposal(s, r.proposal, "usuario", t, r.excluded, r.name); return updateCampaign(res.state, res.id, { status: "rascunho" }); });
-            toast("Rascunho salvo");
-            close();
-          }}
-        />
-      )}
-    </Drawer>
   );
 }
 
@@ -144,7 +97,7 @@ function CampaignDetail({ id }: { id: string }) {
   const tpl = state.templates.find((t) => t.id === c.templateId);
   const actions = allowedActions(c.status).filter((a) => ACTION_LABEL[a]);
   const sample = state.customers.find((x) => x.consent === "opt_in")!;
-  const preview = renderMessage(c.messageBody, c.variables, sample, stats.get(sample.id), { businessName: state.business.name, coupon: c.coupon, products: state.products, deliveryDay: "na segunda-feira" });
+  const preview = renderMessage(c.messageBody, c.variables, sample, stats.get(sample.id), { businessName: state.business.name, coupon: c.coupon, discountPercent: c.discountPercent, products: state.products, deliveryDay: "na segunda-feira" });
   const m = c.metrics;
 
   const act = (a: CampaignAction) => {
@@ -179,8 +132,8 @@ function CampaignDetail({ id }: { id: string }) {
 
   return (
     <div>
-      <a href="#/campanhas" className="mb-6 inline-block text-[13px] text-ink/55 hover:text-ink">← Campanhas</a>
       <PageHeader
+        back="#/campanhas"
         eyebrow={`${OBJECTIVE_LABEL[c.objective]} · ${c.createdBy === "agente" ? "proposta do agente" : c.createdBy === "automacao" ? "preparada pela automação" : "criada manualmente"}`}
         title={c.name}
         subtitle={<span className="inline-flex flex-wrap items-center gap-2"><StatusBadge status={c.status} /> {c.scheduledAt && <span className="text-[13.5px]">Envio: {formatDateTimePt(c.scheduledAt)}</span>} {c.simulated && <SimTag />}</span>}
@@ -199,7 +152,7 @@ function CampaignDetail({ id }: { id: string }) {
                 {ACTION_LABEL[a]}
               </Button>
             ))}
-            <Button variant="ghost" onClick={() => { update((s, t) => duplicate(s, c.id, t)); toast("Campanha duplicada como rascunho"); navigate("/campanhas"); }}>Duplicar</Button>
+            <Button variant="ghost" icon="copy" onClick={() => navigate(`/campanhas/nova?duplicar=${c.id}`)}>Duplicar</Button>
           </>
         }
       />
@@ -222,7 +175,7 @@ function CampaignDetail({ id }: { id: string }) {
             <Stat label="Opt-outs" value={fmtInt(m.optOuts)} hint="adicionados à supressão" />
             <Stat label="Custo real × estimado" value={fmtBRL(c.actualCost ?? 0)} hint={`estimado ${fmtBRL(c.estimatedCost)}${c.actualCost !== undefined && c.estimatedCost ? ` · ${fmtPct((c.actualCost) / c.estimatedCost, 0)}` : ""}`} />
           </div>
-          <div className="grid gap-10 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
             <Funnel steps={[{ label: "Enviadas", value: m.sent }, { label: "Entregues", value: m.delivered }, { label: "Lidas", value: m.read }, { label: "Responderam", value: m.responded }, { label: "Compraram", value: m.conversions }]} />
             <div className="text-[13px] text-ink/65">
               <div className="flex justify-between border-b border-line py-2"><span>Falhas de entrega</span><span className="tnum">{fmtInt(m.failed)}</span></div>
@@ -235,7 +188,7 @@ function CampaignDetail({ id }: { id: string }) {
         </Section>
       )}
 
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div>
           <Section title="Detalhes">
             <dl className="grid grid-cols-[140px_1fr] gap-y-3 text-[13.5px]">
@@ -258,7 +211,7 @@ function CampaignDetail({ id }: { id: string }) {
         </div>
         <div>
           <div className="mb-3 text-[12.5px] text-ink/55">Prévia</div>
-          <WhatsAppPreview business={state.business.name} text={preview} template={tpl} />
+          <WhatsAppPreview business={state.business.name} text={preview} template={tpl} media={c.media} />
         </div>
       </div>
 
@@ -267,10 +220,10 @@ function CampaignDetail({ id }: { id: string }) {
           <CampaignEditor
             compact
             approveLabel="Salvar alterações"
-            initial={{ ...assembleProposal({ objective: c.objective, rule: c.segment, coupon: c.coupon, scheduledAt: c.scheduledAt ? new Date(c.scheduledAt) : undefined, manuallyExcluded: new Set(c.excludedCustomerIds), messageOverride: { body: c.messageBody, variables: c.variables } }, workspaceContext(state, stats, now)), excludedIds: c.excludedCustomerIds, nameOverride: c.name }}
+            initial={{ ...assembleProposal({ objective: c.objective, rule: c.segment, coupon: c.coupon, scheduledAt: c.scheduledAt ? new Date(c.scheduledAt) : undefined, manuallyExcluded: new Set(c.excludedCustomerIds), messageOverride: { body: c.messageBody, variables: c.variables }, templateId: c.templateId, discountPercent: c.discountPercent }, workspaceContext(state, stats, now)), excludedIds: c.excludedCustomerIds, nameOverride: c.name }}
             onApprove={(r) => {
               update((s, t) => {
-                let st = updateCampaign(s, c.id, { name: r.name, segment: r.proposal.rule, messageBody: r.proposal.messageBody, variables: r.proposal.variables, coupon: r.proposal.coupon, scheduledAt: r.proposal.scheduledAt, excludedCustomerIds: r.excluded, estimatedCost: r.proposal.estimatedCost, audienceSize: r.proposal.eligibleIds.length });
+                let st = updateCampaign(s, c.id, { name: r.name, segment: r.proposal.rule, messageBody: r.proposal.messageBody, variables: r.proposal.variables, coupon: r.proposal.coupon, discountPercent: r.proposal.discountPercent, scheduledAt: r.proposal.scheduledAt, excludedCustomerIds: r.excluded, estimatedCost: r.proposal.estimatedCost, audienceSize: r.proposal.eligibleIds.length });
                 if (r.proposal.requiresNewTemplate) {
                   const t2 = { ...r.proposal.template, id: `tpl_${c.id}_${t.getTime()}`, name: `${r.proposal.template.name.replace(/_v\d+$/, "")}_${c.id.slice(4)}`, status: "nao_enviado" as const, body: r.proposal.messageBody, variables: r.proposal.variables };
                   st = updateCampaign({ ...st, templates: [...st.templates, t2] }, c.id, { templateId: t2.id });

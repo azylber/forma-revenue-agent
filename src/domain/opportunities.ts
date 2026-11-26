@@ -30,6 +30,14 @@ const BENCHMARK: Record<CampaignObjective, [number, number]> = {
   carrinho_abandonado: [0.1, 0.2],
 };
 
+/** Estimated (never confirmed) revenue range for messaging `eligibleIds` with this objective. */
+export function estimatePotential(objective: CampaignObjective, eligibleIds: string[], stats: Map<string, CustomerStats>) {
+  const tickets = eligibleIds.map((id) => stats.get(id)?.avgOrderValue ?? 0).filter((v) => v > 0);
+  const avg = tickets.length ? tickets.reduce((a, b) => a + b, 0) / tickets.length : 0;
+  const [lo, hi] = BENCHMARK[objective];
+  return { low: Math.round(eligibleIds.length * lo * avg), high: Math.round(eligibleIds.length * hi * avg) };
+}
+
 export function findOpportunities(
   customers: Customer[],
   stats: Map<string, CustomerStats>,

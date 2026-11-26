@@ -13,12 +13,12 @@ export interface SimulationProfile {
 }
 
 export const SIM_PROFILES: Record<CampaignObjective, SimulationProfile> = {
-  reativacao: { deliveryRate: 0.965, readRate: 0.78, responseRate: 0.16, optOutRate: 0.018, conversionRate: 0.075 },
-  segunda_compra: { deliveryRate: 0.97, readRate: 0.82, responseRate: 0.19, optOutRate: 0.012, conversionRate: 0.11 },
-  vip: { deliveryRate: 0.98, readRate: 0.88, responseRate: 0.27, optOutRate: 0.006, conversionRate: 0.16 },
-  recomendacao: { deliveryRate: 0.97, readRate: 0.8, responseRate: 0.14, optOutRate: 0.012, conversionRate: 0.08 },
-  cardapio_semana: { deliveryRate: 0.97, readRate: 0.84, responseRate: 0.17, optOutRate: 0.01, conversionRate: 0.12 },
-  carrinho_abandonado: { deliveryRate: 0.97, readRate: 0.86, responseRate: 0.22, optOutRate: 0.008, conversionRate: 0.18 },
+  reativacao: { deliveryRate: 0.965, readRate: 0.78, responseRate: 0.16, optOutRate: 0.018, conversionRate: 0.04 },
+  segunda_compra: { deliveryRate: 0.97, readRate: 0.82, responseRate: 0.19, optOutRate: 0.012, conversionRate: 0.06 },
+  vip: { deliveryRate: 0.98, readRate: 0.88, responseRate: 0.27, optOutRate: 0.006, conversionRate: 0.09 },
+  recomendacao: { deliveryRate: 0.97, readRate: 0.8, responseRate: 0.14, optOutRate: 0.012, conversionRate: 0.045 },
+  cardapio_semana: { deliveryRate: 0.97, readRate: 0.84, responseRate: 0.17, optOutRate: 0.01, conversionRate: 0.07 },
+  carrinho_abandonado: { deliveryRate: 0.97, readRate: 0.86, responseRate: 0.22, optOutRate: 0.008, conversionRate: 0.12 },
 };
 
 const FAILURES = ["Número sem WhatsApp", "Usuário bloqueou mensagens comerciais", "Limite de mensagens de marketing do usuário (Meta)"];

@@ -1,7 +1,7 @@
 // Turns a natural-language instruction into a validated, fully deterministic campaign proposal.
 // Flow: provider.interpret -> zod validation -> controlled functions (audience, eligibility, template,
 // schedule, cost, budget). The model never executes anything.
-import { OBJECTIVE_LABEL, fromNamed, templateFor } from "../domain/catalog";
+import { CAMPAIGN_NAME, fromNamed, templateFor } from "../domain/catalog";
 import { estimateCost, META_RATES_BRL } from "../domain/costs";
 import { addDays, fromLocal, localParts } from "../domain/dates";
 import { checkBudget, checkEligibility, nextAllowedSlot } from "../domain/eligibility";
@@ -31,6 +31,8 @@ export interface WorkspaceContext {
 export type AgentReply =
   | { kind: "proposta"; text: string; proposal: CampaignProposal; usage: LlmUsage }
   | { kind: "oportunidades"; text: string; opportunities: Opportunity[]; usage: LlmUsage }
+  | { kind: "ajuste"; text: string; proposal: CampaignProposal; changes: string[]; usage: LlmUsage }
+  | { kind: "plano" | "resumo"; text: string; usage: LlmUsage }
   | { kind: "pergunta"; text: string; usage: LlmUsage }
   | { kind: "erro"; text: string; usage?: LlmUsage };
 
@@ -47,17 +49,23 @@ export interface CampaignProposal {
   messageBody: string;
   variables: TemplateVariable[];
   coupon?: string;
+  discountPercent?: number;
   scheduledAt: string;
   scheduleNote?: string;
   estimatedCost: number;
-  budget: { ok: boolean; problems: string[] };
+  budget: { ok: boolean; problems: string[]; remainingMonthly: number };
   warnings: string[];
 }
 
-export async function handleInstruction(message: string, provider: LlmProvider, system: string, ctx: WorkspaceContext): Promise<AgentReply> {
+export function proposalContext(p: CampaignProposal): string {
+  const at = localParts(new Date(p.scheduledAt));
+  return `[Proposta atual: objetivo=${p.objective}; público=${describeRule(p.rule)}; desconto=${p.discountPercent ?? "nenhum"}; cupom=${p.coupon ?? "nenhum"}; envio=${at.day}/${at.m + 1} ${at.hour}h]`;
+}
+
+export async function handleInstruction(message: string, provider: LlmProvider, system: string, ctx: WorkspaceContext, current?: { proposal: CampaignProposal; excludedIds?: string[] }): Promise<AgentReply> {
   let raw: { json: string; usage: LlmUsage };
   try {
-    raw = await provider.interpret(system, message);
+    raw = await provider.interpret(system, current ? `${message}\n\n${proposalContext(current.proposal)}` : message);
   } catch (e) {
     return { kind: "erro", text: `Não consegui falar com o provedor de IA (${(e as Error).message}). Nada foi alterado.` };
   }
@@ -79,6 +87,14 @@ export async function handleInstruction(message: string, provider: LlmProvider, 
   }
   const intent = parsed.data;
   if (intent.kind === "esclarecer") return { kind: "pergunta", text: intent.question, usage: raw.usage };
+  if (intent.kind === "planejar_semana") return { kind: "plano", text: "", usage: raw.usage };
+  if (intent.kind === "resumo_desempenho") return { kind: "resumo", text: "", usage: raw.usage };
+  if (intent.kind === "ajustar_proposta") {
+    if (!current) return { kind: "pergunta", text: "Ainda não há uma proposta aberta nesta conversa. O que você gostaria de fazer?", usage: raw.usage };
+    const { proposal, changes } = adjustProposal(current.proposal, intent, ctx, current.excludedIds);
+    const text = changes.length ? `Atualizei a proposta: ${changes.join(", ")}.` : "Não encontrei nada para mudar na proposta.";
+    return { kind: "ajuste", text, proposal, changes, usage: raw.usage };
+  }
   if (intent.kind === "listar_oportunidades") {
     const ops = findOpportunities(ctx.customers, ctx.stats, ctx.products, eligCtx(ctx));
     return {
@@ -89,8 +105,11 @@ export async function handleInstruction(message: string, provider: LlmProvider, 
     };
   }
   const proposal = buildProposal(intent, ctx);
+  const n = proposal.eligibleIds.length;
   const text = proposal.audienceSize
-    ? `Preparei uma proposta: ${proposal.eligibleIds.length} clientes podem receber a mensagem (${proposal.audienceSize - proposal.eligibleIds.length} ficaram de fora por regras de consentimento e frequência). Revise e aprove quando quiser.`
+    ? n
+      ? `Encontrei ${n.toLocaleString("pt-BR")} clientes elegíveis e preparei uma campanha para você.`
+      : "Encontrei clientes com esse perfil, mas nenhum pode receber agora por regras de consentimento ou frequência."
     : "Não encontrei clientes com esse perfil. Ajuste os critérios do público abaixo.";
   return { kind: "proposta", text, proposal, usage: raw.usage };
 }
@@ -128,6 +147,60 @@ export function ruleFromIntent(objective: CampaignObjective, a: z.infer<typeof A
   return { match: "all", conditions: conds };
 }
 
+/** Applies a follow-up instruction to the proposal on screen. Same deterministic pipeline, same checks. */
+export function adjustProposal(
+  cur: CampaignProposal,
+  a: { audience?: z.infer<typeof AudienceSpec>; schedule?: Parameters<typeof suggestSchedule>[0]; coupon?: string; discountPercent?: number },
+  ctx: WorkspaceContext,
+  excludedIds: string[] = [],
+): { proposal: CampaignProposal; changes: string[] } {
+  const changes: string[] = [];
+  let rule = cur.rule;
+  if (a.audience && Object.keys(a.audience).length) {
+    const conds = cur.rule.conditions.filter((c) => {
+      if (a.audience!.inactiveDaysMin && c.field === "dias_sem_compra" && c.op === "gte") return false;
+      if (a.audience!.categories && c.field === "categoria_preferida") return false;
+      return true;
+    });
+    if (a.audience.inactiveDaysMin) conds.push({ field: "dias_sem_compra", op: "gte", value: a.audience.inactiveDaysMin });
+    if (a.audience.categories?.length) conds.push({ field: "categoria_preferida", op: "in", value: a.audience.categories });
+    rule = { ...cur.rule, conditions: conds };
+    changes.push(`público ${describeRule(rule).toLowerCase()}`);
+  }
+  let discountPercent = cur.discountPercent;
+  let coupon = cur.coupon;
+  if (a.discountPercent && a.discountPercent !== cur.discountPercent) {
+    discountPercent = a.discountPercent;
+    const auto = !coupon || coupon === defaultCoupon(cur.objective, cur.discountPercent) || coupon === defaultCoupon(cur.objective);
+    if (auto && !a.coupon) coupon = defaultCoupon(cur.objective, discountPercent);
+    changes.push(`desconto de ${discountPercent}%${coupon && coupon !== cur.coupon ? ` (cupom ${coupon})` : ""}`);
+  }
+  if (a.coupon && a.coupon !== coupon) {
+    coupon = a.coupon;
+    changes.push(`cupom ${coupon}`);
+  }
+  let scheduledAt: Date | undefined = new Date(cur.scheduledAt);
+  if (a.schedule && Object.keys(a.schedule).length) {
+    const prev = localParts(new Date(cur.scheduledAt));
+    const s = suggestSchedule({ ...a.schedule, hour: a.schedule.hour ?? prev.hour, minute: a.schedule.hour !== undefined ? a.schedule.minute : prev.minute }, ctx.rules, ctx.now);
+    scheduledAt = s.at;
+    const p = localParts(s.at);
+    changes.push(`envio ${a.schedule.relativeDays === 1 ? "amanhã" : a.schedule.relativeDays === 0 ? "hoje" : `${p.day.toString().padStart(2, "0")}/${(p.m + 1).toString().padStart(2, "0")}`} às ${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`);
+    if (s.note) changes.push("ajustado ao horário de silêncio");
+  }
+  // Keep text the owner edited; otherwise let the catalog pick the best approved template for the new offer.
+  const edited = needsNewTemplate(cur.messageBody, cur.template);
+  const proposal = assembleProposal(
+    {
+      objective: cur.objective, rule, coupon, discountPercent, scheduledAt, rationale: cur.rationale,
+      manuallyExcluded: new Set(excludedIds),
+      ...(edited ? { templateId: cur.template.id, messageOverride: { body: cur.messageBody, variables: cur.variables } } : {}),
+    },
+    ctx,
+  );
+  return { proposal: { ...proposal, name: cur.name }, changes };
+}
+
 export function suggestSchedule(s: { weekday?: number; relativeDays?: number; hour?: number; minute?: number } | undefined, rules: SendingRules, now: Date): { at: Date; note?: string } {
   const p = localParts(now);
   let dayOffset = 1; // default: tomorrow
@@ -149,7 +222,7 @@ export function buildProposal(intent: AgentIntent & { kind: "propor_campanha" },
   return assembleProposal({
     objective: intent.objective,
     rule,
-    coupon: intent.coupon ?? (needsCoupon(intent.objective) || intent.discountPercent ? defaultCoupon(intent.objective) : undefined),
+    coupon: intent.coupon ?? (needsCoupon(intent.objective) || intent.discountPercent ? defaultCoupon(intent.objective, intent.discountPercent) : undefined),
     discountPercent: intent.discountPercent,
     schedule: intent.schedule,
     messageDraft: intent.messageDraft,
@@ -158,15 +231,19 @@ export function buildProposal(intent: AgentIntent & { kind: "propor_campanha" },
 }
 
 const needsCoupon = (o: CampaignObjective) => o === "segunda_compra";
-const defaultCoupon = (o: CampaignObjective) => (o === "segunda_compra" ? "SEGUNDA10" : o === "reativacao" ? "VOLTA10" : "LEVE10");
+export const COUPON_PREFIX: Record<CampaignObjective, string> = { segunda_compra: "SEGUNDA", reativacao: "VOLTA", vip: "VIP", cardapio_semana: "SEMANA", recomendacao: "PROVE", carrinho_abandonado: "LEVE" };
+export const defaultCoupon = (o: CampaignObjective, pct?: number) =>
+  pct && pct !== 10 ? `${COUPON_PREFIX[o]}${pct}` : o === "segunda_compra" ? "SEGUNDA10" : o === "reativacao" ? "VOLTA10" : "LEVE10";
 
 export function assembleProposal(
-  p: { objective: CampaignObjective; rule: SegmentRule; coupon?: string; discountPercent?: number; schedule?: Parameters<typeof suggestSchedule>[0]; scheduledAt?: Date; messageDraft?: string; rationale?: string; manuallyExcluded?: Set<string>; messageOverride?: { body: string; variables: TemplateVariable[] } },
+  p: { objective: CampaignObjective; rule: SegmentRule; coupon?: string; discountPercent?: number; schedule?: Parameters<typeof suggestSchedule>[0]; scheduledAt?: Date; messageDraft?: string; rationale?: string; manuallyExcluded?: Set<string>; messageOverride?: { body: string; variables: TemplateVariable[] }; templateId?: string },
   ctx: WorkspaceContext,
 ): CampaignProposal {
   const audience = evaluateSegment(p.rule, ctx.customers, ctx.stats);
   const elig = checkEligibility({ audience, ...eligCtx(ctx), manuallyExcluded: p.manuallyExcluded });
-  const template = templateFor(p.objective, Boolean(p.coupon), ctx.templates);
+  const template =
+    (p.templateId ? ctx.templates.find((t) => t.id === p.templateId) : undefined) ??
+    templateFor(p.objective, Boolean(p.coupon), ctx.templates, Boolean(p.discountPercent) && !p.messageOverride);
   const warnings: string[] = [];
 
   let body = template.body;
@@ -183,8 +260,9 @@ export function assembleProposal(
       variables = named.variables;
     }
   }
-  if (p.discountPercent && p.discountPercent !== 10 && body.includes("10%")) {
-    body = body.replace("10%", `${p.discountPercent}%`);
+  if (p.discountPercent && !variables.includes("desconto") && /\b\d{1,2}%/.test(body)) {
+    // Fixed-text templates: changing the number changes the approved text, so Meta must approve it again.
+    body = body.replace(/\b\d{1,2}%/, `${p.discountPercent}%`);
   }
   if (variables.includes("cupom") && !p.coupon) warnings.push("A mensagem usa {{cupom}}, mas nenhum cupom foi definido.");
   const check = validateTemplateBody(body, variables, template.footer);
@@ -204,7 +282,7 @@ export function assembleProposal(
 
   return {
     objective: p.objective,
-    name: OBJECTIVE_LABEL[p.objective],
+    name: CAMPAIGN_NAME[p.objective],
     rationale: p.rationale ?? `Público definido por: ${describeRule(p.rule)}.`,
     rule: p.rule,
     audienceSize: audience.length,
@@ -215,6 +293,7 @@ export function assembleProposal(
     messageBody: body,
     variables,
     coupon: p.coupon,
+    discountPercent: p.discountPercent ?? (variables.includes("desconto") ? 10 : undefined),
     scheduledAt: sched.at.toISOString(),
     scheduleNote: sched.note,
     estimatedCost,
@@ -237,6 +316,7 @@ export function proposalToCampaign(pr: CampaignProposal, id: string, createdBy: 
     messageBody: pr.messageBody,
     variables: pr.variables,
     coupon: pr.coupon,
+    discountPercent: pr.discountPercent,
     scheduledAt: pr.scheduledAt,
     estimatedCost: pr.estimatedCost,
     audienceSize: pr.eligibleIds.length,

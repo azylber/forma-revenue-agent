@@ -62,9 +62,45 @@ test("every example instruction yields a valid, deterministic proposal", async (
   if (r5.kind === "proposta") for (const id of r5.proposal.eligibleIds) assert.ok(ctx.stats.get(id)!.preferredCategories.includes("frango"));
 });
 
-test("a discount different from the approved template requires Meta approval", async () => {
-  const r = await handleInstruction("Recuperar inativos com 15% de desconto", demo, "", ctx);
+test("discounts use the approved template with a discount variable when one exists", async () => {
+  const r = await handleInstruction("Quero mandar 15% de desconto para quem não compra há mais de 30 dias.", demo, "", ctx);
+  assert.ok(r.kind === "proposta");
+  if (r.kind !== "proposta") return;
+  assert.equal(r.proposal.requiresNewTemplate, false);
+  assert.equal(r.proposal.discountPercent, 15);
+  assert.equal(r.proposal.coupon, "VOLTA15");
+  assert.ok(r.proposal.variables.includes("desconto"));
+  assert.match(r.text, /^Encontrei [\d.]+ clientes elegíveis e preparei uma campanha/);
+});
+
+test("a discount different from a fixed-text approved template requires Meta approval", async () => {
+  const r = await handleInstruction("Segunda compra dos clientes novos com 15% de desconto", demo, "", ctx);
   assert.ok(r.kind === "proposta" && r.proposal.requiresNewTemplate && r.proposal.messageBody.includes("15%"));
+});
+
+test("follow-up instructions update the open proposal instead of creating another", async () => {
+  const first = await handleInstruction("Quero mandar 15% de desconto para quem não compra há mais de 30 dias.", demo, "", ctx);
+  assert.ok(first.kind === "proposta");
+  if (first.kind !== "proposta") return;
+  const r = await handleInstruction("Muda para 20% e manda amanhã", demo, "", ctx, { proposal: first.proposal });
+  assert.equal(r.kind, "ajuste");
+  if (r.kind !== "ajuste") return;
+  assert.equal(r.proposal.discountPercent, 20);
+  assert.equal(r.proposal.coupon, "VOLTA20");
+  assert.equal(r.proposal.objective, "reativacao");
+  assert.deepEqual(r.proposal.rule, first.proposal.rule);
+  const before = localParts(new Date(first.proposal.scheduledAt));
+  const after = localParts(new Date(r.proposal.scheduledAt));
+  const tomorrow = localParts(new Date(NOW.getTime() + 86_400_000));
+  assert.equal(after.day, tomorrow.day);
+  assert.equal(after.hour, before.hour);
+  assert.ok(r.changes.length >= 2);
+  // without an open proposal the same sentence is not turned into a new campaign
+  assert.notEqual((await handleInstruction("Muda para 20% e manda amanhã", demo, "", ctx)).kind, "proposta");
+  // a new, explicit request starts a new proposal even when one is open
+  assert.equal((await handleInstruction("Quero incentivar a segunda compra dos clientes novos.", demo, "", ctx, { proposal: first.proposal })).kind, "proposta");
+  assert.equal(interpretOffline("Planejar minha semana").kind, "planejar_semana");
+  assert.equal(interpretOffline("Como está meu negócio?").kind, "resumo_desempenho");
 });
 
 test("malicious or malformed model output is rejected before anything runs", async () => {

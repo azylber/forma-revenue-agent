@@ -2,19 +2,20 @@
 // localStorage. In production the same actions map to server routes backed by Supabase.
 import { assembleProposal, proposalToCampaign, type CampaignProposal, type WorkspaceContext } from "../agent/orchestrator";
 import { attributeOrders } from "../domain/attribution";
-import { DEFAULT_AUTOMATIONS, runAutomations, type AutomationRule } from "../domain/automation";
 import { duplicateCampaign, planDeliveries, summarize, transition, type CampaignAction } from "../domain/campaigns";
 import { actualCost, META_RATES_BRL } from "../domain/costs";
 import { addDays } from "../domain/dates";
-import { checkEligibility, DEFAULT_RULES } from "../domain/eligibility";
+import { checkEligibility, DEFAULT_RULES, nextAllowedSlot } from "../domain/eligibility";
 import { findOpportunities } from "../domain/opportunities";
-import { evaluateSegment, SYSTEM_SEGMENTS } from "../domain/segments";
+import { evaluateSegment } from "../domain/segments";
 import { simulateSend } from "../domain/simulate";
 import { computeStats } from "../domain/stats";
 import { needsNewTemplate, renderMessage } from "../domain/templates";
 import type { Campaign, Customer, CustomerStats, DeliveryRecord, MessageTemplate, Order, Product, Segment, SendingRules } from "../domain/types";
 import { isOptOut } from "../domain/optout";
-import { DEMO_BUSINESS, generateDemoData } from "./seed";
+import { canRunAutomatically, describeAutomation, duePreparations, occurrencesBetween, type WeeklyAutomation } from "../domain/schedule";
+import { segmentById } from "../domain/segments";
+import { DEMO_BUSINESS, demoBase } from "./seed";
 
 export interface ConvMessage { id: string; dir: "in" | "out"; text: string; at: string; by: "cliente" | "campanha" | "humano" | "agente" }
 export interface Conversation {
@@ -35,16 +36,41 @@ export interface ChatEntry {
   text: string;
   at: string;
   proposal?: CampaignProposal;
+  /** Owner edits on top of the proposal (manual exclusions, campaign name). */
+  excludedIds?: string[];
+  nameOverride?: string;
+  /** Increments each time a follow-up or edit updates the proposal in place. */
+  revision?: number;
+  changes?: string[];
   opportunities?: ReturnType<typeof findOpportunities>;
+  /** Structured replies computed from workspace data (no free text from a model). */
+  card?: "plano" | "resumo";
   campaignId?: string; // set once the proposal is turned into a campaign
+  voice?: boolean;
 }
+export interface AgentThread { id: string; title: string; createdAt: string; updatedAt: string; entries: ChatEntry[] }
+export interface ImportRecord { id: string; at: string; fileName: string; source: string; created: number; updated: number; skipped: number; warnings: number; by: string }
 export interface TeamMember { id: string; name: string; email: string; role: "owner" | "admin" | "operator" | "viewer" }
 
+export interface Business {
+  name: string;
+  industry: string;
+  city: string;
+  objectives: string[];
+  brandVoice: string;
+  ownerName: string;
+  /** Small data-URL logo uploaded by the owner (optional). */
+  logo?: string;
+  /** Accent color used across the workspace. */
+  brandColor: string;
+  salesSystem: string;
+}
+
 export interface DemoState {
-  version: 3;
+  version: 4;
   createdAt: string;
   onboardingDone: boolean;
-  business: { name: string; industry: string; city: string; objectives: string[]; brandVoice: string };
+  business: Business;
   customers: Customer[];
   orders: Order[];
   products: Product[];
@@ -54,9 +80,13 @@ export interface DemoState {
   segments: Segment[];
   suppressed: string[];
   rules: SendingRules;
-  automations: AutomationRule[];
+  automations: WeeklyAutomation[];
   conversations: Conversation[];
-  chat: ChatEntry[];
+  threads: AgentThread[];
+  activeThreadId?: string;
+  imports: ImportRecord[];
+  dataUpdatedAt: string;
+  testNumbers: { phone: string; label: string }[];
   audit: AuditEntry[];
   aiProvider: "demo" | "openai" | "anthropic";
   team: TeamMember[];
@@ -64,6 +94,7 @@ export interface DemoState {
 }
 
 export const ME = "Adriano (proprietário)";
+export const DEFAULT_BRAND = "#4f6f52";
 
 const uid = (s: DemoState, p: string) => `${p}${(s.seq + 1).toString(36)}`;
 
@@ -101,11 +132,25 @@ function log(s: DemoState, action: string, detail?: string, actor = ME, at = new
 }
 
 // ───────────────────────── initial state ─────────────────────────
+/** Illustrative weekly schedule for the demo workspace. Configurable examples, not fixed business rules. */
+export function demoAutomations(createdAt: string): WeeklyAutomation[] {
+  const rule = (id: string) => segmentById(id)!.rule;
+  const base = { enabled: true, mode: "assistido" as const, minute: 0, hour: 10, createdAt, maxCostPerRun: 600 };
+  return [
+    { ...base, id: "aut_dom", name: "Cardápio da semana", objective: "cardapio_semana", weekday: 0, segmentId: "seg_recorrentes", rule: rule("seg_recorrentes"), audienceName: "Clientes recorrentes" },
+    { ...base, id: "aut_seg", name: "Sentimos sua falta", objective: "reativacao", weekday: 1, segmentId: "seg_inativos_30", rule: rule("seg_inativos_30"), audienceName: "Clientes inativos há mais de 30 dias", coupon: "VOLTA10" },
+    { ...base, id: "aut_ter", name: "Segunda compra", objective: "segunda_compra", weekday: 2, segmentId: "seg_uma_compra", rule: rule("seg_uma_compra"), audienceName: "Clientes que compraram uma única vez", coupon: "SEGUNDA10" },
+    { ...base, id: "aut_qua", name: "Recomendações personalizadas", objective: "recomendacao", weekday: 3, segmentId: "seg_preferencias", rule: rule("seg_preferencias"), audienceName: "Clientes segmentados por preferências" },
+    { ...base, id: "aut_qui", name: "Oferta especial", objective: "vip", weekday: 4, segmentId: "seg_vip", rule: rule("seg_vip"), audienceName: "Clientes VIP" },
+  ];
+}
+
 export function createInitialState(now: Date): DemoState {
-  const data = generateDemoData(now);
+  const createdAt = now.toISOString();
+  const data = demoBase(createdAt);
   let s: DemoState = {
-    version: 3,
-    createdAt: now.toISOString(),
+    version: 4,
+    createdAt,
     onboardingDone: true,
     business: {
       name: DEMO_BUSINESS.name,
@@ -113,16 +158,23 @@ export function createInitialState(now: Date): DemoState {
       city: DEMO_BUSINESS.city,
       objectives: ["Recuperar clientes inativos", "Aumentar a recorrência", "Divulgar o cardápio da semana"],
       brandVoice: "Próxima, acolhedora e direta. Trata o cliente pelo primeiro nome, sem exageros nem promessas de saúde. Emojis com moderação.",
+      ownerName: "Adriano",
+      brandColor: DEFAULT_BRAND,
+      salesSystem: "Consumer",
     },
     ...data,
     campaigns: [],
     deliveries: [],
     segments: [],
     suppressed: data.customers.filter((c) => c.consent === "opt_out").map((c) => c.phone),
-    rules: { ...DEFAULT_RULES },
-    automations: DEFAULT_AUTOMATIONS.map((a) => ({ ...a })),
+    // This business sends Sunday to Thursday and runs a larger weekly program than the conservative defaults.
+    rules: { ...DEFAULT_RULES, allowSunday: true, monthlyBudget: 6000, perCampaignBudget: 600, frequencyCap: { maxPerWindow: 3, windowDays: 7 } },
+    automations: demoAutomations(createdAt),
     conversations: [],
-    chat: [],
+    threads: [],
+    imports: [],
+    dataUpdatedAt: addDays(now, -2).toISOString(),
+    testNumbers: [{ phone: "+5548900000001", label: "Adriano (celular de teste)" }],
     audit: [],
     aiProvider: "demo",
     team: [
@@ -132,27 +184,36 @@ export function createInitialState(now: Date): DemoState {
     ],
     seq: 0,
   };
-  // Past campaigns (simulated) so the dashboard has history.
-  const past: { objective: Campaign["objective"]; daysAgo: number; segId?: string; coupon?: string }[] = [
-    { objective: "reativacao", daysAgo: 49, coupon: undefined },
-    { objective: "cardapio_semana", daysAgo: 28 },
-    { objective: "segunda_compra", daysAgo: 14, coupon: "SEGUNDA10" },
+  s.imports = [{
+    id: "imp_inicial", at: s.dataUpdatedAt, fileName: "consumer-clientes-e-vendas.xlsx", source: "Consumer (Excel)",
+    created: data.customers.length, updated: 0, skipped: 0, warnings: data.customers.filter((c) => c.consent === "unknown").length, by: ME,
+  }];
+  // Earlier one-off campaigns (simulated) so results have some history.
+  const past: { objective: Campaign["objective"]; daysAgo: number; segId: string; coupon?: string }[] = [
+    { objective: "reativacao", daysAgo: 45, segId: "seg_inativos_30", coupon: undefined },
+    { objective: "segunda_compra", daysAgo: 24, segId: "seg_uma_compra", coupon: "SEGUNDA10" },
   ];
   for (const p of past) {
     const at = addDays(now, -p.daysAgo);
     const stats = statsFor(s, at);
-    const ctx = workspaceContext(s, stats, at);
-    const rule =
-      p.objective === "reativacao" ? SYSTEM_SEGMENTS[0].rule
-      : p.objective === "segunda_compra" ? SYSTEM_SEGMENTS[1].rule
-      : { match: "all" as const, conditions: [{ field: "dias_sem_compra" as const, op: "lte" as const, value: 45 }] };
-    const pr = assembleProposal({ objective: p.objective, rule, coupon: p.coupon, scheduledAt: at }, ctx);
+    const pr = assembleProposal({ objective: p.objective, rule: segmentById(p.segId)!.rule, coupon: p.coupon, scheduledAt: at }, workspaceContext(s, stats, at));
     const id = uid(s, "cmp_");
     s = { ...s, seq: s.seq + 1 };
     let c = proposalToCampaign(pr, id, "agente", addDays(at, -1), true);
     c = { ...c, history: [{ at: addDays(at, -1).toISOString(), status: "aguardando_aprovacao", note: "Proposta criada pelo agente" }, { at: addDays(at, -1).toISOString(), status: "agendada", note: "Aprovada por Adriano" }] };
-    s = { ...s, campaigns: [...s.campaigns, c] };
+    s = { ...s, campaigns: [c, ...s.campaigns] };
     s = executeSimulatedSend(s, id, at, stats);
+  }
+  // The weekly program already ran during the last 7 days (simulated, approved by the owner).
+  const weekAgo = addDays(now, -7);
+  const occ = s.automations.flatMap((a) => occurrencesBetween(a, weekAgo, now).map((o) => ({ a, o }))).sort((x, y) => x.o.getTime() - y.o.getTime());
+  for (const { a, o } of occ) {
+    const prepAt = addDays(o, -1);
+    const stats = statsFor(s, prepAt);
+    s = prepareAutomationCampaign(s, a, o, prepAt, stats).state;
+    const id = s.campaigns.find((c) => c.automationId === a.id && c.occurrenceAt === o.toISOString())!.id;
+    s = applyCampaignAction(s, id, "aprovar", addDays(prepAt, 0.2), "Aprovada por Adriano");
+    s = executeSimulatedSend(s, id, o, stats);
   }
   // A few organic inbound messages (not tied to campaigns)
   const organic: [number, string, number][] = [
@@ -164,9 +225,11 @@ export function createInitialState(now: Date): DemoState {
     const cust = s.customers.filter((c) => c.consent === "opt_in")[idx * 11];
     s = receiveMessage(s, cust.id, text, new Date(now.getTime() - hoursAgoFrac * 10 * 3_600_000), { escalate: /errado|cancelar/.test(text) });
   }
-  // Older threads were already handled by the team: only the last 48h stay unread.
-  const cutoff = now.getTime() - 48 * 3_600_000;
-  s = { ...s, conversations: s.conversations.map((c) => (new Date(c.lastInboundAt ?? 0).getTime() < cutoff ? { ...c, unread: 0 } : c)) };
+  // The team already handled most threads: only the few most recent stay unread.
+  const keep = new Set([...s.conversations].sort((a, b) => (b.lastInboundAt ?? "").localeCompare(a.lastInboundAt ?? "")).slice(0, 6).map((c) => c.id));
+  s = { ...s, conversations: s.conversations.map((c) => (keep.has(c.id) || c.escalated ? c : { ...c, unread: 0 })) };
+  // Upcoming occurrences get prepared for approval (assisted mode).
+  s = runScheduleCycle(s, now).state;
   s = { ...s, audit: [{ at: now.toISOString(), actor: "Sistema", action: "Workspace de demonstração criado", detail: "Dados 100% fictícios" }, ...s.audit] };
   return s;
 }
@@ -189,7 +252,7 @@ export function addCampaignFromProposal(s: DemoState, pr: CampaignProposal, by: 
     tpl = [...tpl, t];
     c.templateId = t.id;
   }
-  const state = log({ ...s, seq: s.seq + 1, templates: tpl, campaigns: [{ ...c, name: name ?? c.name }, ...s.campaigns] }, "Campanha criada", `${name ?? c.name} (${by === "agente" ? "proposta do agente" : by})`, by === "automacao" ? "Agente (automação)" : ME, now);
+  const state = log({ ...s, seq: s.seq + 1, templates: tpl, campaigns: [{ ...c, name: name ?? c.name }, ...s.campaigns] }, "Campanha criada", `${name ?? c.name} (${by === "agente" ? "proposta do agente" : by === "automacao" ? "automação semanal" : "criada por você"})`, by === "automacao" ? "Agente (automação)" : ME, now);
   return { state, id };
 }
 
@@ -362,44 +425,127 @@ export function saveSegment(s: DemoState, seg: Segment, now: Date): DemoState {
   return log({ ...s, segments: exists ? s.segments.map((x) => (x.id === seg.id ? seg : x)) : [...s.segments, seg] }, exists ? "Segmento atualizado" : "Segmento criado", seg.name, ME, now);
 }
 
-// ───────────────────────── automation ─────────────────────────
-export function runAutomationCycle(s: DemoState, now: Date): { state: DemoState; created: number; decisions: ReturnType<typeof runAutomations> } {
-  const stats = statsFor(s, now);
-  const ctx = workspaceContext(s, stats, now);
-  const ops = findOpportunities(s.customers, stats, s.products, { rules: s.rules, suppressed: ctx.suppressed, deliveries: s.deliveries, now });
-  const decisions = runAutomations({
-    mode: s.rules.executionMode,
-    rules: s.automations,
-    sending: s.rules,
-    opportunities: ops.map((o) => ({ objective: o.objective, eligibleSize: o.eligibleSize, estimatedCost: o.estimatedCost })),
-    openCampaigns: s.campaigns.map((c) => ({ objective: c.objective, status: c.status, createdBy: c.createdBy })),
-    remainingMonthlyBudget: s.rules.monthlyBudget - ctx.committedThisMonth,
-    hasCartData: false,
-    now,
+// ───────────────────────── weekly automations ─────────────────────────
+/** Prepares the campaign for one automation occurrence. Same proposal pipeline and checks as everything else. */
+export function prepareAutomationCampaign(s: DemoState, a: WeeklyAutomation, occurrence: Date, now: Date, statsIn?: Map<string, CustomerStats>): { state: DemoState; id: string; auto: boolean; reason: string } {
+  const stats = statsIn ?? statsFor(s, now);
+  // Frequency caps and budget are evaluated as of the send time, like the final check at send.
+  const ctx = workspaceContext(s, stats, occurrence);
+  const pr = assembleProposal(
+    { objective: a.objective, rule: a.rule, coupon: a.coupon, discountPercent: a.discountPercent, scheduledAt: occurrence, templateId: a.templateId, rationale: describeAutomation(a) },
+    ctx,
+  );
+  const r = addCampaignFromProposal(s, { ...pr, name: a.name }, "automacao", now, [], a.name);
+  let st = updateCampaign(r.state, r.id, { automationId: a.id, occurrenceAt: occurrence.toISOString() });
+  const verdict = canRunAutomatically({
+    automation: a, workspaceMode: s.rules.executionMode, emergencyStop: s.rules.emergencyStop,
+    templateApproved: !pr.requiresNewTemplate && pr.template.status === "aprovado", estimatedCost: pr.estimatedCost,
+    perCampaignBudget: s.rules.perCampaignBudget, remainingMonthlyBudget: pr.budget.remainingMonthly, eligible: pr.eligibleIds.length,
   });
-  let st = s;
-  let created = 0;
-  for (const d of decisions) {
-    if (d.action === "ignorar") continue;
-    const op = ops.find((o) => o.objective === d.objective)!;
-    const pr = assembleProposal({ objective: d.objective, rule: op.rule, coupon: d.objective === "segunda_compra" ? "SEGUNDA10" : undefined }, workspaceContext(st, stats, now));
-    const r = addCampaignFromProposal(st, pr, "automacao", now);
-    st = r.state;
-    if (d.action === "agendar_automaticamente" && !pr.requiresNewTemplate) {
-      st = updateCampaign(st, r.id, { status: "agendada", history: [...st.campaigns.find((c) => c.id === r.id)!.history, { at: now.toISOString(), status: "agendada", note: "Agendada automaticamente (regra autorizada)" }] });
-    }
-    created++;
+  const c = st.campaigns.find((x) => x.id === r.id)!;
+  if (verdict.ok) {
+    st = updateCampaign(st, r.id, { status: "agendada", history: [...c.history, { at: now.toISOString(), status: "agendada", note: `Agendada automaticamente · ${verdict.reason}` }] });
+  } else {
+    st = updateCampaign(st, r.id, { history: c.history.map((h, i) => (i === 0 ? { ...h, note: `Preparada pela automação · ${verdict.reason}` } : h)) });
   }
-  st = { ...st, automations: st.automations.map((a) => (decisions.some((d) => d.ruleId === a.id && d.action !== "ignorar") ? { ...a, lastRunAt: now.toISOString() } : a)) };
-  return { state: log(st, "Análise automática executada", `${created} campanha(s) preparada(s) · modo ${s.rules.executionMode}`, "Agente", now), created, decisions };
+  return { state: st, id: r.id, auto: verdict.ok, reason: verdict.reason };
+}
+
+/** One scheduler tick: prepare upcoming occurrences (idempotent) and run what is due. */
+export function runScheduleCycle(s: DemoState, now: Date): { state: DemoState; prepared: number; sent: number } {
+  let st = s;
+  let prepared = 0;
+  if (st.rules.executionMode !== "manual") {
+    const due = duePreparations(st.automations, st.campaigns, now);
+    if (due.length) {
+      const stats = statsFor(st, now);
+      for (const d of due) {
+        const r = prepareAutomationCampaign(st, d.automation, d.occurrenceAt, now, stats);
+        st = log(r.state, r.auto ? "Automação agendou campanha" : "Agente preparou campanha para aprovação", `${d.automation.name} · ${r.reason}`, "Agente", now);
+        prepared++;
+      }
+    }
+  }
+  const r = executeDue(st, now);
+  return { state: r.state, prepared, sent: r.sent };
+}
+
+/** Demo time passing: approved campaigns whose time has come are "sent" by the simulator. */
+export function executeDue(s: DemoState, now: Date): { state: DemoState; sent: number } {
+  if (s.rules.emergencyStop) return { state: s, sent: 0 };
+  const due = s.campaigns.filter((c) => c.status === "agendada" && c.scheduledAt && new Date(c.scheduledAt).getTime() <= now.getTime());
+  let st = s;
+  for (const c of due) st = executeSimulatedSend(st, c.id, new Date(c.scheduledAt!));
+  return { state: st, sent: due.length };
+}
+
+export function saveAutomation(s: DemoState, a: WeeklyAutomation, now: Date): DemoState {
+  const exists = s.automations.some((x) => x.id === a.id);
+  const automations = exists ? s.automations.map((x) => (x.id === a.id ? a : x)) : [...s.automations, a];
+  let st = log({ ...s, automations }, exists ? "Automação alterada" : "Automação criada", describeAutomation(a), ME, now);
+  // Campaigns already prepared for future occurrences of an edited automation are discarded and prepared again.
+  if (exists) {
+    const stale = st.campaigns.filter((c) => c.automationId === a.id && ["rascunho", "aguardando_aprovacao", "aguardando_meta"].includes(c.status) && c.occurrenceAt && c.occurrenceAt > now.toISOString());
+    for (const c of stale) st = applyCampaignAction(st, c.id, "cancelar", now, "Automação alterada — campanha refeita com as novas regras");
+    st = { ...st, campaigns: st.campaigns.map((c) => (stale.some((x) => x.id === c.id) ? { ...c, automationId: undefined } : c)) };
+  }
+  return st;
+}
+
+export function removeAutomation(s: DemoState, id: string, now: Date): DemoState {
+  const a = s.automations.find((x) => x.id === id);
+  if (!a) return s;
+  return log({ ...s, automations: s.automations.filter((x) => x.id !== id) }, "Automação excluída", a.name, ME, now);
 }
 
 export function setRules(s: DemoState, rules: SendingRules, now: Date, what: string): DemoState {
   return log({ ...s, rules }, "Regras alteradas", what, ME, now);
 }
 
-export function setAutomations(s: DemoState, automations: AutomationRule[], now: Date, what: string): DemoState {
-  return log({ ...s, automations }, "Automação alterada", what, ME, now);
+/** Owner approval of a reviewed proposal: creates the campaign, approves it and, for "send now", runs the
+ *  (simulated) send immediately. Templates that still need Meta approval wait in "aguardando_meta". */
+export function approveProposal(
+  s: DemoState,
+  pr: CampaignProposal,
+  o: { name: string; excluded: string[]; by: Campaign["createdBy"]; sendNow?: boolean; media?: Campaign["media"]; note?: string },
+  now: Date,
+): { state: DemoState; id: string } {
+  const r = addCampaignFromProposal(s, pr, o.by, now, o.excluded, o.name);
+  let st = o.media ? updateCampaign(r.state, r.id, { media: o.media }) : r.state;
+  if (o.sendNow && !pr.requiresNewTemplate) st = updateCampaign(st, r.id, { scheduledAt: nextAllowedSlot(now, st.rules).toISOString() });
+  st = applyCampaignAction(st, r.id, "aprovar", now, o.note ?? "Aprovada após revisão");
+  const c = st.campaigns.find((x) => x.id === r.id)!;
+  if (o.sendNow && c.status === "agendada" && new Date(c.scheduledAt!).getTime() <= now.getTime()) st = executeSimulatedSend(st, r.id, now);
+  return { state: st, id: r.id };
+}
+
+// ───────────────────────── agent threads ─────────────────────────
+export function newThread(s: DemoState, now: Date, title = "Nova conversa", fixedId?: string): { state: DemoState; id: string } {
+  const id = fixedId ?? `th_${now.getTime().toString(36)}${(s.seq + 1).toString(36)}`;
+  const t: AgentThread = { id, title, createdAt: now.toISOString(), updatedAt: now.toISOString(), entries: [] };
+  return { state: { ...s, seq: s.seq + 1, threads: [t, ...s.threads], activeThreadId: id }, id };
+}
+
+export function updateThread(s: DemoState, id: string, fn: (t: AgentThread) => AgentThread): DemoState {
+  return { ...s, threads: s.threads.map((t) => (t.id === id ? { ...fn(t), updatedAt: new Date().toISOString() } : t)) };
+}
+
+export function activeThread(s: DemoState): AgentThread | undefined {
+  return s.threads.find((t) => t.id === s.activeThreadId);
+}
+
+/** Latest proposal in the thread that has not become a campaign yet: follow-ups modify this one. */
+export function openProposal(t: AgentThread | undefined): ChatEntry | undefined {
+  return [...(t?.entries ?? [])].reverse().find((e) => e.proposal && !e.campaignId);
+}
+
+// ───────────────────────── imports / tests ─────────────────────────
+export function recordImport(s: DemoState, r: Omit<ImportRecord, "id" | "by">, now: Date): DemoState {
+  return { ...s, dataUpdatedAt: now.toISOString(), imports: [{ ...r, id: `imp_${now.getTime().toString(36)}`, by: ME }, ...s.imports].slice(0, 30) };
+}
+
+export function sendTestMessage(s: DemoState, phone: string, campaignName: string, now: Date): DemoState {
+  return log(s, "Mensagem de teste (simulada)", `${campaignName} → ${phone} · nenhuma mensagem real foi enviada`, ME, now);
 }
 
 export function logAction(s: DemoState, action: string, detail?: string, now = new Date(), actor = ME): DemoState {
@@ -407,6 +553,33 @@ export function logAction(s: DemoState, action: string, detail?: string, now = n
 }
 
 // ───────────────────────── metrics ─────────────────────────
+export const sentAtOf = (c: Campaign) => c.history.find((h) => h.status === "em_andamento")?.at;
+
+/** Results for campaigns sent in the last `days` days, plus the previous period for comparison. */
+export function metricsForRange(s: DemoState, now: Date, days: number) {
+  const calc = (from: Date, to: Date) => {
+    const cs = s.campaigns.filter((c) => {
+      const at = sentAtOf(c);
+      return c.metrics && at && at >= from.toISOString() && at < to.toISOString();
+    });
+    const ids = new Set(cs.map((c) => c.id));
+    const reIds = new Set(cs.filter((c) => c.objective === "reativacao").map((c) => c.id));
+    const reactivated = new Set(s.orders.filter((o) => o.attributedCampaignId && reIds.has(o.attributedCampaignId)).map((o) => o.customerId)).size;
+    return {
+      campaigns: cs.length,
+      revenue: cs.reduce((a, c) => a + c.metrics!.attributedRevenue, 0),
+      reactivated,
+      delivered: cs.reduce((a, c) => a + c.metrics!.delivered, 0),
+      sent: cs.reduce((a, c) => a + c.metrics!.sent, 0),
+      cost: cs.reduce((a, c) => a + (c.actualCost ?? 0), 0),
+      orders: s.orders.filter((o) => o.attributedCampaignId && ids.has(o.attributedCampaignId)).length,
+    };
+  };
+  const cur = calc(addDays(now, -days), addDays(now, 1));
+  const prev = calc(addDays(now, -2 * days), addDays(now, -days));
+  return { cur, prev };
+}
+
 export function dashboardMetrics(s: DemoState, now: Date) {
   const done = s.campaigns.filter((c) => c.metrics);
   const sum = (f: (c: Campaign) => number) => done.reduce((a, c) => a + f(c), 0);

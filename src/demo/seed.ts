@@ -39,7 +39,24 @@ export interface DemoData {
   templates: MessageTemplate[];
 }
 
-export function generateDemoData(now: Date, count = 640, seed = 20261126): DemoData {
+/** Default demo scale: ~3.4k customers with full order history in the last ~13 months (the export from the
+ *  sales system, e.g. Consumer) plus ~11.9k older customers that only exist as imported aggregates. */
+export const DEMO_SCALE = { recent: 3400, historical: 11900 };
+
+const baseCache = new Map<string, DemoData>();
+/** Deterministic base dataset for a workspace created at `createdAtIso`. Cached so the store can persist
+ *  only what changed on top of it (15k customers do not fit in browser storage). */
+export function demoBase(createdAtIso: string): DemoData {
+  const hit = baseCache.get(createdAtIso);
+  if (hit) return hit;
+  const data = generateDemoData(new Date(createdAtIso));
+  baseCache.set(createdAtIso, data);
+  // Keep at most a couple of bases (e.g. a reset, or React's double-invoked initializer in development).
+  while (baseCache.size > 2) baseCache.delete(baseCache.keys().next().value!);
+  return data;
+}
+
+export function generateDemoData(now: Date, count = DEMO_SCALE.recent, seed = 20261126, historical = count === DEMO_SCALE.recent ? DEMO_SCALE.historical : 0): DemoData {
   const rand = mulberry32(seed);
   const customers: Customer[] = [];
   const orders: Order[] = [];
@@ -58,7 +75,7 @@ export function generateDemoData(now: Date, count = 640, seed = 20261126): DemoD
       r < 0.12 ? "fiel" : r < 0.32 ? "regular" : r < 0.52 ? "ocasional" : r < 0.7 ? "unica" : r < 0.88 ? "sumiu" : r < 0.96 ? "recente" : "sem_compra";
 
     const consentRoll = rand();
-    const consent = consentRoll < 0.82 ? "opt_in" : consentRoll < 0.94 ? "unknown" : "opt_out";
+    const consent = consentRoll < 0.76 ? "opt_in" : consentRoll < 0.93 ? "unknown" : "opt_out";
     const srcRoll = rand();
     const consentSource = consent === "opt_in" ? (srcRoll < 0.6 ? "checkout_site" : srcRoll < 0.85 ? "whatsapp" : "balcao") : "desconhecida";
 
@@ -67,7 +84,7 @@ export function generateDemoData(now: Date, count = 640, seed = 20261126): DemoD
     const signupAgo =
       archetype === "recente" ? 3 + Math.floor(rand() * 24)
       : archetype === "unica" ? 16 + Math.floor(rand() * 200)
-      : 60 + Math.floor(rand() * 360);
+      : 60 + Math.floor(rand() * 340);
     const createdAt = isoDay(addDays(now, -signupAgo));
     const tags: string[] = [];
     if (archetype === "fiel" && rand() < 0.6) tags.push("assinante");
@@ -116,8 +133,32 @@ export function generateDemoData(now: Date, count = 640, seed = 20261126): DemoD
       orders.splice(orders.length - (n - 1), n - 1);
     }
   }
+  // Older customers: only aggregates from the sales-system export (no order lines), most without a
+  // recorded marketing consent. Never assume an old customer agreed to receive campaigns.
+  for (let i = 0; i < historical; i++) {
+    const name = `${pick(rand, FIRST)} ${pick(rand, LAST)}`;
+    let phone = "";
+    do {
+      phone = `+55${pick(rand, DDDS)}90${String(Math.floor(rand() * 1e7)).padStart(7, "0")}`;
+    } while (usedPhones.has(phone));
+    usedPhones.add(phone);
+    const lastAgo = 125 + Math.floor(Math.pow(rand(), 0.8) * 1600);
+    const total = rand() < 0.45 ? 1 : 1 + Math.floor(Math.pow(rand(), 2) * 14);
+    const ticket = 150 + rand() * 170;
+    const consentRoll = rand();
+    const consent = consentRoll < 0.3 ? "opt_in" : consentRoll < 0.92 ? "unknown" : "opt_out";
+    const createdAt = isoDay(addDays(now, -(lastAgo + Math.floor(rand() * 400))));
+    const id = `h${String(i + 1).padStart(5, "0")}`;
+    customers.push({
+      id, name, phone, consent, tags: rand() < 0.04 ? ["empresa"] : [], createdAt,
+      consentSource: consent === "opt_in" ? (rand() < 0.7 ? "checkout_site" : "balcao") : "desconhecida",
+      consentAt: consent === "opt_in" ? createdAt : undefined,
+      optOutAt: consent === "opt_out" ? isoDay(addDays(now, -(30 + Math.floor(rand() * 600)))) : undefined,
+      importedStats: { lastPurchase: isoDay(addDays(now, -lastAgo)), totalPurchases: total, lifetimeSpend: Math.round(total * ticket * 100) / 100 },
+    });
+  }
   // tag a handful of open carts (would come from the online store integration)
-  customers.filter((_, i) => hashString(String(i)) % 37 === 0).forEach((c) => c.tags.push("carrinho_aberto"));
+  customers.filter((c, i) => c.id.startsWith("c") && hashString(String(i)) % 37 === 0).forEach((c) => c.tags.push("carrinho_aberto"));
 
   return { customers, orders, products: DEMO_PRODUCTS, templates: defaultTemplates(DEMO_BUSINESS.name) };
 }

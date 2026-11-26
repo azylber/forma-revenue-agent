@@ -40,7 +40,19 @@ export const AgentIntent = z.discriminatedUnion("kind", [
       rationale: z.string().max(400).optional(),
     })
     .strict(),
+  z
+    .object({
+      // Follow-up that changes the proposal already on screen (never creates a second campaign).
+      kind: z.literal("ajustar_proposta"),
+      audience: AudienceSpec.optional(),
+      schedule: ScheduleSpec.optional(),
+      coupon: z.string().regex(/^[A-Z0-9]{3,15}$/).optional(),
+      discountPercent: z.number().int().min(5).max(30).optional(),
+    })
+    .strict(),
   z.object({ kind: z.literal("listar_oportunidades") }).strict(),
+  z.object({ kind: z.literal("planejar_semana") }).strict(),
+  z.object({ kind: z.literal("resumo_desempenho") }).strict(),
   z.object({ kind: z.literal("esclarecer"), question: z.string().min(5).max(300) }).strict(),
 ]);
 export type AgentIntent = z.infer<typeof AgentIntent>;
@@ -51,7 +63,7 @@ export const AGENT_INTENT_JSON_SCHEMA = {
   additionalProperties: false,
   required: ["kind"],
   properties: {
-    kind: { type: "string", enum: ["propor_campanha", "listar_oportunidades", "esclarecer"] },
+    kind: { type: "string", enum: ["propor_campanha", "ajustar_proposta", "listar_oportunidades", "planejar_semana", "resumo_desempenho", "esclarecer"] },
     objective: { type: "string", enum: ObjectiveEnum.options },
     audience: {
       type: "object",
@@ -69,7 +81,7 @@ export const AGENT_INTENT_JSON_SCHEMA = {
     },
     coupon: { type: "string" },
     discountPercent: { type: "integer" },
-    messageDraft: { type: "string", description: "Use {{primeiro_nome}}, {{prato_favorito}}, {{cupom}}, {{nome_negocio}}, {{dia_entrega}} only." },
+    messageDraft: { type: "string", description: "Use {{primeiro_nome}}, {{prato_favorito}}, {{cupom}}, {{nome_negocio}}, {{dia_entrega}}, {{desconto}} only." },
     rationale: { type: "string" },
     question: { type: "string" },
   },
@@ -84,7 +96,7 @@ export function draftProblems(draft: string): string[] {
   if (/\+?\d[\d\s().-]{8,}\d/.test(draft)) p.push("Números de telefone não são permitidos no texto");
   for (const r of BLOCKED) if (r.test(draft)) p.push("O texto menciona saúde ou corpo — não usamos esse tipo de apelo nem dados sensíveis");
   const tokens = [...draft.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)].map((m) => m[1]);
-  const allowed = ["primeiro_nome", "prato_favorito", "cupom", "nome_negocio", "dia_entrega"];
+  const allowed = ["primeiro_nome", "prato_favorito", "cupom", "nome_negocio", "dia_entrega", "desconto"];
   for (const t of tokens) if (!allowed.includes(t)) p.push(`Variável desconhecida: {{${t}}}`);
   return [...new Set(p)];
 }

@@ -3,32 +3,67 @@ import { toCsv, parseCsv } from "../../domain/csv";
 import { formatDatePt } from "../../domain/dates";
 import { autoMapColumns, buildImport, IMPORT_FIELDS, type ImportField, type ImportPreview } from "../../domain/import";
 import { formatPhone } from "../../domain/phone";
-import { CATEGORY_LABEL, describeRule, evaluateSegment, SYSTEM_SEGMENTS } from "../../domain/segments";
+import { interpretOffline } from "../../agent/demo-interpreter";
+import { ruleFromIntent } from "../../agent/orchestrator";
+import { checkEligibility } from "../../domain/eligibility";
+import { CATEGORY_LABEL, describeRule, evaluateSegment, segmentById } from "../../domain/segments";
 import { LIFECYCLE_LABEL } from "../../domain/stats";
-import type { Customer, Lifecycle, Segment, SegmentRule } from "../../domain/types";
+import type { CampaignObjective, Customer, Lifecycle, Segment, SegmentRule } from "../../domain/types";
 import { readXlsx } from "../../domain/xlsx";
-import { deleteCustomer, importCustomers, saveSegment, setOptOut } from "../../demo/state";
+import { deleteCustomer, importCustomers, recordImport, saveSegment, setOptOut } from "../../demo/state";
+import { Icon, type IconName } from "../icons";
 import { RuleEditor } from "../rule-editor";
 import { navigate, useStore } from "../store";
-import { ask, Badge, Button, Callout, Drawer, Empty, fmtBRL, fmtInt, inputCls, PageHeader, Section, Tabs } from "../ui";
+import { ask, Badge, Button, Callout, cx, Drawer, fmtBRL, fmtInt, fmtRelative, inputCls, Menu, PageHeader, Section, Tabs } from "../ui";
 
-type Tab = "lista" | "segmentos" | "importar";
+type Tab = "segmentos" | "lista" | "importar";
 
-export function CustomersPage({ tab }: { tab?: string }) {
-  const t = (tab === "segmentos" || tab === "importar" ? tab : "lista") as Tab;
-  const { state } = useStore();
+export function CustomersPage({ tab, query }: { tab?: string; query?: URLSearchParams }) {
+  const t = (tab === "lista" || tab === "importar" ? tab : "segmentos") as Tab;
+  const { state, now } = useStore();
+  const last = state.imports[0];
   return (
-    <div>
+    <div className="mx-auto max-w-[1180px]">
       <PageHeader
-        eyebrow="Clientes"
-        title="Clientes"
-        subtitle="Histórico, preferências derivadas dos pedidos e consentimento de cada cliente. O agente nunca usa dados de saúde ou outros dados sensíveis."
-        actions={<Button onClick={() => navigate("/clientes/importar")}>Importar planilha</Button>}
+        subtitle={<>Segmentos prontos para agir. Dados de {state.business.salesSystem}{last ? <> · atualizado {fmtRelative(state.dataUpdatedAt, now)}</> : null}.</>}
+        actions={<Button icon="upload" onClick={() => navigate("/clientes/importar")}>Importar planilha</Button>}
       />
-      <Tabs value={t} onChange={(v) => navigate(v === "lista" ? "/clientes" : `/clientes/${v}`)} tabs={[{ id: "lista", label: `Clientes · ${fmtInt(state.customers.length)}` }, { id: "segmentos", label: "Segmentos" }, { id: "importar", label: "Importar" }]} />
-      {t === "lista" && <CustomerList />}
+      <Overview />
+      <Tabs value={t} onChange={(v) => navigate(v === "segmentos" ? "/clientes" : `/clientes/${v}`)} tabs={[{ id: "segmentos", label: "Segmentos" }, { id: "lista", label: `Lista de clientes` }, { id: "importar", label: "Importar e atualizar" }]} />
       {t === "segmentos" && <Segments />}
+      {t === "lista" && <CustomerList initialSegment={query?.get("segmento") ?? ""} />}
       {t === "importar" && <ImportFlow />}
+    </div>
+  );
+}
+
+function Overview() {
+  const { state, stats } = useStore();
+  const o = useMemo(() => {
+    let active = 0, inactive = 0;
+    for (const s of stats.values()) {
+      if (s.lifecycle === "novo" || s.lifecycle === "ativo") active++;
+      else if (s.lifecycle !== "sem_compra") inactive++;
+    }
+    const sup = new Set(state.suppressed);
+    const eligible = state.customers.filter((c) => c.consent === "opt_in" && !c.optOutAt && !sup.has(c.phone)).length;
+    return { total: state.customers.length, active, inactive, eligible };
+  }, [state.customers, state.suppressed, stats]);
+  const tiles: [string, number, string][] = [
+    ["Total de clientes", o.total, "toda a base importada"],
+    ["Clientes ativos", o.active, "compraram nos últimos 30 dias"],
+    ["Clientes inativos", o.inactive, "sem comprar há mais de 30 dias"],
+    ["Elegíveis para campanhas", o.eligible, "com consentimento para marketing"],
+  ];
+  return (
+    <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="customer-overview">
+      {tiles.map(([k, v, h]) => (
+        <div key={k} className="rounded-2xl border border-line bg-card px-4 py-3.5">
+          <div className="text-[12.5px] text-ink/55">{k}</div>
+          <div className="tnum mt-1 text-[22px] font-semibold tracking-[-0.02em]">{fmtInt(v)}</div>
+          <div className="text-[11.5px] text-ink/45">{h}</div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -40,9 +75,14 @@ const CONSENT: Record<Customer["consent"], { label: string; tone: "good" | "outl
 };
 const SOURCE: Record<string, string> = { checkout_site: "checkout do site", whatsapp: "WhatsApp", balcao: "balcão", importacao: "importação", formulario: "formulário", desconhecida: "origem desconhecida" };
 
-function CustomerList() {
+function CustomerList({ initialSegment = "" }: { initialSegment?: string }) {
   const { state, stats } = useStore();
   const [q, setQ] = useState("");
+  const [seg, setSeg] = useState(initialSegment);
+  const segIds = useMemo(() => {
+    const sg = seg ? segmentById(seg, state.segments) : undefined;
+    return sg ? new Set(evaluateSegment(sg.rule, state.customers, stats).map((c) => c.id)) : null;
+  }, [seg, state.segments, state.customers, stats]);
   const [lc, setLc] = useState<Lifecycle | "">("");
   const [consent, setConsent] = useState<Customer["consent"] | "">("");
   const [open, setOpen] = useState<string | null>(null);
@@ -50,14 +90,18 @@ function CustomerList() {
   const list = useMemo(
     () =>
       state.customers
-        .filter((c) => (!q || c.name.toLowerCase().includes(q.toLowerCase()) || c.phone.includes(q.replace(/\D/g, ""))) && (!lc || stats.get(c.id)?.lifecycle === lc) && (!consent || c.consent === consent))
+        .filter((c) => (!segIds || segIds.has(c.id)) && (!q || c.name.toLowerCase().includes(q.toLowerCase()) || (q.replace(/\D/g, "").length > 2 && c.phone.includes(q.replace(/\D/g, "")))) && (!lc || stats.get(c.id)?.lifecycle === lc) && (!consent || c.consent === consent))
         .sort((a, b) => (stats.get(b.id)?.lifetimeSpend ?? 0) - (stats.get(a.id)?.lifetimeSpend ?? 0)),
-    [state.customers, stats, q, lc, consent],
+    [state.customers, stats, q, lc, consent, segIds],
   );
   return (
     <>
       <div className="mb-4 flex flex-wrap gap-2">
         <input className={inputCls + " !w-full sm:!w-64"} placeholder="Buscar por nome ou telefone" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar cliente" />
+        <select className={inputCls + " !w-auto"} value={seg} onChange={(e) => setSeg(e.target.value)} aria-label="Segmento">
+          <option value="">Todos os segmentos</option>
+          {[...SEGMENT_CARDS.map((x) => segmentById(x.id)!), ...state.segments].map((x) => <option key={x.id} value={x.id}>{SEGMENT_CARDS.find((k) => k.id === x.id)?.title ?? x.name}</option>)}
+        </select>
         <select className={inputCls + " !w-auto"} value={lc} onChange={(e) => setLc(e.target.value as Lifecycle)} aria-label="Ciclo de vida">
           <option value="">Todos os ciclos</option>
           {(Object.keys(LIFECYCLE_LABEL) as Lifecycle[]).map((k) => <option key={k} value={k}>{LIFECYCLE_LABEL[k]}</option>)}
@@ -70,7 +114,20 @@ function CustomerList() {
         </select>
         <span className="self-center text-[12.5px] text-ink/50">{fmtInt(list.length)} clientes</span>
       </div>
-      <div className="overflow-x-auto">
+      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card md:hidden" data-testid="customer-cards">
+        {list.slice(0, limit).map((c) => {
+          const s = stats.get(c.id);
+          return (
+            <li key={c.id}>
+              <button onClick={() => setOpen(c.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
+                <span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-medium">{c.name}</span><span className="block text-[12px] text-ink/50">{s ? LIFECYCLE_LABEL[s.lifecycle] : "—"} · {s?.totalPurchases ?? 0} compras · {fmtBRL(s?.lifetimeSpend ?? 0, 0)}</span></span>
+                <Badge tone={CONSENT[c.consent].tone}>{CONSENT[c.consent].label}</Badge>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="hidden overflow-x-auto md:block">
         <table className="w-full min-w-[760px] text-[13.5px]">
           <thead>
             <tr className="border-b border-line text-left text-[12px] text-ink/50">
@@ -167,34 +224,91 @@ function CustomerDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
+export const SEGMENT_CARDS: { id: string; title: string; icon: IconName }[] = [
+  { id: "seg_novos", title: "Novos clientes", icon: "user" },
+  { id: "seg_recorrentes", title: "Clientes recorrentes", icon: "repeat" },
+  { id: "seg_vip", title: "Clientes VIP", icon: "star" },
+  { id: "seg_inativos_30", title: "Clientes inativos", icon: "clock" },
+  { id: "seg_uma_compra", title: "Compraram apenas uma vez", icon: "bag" },
+  { id: "seg_risco", title: "Em risco de abandono", icon: "alert" },
+];
+
+function useSegmentCounts(segs: Segment[]) {
+  const { state, stats, now } = useStore();
+  return useMemo(() => {
+    const ctx = { rules: state.rules, suppressed: new Set(state.suppressed), deliveries: state.deliveries, now };
+    return new Map(segs.map((sg) => {
+      const a = evaluateSegment(sg.rule, state.customers, stats);
+      return [sg.id, { total: a.length, eligible: checkEligibility({ audience: a, ...ctx }).eligible.length }];
+    }));
+  }, [segs, state.customers, stats, state.rules, state.suppressed, state.deliveries, now]);
+}
+
 function Segments() {
-  const { state, stats, update, toast } = useStore();
-  const all: Segment[] = [...SYSTEM_SEGMENTS, ...state.segments];
+  const { state, update, toast } = useStore();
+  const cards = useMemo(() => SEGMENT_CARDS.map((c) => ({ ...c, seg: segmentById(c.id)! })), []);
+  const all = useMemo(() => [...cards.map((c) => c.seg), ...state.segments], [cards, state.segments]);
+  const counts = useSegmentCounts(all);
   const [editing, setEditing] = useState<Segment | null>(null);
+  const [nl, setNl] = useState("");
+  const [nlMsg, setNlMsg] = useState("");
+  const fromText = () => {
+    const r = interpretOffline(nl);
+    if (r.kind !== "propor_campanha" || !r.objective || r.objective === "auto") { setNlMsg("Não entendi o público. Tente “clientes que gostam de frango e não compram há 45 dias”."); return; }
+    const rule = ruleFromIntent(r.objective as CampaignObjective, (r.audience ?? {}) as Parameters<typeof ruleFromIntent>[1]);
+    setNlMsg("");
+    setEditing({ id: `seg_${Date.now()}`, name: nl.trim().replace(/^(quero |crie |criar |um |uma )*(segmento (de |com |para )?)?/i, "").replace(/^\w/, (x) => x.toUpperCase()).slice(0, 60), description: describeRule(rule), rule });
+  };
+  const card = (id: string, title: string, desc: string, icon: IconName, custom?: Segment) => {
+    const n = counts.get(id);
+    return (
+      <div key={id} className="flex flex-col rounded-2xl border border-line bg-card p-4 sm:p-5" data-testid="segment-card">
+        <div className="flex items-start gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sage-soft text-brand"><Icon name={icon} size={18} /></span>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-[15px] font-semibold">{title}</h3>
+            <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink/55">{desc}</p>
+          </div>
+          {custom && <Menu items={[{ label: "Editar", icon: "edit", onClick: () => setEditing(custom) }]} />}
+        </div>
+        <div className="mt-4 flex items-end justify-between gap-3">
+          <div>
+            <div className="tnum text-[22px] font-semibold tracking-[-0.02em]">{fmtInt(n?.eligible ?? 0)}</div>
+            <div className="text-[12px] text-ink/50">elegíveis de {fmtInt(n?.total ?? 0)} clientes</div>
+          </div>
+          <div className="flex gap-1.5">
+            <Button size="sm" variant="ghost" onClick={() => navigate(`/clientes/lista?segmento=${id}`)}>Ver</Button>
+            <Button size="sm" variant="primary" disabled={!n?.eligible} onClick={() => navigate(`/campanhas/nova?segmento=${id}`)}>Criar campanha</Button>
+          </div>
+        </div>
+      </div>
+    );
+  };
   return (
     <>
-      <div className="mb-4 flex justify-between">
-        <p className="max-w-xl text-[13.5px] text-ink/60">Segmentos são calculados na hora a partir de recência, frequência, valor, preferências e ciclo de vida. Antes de qualquer envio, consentimento e limites de frequência são aplicados por cima.</p>
-        <Button onClick={() => setEditing({ id: `seg_${Date.now()}`, name: "Novo segmento", description: "", rule: { match: "all", conditions: [{ field: "dias_sem_compra", op: "gte", value: 30 }] } })}>Novo segmento</Button>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {cards.map((c) => card(c.id, c.title, c.seg.description, c.icon))}
       </div>
-      <ul className="divide-y divide-line border-b border-line">
-        {all.map((s) => {
-          const n = evaluateSegment(s.rule, state.customers, stats).length;
-          return (
-            <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
-              <div>
-                <div className="flex items-center gap-2 text-[14.5px] font-medium">{s.name} {s.system && <Badge tone="outline">padrão</Badge>}</div>
-                <div className="text-[12.5px] text-ink/55">{describeRule(s.rule)}</div>
-              </div>
-              <div className="flex items-center gap-4">
-                <span className="tnum text-[14px]">{fmtInt(n)} <span className="text-[12px] text-ink/50">clientes</span></span>
-                <Button size="sm" onClick={() => setEditing(s.system ? { ...s, id: `seg_${Date.now()}`, name: `${s.name} (cópia)`, system: false } : s)}>{s.system ? "Duplicar e editar" : "Editar"}</Button>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      {editing && <SegmentDrawer seg={editing} onClose={() => setEditing(null)} onSave={(s) => { update((st, t) => saveSegment(st, s, t)); toast("Segmento salvo"); setEditing(null); }} />}
+      <div className="mt-10 mb-3 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-[15px] font-semibold">Seus segmentos</h2>
+          <p className="text-[12.5px] text-ink/55">Monte públicos com regras simples ou descreva em uma frase.</p>
+        </div>
+        <Button icon="plus" onClick={() => setEditing({ id: `seg_${Date.now()}`, name: "Novo segmento", description: "", rule: { match: "all", conditions: [{ field: "dias_sem_compra", op: "gte", value: 30 }] } })}>Novo segmento</Button>
+      </div>
+      <form className="mb-4 flex flex-col gap-2 rounded-2xl border border-sage-line bg-sage-soft/50 p-3 sm:flex-row sm:items-center" onSubmit={(e) => { e.preventDefault(); if (nl.trim()) fromText(); }}>
+        <Icon name="sparkle" size={18} className="ml-1 hidden shrink-0 text-brand sm:block" />
+        <input className="h-10 min-w-0 flex-1 rounded-lg border border-ink/10 bg-card px-3 text-[14px] outline-none focus:border-brand/50" placeholder="Ex.: clientes que gostam de frango e não compram há 45 dias" value={nl} onChange={(e) => setNl(e.target.value)} aria-label="Descrever segmento" />
+        <Button type="submit" disabled={!nl.trim()}>Criar com o agente</Button>
+      </form>
+      {nlMsg && <p className="mb-3 text-[12.5px] text-warn">{nlMsg}</p>}
+      {state.segments.length ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{state.segments.map((sg) => card(sg.id, sg.name, describeRule(sg.rule), "filter", sg))}</div>
+      ) : (
+        <p className="rounded-2xl border border-dashed border-line px-5 py-6 text-center text-[13px] text-ink/50">Nenhum segmento personalizado ainda.</p>
+      )}
+      <p className="mt-6 flex gap-2 text-[12px] text-ink/50"><Icon name="shield" size={15} className="shrink-0 text-sage" /> Segmentos usam só histórico de compras e preferências de pratos. Nunca usamos dados de saúde ou outros dados sensíveis.</p>
+      {editing && <SegmentDrawer seg={editing} onClose={() => setEditing(null)} onSave={(sg) => { update((st, t) => saveSegment(st, sg, t)); toast("Segmento salvo"); setEditing(null); }} />}
     </>
   );
 }
@@ -223,8 +337,9 @@ function SegmentDrawer({ seg, onClose, onSave }: { seg: Segment; onClose: () => 
 }
 
 // ───────────── Import ─────────────
+// Shaped like a customer export from a sales system such as Consumer (Excel), with the usual problems.
 const SAMPLE = [
-  ["Nome", "Celular", "Aceita WhatsApp", "Origem", "Última compra", "Pedidos", "Valor total", "Tags"],
+  ["Cliente", "Telefone Celular", "Aceita receber WhatsApp", "Origem", "Data Última Compra", "Qtde Pedidos", "Valor Total Compras", "Grupo"],
   ["Paula Regina Azevedo", "(48) 90412-7781", "sim", "site", "02/11/2026", "4", "R$ 812,40", "indicacao"],
   ["Rogério Lins", "48 9 0413 2290", "sim", "balcão", "15/08/2026", "2", "389,90", ""],
   ["Simone Duarte", "(48) 90414-55", "sim", "site", "10/10/2026", "1", "199,90", ""],
@@ -236,19 +351,36 @@ const SAMPLE = [
   ["Wesley Farias", "(48) 90418-9032", "sim", "whatsapp", "31/02/2026", "1", "abc", ""],
 ];
 
+function ImportSteps({ step }: { step: number }) {
+  return (
+    <ol className="mb-6 flex flex-wrap gap-x-4 gap-y-2 text-[12.5px]" aria-label="Etapas da importação">
+      {["Arquivo", "Colunas", "Validação", "Resumo"].map((l, i) => (
+        <li key={l} className={cx("flex items-center gap-1.5", step === i + 1 ? "font-medium text-ink" : step > i + 1 ? "text-brand" : "text-ink/40")}>
+          <span className={cx("flex h-5 w-5 items-center justify-center rounded-full border text-[11px]", step === i + 1 ? "border-brand bg-brand text-white" : step > i + 1 ? "border-brand/40 bg-sage-soft" : "border-ink/15")}>{step > i + 1 ? "✓" : i + 1}</span>
+          {l}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function ImportFlow() {
-  const { state, update, toast } = useStore();
+  const { state, now, update, toast } = useStore();
   const [rows, setRows] = useState<string[][] | null>(null);
   const [fileName, setFileName] = useState("");
   const [mapping, setMapping] = useState<ImportField[]>([]);
+  const [mapped, setMapped] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<ImportPreview | null>(null);
-  const preview = useMemo(() => (rows ? buildImport(rows, mapping, state.customers, { now: new Date(), idPrefix: "imp" }) : null), [rows, mapping, state.customers]);
+  const preview = useMemo(() => (rows && mapped ? buildImport(rows, mapping, state.customers, { now: new Date(), idPrefix: "imp" }) : null), [rows, mapping, mapped, state.customers]);
+  const step = done ? 4 : preview ? 3 : rows ? 2 : 1;
+  const required = IMPORT_FIELDS.filter((f) => f.required).every((f) => mapping.includes(f.field));
 
   const load = (r: string[][], name: string) => {
     if (r.length < 2) return setError("A planilha precisa de um cabeçalho e pelo menos uma linha.");
     setError("");
     setDone(null);
+    setMapped(false);
     setRows(r);
     setFileName(name);
     setMapping(autoMapColumns(r[0]));
@@ -264,88 +396,113 @@ function ImportFlow() {
   };
   const downloadSample = () => {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob(["﻿" + toCsv(SAMPLE)], { type: "text/csv" }));
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + toCsv(SAMPLE)], { type: "text/csv" }));
     a.download = "modelo-clientes.csv";
     a.click();
   };
-
-  if (done) {
-    return (
-      <div className="max-w-xl">
-        <Callout tone="good">Importação concluída: {done.valid.length} clientes novos e {done.updates.length} atualizados. {done.skipped} linhas ignoradas.</Callout>
-        <div className="mt-4 flex gap-2"><Button variant="primary" onClick={() => navigate("/clientes")}>Ver clientes</Button><Button onClick={() => { setRows(null); setDone(null); }}>Importar outra</Button></div>
-      </div>
-    );
-  }
+  const run = () => {
+    if (!preview) return;
+    const warnings = preview.issues.filter((i) => i.severity === "aviso").length;
+    update((s, t) => recordImport(importCustomers(s, preview.valid, preview.updates, t), { at: t.toISOString(), fileName, source: /xlsx$/i.test(fileName) ? `${s.business.salesSystem} (Excel)` : "Planilha CSV", created: preview.valid.length, updated: preview.updates.length, skipped: preview.skipped, warnings }, t));
+    toast("Clientes importados");
+    setDone(preview);
+  };
 
   return (
-    <div className="max-w-4xl">
-      {!rows ? (
-        <div>
-          <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-ink/20 bg-card px-6 py-14 text-center hover:border-ink/40"
-            onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) onFile(f); }}>
-            <span className="text-[15px] font-medium">Arraste a planilha de clientes ou clique para escolher</span>
-            <span className="mt-1 text-[13px] text-ink/55">CSV ou Excel (.xlsx) · nome e telefone são obrigatórios</span>
-            <input type="file" accept=".csv,.txt,.xlsx" className="sr-only" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
-          </label>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button onClick={() => load(SAMPLE, "exemplo.csv")}>Usar planilha de exemplo</Button>
-            <Button variant="ghost" onClick={downloadSample}>Baixar modelo CSV</Button>
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="min-w-0">
+        <ImportSteps step={step} />
+        {done ? (
+          <div className="max-w-xl" data-testid="import-summary">
+            <h2 className="display text-[22px]">Importação concluída</h2>
+            <dl className="mt-4 grid grid-cols-3 gap-3">
+              {([["Novos", done.valid.length], ["Atualizados", done.updates.length], ["Ignorados", done.skipped]] as [string, number][]).map(([k, v]) => <div key={k} className="rounded-xl bg-soft/70 px-4 py-3"><dt className="text-[12px] text-ink/55">{k}</dt><dd className="tnum text-[22px] font-semibold">{fmtInt(v)}</dd></div>)}
+            </dl>
+            <p className="mt-3 text-[13px] text-ink/60">Consentimentos e descadastros que já existiam foram mantidos. Clientes sem consentimento registrado entram na base, mas não recebem marketing.</p>
+            <div className="mt-5 flex gap-2"><Button variant="primary" onClick={() => navigate("/clientes")}>Ver segmentos</Button><Button onClick={() => { setRows(null); setDone(null); }}>Importar outra</Button></div>
           </div>
-          {error && <div className="mt-4"><Callout tone="bad">{error}</Callout></div>}
-          <p className="mt-6 text-[12.5px] text-ink/50">Só importe clientes que autorizaram contato. Quem não tiver consentimento registrado entra na base, mas não recebe campanhas de marketing. Opt-outs existentes nunca são revertidos por importação.</p>
-        </div>
-      ) : (
-        <div>
-          <Section title={`1. Colunas de “${fileName}”`} aside={`${rows.length - 1} linhas`}>
+        ) : !rows ? (
+          <div>
+            <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-ink/20 bg-card px-6 py-14 text-center hover:border-brand/50"
+              onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) onFile(f); }}>
+              <Icon name="upload" size={26} className="text-sage" />
+              <span className="mt-3 text-[15px] font-medium">Arraste a exportação do {state.business.salesSystem} ou clique para escolher</span>
+              <span className="mt-1 text-[13px] text-ink/55">Excel (.xlsx) ou CSV · nome e telefone são obrigatórios</span>
+              <input type="file" accept=".csv,.txt,.xlsx" className="sr-only" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+            </label>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button onClick={() => load(SAMPLE, "exportacao-exemplo.xlsx")}>Usar exportação de exemplo</Button>
+              <Button variant="ghost" onClick={downloadSample}>Baixar modelo CSV</Button>
+            </div>
+            {error && <div className="mt-4"><Callout tone="bad">{error}</Callout></div>}
+            <p className="mt-6 text-[12.5px] text-ink/50">Só importe clientes que autorizaram contato. Quem não tiver consentimento registrado entra na base, mas não recebe campanhas de marketing. Opt-outs e consentimentos existentes nunca são perdidos por uma nova importação.</p>
+          </div>
+        ) : !mapped ? (
+          <div>
+            <h2 className="text-[15px] font-semibold">Colunas de “{fileName}” <span className="font-normal text-ink/50">· {rows.length - 1} linhas</span></h2>
+            <p className="mb-4 mt-1 text-[13px] text-ink/55">Reconhecemos as colunas automaticamente. Confira antes de validar.</p>
             <div className="grid gap-3 sm:grid-cols-2">
               {rows[0].map((h, i) => (
-                <div key={i} className="flex items-center gap-3">
+                <div key={i} className="flex items-center gap-3 rounded-xl border border-line bg-card px-3 py-2.5">
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13.5px] font-medium">{h || `Coluna ${i + 1}`}</div>
                     <div className="truncate text-[12px] text-ink/45">{rows.slice(1, 3).map((r) => r[i]).filter(Boolean).join(" · ") || "vazia"}</div>
                   </div>
-                  <select className={inputCls + " !h-9 !w-52"} value={mapping[i]} onChange={(e) => setMapping(mapping.map((m, j) => (j === i ? (e.target.value as ImportField) : m)))} aria-label={`Campo para ${h}`}>
+                  <select className={inputCls + " !h-9 !w-44"} value={mapping[i]} onChange={(e) => setMapping(mapping.map((m, j) => (j === i ? (e.target.value as ImportField) : m)))} aria-label={`Campo para ${h}`}>
                     {IMPORT_FIELDS.map((f) => <option key={f.field} value={f.field} disabled={f.field !== "ignorar" && mapping.includes(f.field) && mapping[i] !== f.field}>{f.label}{f.required ? " *" : ""}</option>)}
                   </select>
                 </div>
               ))}
             </div>
-          </Section>
-          {preview && (
-            <Section title="2. Validação">
-              <div className="mb-5 grid grid-cols-2 gap-6 sm:grid-cols-4">
-                <div><div className="tnum display text-[26px]">{preview.valid.length}</div><div className="text-[12.5px] text-ink/55">novos clientes</div></div>
-                <div><div className="tnum display text-[26px]">{preview.updates.length}</div><div className="text-[12.5px] text-ink/55">já existentes (atualizar)</div></div>
-                <div><div className="tnum display text-[26px]">{preview.duplicatesInFile}</div><div className="text-[12.5px] text-ink/55">duplicados na planilha</div></div>
-                <div><div className="tnum display text-[26px] text-bad">{preview.issues.filter((i) => i.severity === "erro").length}</div><div className="text-[12.5px] text-ink/55">linhas com erro</div></div>
+            {!required && <div className="mt-3"><Callout tone="warn">Associe as colunas obrigatórias: nome e telefone.</Callout></div>}
+            <div className="mt-5 flex gap-2"><Button variant="primary" disabled={!required} onClick={() => setMapped(true)}>Validar dados</Button><Button variant="ghost" onClick={() => setRows(null)}>Escolher outro arquivo</Button></div>
+          </div>
+        ) : preview && (
+          <div>
+            <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {([["novos clientes", preview.valid.length, ""], ["já existentes (atualizar)", preview.updates.length, ""], ["duplicados na planilha", preview.duplicatesInFile, ""], ["linhas com erro", preview.issues.filter((i) => i.severity === "erro").length, "text-bad"]] as [string, number, string][]).map(([k, v, c]) => (
+                <div key={k} className="rounded-xl bg-soft/70 px-4 py-3"><div className={cx("tnum text-[22px] font-semibold", c)}>{v}</div><div className="text-[12px] text-ink/55">{k}</div></div>
+              ))}
+            </div>
+            {preview.issues.length > 0 && (
+              <div className="max-h-72 overflow-y-auto rounded-xl border border-line bg-card">
+                <table className="w-full text-[13px]">
+                  <tbody>
+                    {preview.issues.map((is, k) => (
+                      <tr key={k} className="border-b border-line last:border-0">
+                        <td className="tnum w-20 px-3 py-2 text-ink/50">linha {is.row}</td>
+                        <td className="w-20 py-2"><Badge tone={is.severity === "erro" ? "bad" : "warn"}>{is.severity}</Badge></td>
+                        <td className="px-3 py-2">{is.message}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              {preview.issues.length > 0 && (
-                <div className="max-h-72 overflow-y-auto rounded-md border border-line">
-                  <table className="w-full text-[13px]">
-                    <tbody>
-                      {preview.issues.map((is, k) => (
-                        <tr key={k} className="border-b border-line last:border-0">
-                          <td className="tnum w-20 px-3 py-2 text-ink/50">linha {is.row}</td>
-                          <td className="w-20 py-2"><Badge tone={is.severity === "erro" ? "bad" : "warn"}>{is.severity}</Badge></td>
-                          <td className="px-3 py-2">{is.message}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              <div className="mt-5 flex flex-wrap gap-2">
-                <Button variant="primary" disabled={!preview.valid.length && !preview.updates.length} onClick={() => { update((s, t) => importCustomers(s, preview.valid, preview.updates, t)); toast("Clientes importados"); setDone(preview); }}>
-                  Importar {preview.valid.length + preview.updates.length} clientes
-                </Button>
-                <Button variant="ghost" onClick={() => setRows(null)}>Escolher outro arquivo</Button>
-              </div>
-            </Section>
-          )}
+            )}
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Button variant="primary" disabled={!preview.valid.length && !preview.updates.length} onClick={run}>
+                Importar {preview.valid.length + preview.updates.length} clientes
+              </Button>
+              <Button variant="ghost" onClick={() => setMapped(false)}>Voltar às colunas</Button>
+            </div>
+          </div>
+        )}
+      </div>
+      <aside>
+        <div className="rounded-2xl border border-line bg-card p-5" data-testid="import-history">
+          <div className="text-[13px] font-semibold">Histórico de importações</div>
+          <p className="mt-0.5 text-[12px] text-ink/50">Última atualização {fmtRelative(state.dataUpdatedAt, now)}</p>
+          <ul className="mt-3 divide-y divide-line">
+            {state.imports.slice(0, 8).map((i) => (
+              <li key={i.id} className="py-2.5 text-[12.5px]">
+                <div className="truncate font-medium">{i.fileName}</div>
+                <div className="text-ink/50">{fmtRelative(i.at, now)} · {i.source}</div>
+                <div className="tnum text-ink/60">{fmtInt(i.created)} novos · {fmtInt(i.updated)} atualizados{i.skipped ? ` · ${fmtInt(i.skipped)} ignorados` : ""}</div>
+              </li>
+            ))}
+          </ul>
         </div>
-      )}
-      {!rows && state.customers.length === 0 && <Empty title="Nenhum cliente ainda" />}
+      </aside>
     </div>
   );
 }

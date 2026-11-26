@@ -1,36 +1,54 @@
 import { useState } from "react";
 import { META_RATES_BRL, RATE_CARD_NOTE } from "../../domain/costs";
-import { committedThisMonth, logAction, runAutomationCycle, setAutomations, setRules } from "../../demo/state";
+import { committedThisMonth, logAction, setRules } from "../../demo/state";
+import { formatPhone, normalizeBrazilPhone } from "../../domain/phone";
 import type { ExecutionMode, SendingRules } from "../../domain/types";
 import { navigate, useStore } from "../store";
 import { ask, Badge, Button, Callout, cx, fmtBRL, fmtRelative, Field, inputCls, PageHeader, Section, Tabs, Toggle } from "../ui";
 
-type Tab = "negocio" | "whatsapp" | "regras" | "ia" | "equipe" | "privacidade";
+type Tab = "negocio" | "envio" | "equipe" | "privacidade" | "avancado";
 
 export function SettingsPage({ tab }: { tab?: string }) {
-  const t = (["negocio", "whatsapp", "regras", "ia", "equipe", "privacidade"].includes(tab ?? "") ? tab : "regras") as Tab;
+  const { state } = useStore();
+  const t = (["negocio", "envio", "equipe", "privacidade", "avancado"].includes(tab ?? "") ? tab : "negocio") as Tab;
+  // Demo user is the owner. Technical integrations are only shown to owners and administrators.
+  const isAdmin = ["owner", "admin"].includes(state.team[0]?.role ?? "");
   return (
-    <div className="max-w-4xl">
-      <PageHeader eyebrow="Configurações" title="Configurações" subtitle="Como o agente trabalha, com quais limites e com quais conexões." />
+    <div className="mx-auto max-w-4xl">
+      <PageHeader subtitle="Seu negócio, os limites do agente e quem tem acesso." />
       <Tabs
         value={t}
         onChange={(v) => navigate(`/configuracoes/${v}`)}
         tabs={[
-          { id: "regras", label: "Regras e orçamento" },
           { id: "negocio", label: "Negócio" },
-          { id: "whatsapp", label: "WhatsApp" },
-          { id: "ia", label: "Inteligência artificial" },
+          { id: "envio", label: "Envio e limites" },
           { id: "equipe", label: "Equipe" },
-          { id: "privacidade", label: "Privacidade e auditoria" },
+          { id: "privacidade", label: "Privacidade" },
+          ...(isAdmin ? [{ id: "avancado" as Tab, label: "Integrações técnicas" }] : []),
         ]}
       />
-      {t === "regras" && <Rules />}
       {t === "negocio" && <Business />}
-      {t === "whatsapp" && <WhatsApp />}
-      {t === "ia" && <AI />}
+      {t === "envio" && <Rules />}
       {t === "equipe" && <Team />}
       {t === "privacidade" && <Privacy />}
+      {t === "avancado" && isAdmin && <Advanced />}
     </div>
+  );
+}
+
+function Advanced() {
+  return (
+    <>
+      <Callout>Área para administradores. O dia a dia do negócio não depende destas configurações: campanhas, automações e conversas funcionam sem mexer aqui.</Callout>
+      <h2 className="mb-4 mt-8 text-[16px] font-semibold">WhatsApp Business</h2>
+      <WhatsApp />
+      <h2 className="mb-4 mt-4 text-[16px] font-semibold">Inteligência artificial</h2>
+      <AI />
+      <Section title="Acesso da agência Forma">
+        <p className="mb-3 text-[13.5px] text-ink/60">Suporte da agência com acesso temporário, autorizado por você e registrado na auditoria.</p>
+        <Button onClick={() => navigate("/agencia")}>Abrir área da agência</Button>
+      </Section>
+    </>
   );
 }
 
@@ -110,42 +128,84 @@ function Rules() {
         </div>
       </Section>
 
-      <Section title="Automações" aside={<Button size="sm" onClick={() => { let n = 0; update((s, t) => { const res = runAutomationCycle(s, t); n = res.created; return res.state; }); setTimeout(() => toast(n ? `${n} campanha(s) preparada(s) para aprovação` : "Nenhuma nova campanha — veja os motivos no registro"), 50); }}>Executar análise agora</Button>}>
-        <ul className="divide-y divide-line border-b border-line">
-          {state.automations.map((a) => (
-            <li key={a.id} className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-              <div>
-                <div className="flex flex-wrap items-center gap-2 text-[14px] font-medium">
-                  {a.name}
-                  <Badge tone="outline">{a.cadence}</Badge>
-                  {a.requiresData && <Badge tone="warn">requer integração com a loja</Badge>}
-                  {a.authorizedForAutomatic && <Badge tone="ink">autorizada para envio automático</Badge>}
-                </div>
-                <p className="text-[12.5px] text-ink/55">{a.description} Limite por execução: {fmtBRL(a.maxCostPerRun, 0)} · mínimo {a.minAudience} clientes{a.lastRunAt ? ` · última execução ${fmtRelative(a.lastRunAt, now)}` : ""}</p>
-              </div>
-              <div className="flex flex-wrap items-center gap-4">
-                <label className="flex items-center gap-1.5 text-[12.5px] text-ink/60">
-                  <input type="checkbox" checked={a.authorizedForAutomatic} disabled={!a.enabled} onChange={async (e) => { const on = e.target.checked; if (!on || (await ask(`Autorizar “${a.name}” a enviar sem aprovação quando o modo automático estiver ativo?`, "Autorizar"))) update((s, t) => setAutomations(s, s.automations.map((x) => (x.id === a.id ? { ...x, authorizedForAutomatic: on } : x)), t, `${a.name}: ${on ? "autorizada" : "desautorizada"} para envio automático`)); }} />
-                  envio automático
-                </label>
-                <Toggle checked={a.enabled} disabled={!!a.requiresData} onChange={(v) => update((s, t) => setAutomations(s, s.automations.map((x) => (x.id === a.id ? { ...x, enabled: v, authorizedForAutomatic: v ? x.authorizedForAutomatic : false } : x)), t, `${a.name}: ${v ? "ativada" : "desativada"}`))} />
-              </div>
-            </li>
-          ))}
-        </ul>
+      <Section title="Números autorizados para teste">
+        <TestNumbers />
       </Section>
+      <p className="text-[13px] text-ink/55">As campanhas recorrentes da semana ficam em <a href="#/automacoes" className="font-medium text-brand underline-offset-2 hover:underline">Automações</a>.</p>
     </>
   );
 }
 
+function TestNumbers() {
+  const { state, update, toast } = useStore();
+  const [phone, setPhone] = useState("");
+  const [label, setLabel] = useState("");
+  const add = () => {
+    const n = normalizeBrazilPhone(phone);
+    if (!n.ok) return toast("Telefone inválido");
+    update((s, t) => logAction({ ...s, testNumbers: [...s.testNumbers.filter((x) => x.phone !== n.e164), { phone: n.e164, label: label.trim() || "Equipe" }] }, "Número de teste autorizado", n.e164, t));
+    setPhone(""); setLabel("");
+  };
+  return (
+    <div>
+      <ul className="mb-3 divide-y divide-line rounded-xl border border-line bg-card">
+        {state.testNumbers.map((t) => (
+          <li key={t.phone} className="flex items-center justify-between gap-3 px-4 py-2.5 text-[13.5px]">
+            <span>{t.label} · <span className="tnum text-ink/60">{formatPhone(t.phone)}</span></span>
+            <button className="text-[12.5px] text-ink/55 underline" onClick={() => update((s, tt) => logAction({ ...s, testNumbers: s.testNumbers.filter((x) => x.phone !== t.phone) }, "Número de teste removido", t.phone, tt))}>Remover</button>
+          </li>
+        ))}
+        {!state.testNumbers.length && <li className="px-4 py-3 text-[13px] text-ink/50">Nenhum número cadastrado.</li>}
+      </ul>
+      <div className="flex flex-wrap gap-2">
+        <input className={inputCls + " !w-48"} placeholder="(48) 99999-0000" value={phone} onChange={(e) => setPhone(e.target.value)} aria-label="Telefone de teste" />
+        <input className={inputCls + " !w-40"} placeholder="Nome" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Nome do número" />
+        <Button onClick={add} disabled={!phone.trim()}>Adicionar</Button>
+      </div>
+      <p className="mt-2 text-[12px] text-ink/45">Mensagens de teste só vão para estes números, nunca para clientes.</p>
+    </div>
+  );
+}
+
+const BRAND_COLORS = ["#33503a", "#2f4b6e", "#6b3f5a", "#7a4a1f", "#1b1d1a", "#4f6f52"];
+
 function Business() {
   const { state, update, toast } = useStore();
   const [b, setB] = useState(state.business);
+  const onLogo = (f: File) => {
+    if (!/^image\//.test(f.type)) return toast("Envie uma imagem (PNG ou JPG).");
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 96;
+      const ctx = c.getContext("2d")!;
+      const side = Math.min(img.width, img.height);
+      ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 96, 96);
+      setB((x) => ({ ...x, logo: c.toDataURL("image/png") }));
+    };
+    img.src = URL.createObjectURL(f);
+  };
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-4">
+        {b.logo ? <img src={b.logo} alt="Logo" className="h-16 w-16 rounded-xl object-cover" /> : <span className="flex h-16 w-16 items-center justify-center rounded-xl text-[18px] font-semibold text-white" style={{ background: b.brandColor }}>{b.name.split(/\s+/).filter((w) => w.length > 2).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}</span>}
+        <div className="flex flex-wrap gap-2">
+          <label className="inline-flex h-10 cursor-pointer items-center rounded-lg border border-ink/12 bg-card px-4 text-[14px] font-medium hover:border-ink/30">Enviar logo<input type="file" accept="image/*" className="sr-only" onChange={(e) => e.target.files?.[0] && onLogo(e.target.files[0])} /></label>
+          {b.logo && <Button variant="ghost" onClick={() => setB({ ...b, logo: undefined })}>Remover</Button>}
+        </div>
+      </div>
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Nome do negócio"><input className={inputCls} value={b.name} onChange={(e) => setB({ ...b, name: e.target.value })} /></Field>
-        <Field label="Segmento"><input className={inputCls} value={b.industry} onChange={(e) => setB({ ...b, industry: e.target.value })} /></Field>
+        <Field label="Tipo de negócio"><input className={inputCls} value={b.industry} onChange={(e) => setB({ ...b, industry: e.target.value })} placeholder="Restaurante, clínica, academia, loja…" /></Field>
+        <Field label="Cidade"><input className={inputCls} value={b.city} onChange={(e) => setB({ ...b, city: e.target.value })} /></Field>
+        <Field label="Seu nome" hint="Usado na saudação do agente."><input className={inputCls} value={b.ownerName} onChange={(e) => setB({ ...b, ownerName: e.target.value })} /></Field>
+        <Field label="Sistema de vendas" hint="De onde vêm as planilhas de clientes e compras."><input className={inputCls} value={b.salesSystem} onChange={(e) => setB({ ...b, salesSystem: e.target.value })} /></Field>
+        <Field label="Cor da marca">
+          <div className="flex flex-wrap items-center gap-2">
+            {BRAND_COLORS.map((c) => <button key={c} onClick={() => setB({ ...b, brandColor: c })} aria-label={`Cor ${c}`} aria-pressed={b.brandColor === c} className={cx("h-8 w-8 rounded-full ring-offset-2 ring-offset-paper", b.brandColor === c && "ring-2 ring-ink/40")} style={{ background: c }} />)}
+            <input type="color" value={b.brandColor} onChange={(e) => setB({ ...b, brandColor: e.target.value })} className="h-8 w-10 cursor-pointer rounded border border-line bg-card" aria-label="Escolher outra cor" />
+          </div>
+        </Field>
       </div>
       <Field label="Objetivos" hint="Um por linha. O agente prioriza oportunidades alinhadas a eles.">
         <textarea className={inputCls + " !h-24 py-2"} value={b.objectives.join("\n")} onChange={(e) => setB({ ...b, objectives: e.target.value.split("\n") })} />
@@ -153,7 +213,7 @@ function Business() {
       <Field label="Tom de voz" hint="Usado pela IA ao sugerir textos. Mensagens sempre passam por suas regras e pela aprovação da Meta.">
         <textarea className={inputCls + " !h-24 py-2"} value={b.brandVoice} onChange={(e) => setB({ ...b, brandVoice: e.target.value })} />
       </Field>
-      <Button variant="primary" onClick={() => { update((s) => logAction({ ...s, business: { ...b, objectives: b.objectives.filter((o) => o.trim()) } }, "Dados do negócio atualizados")); toast("Salvo"); }}>Salvar</Button>
+      <Button variant="primary" onClick={() => { update((s) => logAction({ ...s, business: { ...b, name: b.name.trim() || s.business.name, objectives: b.objectives.filter((o) => o.trim()) } }, "Dados do negócio atualizados")); toast("Salvo"); }}>Salvar</Button>
     </div>
   );
 }
@@ -202,7 +262,7 @@ function AI() {
       <Section title="Provedor" className="mt-8">
         <div className="grid gap-2 sm:grid-cols-3">
           {([["demo", "Interpretador local (demo)"], ["openai", "OpenAI"], ["anthropic", "Anthropic"]] as const).map(([id, label]) => (
-            <button key={id} onClick={() => { if (id !== "demo") return toast("Conectar um provedor real requer o servidor de produção"); update((s) => ({ ...s, aiProvider: id })); }} className={cx("rounded-lg border p-4 text-left text-[14px]", state.aiProvider === id ? "border-ink bg-card" : "border-line hover:border-ink/25")}>
+            <button key={id} onClick={() => { if (id !== "demo") return toast("Conectar um provedor real requer o servidor de produção"); update((s) => ({ ...s, aiProvider: id })); }} className={cx("rounded-lg border p-4 text-left text-[14px]", state.aiProvider === id ? "border-brand bg-card" : "border-line hover:border-ink/25")}>
               {label}
               {id !== "demo" && <div className="mt-1 text-[12px] text-ink/50">Chave própria · cobrança no seu cartão</div>}
             </button>
@@ -220,7 +280,7 @@ function AI() {
         </ul>
       </Section>
       <Section title="Uso este mês">
-        <p className="text-[13.5px] text-ink/60">{state.chat.filter((c) => c.role === "user").length} instruções processadas · 0 tokens cobrados (modo demonstração)</p>
+        <p className="text-[13.5px] text-ink/60">{state.threads.reduce((n, t) => n + t.entries.filter((c) => c.role === "user").length, 0)} instruções processadas · 0 tokens cobrados (modo demonstração)</p>
       </Section>
     </>
   );

@@ -19,7 +19,8 @@ industry only shows up in the demo data and the template copy.
 
 | Area | State | Where |
 |---|---|---|
-| Demo app (pt-BR): Visão geral, Meu agente, Campanhas, Clientes, Conversas, Configurações, onboarding, agency area | ✅ working, browser-tested | `src/ui` |
+| Demo app (pt-BR): Visão geral, Meu agente, Campanhas (+ 3-step Nova campanha), Automações, Clientes, Conversas, Configurações, onboarding, agency area (by URL, admins) | ✅ working, browser-tested desktop + mobile | `src/ui` |
+| Weekly automations: Sunday–Thursday style recurring campaigns, idempotent preparation 3 days ahead, owner-authorized automatic mode, overlap analysis, natural-language rules | ✅ unit-tested + RLS-tested | `src/domain/schedule.ts`, `supabase/migrations/20261127*` |
 | Deterministic core: phone normalization, CSV/XLSX import, RFM + lifecycle, segments, eligibility (consent, opt-out, suppression, frequency caps, quiet hours), budgets, campaign state machine, idempotent delivery planning, attribution, opportunities, automation rules engine | ✅ unit-tested | `src/domain` |
 | Agent: provider abstraction (OpenAI / Anthropic / offline), zod-validated structured intent, controlled functions that build proposals | ✅ unit-tested (providers with mocked HTTP) | `src/agent` |
 | WhatsApp Cloud API client, webhook signature validation, parsing, status merging, opt-out detection, 24h window, error classification, retries/backoff, token bucket, crash-safe sending worker | ✅ unit-tested, **not yet wired to live routes** | `src/server` |
@@ -90,6 +91,40 @@ with `pausada`, `falhou`, `cancelada`. Transitions are defined once in
 - **Automatic**: only rules the owner explicitly authorized, within per-run, per-campaign and monthly
   budgets, never during an emergency stop. Anything else falls back to approval.
 
+### Product experience (v2 refinement)
+- **Visão geral** answers four questions in order: what the agent did (greeting + status + activity),
+  what needs attention (approvals, escalations), how the business is doing (4 metrics with a shared
+  date range; comparisons only shown when both periods have enough campaigns), what to do next
+  (one featured opportunity + a compact list, the command bar, *Nova campanha* and *Calendário*).
+- **Meu agente**: threads with history, voice input (Web Speech API, falls back to typing),
+  structured cards instead of long text: interactive campaign proposals, weekly plan, results
+  summary, opportunity list. Follow-ups such as “Muda para 20% e manda amanhã” become an
+  `ajustar_proposta` intent that updates the open proposal in place; the chat never creates a
+  campaign — only *Revisar envio → Aprovar* does, after an explicit confirmation.
+- **Nova campanha** (no AI required): Público → Mensagem → Revisão e envio, with audience counts and
+  exclusions, approved templates, variables, image/video and link buttons (both flagged as needing
+  Meta approval), optional copy suggestions, realistic preview, send now/schedule, frequency and
+  overlap warnings, test messages to authorized numbers, duplication.
+- **Automações**: weekly calendar (default), monthly calendar and list; click a day to create or edit;
+  pause, edit, duplicate, delete; drafts awaiting approval; overlap and budget projections.
+- **Clientes**: overview + six actionable segments, custom and natural-language segments, list with
+  filters, import in four steps with history. Imports never lose existing consent or opt-out records.
+- **Configurações**: everyday business settings (name, logo, brand color, sending limits, team,
+  privacy) separated from *Integrações técnicas* (WhatsApp/WABA, AI provider, agency access),
+  shown only to owners/admins.
+- **Mobile**: bottom navigation (Início, Agente, +Nova, Conversas, Mais), sheets instead of side
+  drawers, no horizontal scroll (checked by the E2E suite on every route).
+- **Workspace customization**: business name, logo, brand color, owner name, sales system, segments,
+  templates, rules and integrations live in workspace state. Leve à Mesa is only the demo data.
+  Known limitation: product categories (`frango`, `carne`…) are still a food-specific enum in
+  `src/domain/types.ts`; Phase 2 should turn them into per-workspace catalog categories.
+
+### Demo data scale
+15,300 fictional customers: ~3,400 with full order history (3,000+ bought this year) and ~11,900
+older customers that only exist as aggregates from a sales-system export. About 40% have recorded
+marketing consent — consent is never assumed. The base is regenerated deterministically from the
+workspace creation time and only changes on top of it are stored in the browser.
+
 ## 3. Repository layout
 
 ```
@@ -113,20 +148,29 @@ npm ci
 npm run preview          # builds and serves the demo at http://localhost:4173
 ```
 
-The demo stores its state in `localStorage`. **Reiniciar demo** in the top bar recreates it.
+The demo stores its state in `localStorage` (only the changes on top of the deterministic base).
+**Demo → Reiniciar demonstração** (bottom of the sidebar, or the *Demo* pill on mobile) recreates it.
 
 ## 5. Tests
 
 ```bash
-npm test                 # strict typecheck + 29 unit tests (domain, agent, server)
-PGHOST=localhost PGUSER=postgres npm run test:rls   # 47 RLS / safeguard checks on a scratch DB
-npm run test:e2e         # 53 browser checks: full demo workflow, desktop + mobile
+npm test                 # strict typecheck + 36 unit tests (domain, agent, server, schedule, demo state)
+PGHOST=localhost PGUSER=postgres npm run test:rls   # 53 RLS / safeguard checks on a scratch DB
+npm run test:e2e         # 142 browser checks: full product, desktop + mobile
 ```
 
-The E2E run covers: opportunity → campaign → edit audience → WhatsApp preview → approve →
-simulated send → results; all five example instructions; Meta template approval; pause/cancel;
-CSV import with validation; inbox escalation and opt-out; emergency stop; assisted automation;
-audit log; **no external network requests**; no horizontal overflow on mobile.
+The E2E run covers: homepage hierarchy; agent proposal, follow-up updating the same proposal,
+edit, review, test message, confirmation, approval and simulated send; weekly plan and summary
+cards; thread history; the persistent agent panel; the 3-step manual flow (send now, Meta-approval
+path, duplication); weekly/monthly/list automations, natural-language creation, edit, pause,
+duplicate, owner authorization for automatic mode; segments, natural-language segments, customer
+filtering, Consumer-style import with history; inbox filters, editable suggestions, human vs
+automated labels; business vs technical settings, brand color, emergency stop; **no external
+network requests**; no horizontal overflow on 13 mobile routes.
+
+Note: `@types/react` was not available offline, so `src/ui` is bundled by esbuild without a strict
+JSX typecheck (`tsconfig.ui.json` runs it with JSX-typing errors filtered). Install `@types/react`
+in Phase 2 and add `src/ui` to `npm run typecheck`.
 
 ## 6. Deployment (Vercel)
 

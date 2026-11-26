@@ -19,6 +19,12 @@ export function defaultTemplates(business: string): MessageTemplate[] {
       buttons: [{ type: "quick_reply", text: "Quero o cardápio" }, { type: "quick_reply", text: "Parar promoções" }],
     },
     {
+      id: "tpl_reativacao_desconto", name: "sentimos_sua_falta_desconto_v1", language: "pt_BR", category: "marketing", status: "aprovado",
+      body: "Oi, {{1}}! Faz tempo que não te vemos por aqui. Que tal voltar com {{2}} de desconto no seu próximo pedido? Use o cupom {{3}}.",
+      variables: ["primeiro_nome", "desconto", "cupom"], footer: FOOTER,
+      buttons: [{ type: "quick_reply", text: "Fazer meu pedido" }, { type: "quick_reply", text: "Parar promoções" }],
+    },
+    {
       id: "tpl_segunda", name: "segunda_compra_cupom_v1", language: "pt_BR", category: "marketing", status: "aprovado",
       body: "Oi, {{1}}! Que bom que você experimentou a nossa comida. Para o seu segundo pedido, separamos o cupom {{2}} com 10% de desconto. Quer repetir {{3}} ou conhecer outros pratos?",
       variables: ["primeiro_nome", "cupom", "prato_favorito"], footer: FOOTER,
@@ -59,9 +65,19 @@ export const OBJECTIVE_LABEL: Record<CampaignObjective, string> = {
   carrinho_abandonado: "Recuperar carrinho abandonado",
 };
 
-export function templateFor(objective: CampaignObjective, withCoupon: boolean, templates: MessageTemplate[]): MessageTemplate {
+/** Friendly default campaign names shown to the owner (editable). */
+export const CAMPAIGN_NAME: Record<CampaignObjective, string> = {
+  reativacao: "Sentimos sua falta",
+  segunda_compra: "Segunda compra",
+  vip: "Oferta especial VIP",
+  recomendacao: "Recomendações para você",
+  cardapio_semana: "Cardápio da semana",
+  carrinho_abandonado: "Seu pedido ficou pela metade",
+};
+
+export function templateFor(objective: CampaignObjective, withCoupon: boolean, templates: MessageTemplate[], withDiscount = false): MessageTemplate {
   const id =
-    objective === "reativacao" ? (withCoupon ? "tpl_reativacao_cupom" : "tpl_reativacao")
+    objective === "reativacao" ? (withDiscount && templates.some((t) => t.id === "tpl_reativacao_desconto") ? "tpl_reativacao_desconto" : withCoupon ? "tpl_reativacao_cupom" : "tpl_reativacao")
     : objective === "segunda_compra" ? "tpl_segunda"
     : objective === "vip" ? "tpl_vip"
     : objective === "cardapio_semana" ? "tpl_cardapio"
@@ -71,7 +87,7 @@ export function templateFor(objective: CampaignObjective, withCoupon: boolean, t
 }
 
 // Editor format: named tokens ({{primeiro_nome}}) <-> Meta numbered placeholders ({{1}}).
-const NAMES: TemplateVariable[] = ["primeiro_nome", "prato_favorito", "cupom", "nome_negocio", "dia_entrega"];
+const NAMES: TemplateVariable[] = ["primeiro_nome", "prato_favorito", "cupom", "nome_negocio", "dia_entrega", "desconto"];
 
 export function toNamed(body: string, variables: TemplateVariable[]): string {
   return body.replace(/\{\{(\d+)\}\}/g, (m, n) => (variables[Number(n) - 1] ? `{{${variables[Number(n) - 1]}}}` : m));

@@ -31,6 +31,8 @@ export function matchesCondition(c: Customer, s: CustomerStats, cond: SegmentCon
       return cond.op === "has" ? c.tags.includes(cond.value) : !c.tags.includes(cond.value);
     case "rfm_valor":
       return s.rfm.m >= cond.value;
+    case "todos":
+      return true;
   }
 }
 
@@ -63,6 +65,8 @@ export function describeCondition(cond: SegmentCondition): string {
       return cond.op === "has" ? `Com a tag “${cond.value}”` : `Sem a tag “${cond.value}”`;
     case "rfm_valor":
       return `Entre os clientes de maior valor (RFM ${cond.value}+)`;
+    case "todos":
+      return "Todos os clientes";
   }
 }
 
@@ -74,22 +78,22 @@ export const SYSTEM_SEGMENTS: Segment[] = [
   {
     id: "seg_inativos_30",
     name: "Sem comprar há 30+ dias",
-    description: "Clientes que já compraram, mas não fazem pedido há pelo menos 30 dias.",
+    description: "Já compraram, mas não fazem pedido há 30 a 120 dias.",
     rule: { match: "all", conditions: [{ field: "dias_sem_compra", op: "gte", value: 30 }, { field: "dias_sem_compra", op: "lte", value: 120 }] },
     system: true,
   },
   {
     id: "seg_uma_compra",
     name: "Compraram uma vez e não voltaram",
-    description: "Fizeram o primeiro pedido há mais de 14 dias e não repetiram.",
-    rule: { match: "all", conditions: [{ field: "total_compras", op: "eq", value: 1 }, { field: "dias_sem_compra", op: "gte", value: 14 }] },
+    description: "Fizeram o primeiro pedido há 14 a 180 dias e não repetiram.",
+    rule: { match: "all", conditions: [{ field: "total_compras", op: "eq", value: 1 }, { field: "dias_sem_compra", op: "gte", value: 14 }, { field: "dias_sem_compra", op: "lte", value: 180 }] },
     system: true,
   },
   {
     id: "seg_vip_ausentes",
     name: "Alto valor sem compra recente",
-    description: "Clientes no topo de gasto que não compram há 21+ dias.",
-    rule: { match: "all", conditions: [{ field: "rfm_valor", op: "gte", value: 4 }, { field: "dias_sem_compra", op: "gte", value: 21 }] },
+    description: "Clientes no topo de gasto que não compram há 21 a 180 dias.",
+    rule: { match: "all", conditions: [{ field: "rfm_valor", op: "gte", value: 4 }, { field: "dias_sem_compra", op: "gte", value: 21 }, { field: "dias_sem_compra", op: "lte", value: 180 }] },
     system: true,
   },
   {
@@ -106,4 +110,41 @@ export const SYSTEM_SEGMENTS: Segment[] = [
     rule: { match: "all", conditions: [{ field: "dias_sem_compra", op: "lte", value: 30 }] },
     system: true,
   },
+  {
+    id: "seg_novos",
+    name: "Novos clientes",
+    description: "Fizeram a primeira compra nos últimos 30 dias.",
+    rule: { match: "all", conditions: [{ field: "ciclo_de_vida", op: "in", value: ["novo"] }] },
+    system: true,
+  },
+  {
+    id: "seg_recorrentes",
+    name: "Clientes recorrentes",
+    description: "Compraram 3 vezes ou mais e pediram nos últimos 45 dias.",
+    rule: { match: "all", conditions: [{ field: "total_compras", op: "gte", value: 3 }, { field: "dias_sem_compra", op: "lte", value: 45 }] },
+    system: true,
+  },
+  {
+    id: "seg_vip",
+    name: "Clientes VIP",
+    description: "Os 20% que mais gastaram, com compra nos últimos 90 dias.",
+    rule: { match: "all", conditions: [{ field: "rfm_valor", op: "gte", value: 5 }, { field: "dias_sem_compra", op: "lte", value: 90 }] },
+    system: true,
+  },
+  {
+    id: "seg_risco",
+    name: "Clientes em risco de abandono",
+    description: "Compravam com frequência e estão de 31 a 60 dias sem pedir.",
+    rule: { match: "all", conditions: [{ field: "ciclo_de_vida", op: "in", value: ["em_risco"] }, { field: "total_compras", op: "gte", value: 2 }] },
+    system: true,
+  },
+  {
+    id: "seg_preferencias",
+    name: "Clientes com preferências conhecidas",
+    description: "Compraram 2+ vezes e não pedem há 2 a 12 semanas — dá para recomendar pelo histórico de pratos.",
+    rule: { match: "all", conditions: [{ field: "total_compras", op: "gte", value: 2 }, { field: "dias_sem_compra", op: "gte", value: 14 }, { field: "dias_sem_compra", op: "lte", value: 90 }] },
+    system: true,
+  },
 ];
+
+export const segmentById = (id: string, saved: Segment[] = []) => [...SYSTEM_SEGMENTS, ...saved].find((s) => s.id === id);

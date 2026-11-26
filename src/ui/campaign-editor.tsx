@@ -9,18 +9,13 @@ import { LIFECYCLE_LABEL } from "../domain/stats";
 import { renderMessage, VARIABLE_LABEL } from "../domain/templates";
 import type { TemplateVariable } from "../domain/types";
 import { workspaceContext } from "../demo/state";
+import { toLocalInput } from "./review";
 import { RuleEditor } from "./rule-editor";
 import { useStore } from "./store";
 import { Badge, Button, Callout, cx, Drawer, fmtBRL, fmtInt, inputCls } from "./ui";
 import { WhatsAppPreview } from "./whatsapp";
 
-const VARS: TemplateVariable[] = ["primeiro_nome", "prato_favorito", "cupom", "dia_entrega", "nome_negocio"];
-
-function toLocalInput(iso: string) {
-  const p = localParts(new Date(iso));
-  const z = (n: number) => String(n).padStart(2, "0");
-  return `${p.y}-${z(p.m + 1)}-${z(p.day)}T${z(p.hour)}:${z(p.minute)}`;
-}
+const VARS: TemplateVariable[] = ["primeiro_nome", "prato_favorito", "cupom", "desconto", "dia_entrega", "nome_negocio"];
 
 export interface EditorResult { proposal: CampaignProposal; excluded: string[]; name: string }
 
@@ -36,6 +31,7 @@ export function CampaignEditor({ initial, onApprove, onDraft, onReject, approveL
   const [rule, setRule] = useState(initial.rule);
   const [text, setText] = useState(() => toNamed(initial.messageBody, initial.variables));
   const [coupon, setCoupon] = useState(initial.coupon ?? "");
+  const [discount, setDiscount] = useState(initial.discountPercent ?? 10);
   const [when, setWhen] = useState(() => toLocalInput(initial.scheduledAt));
   const [excluded, setExcluded] = useState<Set<string>>(new Set(initial.excludedIds ?? []));
   const [name, setName] = useState(initial.nameOverride ?? initial.name);
@@ -49,15 +45,19 @@ export function CampaignEditor({ initial, onApprove, onDraft, onReject, approveL
     const [hh, mm] = (t ?? "11:00").split(":").map(Number);
     const at = fromLocal(y, m - 1, day, hh, mm);
     return assembleProposal(
-      { objective: initial.objective, rule, coupon: coupon.trim().toUpperCase() || undefined, scheduledAt: at, manuallyExcluded: excluded, messageOverride: { body: named.body, variables: named.variables }, rationale: initial.rationale },
+      {
+        objective: initial.objective, rule, coupon: coupon.trim().toUpperCase() || undefined, scheduledAt: at, manuallyExcluded: excluded,
+        messageOverride: { body: named.body, variables: named.variables }, rationale: initial.rationale, templateId: initial.template.id,
+        discountPercent: named.variables.includes("desconto") ? discount : undefined,
+      },
       workspaceContext(state, stats, now),
     );
-  }, [rule, coupon, when, excluded, named, state, stats, now, initial.objective, initial.rationale]);
+  }, [rule, coupon, discount, when, excluded, named, state, stats, now, initial.objective, initial.rationale, initial.template.id]);
 
   const eligible = proposal.eligibleIds;
   const sampleCustomer = state.customers.find((c) => c.id === eligible[sample % Math.max(1, eligible.length)]);
   const preview = sampleCustomer
-    ? renderMessage(proposal.messageBody, proposal.variables, sampleCustomer, stats.get(sampleCustomer.id), { businessName: state.business.name, coupon: proposal.coupon, products: state.products, deliveryDay: "na segunda-feira" })
+    ? renderMessage(proposal.messageBody, proposal.variables, sampleCustomer, stats.get(sampleCustomer.id), { businessName: state.business.name, coupon: proposal.coupon, discountPercent: proposal.discountPercent, products: state.products, deliveryDay: "na segunda-feira" })
     : proposal.messageBody;
   const sched = localParts(new Date(proposal.scheduledAt));
   const scheduledChanged = toLocalInput(proposal.scheduledAt) !== when;
@@ -116,12 +116,21 @@ export function CampaignEditor({ initial, onApprove, onDraft, onReject, approveL
               <button className="ml-auto text-[12px] text-ink/50 underline" onClick={() => setText(toNamed(proposal.template.body, proposal.template.variables))}>Voltar ao modelo aprovado</button>
             )}
           </div>
-          {named.variables.includes("cupom") && (
-            <div className="mt-3 flex items-center gap-2">
-              <span className="text-[12.5px] text-ink/60">Cupom</span>
-              <input className={inputCls + " !h-8 !w-40 uppercase"} value={coupon} onChange={(e) => setCoupon(e.target.value.replace(/[^a-z0-9]/gi, "").slice(0, 15))} aria-label="Cupom" />
-            </div>
-          )}
+          <div className="mt-3 flex flex-wrap items-center gap-4">
+            {named.variables.includes("desconto") && (
+              <label className="flex items-center gap-2">
+                <span className="text-[12.5px] text-ink/60">Desconto</span>
+                <input type="number" min={5} max={30} className={inputCls + " !h-8 !w-20"} value={discount} onChange={(e) => setDiscount(Math.max(5, Math.min(30, Number(e.target.value) || 5)))} aria-label="Desconto (%)" />
+                <span className="text-[12.5px] text-ink/60">%</span>
+              </label>
+            )}
+            {named.variables.includes("cupom") && (
+              <label className="flex items-center gap-2">
+                <span className="text-[12.5px] text-ink/60">Cupom</span>
+                <input className={inputCls + " !h-8 !w-40 uppercase"} value={coupon} onChange={(e) => setCoupon(e.target.value.replace(/[^a-z0-9]/gi, "").slice(0, 15))} aria-label="Cupom" />
+              </label>
+            )}
+          </div>
           {named.unknown.length > 0 && <div className="mt-2"><Callout tone="bad">Variável desconhecida: {named.unknown.map((u) => `{{${u}}}`).join(", ")}</Callout></div>}
         </div>
 

@@ -9,6 +9,7 @@ export const VARIABLE_LABEL: Record<TemplateVariable, string> = {
   cupom: "Cupom",
   nome_negocio: "Nome do negócio",
   dia_entrega: "Dia de entrega",
+  desconto: "Desconto",
 };
 
 export function firstName(full: string): string {
@@ -19,6 +20,7 @@ export function firstName(full: string): string {
 export interface RenderContext {
   businessName: string;
   coupon?: string;
+  discountPercent?: number;
   deliveryDay?: string;
   products: Product[];
 }
@@ -38,6 +40,8 @@ export function variableValue(v: TemplateVariable, c: Customer, s: CustomerStats
       return ctx.businessName;
     case "dia_entrega":
       return ctx.deliveryDay ?? "esta semana";
+    case "desconto":
+      return `${ctx.discountPercent ?? 10}%`;
   }
 }
 

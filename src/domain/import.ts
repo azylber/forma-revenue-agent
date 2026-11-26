@@ -28,12 +28,12 @@ export const IMPORT_FIELDS: { field: ImportField; label: string; required?: bool
 
 const ALIASES: Record<Exclude<ImportField, "ignorar">, string[]> = {
   nome: ["nome", "name", "cliente", "nome completo", "nome do cliente"],
-  telefone: ["telefone", "celular", "whatsapp", "fone", "phone", "telefone celular", "numero", "número"],
-  consentimento: ["consentimento", "opt-in", "optin", "opt in", "aceita marketing", "aceita whatsapp", "autoriza", "lgpd"],
+  telefone: ["telefone", "celular", "whatsapp", "fone", "phone", "telefone celular", "numero", "número", "fone celular", "tel celular"],
+  consentimento: ["consentimento", "opt-in", "optin", "opt in", "aceita marketing", "aceita whatsapp", "autoriza", "lgpd", "aceita receber whatsapp", "aceita receber mensagens"],
   origem_consentimento: ["origem", "origem consentimento", "origem do consentimento", "fonte", "canal"],
-  ultima_compra: ["ultima compra", "última compra", "data ultima compra", "data da última compra", "last purchase"],
-  total_compras: ["total compras", "total de compras", "pedidos", "qtd pedidos", "numero de pedidos", "compras"],
-  gasto_total: ["gasto total", "valor total", "total gasto", "ltv", "receita", "faturamento"],
+  ultima_compra: ["ultima compra", "última compra", "data ultima compra", "data da última compra", "last purchase", "dt ultima compra", "data ult compra", "ultima venda"],
+  total_compras: ["total compras", "total de compras", "pedidos", "qtd pedidos", "numero de pedidos", "compras", "qtde pedidos", "qtd vendas", "qtde vendas"],
+  gasto_total: ["gasto total", "valor total", "total gasto", "ltv", "receita", "faturamento", "valor total compras", "total vendido"],
   tags: ["tags", "etiquetas", "marcadores", "grupo"],
 };
 
@@ -181,7 +181,11 @@ export function buildImport(
 
     const consentRaw = get("consentimento");
     const consent = col("consentimento") >= 0 ? parseConsent(consentRaw) : "unknown";
-    if (consent === "unknown") {
+    const prior = byPhone.get(phone.e164);
+    // Consent records are never lost on update: an empty column keeps what we already had.
+    const finalConsent = prior?.consent === "opt_out" ? "opt_out" : consent === "unknown" && prior ? prior.consent : consent;
+    const keepRecord = prior && prior.consent === finalConsent;
+    if (finalConsent === "unknown") {
       issues.push({ row: rowNum, severity: "aviso", message: "Sem consentimento registrado — não receberá campanhas de marketing" });
     }
     const lastRaw = get("ultima_compra");
@@ -194,20 +198,20 @@ export function buildImport(
     const spend = spendRaw ? parseMoney(spendRaw) : undefined;
     if (spendRaw && spend === undefined) issues.push({ row: rowNum, severity: "aviso", message: `Valor inválido: "${spendRaw}"` });
 
-    const prior = byPhone.get(phone.e164);
     const customer: Customer = {
       id: prior?.id ?? `${opts.idPrefix ?? "imp"}_${phone.e164.slice(1)}`,
       name,
       phone: phone.e164,
-      consent: prior?.consent === "opt_out" ? "opt_out" : consent, // never revive an opt-out through import
-      consentSource:
-        consent === "opt_in"
+      consent: finalConsent, // never revive an opt-out through import
+      consentSource: keepRecord
+        ? prior!.consentSource
+        : finalConsent === "opt_in"
           ? ((s) => (s === "desconhecida" ? "importacao" : s))(parseConsentSource(get("origem_consentimento")))
           : prior?.consentSource ?? "desconhecida",
-      consentAt: consent === "opt_in" ? today : prior?.consentAt,
+      consentAt: keepRecord ? prior!.consentAt : finalConsent === "opt_in" ? today : prior?.consentAt,
       tags: Array.from(new Set([...(prior?.tags ?? []), ...get("tags").split(/[,|]/).map((t) => t.trim().toLowerCase()).filter(Boolean)])),
       createdAt: prior?.createdAt ?? today,
-      optOutAt: prior?.optOutAt,
+      optOutAt: prior?.optOutAt ?? (finalConsent === "opt_out" ? today : undefined),
       importedStats:
         lastPurchase || total !== undefined || spend !== undefined
           ? { lastPurchase, totalPurchases: total ?? (lastPurchase ? 1 : 0), lifetimeSpend: spend ?? 0 }

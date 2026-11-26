@@ -88,10 +88,14 @@ export interface MessageTemplate {
   body: string; // uses {{1}}, {{2}} placeholders
   variables: TemplateVariable[]; // index i -> placeholder {{i+1}}
   footer?: string;
-  buttons?: { type: "quick_reply" | "url"; text: string }[];
+  buttons?: { type: "quick_reply" | "url"; text: string; url?: string }[];
+  /** Media header declared in the template (Meta approves the header type, the file can vary per send). */
+  header?: "image" | "video";
 }
 
-export type TemplateVariable = "primeiro_nome" | "prato_favorito" | "cupom" | "nome_negocio" | "dia_entrega";
+export interface CampaignMedia { type: "image" | "video"; name: string }
+
+export type TemplateVariable = "primeiro_nome" | "prato_favorito" | "cupom" | "nome_negocio" | "dia_entrega" | "desconto";
 
 export interface DeliveryRecord {
   idempotencyKey: string; // campaignId:customerId:attempt-scope
@@ -119,6 +123,11 @@ export interface Campaign {
   messageBody: string; // final text with placeholders
   variables: TemplateVariable[];
   coupon?: string;
+  discountPercent?: number;
+  media?: CampaignMedia;
+  /** Set when a recurring automation prepared this campaign for a specific weekly occurrence. */
+  automationId?: string;
+  occurrenceAt?: ISODate;
   scheduledAt?: ISODate;
   estimatedCost: number;
   actualCost?: number;
@@ -149,7 +158,8 @@ export type SegmentCondition =
   | { field: "categoria_preferida"; op: "in"; value: ProductCategory[] }
   | { field: "ciclo_de_vida"; op: "in"; value: Lifecycle[] }
   | { field: "tag"; op: "has" | "not_has"; value: string }
-  | { field: "rfm_valor"; op: "gte"; value: number };
+  | { field: "rfm_valor"; op: "gte"; value: number }
+  | { field: "todos"; op: "all"; value: true };
 
 export interface SegmentRule {
   match: "all" | "any";

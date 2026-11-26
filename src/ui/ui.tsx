@@ -1,4 +1,6 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Icon, type IconName } from "./icons";
 import { STATUS_LABEL } from "../domain/campaigns";
 import type { CampaignStatus } from "../domain/types";
 
@@ -17,8 +19,8 @@ export function fmtRelative(iso: string, now: Date) {
   return d === 1 ? "ontem" : `há ${d} dias`;
 }
 
-type BtnProps = { children: ReactNode; onClick?: () => void; variant?: "primary" | "secondary" | "ghost" | "danger"; size?: "sm" | "md"; disabled?: boolean; type?: "button" | "submit"; title?: string; className?: string; "aria-label"?: string };
-export function Button({ children, onClick, variant = "secondary", size = "md", disabled, type = "button", title, className, ...rest }: BtnProps) {
+type BtnProps = { children: ReactNode; onClick?: () => void; variant?: "primary" | "secondary" | "ghost" | "danger" | "dark"; size?: "sm" | "md" | "lg"; disabled?: boolean; type?: "button" | "submit"; title?: string; className?: string; "aria-label"?: string; icon?: IconName; iconRight?: IconName };
+export function Button({ children, onClick, variant = "secondary", size = "md", disabled, type = "button", title, className, icon, iconRight, ...rest }: BtnProps) {
   return (
     <button
       type={type}
@@ -27,21 +29,33 @@ export function Button({ children, onClick, variant = "secondary", size = "md", 
       title={title}
       aria-label={rest["aria-label"]}
       className={cx(
-        "inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap",
-        size === "sm" ? "h-8 px-3 text-[13px]" : "h-10 px-4 text-[14px]",
-        variant === "primary" && "bg-ink text-paper hover:bg-ink/85",
-        variant === "secondary" && "border border-line bg-card text-ink hover:border-ink/25",
+        "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-[background-color,border-color,transform] active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 whitespace-nowrap",
+        size === "sm" ? "h-8 px-3 text-[13px]" : size === "lg" ? "h-12 px-5 text-[15px]" : "h-10 px-4 text-[14px]",
+        variant === "primary" && "bg-brand text-white shadow-[0_1px_0_rgb(0_0_0/.08)] hover:bg-brand/90",
+        variant === "dark" && "bg-ink text-paper hover:bg-ink/85",
+        variant === "secondary" && "border border-ink/12 bg-card text-ink hover:border-ink/30",
         variant === "ghost" && "text-ink/70 hover:bg-soft hover:text-ink",
         variant === "danger" && "border border-bad/30 bg-bad-soft text-bad hover:border-bad/60",
         className,
       )}
     >
+      {icon && <Icon name={icon} size={size === "sm" ? 15 : 17} />}
       {children}
+      {iconRight && <Icon name={iconRight} size={size === "sm" ? 15 : 17} />}
     </button>
   );
 }
 
-export function Badge({ children, tone = "neutral", className }: { children: ReactNode; tone?: "neutral" | "good" | "warn" | "bad" | "ink" | "outline"; className?: string }) {
+export function IconButton({ icon, label, onClick, className, size = 36, badge }: { icon: IconName; label: string; onClick?: () => void; className?: string; size?: number; badge?: number }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={label} title={label} className={cx("relative inline-flex shrink-0 items-center justify-center rounded-full text-ink/70 transition-colors hover:bg-soft hover:text-ink", className)} style={{ width: size, height: size }}>
+      <Icon name={icon} size={19} />
+      {!!badge && <span className="tnum absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-brand px-1 text-[10px] font-semibold leading-4 text-white">{badge}</span>}
+    </button>
+  );
+}
+
+export function Badge({ children, tone = "neutral", className }: { children: ReactNode; tone?: "neutral" | "good" | "warn" | "bad" | "ink" | "outline" | "sage"; className?: string }) {
   return (
     <span
       className={cx(
@@ -52,6 +66,7 @@ export function Badge({ children, tone = "neutral", className }: { children: Rea
         tone === "bad" && "bg-bad-soft text-bad",
         tone === "ink" && "bg-ink text-paper",
         tone === "outline" && "border border-line text-ink/70",
+        tone === "sage" && "bg-sage-soft text-brand",
         className,
       )}
     >
@@ -60,8 +75,8 @@ export function Badge({ children, tone = "neutral", className }: { children: Rea
   );
 }
 
-export const STATUS_TONE: Record<CampaignStatus, "neutral" | "good" | "warn" | "bad" | "ink" | "outline"> = {
-  rascunho: "outline", aguardando_aprovacao: "warn", aguardando_meta: "warn", agendada: "neutral", em_andamento: "ink",
+export const STATUS_TONE: Record<CampaignStatus, "neutral" | "good" | "warn" | "bad" | "ink" | "outline" | "sage"> = {
+  rascunho: "outline", aguardando_aprovacao: "warn", aguardando_meta: "warn", agendada: "sage", em_andamento: "ink",
   pausada: "outline", concluida: "good", falhou: "bad", cancelada: "outline",
 };
 export function StatusBadge({ status }: { status: CampaignStatus }) {
@@ -74,18 +89,63 @@ export function StatusBadge({ status }: { status: CampaignStatus }) {
 }
 
 export function SimTag({ className }: { className?: string }) {
-  return <span className={cx("eyebrow !text-[9.5px] rounded border border-dashed border-muted/50 px-1 py-px", className)} title="Dado simulado no modo demonstração">simulado</span>;
+  return <span className={cx("rounded border border-dashed border-muted/50 px-1 py-px text-[10px] font-medium text-muted", className)} title="Dado simulado no modo demonstração: nenhuma mensagem real foi enviada">simulado</span>;
 }
 
-export function PageHeader({ eyebrow, title, subtitle, actions }: { eyebrow?: string; title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({ eyebrow, title, subtitle, actions, back }: { eyebrow?: string; title?: string; subtitle?: ReactNode; actions?: ReactNode; back?: string }) {
   return (
-    <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div className="anim-rise">
+    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="anim-rise min-w-0">
+        {back && <a href={back} className="mb-3 inline-flex items-center gap-1 text-[13px] text-ink/55 hover:text-ink"><Icon name="arrowLeft" size={15} /> Voltar</a>}
         {eyebrow && <div className="eyebrow mb-2">{eyebrow}</div>}
-        <h1 className="display text-[30px] sm:text-[38px]">{title}</h1>
-        {subtitle && <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-ink/60">{subtitle}</p>}
+        {title && <h2 className="display text-[24px] sm:text-[28px]">{title}</h2>}
+        {subtitle && <p className={cx("max-w-2xl text-[14px] leading-relaxed text-ink/58", title && "mt-1.5")}>{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export function Card({ children, className, tone, ...rest }: { children: ReactNode; className?: string; tone?: "sage"; "data-testid"?: string }) {
+  return <div data-testid={rest["data-testid"]} className={cx("rounded-2xl border", tone === "sage" ? "border-sage-line bg-sage-soft/70" : "border-line bg-card", className)}>{children}</div>;
+}
+
+/** Small popover menu (pause, edit, duplicate…). */
+export function Menu({ items, label = "Mais ações" }: { items: { label: string; icon?: IconName; onClick: () => void; danger?: boolean }[]; label?: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const on = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", on);
+    window.addEventListener("keydown", key);
+    return () => { document.removeEventListener("mousedown", on); window.removeEventListener("keydown", key); };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <IconButton icon="more" label={label} onClick={() => setOpen((o) => !o)} size={32} />
+      {open && (
+        <div role="menu" className="anim-rise absolute right-0 top-9 z-30 min-w-44 overflow-hidden rounded-xl border border-line bg-card py-1 shadow-xl">
+          {items.map((it) => (
+            <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.onClick(); }} className={cx("flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-[13.5px] hover:bg-soft", it.danger && "text-bad")}>
+              {it.icon && <Icon name={it.icon} size={16} />} {it.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Segmented<T extends string>({ options, value, onChange, label }: { options: { id: T; label: ReactNode }[]; value: T; onChange: (v: T) => void; label: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-line bg-card p-0.5">
+      {options.map((o) => (
+        <button key={o.id} role="radio" aria-checked={value === o.id} onClick={() => onChange(o.id)} className={cx("rounded-md px-2.5 py-1 text-[12.5px] transition-colors", value === o.id ? "bg-soft font-medium text-ink" : "text-ink/55 hover:text-ink")}>
+          {o.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -126,7 +186,7 @@ export function Toggle({ checked, onChange, label, disabled, id }: { checked: bo
         aria-checked={checked}
         disabled={disabled}
         onClick={() => onChange(!checked)}
-        className={cx("relative h-5 w-9 shrink-0 rounded-full transition-colors", checked ? "bg-ink" : "bg-ink/15")}
+        className={cx("relative h-5 w-9 shrink-0 rounded-full transition-colors", checked ? "bg-brand" : "bg-ink/15")}
       >
         <span className={cx("absolute left-0 top-0.5 h-4 w-4 rounded-full bg-paper shadow-sm transition-transform", checked ? "translate-x-[18px]" : "translate-x-0.5")} />
       </button>
@@ -145,7 +205,7 @@ export function Field({ label, hint, children }: { label: ReactNode; hint?: Reac
   );
 }
 
-export const inputCls = "h-10 w-full rounded-md border border-line bg-card px-3 text-[14px] outline-none transition-colors focus:border-ink/40 disabled:opacity-60";
+export const inputCls = "h-10 w-full rounded-lg border border-ink/12 bg-card px-3 text-[14px] outline-none transition-colors focus:border-brand/60 disabled:opacity-60";
 
 export function Drawer({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; wide?: boolean }) {
   useEffect(() => {
@@ -159,30 +219,31 @@ export function Drawer({ open, onClose, title, children, wide }: { open: boolean
     };
   }, [open, onClose]);
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
-      <button className="absolute inset-0 bg-ink/20" aria-hidden="true" tabIndex={-1} onClick={onClose} />
-      <div className={cx("anim-rise relative flex h-full w-full flex-col bg-paper shadow-2xl", wide ? "max-w-3xl" : "max-w-lg")}>
-        <div className="flex items-center justify-between border-b border-line px-6 py-4">
-          <div className="text-[15px] font-semibold">{title}</div>
-          <Button variant="ghost" size="sm" onClick={onClose} aria-label="Fechar">Fechar</Button>
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end justify-end sm:items-stretch" role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}>
+      <button className="absolute inset-0 bg-ink/25" aria-hidden="true" tabIndex={-1} onClick={onClose} />
+      <div className={cx("anim-sheet relative flex max-h-[92dvh] w-full flex-col rounded-t-2xl bg-paper shadow-2xl sm:h-full sm:max-h-none sm:rounded-none", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}>
+        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5 sm:px-6 sm:py-4">
+          <div className="min-w-0 truncate text-[15px] font-semibold">{title}</div>
+          <IconButton icon="x" label="Fechar" onClick={onClose} />
         </div>
-        <div className="scroll-thin flex-1 overflow-y-auto px-6 py-6">{children}</div>
+        <div className="scroll-thin flex-1 overflow-y-auto px-5 py-5 pb-safe sm:px-6 sm:py-6">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: ReactNode }[]; value: T; onChange: (t: T) => void }) {
   return (
-    <div className="scroll-thin -mx-1 mb-6 flex gap-1 overflow-x-auto border-b border-line px-1" role="tablist">
+    <div className="no-scrollbar -mx-1 mb-6 flex gap-1 overflow-x-auto border-b border-line px-1" role="tablist">
       {tabs.map((t) => (
         <button
           key={t.id}
           role="tab"
           aria-selected={value === t.id}
           onClick={() => onChange(t.id)}
-          className={cx("-mb-px whitespace-nowrap border-b-2 px-3 pb-2.5 pt-1 text-[13.5px] transition-colors", value === t.id ? "border-ink font-medium text-ink" : "border-transparent text-ink/55 hover:text-ink")}
+          className={cx("-mb-px whitespace-nowrap border-b-2 px-3 pb-2.5 pt-1 text-[13.5px] transition-colors", value === t.id ? "border-brand font-medium text-ink" : "border-transparent text-ink/55 hover:text-ink")}
         >
           {t.label}
         </button>
@@ -219,7 +280,7 @@ export function Callout({ tone = "neutral", children }: { tone?: "neutral" | "wa
 export function Bar({ value, max, className }: { value: number; max: number; className?: string }) {
   return (
     <div className={cx("h-1.5 w-full overflow-hidden rounded-full bg-ink/8", className)}>
-      <div className="anim-fill h-full rounded-full bg-ink" style={{ width: `${max ? Math.min(100, (value / max) * 100) : 0}%` }} />
+      <div className="anim-fill h-full rounded-full bg-brand" style={{ width: `${max ? Math.min(100, (value / max) * 100) : 0}%` }} />
     </div>
   );
 }
@@ -233,7 +294,7 @@ export function ask(message: string, okLabel = "Confirmar"): Promise<boolean> {
     wrap.setAttribute("role", "alertdialog");
     wrap.setAttribute("aria-modal", "true");
     const box = document.createElement("div");
-    box.className = "anim-rise w-full max-w-sm rounded-xl bg-paper p-6 shadow-2xl";
+    box.className = "anim-rise w-full max-w-sm rounded-2xl bg-paper p-6 shadow-2xl";
     const p = document.createElement("p");
     p.className = "text-[14.5px] leading-relaxed";
     p.textContent = message;
@@ -244,8 +305,8 @@ export function ask(message: string, okLabel = "Confirmar"): Promise<boolean> {
       b.type = "button";
       b.textContent = label;
       b.className = primary
-        ? "inline-flex h-10 items-center rounded-md bg-ink px-4 text-[14px] font-medium text-paper hover:bg-ink/85"
-        : "inline-flex h-10 items-center rounded-md border border-line bg-card px-4 text-[14px] font-medium hover:border-ink/25";
+        ? "inline-flex h-10 items-center rounded-lg bg-brand px-4 text-[14px] font-medium text-white hover:bg-brand/90"
+        : "inline-flex h-10 items-center rounded-lg border border-line bg-card px-4 text-[14px] font-medium hover:border-ink/25";
       return b;
     };
     const cancel = mk("Cancelar", false);

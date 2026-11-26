@@ -6,7 +6,7 @@ import { logAction, workspaceContext } from "../../demo/state";
 import { navigate, useStore } from "../store";
 import { Badge, Button, Callout, cx, Field, fmtBRL, fmtInt, inputCls } from "../ui";
 import { WhatsAppPreview } from "../whatsapp";
-import { usePrepareCampaign } from "./overview";
+import { useAgent } from "../agent-chat";
 
 const STEPS = ["Negócio", "Objetivos", "Tom de voz", "WhatsApp", "Clientes", "Regras e orçamento", "Primeira campanha"];
 const OBJECTIVES = ["Recuperar clientes inativos", "Aumentar a recorrência", "Divulgar o cardápio da semana", "Valorizar os melhores clientes", "Recuperar carrinhos abandonados"];
@@ -16,7 +16,7 @@ export function Onboarding() {
   const [step, setStep] = useState(0);
   const [b, setB] = useState(state.business);
   const [budget, setBudget] = useState(state.rules.monthlyBudget);
-  const prepare = usePrepareCampaign();
+  const { prepareOpportunity } = useAgent();
   const op = useMemo(() => findOpportunities(state.customers, stats, state.products, { rules: state.rules, suppressed: new Set(state.suppressed), deliveries: state.deliveries, now })[0], [state, stats, now]);
   const pr = useMemo(() => (op ? assembleProposal({ objective: op.objective, rule: op.rule }, workspaceContext(state, stats, now)) : null), [op, state, stats, now]);
   const sample = pr ? state.customers.find((c) => c.id === pr.eligibleIds[0]) : undefined;
@@ -117,7 +117,7 @@ export function Onboarding() {
         ) : (
           <div className="flex gap-2">
             <Button onClick={() => { finish(); navigate("/"); }}>Ir para o painel</Button>
-            {op && <Button variant="primary" onClick={() => { finish(); prepare(op); }}>Revisar esta campanha</Button>}
+            {op && <Button variant="primary" onClick={() => { finish(); prepareOpportunity(op, true); navigate("/agente"); }}>Revisar esta campanha</Button>}
           </div>
         )}
       </div>

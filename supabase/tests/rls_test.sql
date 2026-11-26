@@ -127,6 +127,21 @@ select t_ok((select count(*) from suppression_list where phone_e164 like 'sha256
 select t_as('22222222-0000-0000-0000-00000000000a');
 select t_err($$select lgpd_delete_customer('c0000000-0000-0000-0000-000000000002')$$, 'cannot erase customers of another workspace');
 
+-- 8b. Weekly automations: tenant isolation and owner-only automatic execution
+select t_as('11111111-0000-0000-0000-00000000000b');
+insert into weekly_automations (workspace_id, name, objective, weekday, hour, segment_rule, audience_name)
+values ('aaaaaaaa-0000-0000-0000-000000000001', 'Sentimos sua falta', 'reativacao', 1, 10, '{"match":"all","conditions":[]}', 'Inativos');
+select t_ok((select count(*) from weekly_automations) = 1, 'operator creates an assisted weekly automation');
+select t_err($$update weekly_automations set mode = 'automatico', authorized_at = now()$$, 'operator cannot authorize automatic execution');
+select t_as('11111111-0000-0000-0000-00000000000a');
+update weekly_automations set mode = 'automatico', authorized_at = now();
+select t_ok((select authorized_by from weekly_automations) = '11111111-0000-0000-0000-00000000000a', 'owner authorization is recorded');
+update weekly_automations set mode = 'assistido';
+select t_ok((select authorized_at is null from weekly_automations), 'back to assisted clears the authorization');
+select t_as('22222222-0000-0000-0000-00000000000a');
+select t_ok((select count(*) from weekly_automations) = 0, 'other tenants cannot see automations');
+select t_err($$insert into weekly_automations (workspace_id, name, objective, weekday, hour, segment_rule, audience_name) values ('aaaaaaaa-0000-0000-0000-000000000001','x','vip',2,10,'{}','x')$$, 'cannot create automations in another workspace');
+
 -- 9. Job queue (service role)
 reset role;
 select t_ok((select count(*) from claim_jobs('worker-1')) = 1, 'worker claims queued job');
