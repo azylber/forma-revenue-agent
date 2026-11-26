@@ -2,7 +2,8 @@
 
 Static, dependency-free landing page for Forma (independent AI studio). Deployed on Vercel.
 
-- `index.html` — production page. Visual design is identical to the original; only metadata,
+- `index.html` — home page, generated. Do not edit by hand; run the build.
+- `products/*.html` — one page per product, generated from a single template. Visual design is identical to the original; only metadata,
   accessibility attributes, a skip link, keyboard focus styles, reduced-motion handling and an
   off-screen animation pause were added.
 - `_original/forma-human-v2.html` — untouched original design (backup; not deployed).
@@ -28,3 +29,20 @@ should match the production domain. Update it if you add a custom domain.
 gh repo create forma-site --private --source=. --remote=origin --push
 ```
 Then in Vercel: Project `forma-ai-studio` → Settings → Git → Connect `forma-site`.
+
+## Product portfolio
+
+Content and availability live in `scripts/site_data.py` (single source of truth). Each product has a
+`status`: `available` | `early_access` | `in_development`. Only switch to `available` once the product
+is actually production-ready. Current: Revenue = Early Access, the rest = In Development.
+
+- `scripts/art.py` — the five geometric artworks (same line language as the hero).
+- `scripts/previews.py` — illustrative interface previews (fictional data).
+- `assets/forma.js` — the five browser-only demos (fictional data, no network calls).
+- `assets/forma.css` — new components; `assets/base.css` is the original stylesheet, extracted verbatim.
+
+```bash
+python3 scripts/build.py - https://forma-ai-studio-five.vercel.app   # "-" = Formspree not yet connected
+python3 scripts/serve.py 4300                                       # local preview with clean URLs
+python3 scripts/test_site.py                                        # 61 checks incl. hero pixel-identity
+```
