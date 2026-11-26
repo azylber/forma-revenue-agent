@@ -11,7 +11,6 @@ import html, pathlib, re, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import build_index as base  # noqa: E402  (runs the original-page transformations)
-from art import ARTS  # noqa: E402
 from previews import PREVIEWS, DEMOS  # noqa: E402
 from site_data import PRODUCTS, STATUS_LABEL  # noqa: E402
 
@@ -45,7 +44,7 @@ for i, p in enumerate(PRODUCTS, 1):
 <div class="pf-name">{e(p['name'])}</div><h3 id="pf-{p['id']}">{e(p['headline'])}</h3><p>{e(p['description'])}</p>
 <ul class="pf-caps" aria-label="Capabilities">{''.join(f'<li>{e(c)}</li>' for c, _ in p['capabilities'])}</ul>
 <a class="pf-link" href="/products/{p['id']}">Explore the {e(p['short'])} Agent →</a></div>
-<div class="pf-art" aria-hidden="true">{ARTS[p['id']]('-home')}</div></article>""")
+<div class="pf-art" aria-hidden="true" data-art="{p['id']}" data-suffix="-home"></div></article>""")
 
 products_section = f"""<section id="products" aria-labelledby="products-title"><div class="pf-intro"><div><div class="eyebrow">Our products</div><h2 id="products-title">Meet your new workforce.</h2></div><p>Intelligent agents built to deliver real business outcomes.</p></div>
 {''.join(rows)}</section>
@@ -57,7 +56,7 @@ products_section = f"""<section id="products" aria-labelledby="products-title"><
 </div>
 <p class="pf-note">Availability — Early Access: we are onboarding a limited number of businesses. In Development: being built now; product pages use illustrative interfaces and fictional demo data.</p></section>"""
 rep('<section id="agents">', products_section + '<section id="agents">')
-rep("</body></html>", '<script src="/assets/forma.js" defer></script></body></html>')
+rep("</body></html>", '<script src="/assets/art.js" defer></script><script src="/assets/forma.js" defer></script></body></html>')
 src = src.replace(SITE, SITE_URL)
 (ROOT / "index.html").write_text(src)
 
@@ -91,7 +90,7 @@ def page(p, idx: int) -> str:
     status_note = {
         "available": "Available now.",
         "early_access": "Early Access: we are onboarding a limited number of businesses and shaping the product with them.",
-        "in_development": "In Development: this product is being built. The interface and demo below are illustrative and use fictional data.",
+        "in_development": "In Development: this product is being built. The interface and demo above are illustrative and use fictional data.",
     }[p["status"]]
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(title)}</title>
@@ -107,7 +106,7 @@ def page(p, idx: int) -> str:
 <div class="hero split pp-hero"><div class="copy"><div class="pf-meta"><span>{idx + 1:02d} / {e(p['name'])}</span>{badge(p)}</div>
 <h1>{e(p['headline'])}</h1><p>{e(p['description'])}</p>
 <div class="pp-actions"><button type="button" class="cta" aria-haspopup="dialog" data-open-dialog data-product="{e(p['name'])}">Request a demo <span aria-hidden="true">↗</span></button><a class="btn-ghost" href="#demo">Try the demo ↓</a></div></div>
-<div class="pp-art" aria-hidden="true">{ARTS[p['id']]()}</div></div>
+<div class="pp-art" aria-hidden="true" data-art="{p['id']}"></div></div>
 <section id="capabilities"><div class="eyebrow">01 / Capabilities</div><h2>What it does.</h2>{caps}</section>
 <section id="how"><div class="eyebrow">02 / How it works</div><h2>From signal to outcome.</h2><div class="pp-steps">{steps}</div></section>
 <section id="interface"><div class="eyebrow">03 / Interface</div><h2>Built for the people who run the business.</h2>
@@ -120,7 +119,7 @@ def page(p, idx: int) -> str:
 <button type="button" class="cta" aria-haspopup="dialog" data-open-dialog data-product="{e(p['name'])}">Request a demo <span aria-hidden="true">↗</span></button></section>
 </main>
 <nav class="pp-pager" aria-label="More products"><a href="/products/{prev_p['id']}"><small>Previous</small>{e(prev_p['name'])}</a><a href="/products/{next_p['id']}"><small>Next</small>{e(next_p['name'])}</a></nav>
-{footer}{dialog}{form_js}<script src="/assets/forma.js" defer></script></body></html>"""
+{footer}{dialog}{form_js}<script src="/assets/art.js" defer></script><script src="/assets/forma.js" defer></script></body></html>"""
 
 
 (ROOT / "products").mkdir(exist_ok=True)
