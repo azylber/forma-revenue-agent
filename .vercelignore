@@ -1,0 +1,4 @@
+# Keep the original design backup in the repo, but don't serve it publicly
+_original
+README.md
+.git
