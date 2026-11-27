@@ -1,7 +1,8 @@
 // Minimal Supabase client for real workspaces (no SDK): e-mail link sign-in, session refresh, RPC and reads.
 // Only the PUBLISHABLE key lives here — it is public by design; every read and write is checked by RLS in the
 // database. The session (tokens only) is kept in localStorage; customer data is NEVER written to the browser.
-import type { ConsentSource, ConsentStatus, Customer } from "../domain/types";
+import type { OrderRow } from "../domain/orders-import";
+import type { ConsentSource, ConsentStatus, Customer, Order } from "../domain/types";
 
 export const SUPABASE_URL = "https://fhpldqsybyvmlvrxdaxg.supabase.co";
 export const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_BjgLxOhiY-Ff64AHPLpbjA_1fIueW2H";
@@ -9,7 +10,7 @@ const SESSION_KEY = "forma-session-v1";
 
 export interface Session { accessToken: string; refreshToken: string; expiresAt: number; email?: string }
 export interface Workspace { id: string; name: string; role: "owner" | "admin" | "operator" | "viewer"; is_demo: boolean; real_sending: boolean }
-export interface ImportResult { inserted: number; updated: number; skipped: number }
+export interface ImportResult { inserted: number; updated: number; skipped: number; removed?: number }
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -100,6 +101,33 @@ export class Api {
       onProgress?.(out.length);
       if (rows.length < 1000) return out;
     }
+  }
+
+  /** All orders of a workspace (no line items), 1000 per request. */
+  async orders(ws: string): Promise<Order[]> {
+    const out: Order[] = [];
+    for (let from = 0; ; from += 1000) {
+      const res = await check(await fetch(
+        `${SUPABASE_URL}/rest/v1/orders?workspace_id=eq.${encodeURIComponent(ws)}&select=id,customer_id,ordered_at,total&order=ordered_at.asc,id.asc`,
+        { headers: base({ authorization: `Bearer ${await this.token()}`, range: `${from}-${from + 999}` }) },
+      ));
+      const rows = (await res.json()) as { id: string; customer_id: string; ordered_at: string; total: number | string }[];
+      out.push(...rows.map((r) => ({ id: r.id, customerId: r.customer_id, date: r.ordered_at.slice(0, 10), total: Number(r.total), items: [] })));
+      if (rows.length < 1000) return out;
+    }
+  }
+
+  /** Sends orders in chunks of 500; cancelled codes go with the first chunk. */
+  async importOrders(ws: string, rows: OrderRow[], cancelled: string[], onProgress?: (done: number) => void): Promise<ImportResult> {
+    const total: ImportResult = { inserted: 0, updated: 0, skipped: 0, removed: 0 };
+    const chunks = Math.max(1, Math.ceil(rows.length / 500));
+    for (let k = 0; k < chunks; k++) {
+      const part = rows.slice(k * 500, k * 500 + 500).map((o) => ({ external_id: o.externalId, customer_id: o.customerId, ordered_at: o.orderedAt, total: o.total, channel: o.channel ?? null, kind: o.kind ?? null }));
+      const r = await this.rpc<ImportResult>("import_orders", { p_ws: ws, p_rows: part, p_cancelled: k === 0 ? cancelled.slice(0, 5000) : [] });
+      total.inserted += r.inserted; total.updated += r.updated; total.skipped += r.skipped; total.removed! += r.removed ?? 0;
+      onProgress?.(Math.min((k + 1) * 500, rows.length));
+    }
+    return total;
   }
 
   /** Sends the validated import in chunks; the database applies the consent rules again. */

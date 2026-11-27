@@ -6,14 +6,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { parseCsv } from "../../domain/csv";
 import { autoMapColumns, buildImport, IMPORT_FIELDS, type ImportField, type ImportPreview } from "../../domain/import";
-import { baseHealth } from "../../domain/insights";
+import { baseHealth, monthlyRevenueSplit } from "../../domain/insights";
+import { autoMapOrderColumns, buildOrdersImport, ORDER_FIELDS, type OrderField, type OrdersPreview } from "../../domain/orders-import";
 import { computeStats, LIFECYCLE_LABEL } from "../../domain/stats";
-import type { Customer, Lifecycle } from "../../domain/types";
+import type { Customer, Lifecycle, Order } from "../../domain/types";
 import { readXlsx } from "../../domain/xlsx";
 import { Api, ApiError, loadSession, sendLoginLink, signOut, type ImportResult, type Session, type Workspace } from "../../real/supabase";
 import { AgentFlow } from "../agent-art";
 import { Icon, type IconName } from "../icons";
-import { HealthChart } from "../insights";
+import { HealthChart, MonthlyChart } from "../insights";
 import { greeting } from "../pages/overview";
 import { initials } from "../shell";
 import { navigate } from "../store";
@@ -323,11 +324,12 @@ const TITLES: Record<string, string> = { "": "Visão geral", clientes: "Clientes
 
 function WorkspaceView({ api, list, ws, tab, email, onSignOut }: { api: Api; list: Workspace[]; ws: Workspace; tab: string; email?: string; onSignOut: () => void }) {
   const [customers, setCustomers] = useState<Customer[] | null>(null);
+  const [orders, setOrders] = useState<Order[]>([]);
   const [loaded, setLoaded] = useState(0);
   const [err, setErr] = useState("");
   const reload = useCallback(() => {
     setErr("");
-    api.customers(ws.id, setLoaded).then(setCustomers).catch((e) => setErr(friendly(e)));
+    Promise.all([api.customers(ws.id, setLoaded), api.orders(ws.id)]).then(([c, o]) => { setOrders(o); setCustomers(c); }).catch((e) => setErr(friendly(e)));
   }, [api, ws.id]);
   useEffect(reload, [reload]);
   const canWrite = ws.role !== "viewer";
@@ -339,10 +341,10 @@ function WorkspaceView({ api, list, ws, tab, email, onSignOut }: { api: Api; lis
     <RealShell title={TITLES[section]} list={list} ws={ws} section={section} email={email} onSignOut={onSignOut} actions={actions}>
       {err ? <Callout tone="bad">{err}</Callout>
         : !customers ? <Loading text={`Carregando clientes… ${loaded ? fmtInt(loaded) : ""}`} />
-        : section === "clientes" ? <CustomerList customers={customers} onImport={canWrite ? toImport : undefined} />
-        : section === "importar" ? <RealImport api={api} wsId={ws.id} existing={customers} onDone={reload} />
+        : section === "clientes" ? <CustomerList customers={customers} orders={orders} onImport={canWrite ? toImport : undefined} />
+        : section === "importar" ? <ImportHub api={api} wsId={ws.id} customers={customers} orders={orders} onDone={reload} />
         : section === "equipe" ? <Team api={api} ws={ws} />
-        : <Overview ws={ws} customers={customers} onImport={canWrite ? toImport : undefined} />}
+        : <Overview ws={ws} customers={customers} orders={orders} onImport={canWrite ? toImport : undefined} />}
     </RealShell>
   );
 }
@@ -383,9 +385,11 @@ function ConsentCard({ customers }: { customers: Customer[] }) {
   );
 }
 
-function Overview({ ws, customers, onImport }: { ws: Workspace; customers: Customer[]; onImport?: () => void }) {
-  const stats = useMemo(() => computeStats(customers, [], [], new Date()), [customers]);
+function Overview({ ws, customers, orders, onImport }: { ws: Workspace; customers: Customer[]; orders: Order[]; onImport?: () => void }) {
+  const stats = useMemo(() => computeStats(customers, orders, [], new Date()), [customers, orders]);
   const health = useMemo(() => baseHealth(stats.values()), [stats]);
+  const months = useMemo(() => monthlyRevenueSplit(orders, new Date(), 6), [orders]);
+  const hasMonths = months.some((m) => m.total > 0);
   const values = [...stats.values()];
   const optIn = customers.filter((c) => c.consent === "opt_in").length;
   const spend = values.reduce((n, s) => n + s.lifetimeSpend, 0);
@@ -412,7 +416,14 @@ function Overview({ ws, customers, onImport }: { ws: Workspace; customers: Custo
           </dl>
           <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
             <HealthChart rows={health} />
-            <ConsentCard customers={customers} />
+            {hasMonths ? <MonthlyChart months={months} /> : <ConsentCard customers={customers} />}
+            {hasMonths && <ConsentCard customers={customers} />}
+            {!hasMonths && onImport && (
+              <button onClick={onImport} className="flex items-center gap-4 rounded-2xl border border-dashed border-ink/20 px-5 py-5 text-left hover:border-brand/50 lg:col-span-2">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sage-soft text-brand"><Icon name="chart" size={19} /></span>
+                <span><span className="block text-[14px] font-semibold">Veja a receita mês a mês</span><span className="text-[13px] text-ink/60">Importe o relatório de pedidos (Consumer ou outro sistema) para separar clientes novos e recorrentes.</span></span>
+              </button>
+            )}
           </div>
           {optIn === 0 && <div className="mt-4"><Callout tone="warn">Nenhum cliente com autorização registrada para receber WhatsApp. A análise funciona, mas campanhas de marketing só podem ir para quem autorizou.</Callout></div>}
         </>
@@ -424,12 +435,12 @@ function Overview({ ws, customers, onImport }: { ws: Workspace; customers: Custo
 // ───────────── Customers ─────────────
 const LIFECYCLES: Lifecycle[] = ["novo", "ativo", "em_risco", "inativo", "perdido", "sem_compra"];
 
-function CustomerList({ customers, onImport }: { customers: Customer[]; onImport?: () => void }) {
+function CustomerList({ customers, orders, onImport }: { customers: Customer[]; orders: Order[]; onImport?: () => void }) {
   const [q, setQ] = useState("");
   const [life, setLife] = useState<"" | Lifecycle>("");
   const [consent, setConsent] = useState<"" | Customer["consent"]>("");
   const [show, setShow] = useState(false);
-  const stats = useMemo(() => computeStats(customers, [], [], new Date()), [customers]);
+  const stats = useMemo(() => computeStats(customers, orders, [], new Date()), [customers, orders]);
   const list = useMemo(() => {
     const n = q.trim().toLowerCase(); const d = n.replace(/\D/g, "");
     return customers
@@ -584,6 +595,133 @@ function RealImport({ api, wsId, existing, onDone }: { api: Api; wsId: string; e
             <li>Os dados ficam no espaço desta empresa e só quem você adicionar tem acesso.</li>
             <li>Uma nova importação nunca desfaz um descadastro.</li>
           </ul>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function ImportHub({ api, wsId, customers, orders, onDone }: { api: Api; wsId: string; customers: Customer[]; orders: Order[]; onDone: () => void }) {
+  const [kind, setKind] = useState<"clientes" | "pedidos">("clientes");
+  return (
+    <div>
+      <div className="mb-6 inline-flex rounded-xl border border-line bg-card p-1" role="tablist" aria-label="Tipo de planilha">
+        {([["clientes", "Cadastro de clientes", "users"], ["pedidos", "Relatório de pedidos", "list"]] as const).map(([id, label, icon]) => (
+          <button key={id} role="tab" aria-selected={kind === id} onClick={() => setKind(id)} className={cx("flex items-center gap-2 rounded-lg px-3.5 py-2 text-[13.5px]", kind === id ? "bg-soft font-medium text-ink" : "text-ink/60 hover:text-ink")}>
+            <Icon name={icon} size={15} className={kind === id ? "text-brand" : undefined} /> {label}
+          </button>
+        ))}
+      </div>
+      {kind === "clientes" ? <RealImport api={api} wsId={wsId} existing={customers} onDone={onDone} />
+        : <RealOrdersImport api={api} wsId={wsId} customers={customers} ordersCount={orders.length} onDone={onDone} />}
+    </div>
+  );
+}
+
+async function readSheet(f: File): Promise<string[][]> {
+  if (/\.xlsx$/i.test(f.name)) return readXlsx(await f.arrayBuffer());
+  if (/\.(csv|txt)$/i.test(f.name)) return parseCsv(await f.text());
+  throw new Error("Formato não suportado. Envie .csv ou .xlsx (Excel).");
+}
+
+function RealOrdersImport({ api, wsId, customers, ordersCount, onDone }: { api: Api; wsId: string; customers: Customer[]; ordersCount: number; onDone: () => void }) {
+  const [rows, setRows] = useState<string[][] | null>(null);
+  const [fileName, setFileName] = useState("");
+  const [mapping, setMapping] = useState<OrderField[]>([]);
+  const [preview, setPreview] = useState<OrdersPreview | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [result, setResult] = useState<ImportResult | null>(null);
+  const [err, setErr] = useState("");
+  const required = ORDER_FIELDS.filter((f) => f.required).every((f) => mapping.includes(f.field));
+  const step = result ? 4 : preview ? 3 : rows ? 2 : 1;
+  const onFile = async (f: File) => {
+    try {
+      const r = await readSheet(f);
+      if (r.length < 2) return setErr("A planilha precisa de um cabeçalho e pelo menos uma linha.");
+      setErr(""); setRows(r); setFileName(f.name); setMapping(autoMapOrderColumns(r[0])); setPreview(null); setResult(null);
+    } catch (e) { setErr(`Não consegui ler o arquivo: ${(e as Error).message}`); }
+  };
+  const run = async () => {
+    if (!preview) return;
+    setProgress(0); setErr("");
+    try { const r = await api.importOrders(wsId, preview.rows, preview.cancelled, setProgress); setResult(r); setRows(null); onDone(); }
+    catch (e) { setErr(`A importação parou: ${friendly(e)}. O que já foi enviado ficou salvo; importe o mesmo arquivo de novo, sem risco de duplicar.`); }
+    finally { setProgress(null); }
+  };
+  if (!customers.length) {
+    return <Callout tone="warn">Importe primeiro o cadastro de clientes (com nome e telefone). Os pedidos são ligados aos clientes pelo nome.</Callout>;
+  }
+  const unmatchedOrders = preview ? preview.unmatched.reduce((n, u) => n + u.orders, 0) : 0;
+  const ambiguousOrders = preview ? preview.ambiguous.reduce((n, u) => n + u.orders, 0) : 0;
+  return (
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="min-w-0">
+        <Steps step={step} />
+        {result ? (
+          <div className="max-w-xl" data-testid="orders-import-done">
+            <h2 className="display text-[24px]">Pedidos importados</h2>
+            <dl className="mt-4 grid grid-cols-3 gap-3">{([["Novos", result.inserted], ["Atualizados", result.updated], ["Cancelados removidos", result.removed ?? 0]] as [string, number][]).map(([k, v]) => <div key={k} className="rounded-2xl border border-line bg-card px-4 py-3"><dt className="text-[12px] text-ink/55">{k}</dt><dd className="tnum text-[24px] font-semibold">{fmtInt(v)}</dd></div>)}</dl>
+            <p className="mt-3 text-[13px] text-ink/60">Importar o mesmo relatório de novo não duplica nada: cada pedido é identificado pelo código.</p>
+            <div className="mt-5 flex gap-2"><Button variant="primary" onClick={() => navigate(`/conta/${wsId}`)}>Ver a análise</Button><Button onClick={() => setResult(null)}>Importar outro</Button></div>
+          </div>
+        ) : !rows ? (
+          <label className="flex cursor-pointer flex-col items-center justify-center rounded-3xl border border-dashed border-ink/20 bg-card px-6 py-16 text-center transition-colors hover:border-brand/50"
+            onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) onFile(f); }}>
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sage-soft text-brand"><Icon name="list" size={22} /></span>
+            <span className="mt-4 text-[15.5px] font-medium">Arraste o relatório de pedidos ou clique para escolher</span>
+            <span className="mt-1 text-[13px] text-ink/55">Excel (.xlsx) ou CSV · código, data, cliente e total são obrigatórios</span>
+            <input type="file" accept=".csv,.txt,.xlsx" className="sr-only" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+          </label>
+        ) : !preview ? (
+          <div>
+            <h2 className="text-[15px] font-semibold">Colunas de “{fileName}” <span className="font-normal text-ink/50">· {fmtInt(rows.length - 1)} linhas</span></h2>
+            <p className="mb-4 mt-1 text-[13px] text-ink/55">Reconhecemos as colunas do relatório do Consumer automaticamente. Confira antes de validar.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {rows[0].map((h, i) => (
+                <div key={i} className="flex items-center gap-3 rounded-xl border border-line bg-card px-3 py-2.5">
+                  <div className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{h || `Coluna ${i + 1}`}</div>
+                  <select className={inputCls + " !h-9 !w-44"} value={mapping[i]} aria-label={`Campo para ${h}`} onChange={(e) => setMapping(mapping.map((m, j) => (j === i ? (e.target.value as OrderField) : m)))}>
+                    {ORDER_FIELDS.map((f) => <option key={f.field} value={f.field} disabled={f.field !== "ignorar" && mapping.includes(f.field) && mapping[i] !== f.field}>{f.label}{f.required ? " *" : ""}</option>)}
+                  </select>
+                </div>
+              ))}
+            </div>
+            {!required && <div className="mt-3"><Callout tone="warn">Associe as colunas obrigatórias: código, data, cliente e total.</Callout></div>}
+            <div className="mt-5 flex gap-2"><Button variant="primary" disabled={!required} onClick={() => setPreview(buildOrdersImport(rows, mapping, customers))}>Validar pedidos</Button><Button variant="ghost" onClick={() => setRows(null)}>Escolher outro arquivo</Button></div>
+          </div>
+        ) : (
+          <div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="orders-preview">
+              {([["pedidos ligados a clientes", preview.rows.length, ""], ["clientes com pedidos", preview.matchedCustomers, ""], ["cancelados (ignorados)", preview.cancelled.length, ""], ["sem cliente no cadastro", unmatchedOrders + ambiguousOrders, unmatchedOrders + ambiguousOrders ? "text-[#9a6a12]" : ""]] as [string, number, string][]).map(([k, v, c]) => <div key={k} className="rounded-2xl border border-line bg-card px-4 py-3"><div className={cx("tnum text-[22px] font-semibold", c)}>{fmtInt(v)}</div><div className="text-[12px] text-ink/55">{k}</div></div>)}
+            </div>
+            <p className="mt-3 text-[13px] text-ink/60">{fmtBRL(preview.matchedRevenue, 0)} em pedidos ligados a clientes.{preview.duplicates ? ` ${fmtInt(preview.duplicates)} linhas repetidas na planilha foram ignoradas.` : ""}</p>
+            {(preview.unmatched.length > 0 || preview.ambiguous.length > 0 || preview.invalid.length > 0) && (
+              <div className="mt-4 max-h-72 overflow-y-auto rounded-2xl border border-line bg-card text-[13px]">
+                {preview.ambiguous.map((a) => <div key={"a" + a.name} className="flex items-center gap-3 border-b border-line px-3 py-2"><Badge tone="warn">nome repetido</Badge><span className="min-w-0 flex-1 truncate">{a.name}</span><span className="tnum text-ink/50">{fmtInt(a.orders)} pedidos</span></div>)}
+                {preview.unmatched.slice(0, 200).map((u) => <div key={"u" + u.name} className="flex items-center gap-3 border-b border-line px-3 py-2"><Badge tone="neutral">sem cadastro</Badge><span className="min-w-0 flex-1 truncate">{u.name}</span><span className="tnum text-ink/50">{fmtInt(u.orders)} pedidos · {fmtBRL(u.total, 0)}</span></div>)}
+                {preview.invalid.slice(0, 100).map((v) => <div key={"i" + v.row} className="flex items-center gap-3 border-b border-line px-3 py-2 last:border-0"><Badge tone="bad">erro</Badge><span className="tnum w-16 text-ink/50">linha {v.row}</span><span>{v.message}</span></div>)}
+              </div>
+            )}
+            {(unmatchedOrders + ambiguousOrders) > 0 && <p className="mt-2 text-[12.5px] text-ink/55">Pedidos sem cliente no cadastro (ou com nome repetido) ficam de fora para não ligar a compra à pessoa errada. Atualize o cadastro de clientes e importe este relatório de novo.</p>}
+            {progress !== null && <div className="mt-5 h-2 overflow-hidden rounded-full bg-soft" role="progressbar" aria-valuenow={progress} aria-valuemax={preview.rows.length}><div className="h-full bg-brand transition-all" style={{ width: `${(progress / Math.max(preview.rows.length, 1)) * 100}%` }} /></div>}
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              <Button variant="primary" disabled={progress !== null || (!preview.rows.length && !preview.cancelled.length)} onClick={run}>{progress !== null ? `Enviando… ${fmtInt(progress)} de ${fmtInt(preview.rows.length)}` : `Importar ${fmtInt(preview.rows.length)} pedidos`}</Button>
+              <Button variant="ghost" disabled={progress !== null} onClick={() => setPreview(null)}>Voltar às colunas</Button>
+            </div>
+          </div>
+        )}
+        {err && <div className="mt-4"><Callout tone="bad">{err}</Callout></div>}
+      </div>
+      <aside className="space-y-3">
+        <div className="rounded-2xl border border-line bg-card p-5">
+          <div className="flex items-center gap-2 text-[13px] font-semibold"><Icon name="info" size={15} className="text-brand" /> Como os pedidos entram</div>
+          <ul className="mt-3 space-y-2 text-[12.5px] text-ink/60">
+            <li>Cada pedido é ligado ao cliente pelo nome. Nomes repetidos ou sem cadastro ficam de fora.</li>
+            <li>Pedidos cancelados não contam. Se um pedido já importado for cancelado, ele sai na próxima importação.</li>
+            <li>Usamos o “Total Recebido” quando existe; senão, o “Total”.</li>
+            <li>Pode importar o mesmo relatório quantas vezes quiser: o código do pedido evita duplicidade.</li>
+          </ul>
+          <p className="mt-3 text-[12px] text-ink/45">{fmtInt(ordersCount)} pedidos neste espaço hoje.</p>
         </div>
       </aside>
     </div>

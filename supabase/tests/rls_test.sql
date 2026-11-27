@@ -176,6 +176,20 @@ select t_err($$select import_customers('aaaaaaaa-0000-0000-0000-000000000001', '
 select t_as(null, 'anon');
 select t_ok((select count(*) from my_workspaces()) = 0, 'signed-out requests see no workspaces');
 
+-- 8d. Orders import
+select t_as('33333333-0000-0000-0000-00000000000d');
+select set_config('t.c1', (select id::text from customers where workspace_id = current_setting('t.ws')::uuid and phone_e164 = '+5521999990001'), false);
+select t_ok((select (r->>'inserted')::int = 2 and (r->>'skipped')::int = 1 from (select import_orders(current_setting('t.ws')::uuid, jsonb_build_array(
+  jsonb_build_object('external_id','P1','customer_id',current_setting('t.c1'),'ordered_at','2026-10-01','total',100),
+  jsonb_build_object('external_id','P2','customer_id',current_setting('t.c1'),'ordered_at','2026-11-01','total',50.5,'channel','site'),
+  jsonb_build_object('external_id','P3','customer_id','c0000000-0000-0000-0000-000000000003','ordered_at','2026-11-01','total',10))) r) q), 'orders import; a customer of another workspace is skipped');
+select t_ok((select (r->>'inserted')::int = 0 and (r->>'updated')::int = 1 and (r->>'removed')::int = 1 from (select import_orders(current_setting('t.ws')::uuid, jsonb_build_array(
+  jsonb_build_object('external_id','P1','customer_id',current_setting('t.c1'),'ordered_at','2026-10-01','total',120)), array['P2']) r) q), 're-import updates by code and removes cancelled orders');
+select t_ok((select count(*) = 1 and sum(total) = 120 from orders where workspace_id = current_setting('t.ws')::uuid), 'no duplicates after re-import');
+select t_as('22222222-0000-0000-0000-00000000000a');
+select t_err($$select import_orders(current_setting('t.ws')::uuid, '[]'::jsonb)$$, 'cannot import orders into another workspace');
+select t_ok((select count(*) from orders where workspace_id = current_setting('t.ws')::uuid) = 0, 'other tenants cannot read the orders');
+
 -- 9. Job queue (service role)
 reset role;
 select t_ok((select count(*) from claim_jobs('worker-1')) = 1, 'worker claims queued job');

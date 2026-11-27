@@ -55,3 +55,32 @@ test("real: customer reads are scoped to the workspace and paginated; import goe
     globalThis.fetch = orig;
   }
 });
+
+import { autoMapOrderColumns, buildOrdersImport } from "../src/domain/orders-import";
+
+test("orders import: maps the Consumer sales report, links by name, skips cancelled/ambiguous/unknown", () => {
+  const header = ["Código", "Data Abertura", "Status", "Colaborador", "Cliente", "Tipo", "Data Fechamento", "Origem", "Total", "Total Recebido", "Abrir"];
+  const map = autoMapOrderColumns(header);
+  assert.deepEqual(map, ["codigo", "data", "status", "ignorar", "cliente", "tipo", "ignorar", "origem", "total", "total_recebido", "ignorar"]);
+  const cust = (id: string, name: string) => ({ id, name, phone: "+5521999990001", consent: "unknown" as const, consentSource: "importacao" as const, tags: [], createdAt: "x" });
+  const customers = [cust("a", "Maria Silva"), cust("b", "João Souza"), cust("c", "Ana Lima"), cust("d", "ana  lima")];
+  const rows = [header,
+    ["101", "27/11/2026 14:33", "Finalizado", "x", "MARIA SILVA", "Entrega", "", "Site", "R$ 120,00", "R$ 110,00", "abrir"],
+    ["102", "26/11/2026", "Cancelado", "x", "João Souza", "", "", "", "50,00", "0", ""],
+    ["103", "25/11/2026", "Finalizado", "x", "Ana Lima", "", "", "", "40,00", "", ""],
+    ["104", "24/11/2026", "Finalizado", "x", "Pedro Novo", "", "", "", "35,00", "", ""],
+    ["101", "27/11/2026", "Finalizado", "x", "Maria Silva", "", "", "", "120,00", "", ""],
+    ["105", "data ruim", "Finalizado", "x", "João Souza", "", "", "", "10,00", "", ""],
+    ["106", "01/10/2026", "Finalizado", "x", "joão souza", "Retirada", "", "WhatsApp", "60", "", ""],
+  ];
+  const p = buildOrdersImport(rows, map, customers);
+  assert.deepEqual(p.rows.map((r) => [r.externalId, r.customerId, r.orderedAt, r.total]), [["101", "a", "2026-11-27", 110], ["106", "b", "2026-10-01", 60]]);
+  assert.deepEqual(p.cancelled, ["102"]);
+  assert.deepEqual(p.ambiguous, [{ name: "Ana Lima", orders: 1 }]);
+  assert.deepEqual(p.unmatched, [{ name: "Pedro Novo", orders: 1, total: 35 }]);
+  assert.equal(p.duplicates, 1);
+  assert.equal(p.invalid.length, 1);
+  assert.equal(p.matchedCustomers, 2);
+  assert.equal(p.matchedRevenue, 170);
+  assert.equal(p.rows[1].channel, "WhatsApp");
+});

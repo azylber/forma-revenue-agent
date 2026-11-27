@@ -79,7 +79,7 @@ export function HealthChart({ rows }: { rows: HealthRow[] }) {
 }
 
 /** Stacked monthly bars: returning customers at the base, first purchases on top, 2px surface gap between them. */
-function MonthlyChart({ months }: { months: MonthSplit[] }) {
+export function MonthlyChart({ months }: { months: MonthSplit[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(...months.map((m) => m.total), 1);
   const h = 150;

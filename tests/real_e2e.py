@@ -10,7 +10,7 @@ srv = subprocess.Popen(["python3", "-m", "http.server", "4197"], cwd=ROOT, stdou
 time.sleep(0.8)
 BASE = "http://localhost:4197"
 SB = "https://fhpldqsybyvmlvrxdaxg.supabase.co"
-db = {"customers": [], "imports": 0, "otp": None}
+db = {"customers": [], "imports": 0, "otp": None, "orders": {}}
 WS = {"id": "11111111-2222-3333-4444-555555555555", "name": "Leve à Mesa (teste)", "role": "owner", "is_demo": False, "real_sending": False}
 fails = []
 def ok(cond, msg):
@@ -36,6 +36,18 @@ def handle(route, request):
                 db["customers"].append({"id": f"c{len(db['customers'])}", "name": r["name"], "phone_e164": r["phone"], "consent": r["consent"], "consent_source": r["consent_source"],
                                         "consent_at": None, "opt_out_at": None, "tags": r["tags"], "imported_stats": r["stats"], "created_at": "2026-11-27T00:00:00Z"})
         return route.fulfill(status=200, body=json.dumps({"inserted": ins, "updated": len(body["p_rows"]) - ins, "skipped": 0}), content_type="application/json")
+    if url.endswith("/rpc/import_orders"):
+        body = json.loads(request.post_data)
+        ins = 0
+        for r in body["p_rows"]:
+            if r["external_id"] not in db["orders"]: ins += 1
+            db["orders"][r["external_id"]] = r
+        rem = sum(1 for c in body["p_cancelled"] if db["orders"].pop(c, None))
+        return route.fulfill(status=200, body=json.dumps({"inserted": ins, "updated": len(body["p_rows"]) - ins, "skipped": 0, "removed": rem}), content_type="application/json")
+    if "/rest/v1/orders" in url:
+        a, b = map(int, request.headers["range"].split("-"))
+        rows = [{"id": k, "customer_id": v["customer_id"], "ordered_at": v["ordered_at"], "total": v["total"]} for k, v in db["orders"].items()]
+        return route.fulfill(status=200, body=json.dumps(rows[a:b + 1]), content_type="application/json")
     if "/rest/v1/customers" in url:
         assert f"workspace_id=eq.{WS['id']}" in url
         a, b = map(int, request.headers["range"].split("-"))
@@ -45,10 +57,13 @@ def handle(route, request):
 CSV = "Cliente;Telefone Celular;Aceita receber WhatsApp;Origem;Data Última Compra;Qtde Pedidos;Valor Total Compras\n" + "\n".join(
     f"Pessoa Teste {i};(21) 9{8000_0000 + i};{'sim' if i % 3 else ''};site;{(i % 28) + 1:02d}/{(i % 11) + 1:02d}/2026;{i % 7 + 1};{100 + i},00" for i in range(1, 1201))
 
+ORDERS = "Código;Data Abertura;Status;Colaborador;Cliente;Tipo;Data Fechamento;Origem;Total;Total Recebido;Abrir\n" + "\n".join(
+    f"{1000 + i};{(i % 27) + 1:02d}/{(i % 6) + 6:02d}/2026 12:00;{'Cancelado' if i == 7 else 'Finalizado'};Ana;Pessoa Teste {i};Entrega;;Site;{80 + i},00;{80 + i},00;abrir" for i in range(1, 1201)) + "\n9999;01/11/2026;Finalizado;Ana;Fulano Sem Cadastro;;;;50,00;;"
+
 with sync_playwright() as p:
     b = p.chromium.launch()
     for name, vp in [("desk", {"width": 1280, "height": 900}), ("mob", {"width": 390, "height": 844})]:
-        db.update(customers=[], imports=0, otp=None)
+        db.update(customers=[], imports=0, otp=None, orders={})
         ctx = b.new_context(viewport=vp)
         ctx.route(f"{SB}/**", handle)
         pg = ctx.new_page(); errs = []
@@ -71,7 +86,17 @@ with sync_playwright() as p:
         pg.click("button:has-text('Importar 1.200 clientes')"); pg.wait_for_timeout(1500)
         ok(pg.locator("[data-testid=real-import-done]").count() == 1 and db["imports"] == 3, f"{name}: 1200 rows imported in 3 chunks")
         ok(len(db["customers"]) == 1200, f"{name}: all customers stored")
-        pg.click("text=Ver a análise"); pg.wait_for_timeout(500)
+        pg.click("text=Importar outra"); pg.wait_for_timeout(300)
+        pg.click("[role=tab]:has-text('Relatório de pedidos')"); pg.wait_for_timeout(300)
+        pg.set_input_files("input[type=file]", files=[{"name": "vendas.csv", "mimeType": "text/csv", "buffer": ORDERS.encode()}]); pg.wait_for_timeout(400)
+        pg.click("text=Validar pedidos"); pg.wait_for_timeout(500)
+        prev = pg.locator("[data-testid=orders-preview]").inner_text()
+        ok("1.199" in prev, f"{name}: orders linked by name (1.199 linked, cancelled and unknown left out)")
+        pg.screenshot(path=f"/tmp/real-orders-preview-{name}.png")
+        pg.click("button:has-text('Importar 1.199 pedidos')"); pg.wait_for_timeout(1500)
+        ok(pg.locator("[data-testid=orders-import-done]").count() == 1 and len(db["orders"]) == 1199, f"{name}: orders imported")
+        pg.click("text=Ver a análise"); pg.wait_for_timeout(600)
+        ok("Receita por mês" in pg.inner_text("body"), f"{name}: monthly revenue chart appears")
         ok("1.200" in pg.locator("[data-testid=real-stats]").inner_text(), f"{name}: overview counts 1.200 customers")
         pg.screenshot(path=f"/tmp/real-overview-{name}.png", full_page=True)
         pg.goto(f"{BASE}/#/conta/{WS['id']}/clientes"); pg.wait_for_timeout(500)
