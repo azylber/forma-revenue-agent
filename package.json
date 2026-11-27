@@ -2,18 +2,21 @@
   "name": "forma-revenue-agent",
   "version": "0.1.0",
   "private": true,
-  "description": "Forma Revenue Agent — multi-tenant WhatsApp revenue automation (Phase 1 demo + core architecture)",
+  "description": "Forma Revenue Agent \u2014 multi-tenant WhatsApp revenue automation (Phase 1 demo + core architecture)",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "build": "node scripts/build.mjs --prod",
+    "build": "node scripts/build.mjs --prod && node scripts/build-api.mjs",
     "build:dev": "node scripts/build.mjs",
     "preview": "npm run build:dev && cd dist && python3 -m http.server 4173",
     "typecheck": "tsc -p .",
     "test": "npm run typecheck && tsx --test tests/*.test.ts",
     "test:rls": "bash supabase/tests/run.sh",
     "test:e2e": "npm run build:dev && python3 tests/e2e.py",
-    "test:all": "npm test && npm run test:rls && npm run test:e2e"
+    "test:all": "npm test && npm run test:rls && npm run test:e2e",
+    "build:api": "node scripts/build-api.mjs"
   },
   "dependencies": {
     "jszip": "3.10.1",
