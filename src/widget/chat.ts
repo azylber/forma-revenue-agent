@@ -5,6 +5,7 @@
 import { addItem, hints, itemCount, orderLink, parseOrder, setQty, subtotal, type Cart } from "./cart";
 import { answer, norm, type Answer } from "./engine";
 import { BUSINESS } from "./kb-leveamesa";
+import { buildPlan, GOALS, PLAN_DISCLAIMER, planCount, RESTRICTIONS, SIZES, type Goal, type Restriction } from "./planner";
 
 const script = document.currentScript as HTMLScriptElement | null;
 const color = script?.dataset.color || "#2e7d52";
@@ -64,6 +65,16 @@ input { flex: 1; min-width: 0; height: 42px; border: 1px solid rgba(27,29,26,.16
 .cta[aria-disabled="true"] { opacity: .4; pointer-events: none; }
 .ghost { border: 0; background: transparent; color: #5b5a54; font-size: 13.5px; cursor: pointer; padding: 6px; }
 .fine { color: #77756d; font-size: 11.5px; line-height: 1.4; }
+.opts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.opt { border: 1px solid ${color}; background: #fff; color: ${color}; border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.opt[aria-pressed="true"] { background: ${color}; color: #fff; }
+.opt.go { background: ${color}; color: #fff; }
+.opt:disabled { opacity: .45; cursor: default; }
+.step { display: block; color: #5b5a54; font-size: 12px; margin-bottom: 2px; }
+.plan li { display: block; }
+.plan li b { font-weight: 600; }
+.plan .tot { margin-top: 8px; font-weight: 600; }
+.fine.in { margin: 8px 0 0; }
 .note { padding: 0 14px 10px; background: #fff; color: #77756d; font-size: 11px; line-height: 1.4; }
 .typing { display: inline-flex; gap: 4px; } .typing i { width: 6px; height: 6px; border-radius: 50%; background: #9b9a93; animation: b 1s infinite; } .typing i:nth-child(2){animation-delay:.15s} .typing i:nth-child(3){animation-delay:.3s}
 @keyframes b { 50% { opacity: .25; } }
@@ -71,7 +82,7 @@ input { flex: 1; min-width: 0; height: 42px; border: 1px solid rgba(27,29,26,.16
 `;
 
 const ICON_CHAT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4.5 4v-4h-2.5z"/></svg>`;
-const SUGGESTIONS = ["Fazer um pedido", "Opções veganas", "Vocês entregam em Niterói?", "Como esquentar?", "Pacotes com desconto"];
+const SUGGESTIONS = ["Monte meu cardápio", "Fazer um pedido", "Opções veganas", "Vocês entregam em Niterói?", "Como esquentar?", "Pacotes com desconto"];
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -190,6 +201,73 @@ function mount() {
     if (a.handoff) { const w = el("a", "wa", "Falar com a equipe no WhatsApp"); w.href = waLink(question); w.target = "_blank"; w.rel = "noopener"; m.append(el("br"), w); }
     log.append(m); scroll();
   };
+  // Quick-reply message: buttons are disabled once answered so the history stays readable.
+  const choose = (text: string, step: string, options: { label: string; on: () => void }[]) => {
+    const m = el("div", "msg bot");
+    m.append(el("span", "step", step), document.createTextNode(text));
+    const box = el("div", "opts");
+    for (const o of options) {
+      const b = el("button", "opt", o.label); b.type = "button";
+      b.addEventListener("click", () => { box.querySelectorAll("button").forEach((x) => { (x as HTMLButtonElement).disabled = true; }); addMe(o.label); o.on(); });
+      box.append(b);
+    }
+    m.append(box); log.append(m); scroll();
+  };
+  const startPlanner = () => {
+    choose("Vou montar uma seleção para a sua semana com os pratos do cardápio. Qual é o seu objetivo?", "Pergunta 1 de 3",
+      GOALS.map((g) => ({ label: g.label, on: () => askSize(g.id) })));
+  };
+  const askSize = (goal: Goal) => choose("Quantas refeições por semana?", "Pergunta 2 de 3",
+    SIZES.map((z) => ({ label: z.label, on: () => askRestrictions(goal, z.n) })));
+  const askRestrictions = (goal: Goal, meals: number) => {
+    const m = el("div", "msg bot");
+    m.append(el("span", "step", "Pergunta 3 de 3"), document.createTextNode("Alguma restrição? Pode marcar mais de uma."));
+    const box = el("div", "opts");
+    const picked = new Set<Restriction>();
+    for (const r of RESTRICTIONS) {
+      const b = el("button", "opt", r.label); b.type = "button"; b.setAttribute("aria-pressed", "false");
+      b.addEventListener("click", () => { picked.has(r.id) ? picked.delete(r.id) : picked.add(r.id); b.setAttribute("aria-pressed", String(picked.has(r.id))); go.textContent = picked.size ? "Continuar" : "Nenhuma, continuar"; });
+      box.append(b);
+    }
+    const go = el("button", "opt go", "Nenhuma, continuar"); go.type = "button";
+    go.addEventListener("click", () => {
+      box.querySelectorAll("button").forEach((x) => { (x as HTMLButtonElement).disabled = true; });
+      const list = RESTRICTIONS.filter((r) => picked.has(r.id));
+      addMe(list.length ? list.map((r) => r.label).join(", ") : "Nenhuma restrição");
+      showPlan(goal, meals, list.map((r) => r.id));
+    });
+    box.append(go); m.append(box); log.append(m); scroll();
+  };
+  const showPlan = (goal: Goal, meals: number, restrictions: Restriction[]) => {
+    const plan = buildPlan(goal, meals, restrictions);
+    const m = el("div", "msg bot");
+    if (!plan.length) {
+      m.append(document.createTextNode("Não encontrei pratos no cardápio do site que atendam a todas essas restrições juntas. A equipe pode ajudar a montar algo para você."));
+      const w = el("a", "wa", "Falar com a equipe no WhatsApp"); w.href = waLink("quero montar um cardápio com restrições"); w.target = "_blank"; w.rel = "noopener";
+      m.append(el("br"), w); log.append(m); scroll(); return;
+    }
+    const total = plan.reduce((n, l) => n + l.product.price * l.qty, 0);
+    const n = planCount(plan);
+    m.append(document.createTextNode(n < meals
+      ? `Montei ${n} refeições: o cardápio tem poucos pratos com essas restrições, e eu não repito o mesmo prato mais de 3 vezes.`
+      : `Sua semana com ${n} refeições:`));
+    const ul = el("ul", "items plan");
+    for (const l of plan) {
+      const li = el("li"); li.append(el("b", undefined, `${l.qty}x `), document.createTextNode(l.product.name));
+      li.append(el("span", undefined, `${l.why} · ${brl(l.product.price * l.qty)}`));
+      ul.append(li);
+    }
+    m.append(ul, el("div", "tot", `Total: ${brl(total)}${total >= 150 ? " · frete grátis" : ""}`));
+    const box = el("div", "opts");
+    const add = el("button", "opt go", "Colocar tudo no pedido"); add.type = "button";
+    add.addEventListener("click", () => { for (const l of plan) cart = addItem(cart, l.product, l.qty); add.disabled = true; add.textContent = "✓ No pedido"; showSheet(true); });
+    const again = el("button", "opt", "Refazer"); again.type = "button";
+    again.addEventListener("click", () => { addMe("Refazer"); startPlanner(); });
+    box.append(add, again);
+    m.append(box, el("p", "fine in", PLAN_DISCLAIMER));
+    log.append(m); scroll();
+  };
+
   const ask = (q: string) => {
     const text = q.trim(); if (!text) return;
     addMe(text); input.value = ""; chips.style.display = "none";
@@ -205,11 +283,14 @@ function mount() {
         addBot({ kind: "product", text: `Adicionei: ${lines.map((l) => `${l.qty}x ${l.product.name}`).join("; ")}. Subtotal: ${brl(subtotal(cart))}. Quer mais alguma coisa? Quando terminar, toque em “Ver pedido”.` });
         return;
       }
+      if (/\b(mont(e|a|ar) (meu|o|um) cardapio|cardapio (personalizado|da semana|pra semana|para a semana)|plano de refeic|montar (minha|a) semana)/.test(nq)) { startPlanner(); return; }
       if (/^fazer (um )?pedido$/.test(nq)) {
         addBot({ kind: "faq", text: "Vamos lá! Me diga o que você quer — por exemplo “quero 2 sopas detox e 1 strogonoff de cogumelos” — ou peça para ver opções: “pratos veganos”, “sopas”, “pacotes”." });
         return;
       }
-      addBot(answer(text), text);
+      const a = answer(text);
+      addBot(a, text);
+      if (a.kind === "health") choose("Se quiser, monto uma seleção da semana com refeições mais leves ou com mais proteína, a partir do cardápio.", "Sugestão", [{ label: "Monte meu cardápio", on: startPlanner }]);
     }, 450);
   };
 

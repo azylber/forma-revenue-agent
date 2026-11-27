@@ -69,3 +69,24 @@ test("cart: totals, free-shipping and package hints, WhatsApp message", () => {
   assert.match(msg, /CEP: 22261-160/);
   assert.match(msg, /Subtotal: R\$\s?40,00/);
 });
+
+import { buildPlan, planCount, PLAN_DISCLAIMER } from "../src/widget/planner";
+
+test("planner: uses only real menu items, respects restrictions and meal count", () => {
+  for (const goal of ["leve", "proteina", "variedade"] as const)
+    for (const meals of [5, 10, 14]) {
+      const plan = buildPlan(goal, meals, []);
+      assert.equal(planCount(plan), meals);
+      assert.ok(plan.every((l) => PRODUCTS.includes(l.product) && l.product.category !== "pacotes" && l.qty <= 3));
+    }
+  const vg = buildPlan("proteina", 10, ["vegano", "sem_gluten"]);
+  assert.ok(vg.length > 0 && vg.every((l) => l.product.tags.includes("vegano") && l.product.tags.includes("sem_gluten")));
+  assert.ok(buildPlan("proteina", 10, []).every((l) => /carne|frango|quibe/i.test(l.product.name)));
+  assert.equal(JSON.stringify(buildPlan("leve", 10, [])), JSON.stringify(buildPlan("leve", 10, [])));
+});
+
+test("planner: no calorie or diet claims", () => {
+  const text = buildPlan("leve", 10, []).map((l) => l.why).join(" ") + PLAN_DISCLAIMER;
+  assert.doesNotMatch(text, /kcal|calori|emagrec|perder peso|queima/i);
+  assert.match(PLAN_DISCLAIMER, /Não é orientação nutricional/);
+});
