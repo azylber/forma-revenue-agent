@@ -142,6 +142,40 @@ select t_as('22222222-0000-0000-0000-00000000000a');
 select t_ok((select count(*) from weekly_automations) = 0, 'other tenants cannot see automations');
 select t_err($$insert into weekly_automations (workspace_id, name, objective, weekday, hour, segment_rule, audience_name) values ('aaaaaaaa-0000-0000-0000-000000000001','x','vip',2,10,'{}','x')$$, 'cannot create automations in another workspace');
 
+-- 8c. Real workspaces: onboarding, members, import
+reset role;
+insert into auth.users values ('11111111-0000-0000-0000-00000000000a', 'dono@a.test'), ('33333333-0000-0000-0000-00000000000d', 'nova@leve.test'), ('99999999-0000-0000-0000-000000000001', 'staff@forma.test');
+set role authenticated;
+select t_as('11111111-0000-0000-0000-00000000000a');
+select t_err($$select create_workspace('Cliente X')$$, 'a regular user cannot create workspaces');
+select t_as('99999999-0000-0000-0000-000000000001');
+select set_config('t.ws', create_workspace('Leve Real', 'alimentacao')::text, false);
+select t_ok((select count(*) from my_workspaces() where name = 'Leve Real' and role = 'owner' and real_sending = false) = 1, 'Forma staff creates a workspace and becomes owner, sending off');
+select t_ok((select count(*) from sending_rules where workspace_id = current_setting('t.ws')::uuid) = 1, 'new workspace gets default sending rules');
+select t_err($$select add_member(current_setting('t.ws')::uuid, 'ninguem@x.test', 'admin')$$, 'cannot add someone who never signed in');
+select add_member(current_setting('t.ws')::uuid, 'NOVA@leve.test', 'admin');
+select t_as('33333333-0000-0000-0000-00000000000d');
+select t_ok((select count(*) from my_workspaces()) = 1, 'added admin sees the workspace');
+select t_err($$select add_member(current_setting('t.ws')::uuid, 'dono@a.test', 'owner')$$, 'an admin cannot create owners');
+select t_ok((select (r->>'inserted')::int = 2 and (r->>'skipped')::int = 2 from (select import_customers(current_setting('t.ws')::uuid,
+  '[{"name":"Maria","phone":"+5521999990001","consent":"opt_in","consent_source":"checkout_site","stats":{"totalPurchases":3,"lifetimeSpend":210}},
+    {"name":"João","phone":"+5521999990002","consent":"opt_out"},
+    {"name":"Sem fone","phone":"21999"},
+    {"name":"","phone":"+5521999990003"}]'::jsonb) r) q), 'import inserts valid rows and skips invalid ones');
+select t_ok((select count(*) from consent_events where workspace_id = current_setting('t.ws')::uuid) = 2, 'imported consent goes to the ledger');
+select t_ok((select (r->>'updated')::int = 2 from (select import_customers(current_setting('t.ws')::uuid,
+  '[{"name":"Maria S.","phone":"+5521999990001","consent":"unknown"},{"name":"João","phone":"+5521999990002","consent":"opt_in","consent_source":"planilha"}]'::jsonb) r) q), 're-import updates existing customers');
+select t_ok((select consent = 'opt_out' from customers where phone_e164 = '+5521999990002' and workspace_id = current_setting('t.ws')::uuid), 'a spreadsheet never reverses an opt-out');
+select t_ok((select consent = 'opt_in' and name = 'Maria S.' and (imported_stats->>'totalPurchases')::int = 3 from customers where phone_e164 = '+5521999990001' and workspace_id = current_setting('t.ws')::uuid), 'unknown never overwrites a known consent; stats kept');
+select t_ok((select count(*) from audit_logs where workspace_id = current_setting('t.ws')::uuid and action = 'customers.import') = 2, 'imports are audited');
+select t_as('22222222-0000-0000-0000-00000000000a');
+select t_err($$select import_customers(current_setting('t.ws')::uuid, '[{"name":"X","phone":"+5521999990009"}]'::jsonb)$$, 'cannot import into another workspace');
+select t_ok((select count(*) from my_workspaces() where name = 'Leve Real') = 0, 'other tenants do not see the new workspace');
+select t_as('11111111-0000-0000-0000-00000000000c');
+select t_err($$select import_customers('aaaaaaaa-0000-0000-0000-000000000001', '[{"name":"X","phone":"+5521999990009"}]'::jsonb)$$, 'viewer cannot import');
+select t_as(null, 'anon');
+select t_ok((select count(*) from my_workspaces()) = 0, 'signed-out requests see no workspaces');
+
 -- 9. Job queue (service role)
 reset role;
 select t_ok((select count(*) from claim_jobs('worker-1')) = 1, 'worker claims queued job');

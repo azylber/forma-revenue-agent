@@ -1,0 +1,89 @@
+"""Real-account UI flow against a mocked Supabase (fictional data only).
+Checks: sign-in link screen, session from the e-mail link, workspace list, import in chunks,
+overview/customers, masked phones, no customer data in localStorage, sending-off banner."""
+import json, re, sys
+from playwright.sync_api import sync_playwright
+
+import os, subprocess, time
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dist")
+srv = subprocess.Popen(["python3", "-m", "http.server", "4197"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(0.8)
+BASE = "http://localhost:4197"
+SB = "https://fhpldqsybyvmlvrxdaxg.supabase.co"
+db = {"customers": [], "imports": 0, "otp": None}
+WS = {"id": "11111111-2222-3333-4444-555555555555", "name": "Leve à Mesa (teste)", "role": "owner", "is_demo": False, "real_sending": False}
+fails = []
+def ok(cond, msg):
+    print(("ok - " if cond else "FAIL - ") + msg)
+    if not cond: fails.append(msg)
+
+def handle(route, request):
+    url = request.url
+    if "/auth/v1/otp" in url:
+        db["otp"] = json.loads(request.post_data)["email"]
+        return route.fulfill(status=200, body="{}", content_type="application/json")
+    if url.endswith("/rpc/my_workspaces"):
+        return route.fulfill(status=200, body=json.dumps([WS]), content_type="application/json")
+    if url.endswith("/rpc/is_agency_staff"):
+        return route.fulfill(status=200, body="true", content_type="application/json")
+    if url.endswith("/rpc/import_customers"):
+        body = json.loads(request.post_data)
+        db["imports"] += 1
+        ins = 0
+        for r in body["p_rows"]:
+            if not any(c["phone_e164"] == r["phone"] for c in db["customers"]):
+                ins += 1
+                db["customers"].append({"id": f"c{len(db['customers'])}", "name": r["name"], "phone_e164": r["phone"], "consent": r["consent"], "consent_source": r["consent_source"],
+                                        "consent_at": None, "opt_out_at": None, "tags": r["tags"], "imported_stats": r["stats"], "created_at": "2026-11-27T00:00:00Z"})
+        return route.fulfill(status=200, body=json.dumps({"inserted": ins, "updated": len(body["p_rows"]) - ins, "skipped": 0}), content_type="application/json")
+    if "/rest/v1/customers" in url:
+        assert f"workspace_id=eq.{WS['id']}" in url
+        a, b = map(int, request.headers["range"].split("-"))
+        return route.fulfill(status=200, body=json.dumps(db["customers"][a:b + 1]), content_type="application/json")
+    return route.fulfill(status=404, body="{}")
+
+CSV = "Cliente;Telefone Celular;Aceita receber WhatsApp;Origem;Data Última Compra;Qtde Pedidos;Valor Total Compras\n" + "\n".join(
+    f"Pessoa Teste {i};(21) 9{8000_0000 + i};{'sim' if i % 3 else ''};site;{(i % 28) + 1:02d}/{(i % 11) + 1:02d}/2026;{i % 7 + 1};{100 + i},00" for i in range(1, 1201))
+
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    for name, vp in [("desk", {"width": 1280, "height": 900}), ("mob", {"width": 390, "height": 844})]:
+        db.update(customers=[], imports=0, otp=None)
+        ctx = b.new_context(viewport=vp)
+        ctx.route(f"{SB}/**", handle)
+        pg = ctx.new_page(); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.goto(f"{BASE}/#/conta"); pg.wait_for_timeout(500)
+        pg.fill("input[type=email]", "adriano@agentsbyforma.com"); pg.click("text=Receber link de acesso"); pg.wait_for_timeout(300)
+        ok(pg.locator("[data-testid=login-sent]").count() == 1 and db["otp"] == "adriano@agentsbyforma.com", f"{name}: sign-in link requested")
+        tok = "x." + __import__("base64").urlsafe_b64encode(json.dumps({"email": "adriano@agentsbyforma.com"}).encode()).decode().rstrip("=") + ".y"
+        pg.goto(f"{BASE}/#access_token={tok}&refresh_token=r1&expires_in=3600&type=magiclink"); pg.wait_for_timeout(600)
+        ok(pg.evaluate("location.hash") == "#/conta", f"{name}: tokens removed from the URL after sign-in")
+        ok(pg.locator("[data-testid=workspaces] a").count() == 1, f"{name}: workspace list shows the tenant")
+        pg.click(f"text={WS['name']}"); pg.wait_for_timeout(500)
+        ok(pg.locator("[data-testid=sending-off]").count() == 1, f"{name}: sending-off banner visible")
+        pg.click("text=Importar planilha"); pg.wait_for_timeout(300)
+        pg.set_input_files("input[type=file]", files=[{"name": "clientes.csv", "mimeType": "text/csv", "buffer": CSV.encode()}]); pg.wait_for_timeout(400)
+        pg.click("text=Validar dados"); pg.wait_for_timeout(500)
+        pg.click("button:has-text('Importar 1.200 clientes')"); pg.wait_for_timeout(1500)
+        ok(pg.locator("[data-testid=real-import-done]").count() == 1 and db["imports"] == 3, f"{name}: 1200 rows imported in 3 chunks")
+        ok(len(db["customers"]) == 1200, f"{name}: all customers stored")
+        pg.click("[role=tab]:has-text('Visão geral'), button:has-text('Visão geral')"); pg.wait_for_timeout(500)
+        ok("1.200" in pg.locator("[data-testid=real-stats]").inner_text(), f"{name}: overview counts 1.200 customers")
+        pg.screenshot(path=f"/tmp/real-overview-{name}.png", full_page=True)
+        pg.click("[role=tab]:has-text('Clientes'), button:has-text('Clientes')"); pg.wait_for_timeout(400)
+        cell = pg.locator("[data-testid=real-customers] tbody tr").first.locator("td").nth(1).inner_text()
+        ok("•" in cell, f"{name}: phones masked by default ({cell})")
+        pg.screenshot(path=f"/tmp/real-customers-{name}.png")
+        store = pg.evaluate("JSON.stringify(Object.assign({}, localStorage))")
+        leaks = [k for k, v in json.loads(store).items() if "Pessoa Teste" in v or "+552198" in v]
+        ok(not leaks, f"{name}: no customer data in localStorage {leaks}")
+        ok(pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), f"{name}: no horizontal overflow")
+        ok(not errs, f"{name}: no page errors {errs}")
+        pg.click("text=Sair"); pg.wait_for_timeout(400)
+        ok("forma-session" not in pg.evaluate("Object.keys(localStorage).join(',')"), f"{name}: sign-out clears the session")
+        ctx.close()
+    b.close()
+srv.terminate()
+print("FAILED" if fails else "ALL REAL-ACCOUNT CHECKS PASSED")
+sys.exit(1 if fails else 0)

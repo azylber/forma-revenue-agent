@@ -14,7 +14,7 @@
     "typecheck": "tsc -p .",
     "test": "npm run typecheck && tsx --test tests/*.test.ts",
     "test:rls": "bash supabase/tests/run.sh",
-    "test:e2e": "npm run build:dev && python3 tests/e2e.py",
+    "test:e2e": "npm run build:dev && python3 tests/e2e.py && python3 tests/real_e2e.py",
     "test:all": "npm test && npm run test:rls && npm run test:e2e",
     "build:api": "node scripts/build-api.mjs"
   },

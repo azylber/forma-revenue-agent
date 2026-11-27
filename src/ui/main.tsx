@@ -11,6 +11,8 @@ import { Onboarding } from "./pages/onboarding";
 import { Overview } from "./pages/overview";
 import { SettingsPage } from "./pages/settings";
 import { Shell } from "./shell";
+import { RealAccount } from "./real/account";
+import { saveSession, sessionFromUrlHash } from "../real/supabase";
 import { StoreProvider, useRoute } from "./store";
 
 const TITLE: Record<string, string> = {
@@ -20,6 +22,7 @@ const TITLE: Record<string, string> = {
 function App() {
   const [parts, , query] = useRoute();
   const [section = "", sub] = parts;
+  if (section === "conta") return <RealAccount sub={parts.slice(1)} />;
   if (section === "onboarding") return <main className="px-4 py-10 sm:px-8"><Onboarding /></main>;
   const creating = section === "campanhas" && sub === "nova";
   const page =
@@ -34,6 +37,19 @@ function App() {
     : <Overview />;
   return <Shell section={section} title={creating ? "Nova campanha" : TITLE[section] ?? "Visão geral"} hideNewCampaign={creating}>{page}</Shell>;
 }
+
+// Coming back from the e-mail sign-in link: Supabase puts the tokens (or an error) in the URL hash.
+function takeLinkSession(): boolean {
+  const fromLink = sessionFromUrlHash(location.hash);
+  if (!fromLink) return false;
+  if ("error" in fromLink) sessionStorage.setItem("forma-login-notice", "O link de acesso expirou ou já foi usado. Peça um novo.");
+  else saveSession(fromLink);
+  history.replaceState(null, "", `${location.pathname}#/conta`);
+  return true;
+}
+takeLinkSession();
+// Same tab already open on the app: the link only changes the hash, so pick it up and start fresh.
+window.addEventListener("hashchange", () => { if (takeLinkSession()) location.reload(); });
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

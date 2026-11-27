@@ -33,7 +33,7 @@ const th = "py-1 pr-3 text-left font-medium text-ink/55";
 const td = "tnum py-1 pr-3 text-ink/80";
 
 /** Horizontal bars, one per lifecycle state. Identity comes from the row label, so one hue is enough. */
-function HealthChart({ rows }: { rows: HealthRow[] }) {
+export function HealthChart({ rows }: { rows: HealthRow[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(...rows.map((r) => r.count), 1);
   const total = rows.reduce((n, r) => n + r.count, 0);
