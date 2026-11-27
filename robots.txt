@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://forma-ai-studio-five.vercel.app/sitemap.xml
+Sitemap: https://agentsbyforma.com/sitemap.xml
