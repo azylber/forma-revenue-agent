@@ -1,5 +1,5 @@
 // Embeddable site assistant. One script tag:
-//   <script src="https://forma-revenue-agent.vercel.app/chat-widget.js" defer></script>
+//   <script src="https://app.agentsbyforma.com/chat-widget.js" defer></script>
 // Optional: data-open="true" (start open), data-color="#2e7d52".
 // Runs in a Shadow DOM so it never inherits or breaks the host site's styles. No cookies, no tracking.
 import { addItem, hints, itemCount, orderLink, parseOrder, setQty, subtotal, type Cart } from "./cart";
