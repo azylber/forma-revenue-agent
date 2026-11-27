@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Prévia · Assistente do site para a Leve à Mesa · Forma</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+  body { margin: 0; background: #f6f5f1; color: #1b1d1a; font: 16px/1.55 ui-sans-serif, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 48px 22px 140px; }
+  .tag { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #ebf0e7; color: #33503a; font-size: 12.5px; font-weight: 600; }
+  h1 { font-size: clamp(30px, 6vw, 44px); line-height: 1.05; letter-spacing: -.03em; margin: 16px 0 12px; }
+  p { color: #4a4a45; margin: 0 0 14px; }
+  ul { padding-left: 20px; color: #4a4a45; } li { margin: 4px 0; }
+  .card { margin-top: 26px; padding: 18px 20px; border: 1px solid rgba(27,29,26,.09); border-radius: 16px; background: #fdfcf9; }
+  .card h2 { font-size: 16px; margin: 0 0 8px; }
+  code { background: #eeede7; padding: 2px 6px; border-radius: 6px; font-size: 13.5px; word-break: break-all; }
+  small { color: #77756d; }
+  footer { margin-top: 32px; font-size: 13px; color: #77756d; }
+</style>
+</head>
+<body>
+<main>
+  <span class="tag">Prévia preparada pela Forma</span>
+  <h1>Assistente do site para a Leve à Mesa</h1>
+  <p>Um chat que tira dúvidas dos clientes na hora, direto no site, com base nas informações que a própria Leve à Mesa publica: cardápio, pacotes, entrega, pagamento, armazenamento e como esquentar.</p>
+  <p><b>Teste no balão do canto da tela.</b> Experimente: “tem opções veganas?”, “vocês entregam em Niterói?”, “quanto tempo dura no freezer?”, “pratos até R$ 30”.</p>
+  <div class="card">
+    <h2>Como ele se comporta</h2>
+    <ul>
+      <li>Responde só com o que está publicado no site; quando não sabe, diz que não sabe.</li>
+      <li>Dúvidas sobre alergias, ingredientes ou saúde vão para a equipe, com aviso para conferir a embalagem. Ele não dá orientação nutricional.</li>
+      <li>Um toque leva o cliente para o WhatsApp da equipe com a pergunta já escrita.</li>
+      <li>Não usa cookies nem coleta dados pessoais.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h2>Para colocar no site</h2>
+    <p>Basta uma linha no site da loja:</p>
+    <p><code>&lt;script src="https://forma-revenue-agent.vercel.app/chat-widget.js" defer&gt;&lt;/script&gt;</code></p>
+    <small>Versão de demonstração: respostas por regras, sem inteligência artificial paga. A versão completa entende perguntas abertas e aprende com as dúvidas reais dos clientes.</small>
+  </div>
+  <footer>Forma · agentsbyforma.com · Informações do cardápio conforme leveamesa.com.br em 27/11/2026. Esta página é apenas uma demonstração e não é o site oficial da Leve à Mesa.</footer>
+</main>
+<script src="/chat-widget.js" data-open="true" defer></script>
+</body>
+</html>

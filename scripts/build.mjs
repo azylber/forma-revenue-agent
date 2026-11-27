@@ -25,6 +25,16 @@ await build({
   logLevel: "warning",
 });
 
+await build({
+  entryPoints: [join(root, "src/widget/chat.ts")],
+  bundle: true,
+  minify: prod,
+  format: "iife",
+  target: "es2019",
+  outfile: join(out, "chat-widget.js"),
+  logLevel: "warning",
+});
+
 function walk(dir) {
   return readdirSync(dir).flatMap((f) => {
     const p = join(dir, f);
