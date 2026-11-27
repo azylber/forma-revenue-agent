@@ -65,8 +65,8 @@ export const FAQS: Faq[] = [
     answer: "O atendimento é de segunda a sexta, das 9h às 22h." },
   { id: "pacotes", keywords: ["pacote", "pacotes", "kit", "combo", "desconto", "10 pratos", "semana"],
     answer: "Os pacotes têm 10 pratos com 10% de desconto: Leve Fit (R$ 307,80), Leve Mais Vendidos (R$ 291,60), Leve Vegetariano (R$ 302,40) e Leve Clássicos (R$ 291,60). Para trocar algum prato do pacote, fale com a equipe no WhatsApp.", link: { label: "Ver pacotes", url: `${SITE}/pacotes` } },
-  { id: "como_pedir", keywords: ["como comprar", "como pedir", "fazer pedido", "encomendar", "comprar", "pedido"],
-    answer: "Você pode escolher um pacote pronto ou montar seu pedido com pratos avulsos aqui no site, colocar no carrinho e finalizar. Se preferir, a equipe também atende pelo WhatsApp.", link: COMO },
+  { id: "como_pedir", keywords: ["como comprar", "como pedir", "fazer pedido", "fazer um pedido", "encomendar", "comprar", "pedido", "pedir"],
+    answer: "Dá para montar o pedido aqui mesmo: toque em “+ Adicionar” nos pratos ou escreva, por exemplo, “quero 2 sopas detox”. No fim, eu envio o pedido pronto para o WhatsApp da equipe, que confirma o horário de entrega e o pagamento. Se preferir, também dá para comprar direto no site.", link: COMO },
   { id: "trocas", keywords: ["cancelar", "cancelamento", "troca", "trocar", "devolucao", "devolver", "reembolso", "problema", "veio errado", "estragado"],
     answer: "Para cancelamentos, trocas ou qualquer problema com o pedido, a equipe resolve direto com você pelo WhatsApp ou pelo e-mail contato@leveamesa.com.br." },
 ];

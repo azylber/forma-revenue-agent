@@ -2,7 +2,8 @@
 //   <script src="https://forma-revenue-agent.vercel.app/chat-widget.js" defer></script>
 // Optional: data-open="true" (start open), data-color="#2e7d52".
 // Runs in a Shadow DOM so it never inherits or breaks the host site's styles. No cookies, no tracking.
-import { answer, type Answer } from "./engine";
+import { addItem, hints, itemCount, orderLink, parseOrder, setQty, subtotal, type Cart } from "./cart";
+import { answer, norm, type Answer } from "./engine";
 import { BUSINESS } from "./kb-leveamesa";
 
 const script = document.currentScript as HTMLScriptElement | null;
@@ -40,6 +41,29 @@ const css = `
 form { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid rgba(27,29,26,.08); background: #fff; }
 input { flex: 1; min-width: 0; height: 42px; border: 1px solid rgba(27,29,26,.16); border-radius: 12px; padding: 0 12px; font-size: 15px; color: #1b1d1a; background: #fff; }
 .send { height: 42px; padding: 0 14px; border: 0; border-radius: 12px; background: ${color}; color: #fff; font-weight: 600; font-size: 14px; cursor: pointer; }
+.items li { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+.add { border: 1px solid ${color}; background: #fff; color: ${color}; border-radius: 999px; padding: 5px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.add.in { background: ${color}; color: #fff; }
+.bar { display: none; align-items: center; gap: 10px; margin: 0 12px 10px; padding: 10px 12px; border-radius: 12px; background: #1b1d1a; color: #fff; font-size: 13.5px; }
+.bar.show { display: flex; }
+.bar b { font-weight: 600; }
+.bar button { margin-left: auto; border: 0; border-radius: 999px; background: #fff; color: #1b1d1a; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.sheet { display: none; flex: 1; overflow-y: auto; padding: 14px; flex-direction: column; gap: 10px; }
+.sheet.show { display: flex; }
+.sheet h3 { margin: 0; font-size: 16px; }
+.line { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 10px 0; border-bottom: 1px solid rgba(27,29,26,.08); font-size: 13.5px; }
+.line small { color: #5b5a54; }
+.qty { display: inline-flex; align-items: center; gap: 2px; grid-row: span 2; align-self: center; }
+.qty button { width: 32px; height: 32px; border: 1px solid rgba(27,29,26,.16); background: #fff; border-radius: 50%; font-size: 17px; cursor: pointer; color: #1b1d1a; }
+.qty span { min-width: 26px; text-align: center; font-weight: 600; }
+.total { display: flex; justify-content: space-between; font-size: 15px; font-weight: 600; padding-top: 4px; }
+.hint { padding: 9px 11px; border-radius: 10px; background: #ebf0e7; color: #33503a; font-size: 12.5px; line-height: 1.4; }
+.sheet label { font-size: 12.5px; color: #5b5a54; }
+.sheet input { width: 100%; margin-top: 4px; }
+.cta { display: flex; justify-content: center; align-items: center; height: 46px; border-radius: 12px; background: #1f8a4c; color: #fff; font-weight: 700; font-size: 15px; text-decoration: none; }
+.cta[aria-disabled="true"] { opacity: .4; pointer-events: none; }
+.ghost { border: 0; background: transparent; color: #5b5a54; font-size: 13.5px; cursor: pointer; padding: 6px; }
+.fine { color: #77756d; font-size: 11.5px; line-height: 1.4; }
 .note { padding: 0 14px 10px; background: #fff; color: #77756d; font-size: 11px; line-height: 1.4; }
 .typing { display: inline-flex; gap: 4px; } .typing i { width: 6px; height: 6px; border-radius: 50%; background: #9b9a93; animation: b 1s infinite; } .typing i:nth-child(2){animation-delay:.15s} .typing i:nth-child(3){animation-delay:.3s}
 @keyframes b { 50% { opacity: .25; } }
@@ -47,7 +71,7 @@ input { flex: 1; min-width: 0; height: 42px; border: 1px solid rgba(27,29,26,.16
 `;
 
 const ICON_CHAT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4.5 4v-4h-2.5z"/></svg>`;
-const SUGGESTIONS = ["Opções veganas", "Vocês entregam em Niterói?", "Como esquentar?", "Formas de pagamento", "Pacotes com desconto"];
+const SUGGESTIONS = ["Fazer um pedido", "Opções veganas", "Vocês entregam em Niterói?", "Como esquentar?", "Pacotes com desconto"];
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -83,10 +107,66 @@ function mount() {
   const send = el("button", "send", "Enviar"); send.type = "submit";
   form.append(input, send);
   const note = el("div", "note", `Respostas automáticas com base nas informações do site (${BUSINESS.sourceDate}). Não envie dados pessoais por aqui.`);
-  panel.append(head, log, chips, form, note);
+  const bar = el("div", "bar"); bar.setAttribute("aria-live", "polite");
+  const sheet = el("div", "sheet"); sheet.setAttribute("aria-label", "Seu pedido");
+  panel.append(head, log, sheet, chips, bar, form, note);
   root.append(fab, panel);
 
+  let cart: Cart = [];
+  let cep = "";
+  const painters: (() => void)[] = [];
   const scroll = () => { log.scrollTop = log.scrollHeight; };
+  const refresh = () => {
+    painters.forEach((f) => f());
+    const n = itemCount(cart);
+    bar.classList.toggle("show", n > 0 && !sheet.classList.contains("show"));
+    bar.replaceChildren();
+    if (n) {
+      const t = el("span"); t.append(el("b", undefined, `${n} ${n === 1 ? "item" : "itens"}`), document.createTextNode(` · ${brl(subtotal(cart))}`));
+      const b = el("button", undefined, "Ver pedido"); b.type = "button"; b.addEventListener("click", () => showSheet(true));
+      bar.append(t, b);
+    }
+    if (sheet.classList.contains("show")) renderSheet();
+  };
+  const showSheet = (on: boolean) => {
+    sheet.classList.toggle("show", on); log.style.display = on ? "none" : ""; chips.style.display = "none"; form.style.display = on ? "none" : "";
+    if (on) renderSheet();
+    refresh();
+    if (!on) scroll();
+  };
+  const renderSheet = () => {
+    sheet.replaceChildren();
+    sheet.append(el("h3", undefined, "Seu pedido"));
+    if (!cart.length) {
+      sheet.append(el("p", "fine", "Seu pedido está vazio. Volte ao chat e toque em “+ Adicionar” nos pratos."));
+    }
+    for (const l of cart) {
+      const row = el("div", "line");
+      const name = el("div", undefined, l.product.name);
+      const q = el("div", "qty");
+      const minus = el("button", undefined, "−"); minus.type = "button"; minus.setAttribute("aria-label", `Remover um ${l.product.name}`);
+      const plus = el("button", undefined, "+"); plus.type = "button"; plus.setAttribute("aria-label", `Adicionar um ${l.product.name}`);
+      minus.addEventListener("click", () => { cart = setQty(cart, l.product, l.qty - 1); refresh(); });
+      plus.addEventListener("click", () => { cart = setQty(cart, l.product, l.qty + 1); refresh(); });
+      q.append(minus, el("span", undefined, String(l.qty)), plus);
+      row.append(name, q, el("small", undefined, `${brl(l.product.price)} cada · ${brl(l.product.price * l.qty)}`));
+      sheet.append(row);
+    }
+    if (cart.length) {
+      const tot = el("div", "total"); tot.append(el("span", undefined, "Subtotal"), el("span", undefined, brl(subtotal(cart))));
+      sheet.append(tot);
+      for (const h of hints(cart)) sheet.append(el("div", "hint", h));
+      const lab = el("label", undefined, "CEP de entrega (opcional)");
+      const cepIn = el("input"); cepIn.inputMode = "numeric"; cepIn.maxLength = 9; cepIn.placeholder = "00000-000"; cepIn.value = cep; cepIn.autocomplete = "postal-code";
+      lab.append(cepIn); sheet.append(lab);
+      const cta = el("a", "cta", "Enviar pedido pelo WhatsApp"); cta.target = "_blank"; cta.rel = "noopener"; cta.href = orderLink(cart, cep);
+      cepIn.addEventListener("input", () => { cep = cepIn.value; cta.href = orderLink(cart, cep); });
+      sheet.append(cta);
+      sheet.append(el("p", "fine", "O pedido abre no WhatsApp da Leve à Mesa já escrito. A equipe confirma horário de entrega, taxa (conforme o CEP) e forma de pagamento. Preços conforme o site em " + BUSINESS.sourceDate + "."));
+    }
+    const back = el("button", "ghost", "← Continuar escolhendo"); back.type = "button"; back.addEventListener("click", () => showSheet(false));
+    sheet.append(back);
+  };
   const addMe = (t: string) => { log.append(el("div", "msg me", t)); scroll(); };
   const addBot = (a: Answer, question?: string) => {
     const m = el("div", "msg bot");
@@ -94,8 +174,14 @@ function mount() {
     if (a.products?.length) {
       const ul = el("ul", "items");
       for (const p of a.products) {
-        const li = el("li", undefined, p.name);
-        li.append(el("span", undefined, `${brl(p.price)}${p.was ? ` (de ${brl(p.was)})` : ""}${p.weight ? ` · ${p.weight}` : ""}`));
+        const li = el("li");
+        const info = el("div", undefined, p.name);
+        info.append(el("span", undefined, `${brl(p.price)}${p.was ? ` (de ${brl(p.was)})` : ""}${p.weight ? ` · ${p.weight}` : ""}`));
+        const btn = el("button", "add"); btn.type = "button";
+        const paint = () => { const n = cart.find((l) => l.product.name === p.name)?.qty ?? 0; btn.textContent = n ? `✓ ${n} no pedido` : "+ Adicionar"; btn.classList.toggle("in", n > 0); btn.setAttribute("aria-label", n ? `${n} ${p.name} no pedido. Adicionar mais um` : `Adicionar ${p.name} ao pedido`); };
+        paint(); painters.push(paint);
+        btn.addEventListener("click", () => { cart = addItem(cart, p); refresh(); });
+        li.append(info, btn);
         ul.append(li);
       }
       m.append(ul);
@@ -108,7 +194,23 @@ function mount() {
     const text = q.trim(); if (!text) return;
     addMe(text); input.value = ""; chips.style.display = "none";
     const t = el("div", "msg bot"); t.innerHTML = `<span class="typing" aria-label="digitando"><i></i><i></i><i></i></span>`; log.append(t); scroll();
-    setTimeout(() => { t.remove(); addBot(answer(text), text); }, 450);
+    setTimeout(() => {
+      t.remove();
+      const nq = norm(text);
+      if (/\b(ver|meu|fechar|finalizar|revisar) (o )?(pedido|carrinho)\b|^(carrinho|finalizar)$/.test(nq)) { showSheet(true); return; }
+      const lines = parseOrder(text);
+      if (lines.length) {
+        for (const l of lines) cart = addItem(cart, l.product, l.qty);
+        refresh();
+        addBot({ kind: "product", text: `Adicionei: ${lines.map((l) => `${l.qty}x ${l.product.name}`).join("; ")}. Subtotal: ${brl(subtotal(cart))}. Quer mais alguma coisa? Quando terminar, toque em “Ver pedido”.` });
+        return;
+      }
+      if (/^fazer (um )?pedido$/.test(nq)) {
+        addBot({ kind: "faq", text: "Vamos lá! Me diga o que você quer — por exemplo “quero 2 sopas detox e 1 strogonoff de cogumelos” — ou peça para ver opções: “pratos veganos”, “sopas”, “pacotes”." });
+        return;
+      }
+      addBot(answer(text), text);
+    }, 450);
   };
 
   for (const s of SUGGESTIONS) { const c = el("button", "chip", s); c.type = "button"; c.addEventListener("click", () => ask(s)); chips.append(c); }

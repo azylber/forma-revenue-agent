@@ -44,3 +44,28 @@ test("widget: unknown questions admit it and hand off to WhatsApp", () => {
   assert.equal(u.kind, "unknown");
   assert.ok(u.handoff);
 });
+
+import { addItem, hints, orderMessage, parseOrder, setQty, subtotal } from "../src/widget/cart";
+import { PRODUCTS } from "../src/widget/kb-leveamesa";
+
+test("cart: parses natural orders with quantities", () => {
+  const lines = parseOrder("quero 2 strogonoff de cogumelos e 3 sopas detox");
+  assert.deepEqual(lines.map((l) => [l.product.name, l.qty]), [["Strogonoff de cogumelos Paris com quinoa e cenoura", 2], ["Sopa Detox de legumes", 3]]);
+  assert.deepEqual(parseOrder("quero dois caldo verde").map((l) => l.qty), [2]);
+  assert.deepEqual(parseOrder("vocês entregam em Niterói?"), []);
+});
+
+test("cart: totals, free-shipping and package hints, WhatsApp message", () => {
+  const sopa = PRODUCTS.find((p) => p.name.startsWith("Sopa Detox"))!;
+  let c = addItem([], sopa, 3);
+  assert.equal(subtotal(c), 60);
+  assert.match(hints(c)[0], /Faltam R\$\s?90,00/);
+  c = setQty(c, sopa, 8);
+  assert.match(hints(c).join(" "), /frete grátis|10%/);
+  c = setQty(c, sopa, 0);
+  assert.equal(c.length, 0);
+  const msg = orderMessage(addItem([], sopa, 2), "22261160");
+  assert.match(msg, /2x Sopa Detox de legumes/);
+  assert.match(msg, /CEP: 22261-160/);
+  assert.match(msg, /Subtotal: R\$\s?40,00/);
+});
