@@ -558,7 +558,7 @@ end $$;
 -- Erase a customer: personal data is deleted; the phone stays hashed in the suppression list so
 -- the person is never messaged again (legitimate interest), and aggregate counts remain.
 create or replace function lgpd_delete_customer(p_customer uuid) returns void
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, extensions as $$
 declare ws uuid; ph text;
 begin
   select workspace_id, phone_e164 into ws, ph from customers where id = p_customer;
