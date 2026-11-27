@@ -6,6 +6,7 @@ import { hhmm, occurrencesBetween, WEEKDAY_SHORT } from "../../domain/schedule";
 import type { CampaignObjective } from "../../domain/types";
 import { metricsForRange } from "../../demo/state";
 import { AgentFlow } from "../agent-art";
+import { Insights } from "../insights";
 import { CommandBar, SUGGESTIONS, useAgent } from "../agent-chat";
 import { Icon, type IconName } from "../icons";
 import { navigate, useStore } from "../store";
@@ -219,6 +220,7 @@ export function Overview() {
 
       <Performance />
       <Recommendations ops={ops} />
+      <Insights ops={ops} />
 
       <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-2">
         <Upcoming />
