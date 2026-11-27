@@ -12,5 +12,5 @@
     "noUnusedLocals": true,
     "isolatedModules": true
   },
-  "include": ["src/domain", "src/agent", "src/server", "src/demo", "tests"]
+  "include": ["src/domain", "src/agent", "src/server", "src/demo", "api", "tests"]
 }
