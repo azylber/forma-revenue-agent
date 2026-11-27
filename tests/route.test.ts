@@ -76,4 +76,7 @@ test("route: supabase store uses ignore-duplicates and the service key only in h
   assert.match(h.prefer, /resolution=ignore-duplicates/);
   assert.equal(h.apikey, "svc-key");
   assert.ok(!String(call?.init.body).includes("svc-key"));
+  assert.equal(h.authorization, undefined);
+  await supabaseStore("https://p.supabase.co", "eyJlegacy", fake)([{ event_key: "k", payload: {} }]);
+  assert.equal((call?.init.headers as Record<string, string>).authorization, "Bearer eyJlegacy");
 });

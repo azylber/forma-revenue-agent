@@ -87,7 +87,8 @@ function supabaseStore(url, serviceKey, fetchFn = fetch) {
       method: "POST",
       headers: {
         apikey: serviceKey,
-        authorization: `Bearer ${serviceKey}`,
+        // Legacy service_role keys are JWTs and also go in Authorization; new "sb_secret_" keys go only in apikey.
+        ...serviceKey.startsWith("eyJ") ? { authorization: `Bearer ${serviceKey}` } : {},
         "content-type": "application/json",
         prefer: "resolution=ignore-duplicates,return=minimal"
       },
