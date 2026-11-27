@@ -52,6 +52,7 @@ input { flex: 1; min-width: 0; height: 42px; border: 1px solid rgba(27,29,26,.16
 .sheet { display: none; flex: 1; overflow-y: auto; padding: 14px; flex-direction: column; gap: 10px; }
 .sheet.show { display: flex; }
 .sheet h3 { margin: 0; font-size: 16px; }
+.sheet > * { flex: none; }
 .line { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 10px 0; border-bottom: 1px solid rgba(27,29,26,.08); font-size: 13.5px; }
 .line small { color: #5b5a54; }
 .qty { display: inline-flex; align-items: center; gap: 2px; grid-row: span 2; align-self: center; }
