@@ -59,7 +59,7 @@ def header(active: str = "") -> str:
 def footer() -> str:
     links = "".join(f'<a href="/products/{p["id"]}">{e(p["name"])}</a>' for p in PRODUCTS)
     return f"""<footer class="site-foot"><div class="wrap foot-row"><a class="logo logo-sm" href="/">forma<span>.</span></a>
-<nav aria-label="Footer">{links}<a href="/about">About</a></nav><span>Independent AI studio</span></div></footer>"""
+<nav aria-label="Footer">{links}<a href="/about">About</a></nav><span>Independent AI studio · Forma is a product of SQUAD TECHNOLOGY LTDA · CNPJ 58.049.058/0001-00</span></div></footer>"""
 
 
 def contact_dialog() -> str:
