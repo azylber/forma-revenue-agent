@@ -116,7 +116,7 @@ function WorkspaceSwitcher() {
         <BusinessLogo size={32} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-semibold">{state.business.name}</span>
-          <span className="block truncate text-[11.5px] text-ink/50">{state.business.industry}</span>
+          <span className="block truncate text-[11.5px] text-ink/50">Demonstração · {state.business.industry}</span>
         </span>
         <Icon name="chevronDown" size={15} className="text-ink/45" />
       </button>
@@ -124,6 +124,9 @@ function WorkspaceSwitcher() {
         <div className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13px]"><Icon name="check" size={15} className="text-brand" /> {state.business.name}</div>
         <a href="#/configuracoes/negocio" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-[13px] text-ink/70 hover:bg-soft">Personalizar este negócio</a>
         <a href="#/onboarding" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-[13px] text-ink/70 hover:bg-soft">Configurar um novo negócio</a>
+        <div className="my-1 border-t border-line" />
+        <a href="#/conta" onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium hover:bg-soft"><Icon name="shield" size={15} className="text-brand" /> Entrar na conta real</a>
+        <p className="px-3 pb-1.5 text-[11.5px] text-ink/45">Este espaço é uma demonstração com dados fictícios.</p>
       </Popover>
     </div>
   );
