@@ -233,10 +233,42 @@ function ComparisonView({ cmp, title, explaining }: { cmp: Cmp; title: (id: stri
   );
 }
 
+/** Renders the AI text: light markdown (headings, bullets, **bold**, *italic*) plus clickable [n] citations.
+ *  Built as React elements, never as HTML, so model output cannot inject markup. */
+function inline(text: string, key: string) {
+  return text.split(/(\[\d+\]|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/).map((part, i) => {
+    const k = `${key}-${i}`;
+    if (/^\[\d+\]$/.test(part)) {
+      const n = part.slice(1, -1);
+      return <a key={k} href={`#cit-${n}`} onClick={(e) => { e.preventDefault(); document.getElementById(`cit-${n}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }} className="mx-0.5 rounded bg-[#e8eedb] px-1 text-[11.5px] font-semibold text-[#2f4a22] no-underline">{n}</a>;
+    }
+    if (/^\*\*[^*]+\*\*$/.test(part)) return <strong key={k} className="font-semibold">{part.slice(2, -2)}</strong>;
+    if (/^\*[^*]+\*$/.test(part)) return <em key={k}>{part.slice(1, -1)}</em>;
+    return part;
+  });
+}
+function Markdownish({ text }: { text: string }) {
+  const blocks: JSX.Element[] = [];
+  let list: string[] = [];
+  const flush = () => { if (list.length) { blocks.push(<ul key={`ul${blocks.length}`} className="ml-4 list-disc space-y-1.5">{list.map((li, i) => <li key={i}>{inline(li, `li${blocks.length}-${i}`)}</li>)}</ul>); list = []; } };
+  text.split("\n").forEach((raw, i) => {
+    const line = raw.trimEnd();
+    const bullet = /^\s*[-*•]\s+(.*)$/.exec(line);
+    if (bullet) { list.push(bullet[1]); return; }
+    flush();
+    if (!line.trim()) return;
+    const h = /^#{1,4}\s+(.*)$/.exec(line);
+    if (h) blocks.push(<h3 key={i} className="mt-2 text-[14.5px] font-semibold text-ink">{inline(h[1], `h${i}`)}</h3>);
+    else blocks.push(<p key={i}>{inline(line, `p${i}`)}</p>);
+  });
+  flush();
+  return <div className="mt-2 space-y-2.5 text-[14px] leading-relaxed">{blocks}</div>;
+}
+
 function Cited({ text, citations, model }: { text: string; citations: Cit[]; model: string | null }) {
   return (
     <div data-testid="cited">
-      <p className="mt-2 whitespace-pre-wrap text-[14px] leading-relaxed">{text.split(/(\[\d+\])/).map((part, i) => /^\[\d+\]$/.test(part) ? <a key={i} href={`#cit-${part.slice(1, -1)}`} onClick={(e) => { e.preventDefault(); document.getElementById(`cit-${part.slice(1, -1)}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }} className="mx-0.5 rounded bg-[#e8eedb] px-1 text-[11.5px] font-semibold text-[#2f4a22] no-underline">{part.slice(1, -1)}</a> : part)}</p>
+      <Markdownish text={text} />
       {citations.length > 0 && <ol className="mt-4 space-y-2 border-t border-[#ecebe3] pt-3">{citations.map((c) => <li key={c.n} id={`cit-${c.n}`} className="text-[12.5px]"><b>[{c.n}]</b> {c.title} · {tx("p.", "p.")} {c.page}<span className="block italic text-ink/60">“{c.quote}”</span></li>)}</ol>}
       {model && <p className="mt-3 text-[11.5px] text-ink/45">{tx("Gerado por IA", "AI-generated")} ({model}). {tx("Não é aconselhamento jurídico.", "Not legal advice.")}</p>}
     </div>

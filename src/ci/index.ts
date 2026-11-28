@@ -15,7 +15,8 @@ export const compareDocs = raw as unknown as (a: string, b: string, o?: { side?:
 export function serialize(r: EngineResult): Comparison {
   const c = (x: Clause | null) => (x ? { num: x.num, heading: x.heading, text: x.text, page: x.page } : null);
   return {
-    stats: r.stats, warnings: [...r.A.warnings, ...r.B.warnings],
+    // Titles and headers before the first clause are expected; only report warnings that affect the result.
+    stats: r.stats, warnings: [...r.A.warnings, ...r.B.warnings].filter((w) => !/kept as part of the preamble/.test(w)),
     pairs: r.pairs.filter((p) => p.kind !== "same").map((p) => ({ kind: p.kind, a: c(p.a), b: c(p.b), ops: p.ops, uncertain: Boolean(p.uncertain) })),
     findings: r.findings.map(({ pair, ...rest }) => { void pair; return rest; }),
   };

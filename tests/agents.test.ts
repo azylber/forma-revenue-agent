@@ -192,3 +192,13 @@ test("Portuguese obligations ('deverá', 'obriga-se') are flagged as new obligat
   const r = serialize(compareDocs(v1, v2, { side: "supplier" }));
   assert.ok(r.findings.some((f) => f.title === "New obligation added"), JSON.stringify(r.findings.map((f) => f.title)));
 });
+
+test("citations point at the clause: pages are split into clause blocks", async () => {
+  const { toBlocks } = await import("../src/server/agents/claude");
+  const b = toBlocks([{ page: 2, text: "4. Pagamento\n4.1. Pagar em 60 dias.\n4.2. Notas no primeiro dia útil.\n5. Pessoal\n5.1. Responsável pelos empregados." }, { page: 3, text: "" }]);
+  assert.deepEqual(b.map((x) => x.page), [2, 2, 2, 2, 2, 3]);
+  assert.equal(b[1].text, "4.1. Pagar em 60 dias.");
+  const r = assemble([{ type: "text", text: "60 dias", citations: [{ type: "content_block_location", cited_text: "4.1. Pagar em 60 dias.", document_index: 0, start_block_index: 1, end_block_index: 2 }] }],
+    [{ documentId: "d", title: "v2", pages: [{ page: 2, text: "4. Pagamento\n4.1. Pagar em 60 dias." }] }]);
+  assert.equal(r.citations[0].page, 2);
+});

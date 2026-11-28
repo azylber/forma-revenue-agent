@@ -60,6 +60,24 @@ export function parseTranscript(text: string, from: number, to: number) {
 }
 
 export interface CiteDoc { title: string; documentId: string; pages: { page: number; text: string }[] }
+
+/** Splits pages into clause-sized blocks so a citation points at the clause, not the whole page.
+ *  A new block starts at numbered lines ("4.", "4.1.", "Cláusula 5") and at blank lines. */
+export function toBlocks(pages: { page: number; text: string }[]): { page: number; text: string }[] {
+  const out: { page: number; text: string }[] = [];
+  for (const p of pages) {
+    let cur: string[] = [];
+    const flush = () => { const t = cur.join("\n").trim(); if (t) out.push({ page: p.page, text: t }); cur = []; };
+    for (const line of (p.text || "").split("\n")) {
+      if (!line.trim()) { flush(); continue; }
+      if (/^\s*(\d{1,2}(\.\d{1,2})*\.?\s|cl[áa]usula\s|art(igo|\.)\s)/i.test(line) && cur.length) flush();
+      cur.push(line);
+    }
+    flush();
+    if (!out.some((b) => b.page === p.page)) out.push({ page: p.page, text: "[blank]" });
+  }
+  return out;
+}
 export interface Citation { n: number; documentId: string; title: string; page: number; quote: string }
 
 /** Answer grounded in the given pages, with page-level citations. */
@@ -73,7 +91,7 @@ export async function cite(system: string, docs: CiteDoc[], prompt: string, f: F
       content: [
         ...docs.map((d) => ({
           type: "document", title: d.title, citations: { enabled: true },
-          source: { type: "content", content: d.pages.map((p) => ({ type: "text", text: p.text || "[blank]" })) },
+          source: { type: "content", content: toBlocks(d.pages).map((b) => ({ type: "text", text: b.text })) },
         })),
         { type: "text", text: prompt },
       ],
@@ -92,7 +110,8 @@ export function assemble(content: Block[], docs: CiteDoc[]) {
     for (const c of b.citations ?? []) {
       const d = docs[c.document_index];
       if (!d) continue;
-      const page = d.pages[c.start_block_index ?? 0]?.page ?? d.pages[0]?.page ?? 1;
+      const blocks = toBlocks(d.pages);
+      const page = blocks[c.start_block_index ?? 0]?.page ?? d.pages[0]?.page ?? 1;
       const quote = c.cited_text.trim().slice(0, 400);
       let n = citations.findIndex((x) => x.documentId === d.documentId && x.page === page && x.quote === quote) + 1;
       if (!n) { citations.push({ n: citations.length + 1, documentId: d.documentId, title: d.title, page, quote }); n = citations.length; }
