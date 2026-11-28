@@ -61,3 +61,15 @@
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .wa-bg { background-color: var(--color-wa); background-image: radial-gradient(#1b1d1a0a 1px, transparent 1px); background-size: 14px 14px; }
+
+/* Portal typography: Gelasio (editorial serif headings) + DM Sans, both SIL OFL, self-hosted. */
+@font-face { font-family: "Gelasio"; src: url(/gelasio-var.woff) format("woff"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "DM Sans"; src: url(/dmsans-var.woff) format("woff"); font-weight: 400 700; font-display: swap; }
+.portal { font-family: "DM Sans", var(--font-sans); }
+.serif { font-family: "Gelasio", Georgia, "Times New Roman", serif; font-weight: 600; letter-spacing: -0.02em; }
+@keyframes drift { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-14px, 6px); } }
+.sig-drift { animation: drift 18s ease-in-out infinite; transform-box: view-box; }
+.sig-drift-slow { animation: drift 26s ease-in-out infinite reverse; transform-box: view-box; }
+.lift { transition: transform .25s cubic-bezier(.2,.7,.2,1), box-shadow .25s, border-color .25s; }
+.lift:hover { transform: translateY(-2px); box-shadow: 0 14px 34px -18px rgb(27 29 26 / .25); }
+@media (prefers-reduced-motion: reduce) { .sig-drift, .sig-drift-slow { animation: none; } .lift, .lift:hover { transition: none; transform: none; } }

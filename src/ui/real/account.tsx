@@ -132,7 +132,8 @@ function RealShell({ title, list, ws, section, email, onSignOut, children, actio
     <div className="min-h-dvh" style={{ ["--brand" as string]: BRAND }}>
       <div className="mx-auto flex max-w-[1480px]">
         <aside className="sticky top-0 hidden h-dvh w-[248px] shrink-0 flex-col border-r border-line px-4 pb-5 pt-6 lg:flex">
-          <Logo className="mb-6 px-2" />
+          <Logo className="mb-3 px-2" />
+          <a href="#/workspace" className="mb-4 flex items-center gap-1.5 px-2 text-[12.5px] text-ink/55 hover:text-ink">← Forma Workspace</a>
           <Switcher list={list} current={ws} />
           {ws && (
             <nav className="mt-6 flex flex-col gap-0.5" aria-label="Navegação principal">
@@ -176,7 +177,7 @@ function RealShell({ title, list, ws, section, email, onSignOut, children, actio
 }
 
 // ───────────── Sign-in ─────────────
-function Login({ notice }: { notice?: string }) {
+export function Login({ notice }: { notice?: string }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [err, setErr] = useState(notice ?? "");
@@ -327,8 +328,11 @@ function WorkspaceView({ api, list, ws, tab, email, onSignOut }: { api: Api; lis
   const [orders, setOrders] = useState<Order[]>([]);
   const [loaded, setLoaded] = useState(0);
   const [err, setErr] = useState("");
+  const [locked, setLocked] = useState(false);
   const reload = useCallback(() => {
     setErr("");
+    // Entitlement check (UX). The database enforces the same rule on every Revenue table via agent_enabled().
+    api.rpc<string>("open_agent", { p_ws: ws.id, p_agent: "revenue" }).then(() => setLocked(false)).catch((e) => { if (/not enabled/i.test(String(e?.message ?? e))) setLocked(true); });
     Promise.all([api.customers(ws.id, setLoaded), api.orders(ws.id)]).then(([c, o]) => { setOrders(o); setCustomers(c); }).catch((e) => setErr(friendly(e)));
   }, [api, ws.id]);
   useEffect(reload, [reload]);
@@ -339,7 +343,8 @@ function WorkspaceView({ api, list, ws, tab, email, onSignOut }: { api: Api; lis
   const actions = canWrite && section !== "importar" ? <span className="hidden sm:block"><Button variant="primary" size="sm" icon="upload" onClick={toImport}>Importar planilha</Button></span> : undefined;
   return (
     <RealShell title={TITLES[section]} list={list} ws={ws} section={section} email={email} onSignOut={onSignOut} actions={actions}>
-      {err ? <Callout tone="bad">{err}</Callout>
+      {locked ? <Callout tone="bad">O agente Revenue não está ativo neste workspace. <a className="underline" href={`#/workspace`}>Voltar ao Forma Workspace</a></Callout>
+        : err ? <Callout tone="bad">{err}</Callout>
         : !customers ? <Loading text={`Carregando clientes… ${loaded ? fmtInt(loaded) : ""}`} />
         : section === "clientes" ? <CustomerList customers={customers} orders={orders} onImport={canWrite ? toImport : undefined} />
         : section === "importar" ? <ImportHub api={api} wsId={ws.id} customers={customers} orders={orders} onDone={reload} />

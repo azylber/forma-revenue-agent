@@ -78,6 +78,7 @@ export class Api {
     }
     return this.session.accessToken;
   }
+  accessToken() { return this.token(); }
   async rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
     const res = await check(await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: "POST", headers: base({ authorization: `Bearer ${await this.token()}` }), body: JSON.stringify(args) }));
     const text = await res.text();

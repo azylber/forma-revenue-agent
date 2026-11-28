@@ -1,0 +1,259 @@
+// Isolated demo environment for Forma Workspace + Forma Control. FICTIONAL data, kept in this browser tab only
+// (sessionStorage) and never sent to the database. Every simulated record is labeled in the UI.
+//
+// Demo-only catalog note: to demonstrate multi-agent layouts, Support and Knowledge run here as
+// "early access pilots". In the real registry they stay "coming soon" until they ship.
+import { CATALOG } from "./catalog";
+import type { AgentUpdate, AuditEntry, BillingRecord, CatalogAgent, Currency, EntStatus, NewWorkspace, Org, PortalActions, Role, Snapshot, UsageEvent } from "./types";
+
+const KEY = "forma-portal-demo-v1";
+export type DemoViewer = { kind: "staff" } | { kind: "customer"; orgId: string };
+
+const day = (n: number, now = new Date()) => new Date(now.getTime() - n * 86_400_000).toISOString();
+const month = (back: number, now = new Date()) => { const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)); return d.toISOString().slice(0, 7); };
+
+export function demoSeed(now = new Date()): Snapshot {
+  const catalog: CatalogAgent[] = CATALOG.map((a) => (a.id === "support" || a.id === "knowledge" ? { ...a, availability: "early_access", health: "operational" } : a));
+  const orgs: Org[] = [
+    { id: "demo-leve", name: "Leve à Mesa", industry: "food", language: "en", timezone: "America/Sao_Paulo", currency: "BRL", status: "active", planName: "Growth", createdAt: day(120, now) },
+    { id: "demo-cafe", name: "Café Praiano", industry: "food", language: "en", timezone: "America/Sao_Paulo", currency: "BRL", status: "active", planName: "Starter", createdAt: day(60, now) },
+    { id: "demo-viva", name: "Viva Saudável", industry: "health", language: "en", timezone: "America/Sao_Paulo", currency: "BRL", status: "active", planName: "Growth", createdAt: day(30, now) },
+  ];
+  const ent = (agentId: string, monthlyFee: number, setupFee: number, days: number, status: EntStatus = "active", currency: Currency = "BRL") => ({ agentId, status, monthlyFee, setupFee, currency, activatedAt: day(days, now) });
+  const updates: AgentUpdate[] = [
+    { id: "u1", orgId: "demo-leve", agentId: "revenue", title: "I've identified 248 inactive customers and prepared a reactivation campaign.", body: "They used to order every two to three weeks and haven't ordered in over 45 days. The campaign is ready for your approval.", impact: "Estimated impact: +R$ 6,750 in revenue (9% conversion).", href: "#/campanhas", priority: 80, needsDecision: true, createdAt: day(0.2, now) },
+    { id: "u2", orgId: "demo-cafe", agentId: "revenue", title: "Your weekend menu campaign is ready for approval.", body: "1,120 customers who opted in will receive it on Friday at 10:00.", href: "#/campanhas", priority: 70, needsDecision: true, createdAt: day(0.5, now) },
+    { id: "u3", orgId: "demo-cafe", agentId: "support", title: "Support answered 182 questions this week.", body: "14 conversations were handed to your team. Most common topic: delivery areas.", priority: 40, needsDecision: false, createdAt: day(1, now) },
+    { id: "u4", orgId: "demo-viva", agentId: "support", title: "3 conversations are waiting for a person.", body: "Customers asked about allergens; the agent never answers health questions on its own.", priority: 90, needsDecision: true, createdAt: day(0.1, now) },
+    { id: "u5", orgId: "demo-viva", agentId: "revenue", title: "126 customers bought only once. A second-purchase campaign is ready.", impact: "Estimated impact: +R$ 3,900 (8% conversion).", href: "#/campanhas", priority: 60, needsDecision: true, createdAt: day(0.8, now) },
+    { id: "u6", orgId: "demo-viva", agentId: "knowledge", title: "Your new price list is indexed.", body: "Answers about prices now cite the November list.", priority: 20, needsDecision: false, createdAt: day(2, now) },
+  ];
+  const m = (label: string, value: number, kind: "count" | "money" | "hours" = "count", measured = true) => ({ label, value, kind, measured, currency: "BRL" as Currency });
+  const usage: UsageEvent[] = [];
+  const addUsage = (orgId: string, agentId: string, kind: UsageEvent["kind"], cost: number, paidBy: UsageEvent["paidBy"], measured: boolean, quantity: number, unit: string, d: number) =>
+    usage.push({ orgId, agentId, kind, cost, currency: kind === "whatsapp" ? "BRL" : "USD", paidBy, measured, quantity, unit, at: day(d, now) });
+  for (let w = 0; w < 4; w++) {
+    addUsage("demo-leve", "revenue", "llm", 14.2 - w, "forma", true, 1_900_000 - w * 80_000, "tokens", 3 + w * 7);
+    addUsage("demo-leve", "revenue", "whatsapp", 310 + w * 12, "customer", true, 1050, "messages", 3 + w * 7);
+    addUsage("demo-cafe", "revenue", "llm", 4.1, "forma", true, 520_000, "tokens", 4 + w * 7);
+    addUsage("demo-cafe", "support", "llm", 2.3, "forma", true, 310_000, "tokens", 4 + w * 7);
+    addUsage("demo-viva", "revenue", "llm", 9.6, "forma", true, 1_300_000, "tokens", 2 + w * 7);
+    addUsage("demo-viva", "support", "llm", 11.8, "forma", true, 1_600_000, "tokens", 2 + w * 7);
+    addUsage("demo-viva", "knowledge", "processing", 3.4, "forma", false, 1, "allocation", 2 + w * 7);
+  }
+  addUsage("demo-leve", "revenue", "storage", 2.5, "forma", false, 1, "allocation", 5);
+  const billing: BillingRecord[] = [
+    { id: "b1", orgId: "demo-leve", kind: "setup_fee", description: "Implementation — Revenue", amount: 3500, currency: "BRL", status: "paid", paidAt: day(118, now), createdAt: day(120, now) },
+    { id: "b2", orgId: "demo-leve", kind: "recurring", description: `Monthly fee — ${month(0, now)}`, amount: 2490, currency: "BRL", status: "invoiced", dueDate: day(-5, now).slice(0, 10), createdAt: day(2, now) },
+    { id: "b3", orgId: "demo-leve", kind: "recurring", description: `Monthly fee — ${month(1, now)}`, amount: 2490, currency: "BRL", status: "paid", paidAt: day(27, now), createdAt: day(32, now) },
+    { id: "b4", orgId: "demo-cafe", kind: "setup_fee", description: "Implementation — Revenue + Support", amount: 1800, currency: "BRL", status: "paid", paidAt: day(58, now), createdAt: day(60, now) },
+    { id: "b5", orgId: "demo-cafe", kind: "recurring", description: `Monthly fee — ${month(0, now)}`, amount: 790, currency: "BRL", status: "overdue", dueDate: day(6, now).slice(0, 10), createdAt: day(20, now) },
+    { id: "b6", orgId: "demo-viva", kind: "setup_fee", description: "Implementation — 3 agents", amount: 6000, currency: "BRL", status: "invoiced", dueDate: day(-10, now).slice(0, 10), createdAt: day(30, now) },
+  ];
+  const history = (base: number) => Array.from({ length: 6 }, (_, i) => ({ period: month(6 - i, now), value: Math.round(base * (0.55 + i * 0.09)) }));
+  const audit: AuditEntry[] = [
+    { at: day(0.2, now), actor: "Revenue agent", action: "agent.update", target: "Reactivation campaign prepared", orgId: "demo-leve" },
+    { at: day(1, now), actor: "ana@forma.example", action: "billing.record", target: "Monthly fee invoiced", orgId: "demo-leve" },
+    { at: day(6, now), actor: "WhatsApp (simulated)", action: "integration.error", target: "Token expired", orgId: "demo-viva" },
+    { at: day(30, now), actor: "ana@forma.example", action: "workspace.create", target: "Viva Saudável", orgId: "demo-viva" },
+    { at: day(30, now), actor: "ana@forma.example", action: "agent.active", target: "revenue, support, knowledge", orgId: "demo-viva" },
+    { at: day(60, now), actor: "ana@forma.example", action: "workspace.create", target: "Café Praiano", orgId: "demo-cafe" },
+    { at: day(120, now), actor: "ana@forma.example", action: "workspace.create", target: "Leve à Mesa", orgId: "demo-leve" },
+  ];
+  return {
+    mode: "demo",
+    me: { id: "demo-staff", email: "ana@forma.example", name: "Ana (Forma)", staff: "admin", memberships: [] },
+    catalog, orgs,
+    entitlements: {
+      "demo-leve": [ent("revenue", 2490, 3500, 118)],
+      "demo-cafe": [ent("revenue", 590, 1200, 58), ent("support", 200, 600, 40)],
+      "demo-viva": [ent("revenue", 1290, 2000, 29), ent("support", 790, 2000, 29), ent("knowledge", 410, 2000, 20)],
+    },
+    notifications: [
+      { id: "n1", orgId: "demo-leve", kind: "approval", title: "Reactivation campaign awaits approval", body: "248 customers · ready to send Monday 10:00", href: "#/campanhas", createdAt: day(0.2, now) },
+      { id: "n2", orgId: "demo-leve", kind: "report", title: `Your ${month(1, now)} impact report is ready`, href: "#/workspace/reports", createdAt: day(2, now) },
+      { id: "n3", orgId: "demo-leve", kind: "integration", title: "Consumer sales file is 9 days old", body: "Upload the latest sales report so results stay current.", href: "#/workspace/integrations", createdAt: day(3, now), readAt: day(2, now) },
+      { id: "n4", orgId: "demo-cafe", kind: "approval", title: "Weekend menu campaign awaits approval", href: "#/campanhas", createdAt: day(0.5, now) },
+      { id: "n5", orgId: "demo-viva", kind: "alert", title: "WhatsApp connection needs attention", body: "The access token expired. Messages are paused until it is reconnected.", href: "#/workspace/integrations", createdAt: day(6, now) },
+      { id: "n6", orgId: "demo-viva", kind: "approval", title: "3 conversations need a person", href: "#/workspace/agents/support", createdAt: day(0.1, now) },
+    ],
+    updates,
+    metrics: {
+      "demo-leve": { revenue: [m("Opportunities found", 248), m("Awaiting approval", 3), m("Customers reactivated (30d)", 26), m("Revenue associated with campaigns", 18940, "money")] },
+      "demo-cafe": { revenue: [m("Opportunities found", 96), m("Awaiting approval", 1)], support: [m("Questions answered (7d)", 182), m("Handed to your team", 14)] },
+      "demo-viva": { revenue: [m("Opportunities found", 126), m("Awaiting approval", 1)], support: [m("Questions answered (7d)", 341), m("Waiting for a person", 3)], knowledge: [m("Documents indexed", 48), m("Answers with sources (7d)", 77)] },
+    },
+    integrations: [
+      { orgId: "demo-leve", provider: "whatsapp", status: "connected", lastSyncAt: day(0.05, now), detail: "+55 21 9••••-7990 · simulated" },
+      { orgId: "demo-leve", provider: "consumer", status: "manual", lastSyncAt: day(9, now), detail: "Sales report imported by file" },
+      { orgId: "demo-leve", provider: "csv", status: "manual", lastSyncAt: day(9, now), detail: "15,300 customers" },
+      { orgId: "demo-cafe", provider: "whatsapp", status: "connected", lastSyncAt: day(0.1, now), detail: "simulated" },
+      { orgId: "demo-cafe", provider: "csv", status: "manual", lastSyncAt: day(15, now) },
+      { orgId: "demo-viva", provider: "whatsapp", status: "error", lastSyncAt: day(6, now), lastError: "Access token expired (simulated)" },
+      { orgId: "demo-viva", provider: "crm", status: "connected", lastSyncAt: day(0.3, now), detail: "simulated" },
+    ],
+    usage, billing,
+    reports: [
+      { id: "r1", orgId: "demo-leve", period: month(1, now), agentId: "revenue", summary: "Four campaigns reached 4,198 customers. 112 of them ordered within 7 days of a message.",
+        metrics: [{ label: "Campaigns sent", value: 4, kind: "count", measured: true }, { label: "Messages delivered", value: 4198, kind: "count", measured: true },
+          { label: "Customers who ordered within 7 days", value: 112, kind: "count", measured: true, note: "Orders after a message are associated, not proven to be caused by it." },
+          { label: "Revenue associated with campaigns", value: 18940, kind: "money", measured: true }, { label: "Opt-outs", value: 9, kind: "count", measured: true },
+          { label: "Hours saved", value: 14, kind: "hours", measured: false, note: "Estimate: 3.5 h per campaign prepared by the agent." }],
+        recommendations: ["Run the reactivation campaign for 248 inactive customers.", "Upload a fresh sales report: results use data from 9 days ago.", "Test a weekday lunch offer with customers who order at noon."],
+        history: history(18940) },
+      { id: "r2", orgId: "demo-viva", period: month(1, now), agentId: "support", summary: "Support answered 1,240 questions and handed 61 to the team.",
+        metrics: [{ label: "Questions answered", value: 1240, kind: "count", measured: true }, { label: "Handed to your team", value: 61, kind: "count", measured: true }, { label: "Hours saved", value: 41, kind: "hours", measured: false, note: "Estimate: 2 min per answered question." }],
+        recommendations: ["Add the delivery-area list to the knowledge base."], history: history(1240) },
+    ],
+    requests: [{ id: "q1", orgId: "demo-leve", agentId: "support", message: "We'd like the site assistant answering questions.", status: "pending", createdAt: day(1, now), by: "owner@levemesa.example" }],
+    invites: [],
+    audit,
+    members: {
+      "demo-leve": [{ email: "owner@levemesa.example", role: "owner", name: "Leve à Mesa owner" }, { email: "ops@levemesa.example", role: "operator" }],
+      "demo-cafe": [{ email: "dono@cafepraiano.example", role: "owner" }],
+      "demo-viva": [{ email: "admin@vivasaudavel.example", role: "owner" }, { email: "time@vivasaudavel.example", role: "viewer" }],
+    },
+  };
+}
+
+export class DemoPortal implements PortalActions {
+  state: Snapshot;
+  viewer: DemoViewer;
+  private subs = new Set<() => void>();
+  constructor(viewer: DemoViewer = { kind: "customer", orgId: "demo-leve" }) {
+    let saved: { state: Snapshot; viewer: DemoViewer } | null = null;
+    try { saved = JSON.parse(sessionStorage.getItem(KEY) ?? "null"); } catch { /* fresh */ }
+    this.state = saved?.state?.mode === "demo" ? saved.state : demoSeed();
+    this.viewer = saved?.viewer ?? viewer;
+  }
+  subscribe(fn: () => void) { this.subs.add(fn); return () => { this.subs.delete(fn); }; }
+  private commit(next: Snapshot) {
+    this.state = next;
+    try { sessionStorage.setItem(KEY, JSON.stringify({ state: next, viewer: this.viewer })); } catch { /* private mode */ }
+    this.subs.forEach((f) => f());
+  }
+  setViewer(v: DemoViewer) { this.viewer = v; this.commit(this.state); }
+  /** Switch viewer without notifying subscribers (called during render). */
+  applyViewer(v: DemoViewer) { this.viewer = v; try { sessionStorage.setItem(KEY, JSON.stringify({ state: this.state, viewer: v })); } catch { /* private mode */ } }
+  reset() { this.commit(demoSeed()); }
+
+  /** What the current viewer may see: a customer only ever gets their own organization. */
+  view(): Snapshot {
+    const s = this.state;
+    if (this.viewer.kind === "staff") return { ...s, me: s.me };
+    const orgId = this.viewer.orgId;
+    const only = <T extends { orgId: string }>(xs: T[]) => xs.filter((x) => x.orgId === orgId);
+    const owner = s.members[orgId]?.find((m) => m.role === "owner");
+    return {
+      ...s,
+      me: { id: `demo-${orgId}-owner`, email: owner?.email ?? "owner@example.com", name: owner?.name ?? "Owner", memberships: [{ orgId, role: "owner" }] },
+      orgs: s.orgs.filter((o) => o.id === orgId),
+      entitlements: { [orgId]: s.entitlements[orgId] ?? [] },
+      notifications: only(s.notifications), updates: only(s.updates), integrations: only(s.integrations), reports: only(s.reports),
+      requests: only(s.requests).filter((r) => r.status === "pending"), billing: only(s.billing), usage: [], audit: [], invites: [],
+      metrics: { [orgId]: s.metrics[orgId] ?? {} }, members: { [orgId]: s.members[orgId] ?? [] },
+    };
+  }
+
+  private log(e: Omit<AuditEntry, "at" | "actor">, s: Snapshot): AuditEntry[] {
+    const actor = this.viewer.kind === "staff" ? s.me.email : (s.members[this.viewer.orgId]?.[0]?.email ?? "customer");
+    return [{ at: new Date().toISOString(), actor, ...e }, ...s.audit];
+  }
+  private requireStaff() { if (this.viewer.kind !== "staff") throw new Error("not allowed"); }
+
+  async createWorkspace(w: NewWorkspace) {
+    this.requireStaff();
+    const s = this.state;
+    const id = `demo-${w.name.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${Math.random().toString(36).slice(2, 6)}`;
+    const org: Org = { id, name: w.name.trim(), legalName: w.legalName, industry: w.industry, language: w.language, timezone: w.timezone, currency: w.currency, status: "active", planName: w.planName, createdAt: new Date().toISOString() };
+    for (const a of w.agents) { const c = s.catalog.find((x) => x.id === a.agentId); if (!c || c.availability === "coming_soon") throw new Error(`${a.agentId}: agent is not available yet`); }
+    const ents = w.agents.map((a) => ({ agentId: a.agentId, status: "active" as const, setupFee: a.setupFee, monthlyFee: a.monthlyFee, currency: w.currency, activatedAt: new Date().toISOString() }));
+    let audit = this.log({ action: "workspace.create", target: org.name, orgId: id }, s);
+    audit = [{ ...audit[0], action: "member.invited", target: w.adminEmail }, ...audit];
+    if (ents.length) audit = [{ ...audit[0], action: "agent.active", target: ents.map((e) => e.agentId).join(", ") }, ...audit];
+    this.commit({
+      ...s, orgs: [...s.orgs, org], entitlements: { ...s.entitlements, [id]: ents },
+      members: { ...s.members, [id]: [{ email: w.adminEmail.toLowerCase(), role: "owner" }] },
+      invites: [...s.invites, { id: `i${Date.now()}`, orgId: id, email: w.adminEmail.toLowerCase(), role: "owner", createdAt: new Date().toISOString() }],
+      integrations: [...s.integrations, ...w.integrations.map((p) => ({ orgId: id, provider: p, status: "not_configured" as const }))],
+      notifications: [...ents.map((e, i) => ({ id: `n${Date.now()}${i}`, orgId: id, kind: "task" as const, title: `${s.catalog.find((c) => c.id === e.agentId)?.name} is now active`, href: `#/workspace/agents/${e.agentId}`, createdAt: new Date().toISOString() })), ...s.notifications],
+      metrics: { ...s.metrics, [id]: {} },
+      billing: [...s.billing, ...w.agents.filter((a) => a.setupFee > 0).map((a, i) => ({ id: `b${Date.now()}${i}`, orgId: id, kind: "setup_fee" as const, description: `Implementation — ${a.agentId}`, amount: a.setupFee, currency: w.currency, status: "scheduled" as const, createdAt: new Date().toISOString() }))],
+      audit,
+    });
+    return id;
+  }
+  async invite(orgId: string, email: string, role: Role) {
+    const s = this.state;
+    this.commit({ ...s, invites: [...s.invites, { id: `i${Date.now()}`, orgId, email: email.toLowerCase(), role, createdAt: new Date().toISOString() }], members: { ...s.members, [orgId]: [...(s.members[orgId] ?? []), { email: email.toLowerCase(), role }] }, audit: this.log({ action: "member.invited", target: email, orgId }, s) });
+  }
+  async setAgent(orgId: string, agentId: string, status: EntStatus | null, pricing: { setupFee?: number; monthlyFee?: number; currency?: Currency } = {}) {
+    this.requireStaff();
+    const s = this.state;
+    const c = s.catalog.find((x) => x.id === agentId);
+    if (!c) throw new Error("unknown agent");
+    if (status === "active" && c.availability === "coming_soon") throw new Error("agent is not available yet");
+    const cur = s.entitlements[orgId] ?? [];
+    const prev = cur.find((e) => e.agentId === agentId);
+    const org = s.orgs.find((o) => o.id === orgId)!;
+    const next = status === null ? cur.filter((e) => e.agentId !== agentId)
+      : prev ? cur.map((e) => (e.agentId === agentId ? { ...e, status, setupFee: pricing.setupFee ?? e.setupFee, monthlyFee: pricing.monthlyFee ?? e.monthlyFee, currency: pricing.currency ?? e.currency, activatedAt: status === "active" && e.status !== "active" ? new Date().toISOString() : e.activatedAt } : e))
+      : [...cur, { agentId, status, setupFee: pricing.setupFee ?? 0, monthlyFee: pricing.monthlyFee ?? 0, currency: pricing.currency ?? org.currency, activatedAt: new Date().toISOString() }];
+    const becameActive = status === "active" && prev?.status !== "active";
+    this.commit({
+      ...s, entitlements: { ...s.entitlements, [orgId]: next },
+      requests: s.requests.map((r) => (r.orgId === orgId && r.agentId === agentId && r.status === "pending" && status === "active" ? { ...r, status: "approved" } : r)),
+      notifications: becameActive ? [{ id: `n${Date.now()}`, orgId, kind: "task", title: `${c.name} is now active`, body: `Your ${c.name} agent is ready to use.`, href: `#/workspace/agents/${agentId}`, createdAt: new Date().toISOString() }, ...s.notifications] : s.notifications,
+      audit: this.log({ action: status === null ? "agent.removed" : `agent.${status}`, target: agentId, orgId }, s),
+    });
+  }
+  async setWorkspaceStatus(orgId: string, status: Org["status"]) {
+    this.requireStaff();
+    const s = this.state;
+    this.commit({ ...s, orgs: s.orgs.map((o) => (o.id === orgId ? { ...o, status } : o)), audit: this.log({ action: `workspace.${status}`, orgId }, s) });
+  }
+  async decideRequest(id: string, approve: boolean) {
+    this.requireStaff();
+    const r = this.state.requests.find((x) => x.id === id);
+    if (!r) throw new Error("request not found");
+    if (approve) return this.setAgent(r.orgId, r.agentId, "active");
+    const s = this.state;
+    this.commit({ ...s, requests: s.requests.map((x) => (x.id === id ? { ...x, status: "declined" } : x)), audit: this.log({ action: "agent.activation_declined", target: r.agentId, orgId: r.orgId }, s) });
+  }
+  async requestActivation(orgId: string, agentId: string, message?: string) {
+    const s = this.state;
+    if (this.viewer.kind === "customer" && this.viewer.orgId !== orgId) throw new Error("not allowed");
+    if ((s.entitlements[orgId] ?? []).some((e) => e.agentId === agentId && e.status === "active")) throw new Error("agent already active");
+    const exists = s.requests.find((r) => r.orgId === orgId && r.agentId === agentId && r.status === "pending");
+    this.commit({
+      ...s, requests: exists ? s.requests.map((r) => (r === exists ? { ...r, message } : r)) : [{ id: `q${Date.now()}`, orgId, agentId, message, status: "pending", createdAt: new Date().toISOString(), by: s.members[orgId]?.[0]?.email }, ...s.requests],
+      audit: this.log({ action: "agent.activation_requested", target: agentId, orgId }, s),
+    });
+  }
+  async openAgent(orgId: string, agentId: string) {
+    const ok = (this.state.entitlements[orgId] ?? []).some((e) => e.agentId === agentId && e.status === "active");
+    if (!ok || (this.viewer.kind === "customer" && this.viewer.orgId !== orgId)) throw new Error("agent not enabled for this workspace");
+    // Demo: Revenue opens the Revenue demo; other agents open their public demos.
+    return agentId === "revenue" ? "#/" : this.state.catalog.find((c) => c.id === agentId)?.appUrl ?? `#/workspace/agents/${agentId}`;
+  }
+  async markRead(orgId: string, ids?: string[]) {
+    const s = this.state;
+    this.commit({ ...s, notifications: s.notifications.map((n) => (n.orgId === orgId && !n.readAt && (!ids || ids.includes(n.id)) ? { ...n, readAt: new Date().toISOString() } : n)) });
+  }
+  async addBilling(orgId: string, r: Omit<BillingRecord, "id" | "orgId" | "createdAt">) {
+    this.requireStaff();
+    const s = this.state;
+    this.commit({ ...s, billing: [{ ...r, id: `b${Date.now()}`, orgId, createdAt: new Date().toISOString() }, ...s.billing], audit: this.log({ action: "billing.record", target: r.description, orgId }, s) });
+  }
+  async addUsage(orgId: string, u: Omit<UsageEvent, "orgId">) {
+    this.requireStaff();
+    const s = this.state;
+    this.commit({ ...s, usage: [{ ...u, orgId }, ...s.usage], audit: this.log({ action: "usage.manual_entry", target: u.kind, orgId }, s) });
+  }
+  async setCatalog(a: CatalogAgent) {
+    this.requireStaff();
+    const s = this.state;
+    const exists = s.catalog.some((c) => c.id === a.id);
+    this.commit({ ...s, catalog: exists ? s.catalog.map((c) => (c.id === a.id ? a : c)) : [...s.catalog, { ...a, health: "not_operational" }], audit: this.log({ action: exists ? "agent.registry_updated" : "agent.registered", target: a.id }, s) });
+  }
+}

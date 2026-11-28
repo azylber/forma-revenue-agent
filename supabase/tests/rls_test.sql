@@ -22,6 +22,8 @@ insert into workspace_members values
   ('aaaaaaaa-0000-0000-0000-000000000001', '11111111-0000-0000-0000-00000000000c', 'viewer'),
   ('bbbbbbbb-0000-0000-0000-000000000002', '22222222-0000-0000-0000-00000000000a', 'owner');
 insert into agency_staff values ('99999999-0000-0000-0000-000000000001', 'admin');
+insert into organization_agents (workspace_id, agent_id, status) values
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'revenue', 'active'), ('bbbbbbbb-0000-0000-0000-000000000002', 'revenue', 'active');
 insert into customers (id, workspace_id, name, phone_e164, consent, consent_source) values
   ('c0000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'Ana', '+5548990000001', 'opt_in', 'checkout_site'),
   ('c0000000-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000001', 'Bruno', '+5548990000002', 'opt_out', 'whatsapp'),
@@ -189,6 +191,58 @@ select t_ok((select count(*) = 1 and sum(total) = 120 from orders where workspac
 select t_as('22222222-0000-0000-0000-00000000000a');
 select t_err($$select import_orders(current_setting('t.ws')::uuid, '[]'::jsonb)$$, 'cannot import orders into another workspace');
 select t_ok((select count(*) from orders where workspace_id = current_setting('t.ws')::uuid) = 0, 'other tenants cannot read the orders');
+
+-- 8e. Portal: entitlements, Control, invites, isolation
+reset role;
+insert into agency_staff values ('99999999-0000-0000-0000-000000000002', 'support');
+insert into auth.users values ('44444444-0000-0000-0000-00000000000e', 'cliente@cafe.test');
+set role authenticated;
+select t_as('11111111-0000-0000-0000-00000000000a');
+select t_err($$select admin_create_workspace('{"name":"Hack"}')$$, 'customers cannot create workspaces in Control');
+select t_err($$select admin_workspaces()$$, 'customers cannot list all workspaces');
+select t_err($$select admin_set_agent('aaaaaaaa-0000-0000-0000-000000000001', 'support', 'active')$$, 'customers cannot change entitlements');
+select t_err($$select open_agent('aaaaaaaa-0000-0000-0000-000000000001', 'rights')$$, 'opening a non-subscribed agent is rejected by the database');
+select t_ok((select open_agent('aaaaaaaa-0000-0000-0000-000000000001', 'revenue')) = '#/conta/aaaaaaaa-0000-0000-0000-000000000001', 'opening the subscribed agent returns its app');
+select t_ok((select count(*) from agent_catalog) = 7, 'signed-in users can read the agent catalog');
+select t_ok((select portal_workspace('aaaaaaaa-0000-0000-0000-000000000001') ->> 'name') = 'Leve à Mesa', 'portal shows own workspace');
+select t_err($$select portal_workspace('bbbbbbbb-0000-0000-0000-000000000002')$$, 'portal of another tenant is rejected');
+select t_ok((select request_activation('aaaaaaaa-0000-0000-0000-000000000001', 'support', 'Queremos atendimento no site')) is not null, 'customer admin requests activation');
+select t_as('11111111-0000-0000-0000-00000000000c');
+select t_err($$select request_activation('aaaaaaaa-0000-0000-0000-000000000001', 'sales')$$, 'customer member (viewer) cannot request activation');
+select t_ok((select count(*) from activation_requests) = 0, 'members do not see activation requests');
+select t_as('99999999-0000-0000-0000-000000000002');
+select set_config('t.cafe', admin_create_workspace('{"name":"Café Praiano","industry":"food","language":"en","timezone":"America/Sao_Paulo","currency":"BRL"}')::text, false);
+select t_ok((select count(*) from workspace_members where workspace_id = current_setting('t.cafe')::uuid) = 0, 'Forma operator creates a workspace without becoming a member');
+select t_ok((select count(*) from customers where workspace_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 0, 'Forma staff still cannot read customer data');
+select t_err($$select admin_set_agent(current_setting('t.cafe')::uuid, 'support', 'active')$$, 'a coming-soon agent cannot be activated');
+select admin_set_agent(current_setting('t.cafe')::uuid, 'revenue', 'active', 1500, 790, 'BRL');
+select t_ok((select monthly_fee = 790 and status = 'active' from organization_agents where workspace_id = current_setting('t.cafe')::uuid and agent_id = 'revenue'), 'operator activates Revenue with custom pricing');
+select admin_invite(current_setting('t.cafe')::uuid, 'Cliente@Cafe.test', 'owner');
+select t_ok((select count(*) from activation_requests where status = 'pending') = 1, 'Control sees activation requests');
+select t_ok((select mrr = 790 and jsonb_array_length(agents) = 1 from admin_workspaces() where id = current_setting('t.cafe')::uuid), 'Control table: MRR and agents');
+select t_ok((select count(*) from admin_activity() where action in ('workspace.create','agent.active','member.invited')) >= 3, 'administrative actions are audited');
+select t_as('44444444-0000-0000-0000-00000000000e');
+select set_config('request.jwt.claim.email', 'cliente@cafe.test', false);
+select t_ok((select accept_my_invites()) = 1, 'invited customer joins on first sign-in');
+select t_ok((select (portal_workspace(current_setting('t.cafe')::uuid) ->> 'role') = 'owner'), 'invited customer is the workspace owner');
+select t_ok((select count(*) from notifications where workspace_id = current_setting('t.cafe')::uuid) = 1, 'customer sees the activation notification');
+select t_ok((select count(*) from customers) = 0 and (select count(*) from workspaces) = 1, 'new customer sees only their own workspace');
+select t_err($$select open_agent('aaaaaaaa-0000-0000-0000-000000000001', 'revenue')$$, 'cannot open an agent of another workspace');
+insert into customers (workspace_id, name, phone_e164) values (current_setting('t.cafe')::uuid, 'Cliente Café', '+5521999998888');
+select t_ok((select count(*) from customers) = 1, 'customer writes Revenue data while Revenue is active');
+select set_config('request.jwt.claim.email', '', false);
+select t_as('99999999-0000-0000-0000-000000000002');
+select admin_set_agent(current_setting('t.cafe')::uuid, 'revenue', 'suspended');
+select t_as('44444444-0000-0000-0000-00000000000e');
+select t_ok((select count(*) from customers) = 0, 'suspending Revenue cuts access to its data immediately');
+select t_err($$select open_agent(current_setting('t.cafe')::uuid, 'revenue')$$, 'suspended agent cannot be opened');
+select t_err($$insert into customers (workspace_id, name, phone_e164) values (current_setting('t.cafe')::uuid, 'X', '+5521999997777')$$, 'suspended agent cannot receive data');
+select t_ok((select count(*) from usage_events) = 0 and (select count(*) from billing_records) >= 0, 'customers never see Forma usage costs');
+select t_as('99999999-0000-0000-0000-000000000002');
+select t_err($$insert into agent_catalog (id, name, tagline) values ('fake', 'Fake', 'x')$$, 'operators cannot edit the agent registry');
+select t_as('99999999-0000-0000-0000-000000000001');
+insert into agent_catalog (id, name, tagline) values ('scheduling', 'Scheduling', 'Book appointments for you.');
+select t_ok((select availability = 'coming_soon' and health = 'not_operational' from agent_catalog where id = 'scheduling'), 'a newly registered agent is never operational by default');
 
 -- 9. Job queue (service role)
 reset role;
