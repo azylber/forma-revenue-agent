@@ -202,3 +202,10 @@ test("citations point at the clause: pages are split into clause blocks", async 
     [{ documentId: "d", title: "v2", pages: [{ page: 2, text: "4. Pagamento\n4.1. Pagar em 60 dias." }] }]);
   assert.equal(r.citations[0].page, 2);
 });
+
+test("signature lines do not create findings (scanned copies often lose them)", () => {
+  const a = "[page 1]\n11. Foro\n11.1. Fica eleito o foro de Florianópolis/SC.\n_______________ _______________\nContratante Contratada";
+  const b = "[page 1]\n11. Foro\n11.1. Fica eleito o foro de Florianópolis/SC.\nContratante Contratada";
+  const r = serialize(compareDocs(a, b));
+  assert.equal(r.findings.length, 0, JSON.stringify(r.findings.map((f) => f.title)));
+});

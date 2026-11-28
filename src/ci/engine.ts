@@ -26,6 +26,7 @@ export function parseDoc(text, name = "Document") {
   const warnings = [];
   for (const line of lines) {
     if (!line) continue;
+    if (/_{5,}/.test(line)) continue; // signature lines: scans often drop them, so they are not contract text
     let m;
     if ((m = PAGE.exec(line))) { page = +m[1]; maxPage = Math.max(maxPage, page); lastPageMarker = true; continue; }
     if (!title && /^#\s+/.test(line)) { title = line.replace(/^#\s+/, ""); continue; }
