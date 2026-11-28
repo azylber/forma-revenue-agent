@@ -18,6 +18,7 @@ import { Workspace } from "./portal/workspace";
 import { CiApp } from "./agents/ci";
 import { RightsApp } from "./agents/rights";
 import { saveSession, sessionFromUrlHash } from "../real/supabase";
+import { DEFAULT_LANDING, takeReturn } from "../real/return-to";
 import { StoreProvider, useRoute } from "./store";
 
 const TITLE: Record<string, string> = {
@@ -53,10 +54,11 @@ function takeLinkSession(): boolean {
   if (!fromLink) return false;
   if ("error" in fromLink) sessionStorage.setItem("forma-login-notice", "O link de acesso expirou ou já foi usado. Peça um novo.");
   else saveSession(fromLink);
-  history.replaceState(null, "", `${location.pathname}#/conta`);
+  history.replaceState(null, "", `${location.pathname}${takeReturn()}`);
   return true;
 }
-takeLinkSession();
+// The bare address is the customer entrance (Forma Workspace); "#/" stays the Revenue demo.
+if (!takeLinkSession() && (!location.hash || location.hash === "#")) history.replaceState(null, "", `${location.pathname}${DEFAULT_LANDING}`);
 // Same tab already open on the app: the link only changes the hash, so pick it up and start fresh.
 window.addEventListener("hashchange", () => { if (takeLinkSession()) location.reload(); });
 

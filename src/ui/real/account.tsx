@@ -20,6 +20,7 @@ import { initials } from "../shell";
 import { navigate } from "../store";
 import { Badge, Button, Callout, cx, fmtBRL, fmtInt, inputCls } from "../ui";
 import { PoweredBy } from "../portal/logo";
+import { rememberReturn } from "../../real/return-to";
 
 const BRAND = "#33503a";
 const ROLE_LABEL: Record<Workspace["role"], string> = { owner: "Proprietário", admin: "Administrador", operator: "Operador", viewer: "Leitura" };
@@ -186,7 +187,8 @@ export function Login({ notice }: { notice?: string }) {
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     setBusy(true); setErr("");
-    try { await sendLoginLink(email, `${location.origin}/`); setSent(true); } catch (e) { setErr(friendly(e)); } finally { setBusy(false); }
+    // Come back to the page the person was trying to open (their agent, Control…), not to a fixed area.
+    try { rememberReturn(location.hash); await sendLoginLink(email, `${location.origin}/`); setSent(true); } catch (e) { setErr(friendly(e)); } finally { setBusy(false); }
   };
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1.1fr_1fr]" style={{ ["--brand" as string]: BRAND }}>
