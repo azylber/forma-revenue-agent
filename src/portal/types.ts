@@ -18,7 +18,7 @@ export interface CatalogAgent {
 export interface Entitlement { agentId: string; status: EntStatus; setupFee: number; monthlyFee: number; currency: Currency; activatedAt: string; config?: Record<string, unknown>; limits?: Record<string, number> }
 export interface Org {
   id: string; name: string; industry?: string; language: Lang; timezone: string; currency: Currency;
-  status: "active" | "paused" | "suspended"; planName?: string; legalName?: string; createdAt: string; memberCount?: number;
+  status: "active" | "paused" | "suspended"; planName?: string; legalName?: string; createdAt: string; memberCount?: number; logo?: string;
 }
 export interface Me { id: string; email: string; name: string; staff?: StaffRole; memberships: { orgId: string; role: Role }[] }
 export interface Notification { id: string; orgId: string; kind: "approval" | "recommendation" | "task" | "integration" | "report" | "alert"; title: string; body?: string; href?: string; createdAt: string; readAt?: string }
@@ -72,6 +72,7 @@ export interface PortalActions {
   addBilling(orgId: string, r: Omit<BillingRecord, "id" | "orgId" | "createdAt">): Promise<void>;
   addUsage(orgId: string, u: Omit<UsageEvent, "orgId">): Promise<void>;
   setCatalog(a: CatalogAgent): Promise<void>;
+  setLogo(orgId: string, dataUrl: string | null): Promise<void>;
 }
 
 export const isStaff = (me: Me) => Boolean(me.staff);

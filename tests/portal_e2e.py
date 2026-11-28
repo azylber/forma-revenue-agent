@@ -117,6 +117,21 @@ try:
         check("pt-BR greeting", any(w in pg.inner_text("[data-testid=greeting]") for w in ["Bom dia", "Boa tarde", "Boa noite"]))
         pg.evaluate("localStorage.setItem('forma-portal-lang','en')")
 
+        # Customer logo: upload in settings → shown discreetly at the top with "powered by forma."
+        from PIL import Image, ImageDraw
+        im = Image.new("RGBA", (600, 200), (0, 0, 0, 0)); ImageDraw.Draw(im).rounded_rectangle([10, 40, 590, 160], 30, fill=(180, 60, 40, 255)); im.save("/tmp/logo_test.png")
+        go(pg, "#/workspace/settings?demo=1&org=demo-leve")
+        pg.set_input_files("[data-testid=logo-input]", "/tmp/logo_test.png"); pg.wait_for_timeout(700)
+        go(pg, "#/workspace?demo=1&org=demo-leve")
+        hdr = pg.inner_text("header")
+        check("Logo shown in the top bar", pg.locator("header [data-testid=org-logo] img").count() == 1)
+        check("'powered by forma.' shown with the logo", "powered by" in hdr)
+        pg.screenshot(path=f"{SHOTS}/workspace-logo.png", clip={"x": 0, "y": 0, "width": 1440, "height": 220})
+        go(pg, "#/admin/workspaces/demo-leve?demo=1")
+        check("Control shows the customer logo", pg.locator("main img").count() >= 1)
+        go(pg, "#/workspace?demo=1&org=demo-cafe")
+        check("Workspaces without a logo keep the Forma wordmark", pg.locator("header [data-testid=org-logo]").count() == 0)
+
         # Admin pages render
         for page in ["workspaces", "agents", "billing", "usage", "integrations", "activity", "settings"]:
             go(pg, f"#/admin/{page}?demo=1", 500)

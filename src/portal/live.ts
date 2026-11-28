@@ -60,6 +60,7 @@ export class LivePortal implements PortalActions {
     const mine = await this.api.workspaces();
     const details = await Promise.all(mine.map((w) => this.api.rpc<Row>("portal_workspace", { p_ws: w.id })));
     const orgs: Org[] = details.map((d) => ({ id: String(d.id), name: String(d.name), industry: s(d.industry), language: (d.language as Org["language"]) ?? "pt-BR", timezone: String(d.timezone ?? "America/Sao_Paulo"), currency: (d.currency as Currency) ?? "BRL", status: (d.status as Org["status"]) ?? "active", createdAt: "" }));
+    await this.attachLogos(orgs);
     const entitlements: Snapshot["entitlements"] = {};
     const requests: ActivationRequest[] = [];
     for (const d of details) {
@@ -108,6 +109,7 @@ export class LivePortal implements PortalActions {
       this.get("integrations?select=workspace_id,provider,status,last_sync_at,last_checked_at,last_error").catch(() => []),
     ]);
     const orgs: Org[] = rows.map((r) => ({ id: String(r.id), name: String(r.name), industry: s(r.industry), language: "pt-BR", timezone: "America/Sao_Paulo", currency: (r.currency as Currency) ?? "BRL", status: (r.status as Org["status"]) ?? "active", planName: s(r.plan_name), createdAt: String(r.created_at), memberCount: n(r.members) }));
+    await this.attachLogos(orgs);
     const entitlements: Snapshot["entitlements"] = {};
     for (const r of rows) entitlements[String(r.id)] = ((r.agents as Row[]) ?? []).map((a) => ({ agentId: String(a.agent_id), status: a.status as EntStatus, setupFee: 0, monthlyFee: n(a.monthly_fee), currency: (a.currency as Currency) ?? "BRL", activatedAt: "" }));
     return {
@@ -154,6 +156,11 @@ export class LivePortal implements PortalActions {
     await this.api.rpc("admin_add_usage", { p_ws: orgId, p: { agent_id: u.agentId ?? null, kind: u.kind, quantity: u.quantity, unit: u.unit, cost: u.cost, currency: u.currency, paid_by: u.paidBy, measured: u.measured, note: u.note ?? null } });
     await this.load();
   }
+  private async attachLogos(orgs: Org[]) {
+    const logos = await Promise.all(orgs.map((o) => this.api.rpc<string | null>("workspace_logo", { p_ws: o.id }).catch(() => null)));
+    orgs.forEach((o, i) => { if (logos[i]) o.logo = logos[i]!; });
+  }
+  async setLogo(orgId: string, dataUrl: string | null) { await this.api.rpc("set_workspace_logo", { p_ws: orgId, p_logo: dataUrl }); await this.load(); }
   async setCatalog(a: CatalogAgent) {
     const body = { id: a.id, name: a.name, tagline: a.tagline, description: a.description, icon: a.icon, art: a.art, availability: a.availability, app_url: a.appUrl ?? null, capabilities: a.capabilities, required_integrations: a.requiredIntegrations, industries: a.industries, version: a.version, sort: a.sort };
     const res = await fetch(`${SUPABASE_URL}/rest/v1/agent_catalog?on_conflict=id`, { method: "POST", headers: { apikey: SUPABASE_PUBLISHABLE_KEY, authorization: `Bearer ${await this.token()}`, "content-type": "application/json", prefer: "resolution=merge-duplicates" }, body: JSON.stringify(body) });

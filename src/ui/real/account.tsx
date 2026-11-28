@@ -19,6 +19,7 @@ import { greeting } from "../pages/overview";
 import { initials } from "../shell";
 import { navigate } from "../store";
 import { Badge, Button, Callout, cx, fmtBRL, fmtInt, inputCls } from "../ui";
+import { PoweredBy } from "../portal/logo";
 
 const BRAND = "#33503a";
 const ROLE_LABEL: Record<Workspace["role"], string> = { owner: "Proprietário", admin: "Administrador", operator: "Operador", viewer: "Leitura" };
@@ -123,8 +124,8 @@ function UserMenu({ email, onSignOut }: { email?: string; onSignOut: () => void 
   );
 }
 
-function RealShell({ title, list, ws, section, email, onSignOut, children, actions }: {
-  title: string; list: Workspace[]; ws?: Workspace; section?: string; email?: string; onSignOut: () => void; children: ReactNode; actions?: ReactNode;
+function RealShell({ title, list, ws, section, email, onSignOut, children, actions, logo }: {
+  title: string; list: Workspace[]; ws?: Workspace; section?: string; email?: string; onSignOut: () => void; children: ReactNode; actions?: ReactNode; logo?: string | null;
 }) {
   const nav = ws ? NAV.filter((n) => (!n.write || ws.role !== "viewer") && (!n.admin || ws.role === "owner" || ws.role === "admin")) : [];
   const href = (id: string) => `#/conta/${ws?.id}${id ? `/${id}` : ""}`;
@@ -134,6 +135,7 @@ function RealShell({ title, list, ws, section, email, onSignOut, children, actio
         <aside className="sticky top-0 hidden h-dvh w-[248px] shrink-0 flex-col border-r border-line px-4 pb-5 pt-6 lg:flex">
           <Logo className="mb-3 px-2" />
           <a href="#/workspace" className="mb-4 flex items-center gap-1.5 px-2 text-[12.5px] text-ink/55 hover:text-ink">← Forma Workspace</a>
+          {logo && ws && <div className="mb-3 flex flex-col items-start gap-1 px-2" data-testid="org-logo"><img src={logo} alt={`${ws.name} logo`} className="max-h-9 max-w-[180px] object-contain" /><PoweredBy className="text-ink/45" /></div>}
           <Switcher list={list} current={ws} />
           {ws && (
             <nav className="mt-6 flex flex-col gap-0.5" aria-label="Navegação principal">
@@ -329,6 +331,8 @@ function WorkspaceView({ api, list, ws, tab, email, onSignOut }: { api: Api; lis
   const [loaded, setLoaded] = useState(0);
   const [err, setErr] = useState("");
   const [locked, setLocked] = useState(false);
+  const [logo, setLogo] = useState<string | null>(null);
+  useEffect(() => { api.rpc<string | null>("workspace_logo", { p_ws: ws.id }).then(setLogo).catch(() => setLogo(null)); }, [api, ws.id]);
   const reload = useCallback(() => {
     setErr("");
     // Entitlement check (UX). The database enforces the same rule on every Revenue table via agent_enabled().
@@ -342,7 +346,7 @@ function WorkspaceView({ api, list, ws, tab, email, onSignOut }: { api: Api; lis
   const toImport = () => navigate(`/conta/${ws.id}/importar`);
   const actions = canWrite && section !== "importar" ? <span className="hidden sm:block"><Button variant="primary" size="sm" icon="upload" onClick={toImport}>Importar planilha</Button></span> : undefined;
   return (
-    <RealShell title={TITLES[section]} list={list} ws={ws} section={section} email={email} onSignOut={onSignOut} actions={actions}>
+    <RealShell title={TITLES[section]} list={list} ws={ws} section={section} email={email} onSignOut={onSignOut} actions={actions} logo={logo}>
       {locked ? <Callout tone="bad">O agente Revenue não está ativo neste workspace. <a className="underline" href={`#/workspace`}>Voltar ao Forma Workspace</a></Callout>
         : err ? <Callout tone="bad">{err}</Callout>
         : !customers ? <Loading text={`Carregando clientes… ${loaded ? fmtInt(loaded) : ""}`} />

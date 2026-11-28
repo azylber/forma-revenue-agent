@@ -8,8 +8,9 @@ import { Icon, type IconName } from "../icons";
 import { Login } from "../real/account";
 import { cx } from "../ui";
 import { AgentWord } from "../portal/art";
+import { OrgLogo, PoweredBy } from "../portal/logo";
 
-export interface AgentCtx { client: AgentClient; providers: Providers; role: string; ws: string; wsName: string }
+export interface AgentCtx { client: AgentClient; providers: Providers; role: string; ws: string; wsName: string; logo?: string | null }
 
 export function AgentShell({ agent, name, ws, tabs, tab, children }: {
   agent: "rights" | "contract-intelligence"; name: string; ws: string; tabs: [string, string, IconName][]; tab: string; children: (c: AgentCtx) => ReactNode;
@@ -26,11 +27,12 @@ export function AgentShell({ agent, name, ws, tabs, tab, children }: {
     (async () => {
       try {
         await api.rpc("open_agent", { p_ws: ws, p_agent: agent });
-        const [role, providers, wsRows] = await Promise.all([
+        const [role, providers, wsRows, logo] = await Promise.all([
           api.rpc<string>("agent_access", { p_ws: ws, p_agent: agent }), client.providers(), api.workspaces(),
+          api.rpc<string | null>("workspace_logo", { p_ws: ws }).catch(() => null),
         ]);
         if (!alive) return;
-        setCtx({ client, providers, role, ws, wsName: wsRows.find((w) => w.id === ws)?.name ?? "" });
+        setCtx({ client, providers, role, ws, wsName: wsRows.find((w) => w.id === ws)?.name ?? "", logo });
         setState("ready");
       } catch (e) {
         if (!alive) return;
@@ -48,8 +50,9 @@ export function AgentShell({ agent, name, ws, tabs, tab, children }: {
         <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-3 px-4 sm:px-6">
           <a href={back} className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] text-white/75 hover:bg-white/8 hover:text-white"><Icon name="arrowLeft" size={15} /> Workspace</a>
           <span className="h-7 w-px bg-white/15" />
+          {ctx?.logo && <OrgLogo src={ctx.logo} name={ctx.wsName} />}
           <AgentWord name={name} className="text-[26px] leading-none" />
-          {ctx?.wsName && <span className="hidden truncate text-[13px] text-white/60 sm:inline">· {ctx.wsName}</span>}
+          {ctx?.logo ? <PoweredBy className="hidden text-white/55 md:inline" /> : ctx?.wsName && <span className="hidden truncate text-[13px] text-white/60 sm:inline">· {ctx.wsName}</span>}
           {state === "ready" && (
             <nav className="ml-auto flex gap-1 overflow-x-auto" aria-label={name}>
               {tabs.map(([id, label, ic]) => (

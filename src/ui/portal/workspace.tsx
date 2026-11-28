@@ -9,6 +9,7 @@ import { Icon, type IconName } from "../icons";
 import { cx } from "../ui";
 import { AgentArt, AgentWord, Wave } from "./art";
 import { DemoBar, usePortal } from "./context";
+import { LogoField, OrgLogo, PoweredBy } from "./logo";
 
 const FOREST = "#1f2c1b";
 const LANG_KEY = "forma-portal-lang";
@@ -93,7 +94,11 @@ function TopNav({ ctx, section, setLang }: { ctx: PageCtx; section: string; setL
   return (
     <header className="sticky top-0 z-40 text-white" style={{ background: FOREST }}>
       <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-3 px-4 sm:px-6 lg:h-[68px] lg:px-8">
-        <a href={link("")} className="serif shrink-0 text-[26px] font-semibold tracking-[-0.03em] lg:text-[30px]" aria-label="forma. Workspace home">forma<span className="text-[#a9bd86]">.</span></a>
+        {org.logo ? (
+          <a href={link("")} className="flex shrink-0 items-center gap-2.5" aria-label={`${org.name} — Workspace home`}>
+            <OrgLogo src={org.logo} name={org.name} /><PoweredBy className="hidden text-white/60 sm:inline" />
+          </a>
+        ) : <a href={link("")} className="serif shrink-0 text-[26px] font-semibold tracking-[-0.03em] lg:text-[30px]" aria-label="forma. Workspace home">forma<span className="text-[#a9bd86]">.</span></a>}
         <span className="mx-1 hidden h-8 w-px bg-white/15 sm:block" />
         <OrgSwitcher ctx={ctx} />
         <nav className="mx-auto hidden items-center gap-1 lg:flex" aria-label="Workspace">
@@ -672,11 +677,23 @@ function NotificationsPage({ ctx }: { ctx: PageCtx }) {
 }
 
 function SettingsPage({ ctx, setLang }: { ctx: PageCtx; setLang: (l: Lang) => void }) {
-  const { snap, org, lang } = ctx;
+  const { snap, org, lang, t } = ctx;
+  const { actions } = usePortal();
   const members = snap.members[org.id] ?? [];
+  const role = roleIn(snap.me, org.id);
+  const canBrand = role === "owner" || role === "admin" || Boolean(snap.me.staff);
+  const pt = lang === "pt-BR";
+  void t;
   return (
     <>
       <h1 className="serif text-[36px] leading-tight sm:text-[44px]">Workspace settings</h1>
+      {canBrand && (
+        <section className="mt-6 rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-6">
+          <LogoField name={org.name} logo={org.logo} onSave={(d) => actions.setLogo(org.id, d)}
+            labels={pt ? { title: "Logo da empresa", hint: "Aparece discreto no topo das suas páginas, com “powered by forma.”. PNG, JPG, WebP ou SVG.", upload: "Enviar logo", replace: "Trocar logo", remove: "Remover" }
+              : { title: "Company logo", hint: "Shown discreetly at the top of your pages, with “powered by forma.”. PNG, JPG, WebP or SVG.", upload: "Upload logo", replace: "Replace logo", remove: "Remove" }} />
+        </section>
+      )}
       <div className="mt-6 grid gap-5 lg:grid-cols-2">
         <section className="rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-6">
           <h2 className="serif text-[22px]">Preferences</h2>

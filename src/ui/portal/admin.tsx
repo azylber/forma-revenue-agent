@@ -9,6 +9,7 @@ import { Icon, type IconName } from "../icons";
 import { cx } from "../ui";
 import { AgentWord, Wave } from "./art";
 import { DemoBar, usePortal } from "./context";
+import { LogoField } from "./logo";
 
 const FOREST = "#1f2c1b";
 const CUR: Currency[] = ["BRL", "USD", "EUR", "GBP"];
@@ -363,7 +364,8 @@ function WorkspaceDetail({ ctx, id, tab }: { ctx: AdminCtx; id: string; tab: str
     <>
       <a href={link("workspaces")} className="inline-flex items-center gap-1.5 text-[13.5px] text-ink/60 hover:text-ink"><Icon name="arrowLeft" size={15} /> Workspaces</a>
       <div className="mt-3 flex flex-wrap items-center gap-4">
-        <span className="grid h-14 w-14 place-items-center rounded-2xl bg-[#eef0e6] text-[18px] font-semibold text-[#2f4a22]">{initials(org.name)}</span>
+        {org.logo ? <span className="grid h-14 min-w-14 place-items-center rounded-2xl border border-[#e4e1d6] bg-white px-2"><img src={org.logo} alt="" className="max-h-9 max-w-[140px] object-contain" /></span>
+          : <span className="grid h-14 w-14 place-items-center rounded-2xl bg-[#eef0e6] text-[18px] font-semibold text-[#2f4a22]">{initials(org.name)}</span>}
         <div className="min-w-0 flex-1"><h1 className="serif text-[34px] leading-tight" data-testid="ws-title">{org.name}</h1><p className="text-[14px] text-ink/60">{org.planName ?? "Custom"} · {org.industry ?? "—"} · {org.language} · {org.currency} · created {fmtDate(org.createdAt)}</p></div>
         <Pill tone={statusTone(org.status)}>{cap(org.status)}</Pill>
         {demo && <a href={`#/workspace?demo=1&org=${org.id}`} className="rounded-xl border border-[#d9d6cb] bg-white px-4 py-2.5 text-[14px]" data-testid="view-as-customer">View as customer</a>}
@@ -385,6 +387,8 @@ function WorkspaceDetail({ ctx, id, tab }: { ctx: AdminCtx; id: string; tab: str
               <Card className="p-6"><p className="text-[13px] text-ink/55">MRR</p><p className="tnum mt-1 text-[26px] font-semibold">{fmtMoney(mrrByCurrency(snap, [org.id]))}</p></Card>
               <Card className="p-6"><p className="text-[13px] text-ink/55">Forma cost · 30 days</p><p className="tnum mt-1 text-[26px] font-semibold">{fmtMoney(costs(snap, { orgId: org.id }).measured, 2)}</p><p className="text-[12px] text-ink/45">measured; estimates in Usage</p></Card>
               <Card className="p-6"><p className="text-[13px] text-ink/55">Active agents</p><div className="mt-2"><AgentChips ctx={ctx} orgId={org.id} /></div></Card>
+              <Card className="p-6 lg:col-span-3"><LogoField name={org.name} logo={org.logo} onSave={(d) => actions.setLogo(org.id, d)}
+                labels={{ title: "Customer logo", hint: "Shown small at the top of the customer's Workspace and agent apps, with “powered by forma.”.", upload: "Upload logo", replace: "Replace logo", remove: "Remove" }} /></Card>
               <Card className="p-6 lg:col-span-3"><h2 className="text-[15px] font-semibold">Recent activity</h2><ActivityList ctx={ctx} orgId={org.id} limit={6} bare /></Card>
             </div>}
       </div>

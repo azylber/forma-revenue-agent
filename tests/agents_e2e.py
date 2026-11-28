@@ -77,6 +77,7 @@ def supabase(route, request):
         p = json.loads(request.post_data)
         if p["p_ws"] != WS: return J(route, {"message": "agent not enabled for this workspace"}, 400)
         return J(route, f"#/{p['p_agent']}/{WS}" if "open_agent" in url else "owner")
+    if "/rpc/workspace_logo" in url: return J(route, LOGO)
     if url.endswith("/rpc/my_workspaces"): return J(route, [{"id": WS, "name": "Ateliê Teste", "role": "owner", "is_demo": False, "real_sending": False}])
     if "/rpc/rights_matches" in url: return J(route, matches(json.loads(request.post_data)["p_candidate"]))
     if "/storage/v1/object/" in url:
@@ -156,6 +157,8 @@ def api(route, request):
         db["ci_questions"].append(row); return J(route, {"id": row["id"], "answer": row["answer"], "citations": row["citations"]})
     return J(route, {"error": "nope"}, 404)
 
+_b = io.BytesIO(); Image.new("RGB", (300, 100), (40, 90, 160)).save(_b, "PNG")
+LOGO = "data:image/png;base64," + base64.b64encode(_b.getvalue()).decode()
 tok = "x." + base64.urlsafe_b64encode(json.dumps({"email": "dono@atelie.test"}).encode()).decode().rstrip("=") + ".y"
 SESSION = json.dumps({"accessToken": tok, "refreshToken": "r", "expiresAt": int(time.time() * 1000) + 3_600_000, "email": "dono@atelie.test"})
 
@@ -178,6 +181,7 @@ with sync_playwright() as p:
         aid = db["rights_assets"][0]["id"]
         pg.set_input_files(f"[data-testid=upload-{aid}]", "/tmp/agents_original.jpg"); pg.wait_for_timeout(1500)
         img = db["rights_asset_images"][0] if db["rights_asset_images"] else {}
+        ok(pg.locator("header [data-testid=org-logo] img").count() == 1, f"{name}: customer logo in the agent header")
         ok(len(img.get("pdq", "")) == 256 and len(img.get("pdq_variants", [])) == 8 and img.get("pdq_quality", 0) >= 50, f"{name}: asset image stored with PDQ, 8 variants, quality {img.get('pdq_quality')}")
         ok(pg.locator("[data-testid=assets] img").count() == 1, f"{name}: private asset image displayed")
         if name == "desk": pg.screenshot(path=f"{SHOTS}/rights-assets.png", full_page=True)

@@ -250,6 +250,12 @@ export class DemoPortal implements PortalActions {
     const s = this.state;
     this.commit({ ...s, usage: [{ ...u, orgId }, ...s.usage], audit: this.log({ action: "usage.manual_entry", target: u.kind, orgId }, s) });
   }
+  async setLogo(orgId: string, dataUrl: string | null) {
+    const s = this.state;
+    const role = this.viewer.kind === "customer" && this.viewer.orgId === orgId ? "owner" : this.viewer.kind === "staff" ? "staff" : null;
+    if (!role) throw new Error("not allowed");
+    this.commit({ ...s, orgs: s.orgs.map((o) => (o.id === orgId ? { ...o, logo: dataUrl ?? undefined } : o)), audit: this.log({ action: dataUrl ? "workspace.logo_updated" : "workspace.logo_removed", orgId }, s) });
+  }
   async setCatalog(a: CatalogAgent) {
     this.requireStaff();
     const s = this.state;

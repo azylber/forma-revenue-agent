@@ -301,6 +301,22 @@ select t_as('11111111-0000-0000-0000-00000000000a');
 select t_ok((select count(*) from ci_documents) = 0, 'suspending Contract Intelligence cuts access to its documents');
 select t_ok((select count(*) from rights_assets) = 1, 'Rights stays available while active');
 
+-- 8g. Workspace logo
+set role authenticated;
+select t_as('11111111-0000-0000-0000-00000000000a');
+select set_workspace_logo('aaaaaaaa-0000-0000-0000-000000000001', 'data:image/png;base64,iVBORw0KGgo=');
+select t_ok((select workspace_logo('aaaaaaaa-0000-0000-0000-000000000001')) like 'data:image/png;base64,%', 'owner sets and reads the workspace logo');
+select t_err($$select set_workspace_logo('aaaaaaaa-0000-0000-0000-000000000001', 'javascript:alert(1)')$$, 'only image data URLs are accepted');
+select t_err($$select set_workspace_logo('aaaaaaaa-0000-0000-0000-000000000001', 'https://evil.test/x.png')$$, 'remote logo URLs are rejected');
+select t_as('11111111-0000-0000-0000-00000000000c');
+select t_err($$select set_workspace_logo('aaaaaaaa-0000-0000-0000-000000000001', null)$$, 'members cannot change the logo');
+select t_ok((select workspace_logo('aaaaaaaa-0000-0000-0000-000000000001')) is not null, 'members can see the logo');
+select t_as('22222222-0000-0000-0000-00000000000a');
+select t_err($$select workspace_logo('aaaaaaaa-0000-0000-0000-000000000001')$$, 'other tenants cannot read the logo');
+select t_as('99999999-0000-0000-0000-000000000002');
+select set_workspace_logo('aaaaaaaa-0000-0000-0000-000000000001', null);
+select t_ok((select workspace_logo('aaaaaaaa-0000-0000-0000-000000000001')) is null, 'Forma staff can remove a logo');
+
 -- 9. Job queue (service role)
 reset role;
 select t_ok((select count(*) from claim_jobs('worker-1')) = 1, 'worker claims queued job');
