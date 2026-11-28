@@ -378,25 +378,30 @@ function stateLabel(t: T, s: CardState) {
   return s === "locked" ? t("state.locked") : s === "requested" ? t("state.requested") : s === "early_access" ? t("state.early_access") : s === "coming_soon" ? t("state.coming_soon") : s === "paused" ? t("state.paused") : t("state.active");
 }
 
+/** Every agent is listed, but only the ones this workspace has are clickable; the rest show a lock. */
 function CatalogCard({ ctx, agent }: { ctx: PageCtx; agent: CatalogAgent }) {
   const { snap, org, t, link } = ctx;
   const st = cardState(snap, org.id, agent);
-  const cta = st === "coming_soon" ? t("cta.learn") : st === "early_access" ? t("cta.learn") : t("cta.learn");
-  return (
-    <a href={link(`agents/${agent.id}`)} className="lift group relative flex min-h-[200px] flex-col overflow-hidden rounded-[22px] border border-[#e4e1d6] bg-[#fcfbf7] p-5 sm:p-6" data-testid={`card-${agent.id}`} data-state={st}>
-      <AgentArt art={agent.art} className="absolute -bottom-3 -right-4 h-[118px] w-[190px] text-[#8aa070] opacity-80 transition-transform duration-500 group-hover:scale-105" />
+  const open = st === "active";
+  const body = (
+    <>
+      <AgentArt art={agent.art} className={cx("absolute -bottom-3 -right-4 h-[118px] w-[190px] text-[#8aa070] transition-transform duration-500", open ? "opacity-80 group-hover:scale-105" : "opacity-40")} />
       <div className="relative flex items-center gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#e8eedb] text-[#3b5a2a]"><Icon name={icon(agent)} size={19} /></span>
-        <AgentWord name={agent.name} className="text-[28px] leading-none sm:text-[30px]" />
-        {st !== "active" && <span className="ml-auto grid h-8 w-8 place-items-center rounded-lg border border-[#e4e1d6] text-ink/50" title={stateLabel(t, st)}><Icon name="lock" size={15} /></span>}
+        <span className={cx("grid h-10 w-10 shrink-0 place-items-center rounded-xl", open ? "bg-[#e8eedb] text-[#3b5a2a]" : "bg-[#f0efe8] text-ink/40")}><Icon name={icon(agent)} size={19} /></span>
+        <AgentWord name={agent.name} className={cx("text-[28px] leading-none sm:text-[30px]", !open && "text-ink/55")} />
+        {!open && <span className="ml-auto grid h-8 w-8 place-items-center rounded-lg border border-[#e4e1d6] text-ink/50" aria-label={stateLabel(t, st)}><Icon name="lock" size={15} /></span>}
       </div>
-      <p className="relative mt-3 max-w-[62%] text-[15px] leading-snug text-ink/70">{agent.tagline}</p>
+      <p className={cx("relative mt-3 max-w-[62%] text-[15px] leading-snug", open ? "text-ink/70" : "text-ink/45")}>{agent.tagline}</p>
       <div className="relative mt-auto flex items-center gap-3 pt-6">
-        <span className="flex items-center gap-2 text-[14px] font-semibold text-[#2f4a22]">{cta} <Icon name="arrowRight" size={15} className="transition-transform group-hover:translate-x-0.5" /></span>
-        {st !== "locked" && <span className="rounded-full bg-[#f0efe8] px-2 py-0.5 text-[11.5px] text-ink/60">{stateLabel(t, st)}</span>}
+        {open ? <span className="flex items-center gap-2 text-[14px] font-semibold text-[#2f4a22]">{t("agent.open", { name: agent.name })} <Icon name="arrowRight" size={15} className="transition-transform group-hover:translate-x-0.5" /></span>
+          : <span className="rounded-full bg-[#f0efe8] px-2.5 py-1 text-[12px] text-ink/55">{stateLabel(t, st)}</span>}
       </div>
-    </a>
+    </>
   );
+  const cls = "relative flex min-h-[200px] flex-col overflow-hidden rounded-[22px] border border-[#e4e1d6] p-5 sm:p-6";
+  return open
+    ? <a href={link(`open/${agent.id}`)} className={cx(cls, "lift group bg-[#fcfbf7]")} data-testid={`card-${agent.id}`} data-state={st}>{body}</a>
+    : <div className={cx(cls, "cursor-default bg-[#f6f5f0]")} aria-disabled="true" data-testid={`card-${agent.id}`} data-state={st}>{body}</div>;
 }
 
 // ───────────── agents ─────────────

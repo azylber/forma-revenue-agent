@@ -33,7 +33,7 @@ try:
         # Demo customers as seeded
         check("Leve home greets the org", "Leve à Mesa" in pg.inner_text("[data-testid=greeting]"))
         check("Leve: Revenue featured and active", pg.locator("[data-testid=featured-revenue]").count() == 1)
-        check("Leve: other agents are locked cards", pg.locator("[data-testid=catalog] a:not([data-state=active])").count() >= 5 and pg.locator("[data-testid=catalog] a [title]").count() >= 5)
+        check("Leve: other agents are locked cards", pg.locator("[data-testid=catalog] [data-state]:not([data-state=active])").count() >= 5 and pg.locator("[data-testid=catalog] a:not([data-state=active])").count() == 0)
         check("Leve: agent update card present", pg.locator("[data-testid=agent-update]").count() == 1)
         pg.screenshot(path=f"{SHOTS}/workspace-desktop.png", full_page=True)
         go(pg, "#/workspace?demo=1&org=demo-cafe")
@@ -74,7 +74,7 @@ try:
         # 4-7 Customer logs in (demo viewer), sees Revenue active, others locked, opens Revenue
         go(pg, f"#/workspace?demo=1&org={new_id}", 900)
         check("4-5. Customer sees Revenue active", pg.locator("[data-testid=featured-revenue]").count() == 1)
-        check("6. Other agents locked/unavailable", pg.locator("[data-testid=catalog] a").count() >= 4 and pg.locator("[data-testid=catalog] [data-state=active]").count() == 0)
+        check("6. Other agents locked/unavailable", pg.locator("[data-testid=catalog] [data-state]").count() >= 4 and pg.locator("[data-testid=catalog] a").count() == 0)
         pg.click("[data-testid=open-revenue]"); pg.wait_for_timeout(1200)
         check("7. Opening Revenue enters the agent app", pg.evaluate("location.hash") in ("#/", "") or "Visão geral" in pg.inner_text("body"))
 
