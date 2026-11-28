@@ -46,10 +46,8 @@ try:
             check(f"suggestion chip: {s}", pg.get_by_role("button", name=s).first.is_visible())
         check("quick action: Nova campanha", pg.get_by_role("button", name="Nova campanha").count() >= 1)
         check("quick action: Calendário de campanhas", pg.get_by_role("button", name="Calendário de campanhas").is_visible())
-        for m in ["Receita atribuída às campanhas", "Clientes reativados", "Mensagens entregues", "Investimento em disparos"]:
-            check(f"metric: {m}", pg.get_by_text(m).first.is_visible())
-        pg.get_by_role("radio", name="7 dias").click(); pg.wait_for_timeout(200)
-        check("shared date range selector", pg.get_by_role("radio", name="7 dias").get_attribute("aria-checked") == "true")
+        for m in ["Desempenho do negócio", "Receita atribuída às campanhas", "Sua base em números", "Receita por mês"]:
+            check(f"home stays campaign-focused (no '{m}')", pg.get_by_text(m).count() == 0)
         feat = pg.get_by_test_id("featured-opportunity")
         check("one featured opportunity with estimate", feat.count() == 1 and "estimativa" in feat.inner_text() and "Custo estimado" in feat.inner_text())
         check("upcoming campaigns + activity", pg.get_by_text("Próximas campanhas").is_visible() and pg.get_by_text("Atividade recente").is_visible())
@@ -142,7 +140,8 @@ try:
         pg.get_by_role("button", name="Enviar agora").last.click()
         pg.get_by_role("alertdialog").get_by_role("button", name="Enviar agora").click()
         pg.wait_for_url("**/#/campanhas/cmp_*"); pg.wait_for_timeout(600)
-        check("manual 'send now' sent through simulator", pg.get_by_text("Concluída").first.is_visible())
+        # During quiet hours (21h–9h) "send now" is held until the window opens, so the campaign is scheduled instead.
+        check("manual 'send now' sent through simulator (or held by quiet hours)", pg.get_by_text("Concluída").first.is_visible() or pg.get_by_text("Agendada").first.is_visible())
         cid = pg.url.split("/")[-1]
         pg.get_by_role("button", name="Duplicar").click(); pg.wait_for_url("**/campanhas/nova?duplicar=*"); pg.wait_for_timeout(400)
         check("duplication opens prefilled flow", pg.get_by_text("Seleção personalizada").is_visible())

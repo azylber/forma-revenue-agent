@@ -4,13 +4,11 @@ import { findOpportunities, type Opportunity } from "../../domain/opportunities"
 import { addDays } from "../../domain/dates";
 import { hhmm, occurrencesBetween, WEEKDAY_SHORT } from "../../domain/schedule";
 import type { CampaignObjective } from "../../domain/types";
-import { metricsForRange } from "../../demo/state";
 import { AgentFlow } from "../agent-art";
-import { Insights } from "../insights";
 import { CommandBar, SUGGESTIONS, useAgent } from "../agent-chat";
-import { Icon, type IconName } from "../icons";
+import { Icon } from "../icons";
 import { navigate, useStore } from "../store";
-import { Button, cx, fmtBRL, fmtInt, fmtRelative, IconButton, Segmented, SimTag } from "../ui";
+import { Button, cx, fmtBRL, fmtInt, fmtRelative, IconButton } from "../ui";
 
 export function greeting(now: Date) {
   const h = localParts(now).hour;
@@ -32,43 +30,6 @@ export function useOpportunities() {
     const open = new Set(state.campaigns.filter((c) => ["aguardando_aprovacao", "aguardando_meta", "agendada"].includes(c.status)).map((c) => c.objective));
     return findOpportunities(state.customers, stats, state.products, { rules: state.rules, suppressed: new Set(state.suppressed), deliveries: state.deliveries, now }).filter((o) => !open.has(o.objective) && o.eligibleSize > 0);
   }, [state.customers, stats, state.products, state.rules, state.suppressed, state.deliveries, state.campaigns, now]);
-}
-
-function Metric({ icon, label, value, delta, hint }: { icon: IconName; label: string; value: string; delta?: number | null; hint?: string }) {
-  return (
-    <div className="rounded-2xl border border-line bg-card px-4 py-4 sm:px-5">
-      <Icon name={icon} size={18} className="text-sage" />
-      <div className="mt-3 text-[12.5px] text-ink/55">{label}</div>
-      <div className="tnum mt-1 text-[22px] font-semibold tracking-[-0.02em] sm:text-[24px]">{value}</div>
-      <div className="mt-1 h-4 text-[11.5px] text-ink/50">
-        {delta !== undefined && delta !== null ? <span className={delta >= 0 ? "text-good" : "text-bad"}>{delta >= 0 ? "↑" : "↓"} {Math.abs(Math.round(delta * 100))}% <span className="text-ink/45">vs. período anterior</span></span> : hint}
-      </div>
-    </div>
-  );
-}
-
-function Performance() {
-  const { state, now } = useStore();
-  const [range, setRange] = useState<"7" | "30" | "90">("30");
-  const m = useMemo(() => metricsForRange(state, now, Number(range)), [state, now, range]);
-  // Comparisons only when both periods have enough campaigns to mean something.
-  const comparable = m.cur.campaigns >= 3 && m.prev.campaigns >= 3;
-  const d = (a: number, b: number) => (comparable && b > 0 ? (a - b) / b : null);
-  return (
-    <section aria-labelledby="perf" className="mt-10">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 id="perf" className="flex items-center gap-2 text-[15px] font-semibold">Desempenho do negócio <SimTag /></h2>
-        <Segmented label="Período" value={range} onChange={setRange} options={[{ id: "7", label: "7 dias" }, { id: "30", label: "30 dias" }, { id: "90", label: "90 dias" }]} />
-      </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric icon="chart" label="Receita atribuída às campanhas" value={fmtBRL(m.cur.revenue, 0)} delta={d(m.cur.revenue, m.prev.revenue)} hint="pedidos até 7 dias após a mensagem" />
-        <Metric icon="repeat" label="Clientes reativados" value={fmtInt(m.cur.reactivated)} delta={d(m.cur.reactivated, m.prev.reactivated)} hint="voltaram após reativação" />
-        <Metric icon="send" label="Mensagens entregues" value={fmtInt(m.cur.delivered)} delta={d(m.cur.delivered, m.prev.delivered)} hint={`de ${fmtInt(m.cur.sent)} enviadas`} />
-        <Metric icon="coins" label="Investimento em disparos" value={fmtBRL(m.cur.cost)} hint={m.cur.revenue ? `≈ ${((m.cur.cost / m.cur.revenue) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% da receita atribuída` : "tarifa Meta por mensagem entregue"} />
-      </div>
-      <p className="mt-2 text-[11.5px] text-ink/45">Resultados simulados no modo demonstração. Nenhuma mensagem real foi enviada.</p>
-    </section>
-  );
 }
 
 function Recommendations({ ops }: { ops: Opportunity[] }) {
@@ -218,9 +179,7 @@ export function Overview() {
         </div>
       )}
 
-      <Performance />
       <Recommendations ops={ops} />
-      <Insights ops={ops} />
 
       <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-2">
         <Upcoming />
