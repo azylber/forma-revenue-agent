@@ -125,7 +125,7 @@ def final_cta(headline: str, sub: str, label: str, product: str) -> str:
 # ───────────────────────── homepage ─────────────────────────
 rev = BY_ID["revenue"]
 others = [p for p in PRODUCTS if p["id"] != "revenue"]
-home = head("Forma — Make work more human.", "Forma is an independent AI studio building intelligent agents for real work: revenue, support, sales, knowledge and operations.", "/",
+home = head("Forma — Make work more human.", "Forma is an independent AI studio building intelligent agents for real work: revenue, support, sales, knowledge, operations, brand protection and contract intelligence.", "/",
             f'<script type="application/ld+json">{{"@context":"https://schema.org","@type":"Organization","name":"Forma","url":"{SITE}/","logo":"{SITE}/apple-touch-icon.png"}}</script>')
 home += header() + f"""<main id="main" tabindex="-1">
 <section class="hero" aria-labelledby="hero-title"><div class="wrap hero-in">
@@ -139,7 +139,7 @@ home += header() + f"""<main id="main" tabindex="-1">
 <div class="feature-copy"><div class="eyebrow eyebrow-accent">01 / {STATUS_LABEL[rev["status"]]}</div><h3>Revenue.</h3><p>{e(rev["tagline"])}</p><span class="card-foot">{icon("arrow", 22)}</span>
 <span class="feature-art" aria-hidden="true">{wave(26, 600, 220, "revenue")}</span></div>
 {MINI}</a>
-<div class="grid4">{''.join(product_card(p, i) for i, p in enumerate(others, 2))}</div></div></section>
+<div class="grid4">{''.join(product_card(p, i) for i, p in enumerate(others + SPECIALIZED, 2))}</div></div></section>
 
 <section class="sec" id="platform" aria-labelledby="platform-title"><span id="approach"></span><div class="wrap">
 <div class="eyebrow">One intelligent platform</div><h2 id="platform-title">One agent. Or an entire workforce.</h2>

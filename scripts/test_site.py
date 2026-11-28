@@ -45,7 +45,7 @@ try:
         pg.wait_for_timeout(2500)
         check("featured mini demo labelled illustrative", "illustrative product preview" in feat.inner_text().lower() and "248 customers" in feat.inner_text())
         cards = pg.locator(".grid4 a.card")
-        check("2x2 grid of four compact cards", cards.count() == 4 and len({round(cards.nth(i).bounding_box()["x"]) for i in range(4)}) == 2)
+        check("2-column grid of six compact cards (incl. Rights and Contract Intelligence)", cards.count() == 6 and len({round(cards.nth(i).bounding_box()["x"]) for i in range(6)}) == 2)
         for name, tag in [("Support", "Always available. Always helpful."), ("Sales", "Turn conversations into customers."), ("Knowledge", "Your company’s knowledge, unlocked."), ("Operations", "Less busywork. More impact.")]:
             c = pg.locator(".grid4 a.card", has_text=name)
             check(f"card {name}: tagline, art, In development", tag in c.inner_text() and c.locator("svg.sig").count() == 1 and "in development" in c.inner_text().lower())

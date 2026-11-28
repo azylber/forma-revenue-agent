@@ -63,6 +63,24 @@ def operations() -> str:
     return _svg("operations", "0 0 300 180", "<g>" + "".join(p) + "</g>")
 
 
+def rights() -> str:
+    """Protective sweep: a band of curves rising and folding over (shield-like motion)."""
+    p = []
+    for i in range(22):
+        t = i / 21
+        d = (f"M10 {f(150 - 8 * t)}C90 {f(150 - 10 * t)} {f(130 + 20 * t)} {f(70 + 40 * t)} 200 {f(90 - 18 * t + 30 * t * t)}"
+             f"S270 {f(40 + 30 * t)} 295 {f(30 + 24 * t)}")
+        p.append(f'<path d="{d}" stroke-opacity="{f(0.2 + 0.55 * math.sin(math.pi * t))}"/>')
+    return _svg("rights", "0 0 300 180", "<g>" + "".join(p) + "</g>")
+
+
+def contract() -> str:
+    """Stacked translucent pages (document versions)."""
+    p = [f'<path d="M{120 + i * 26} {150 - i * 14}L{120 + i * 26} {70 - i * 14}L{210 + i * 26} {40 - i * 14}L{210 + i * 26} {120 - i * 14}Z" '
+         f'fill="currentColor" fill-opacity="{f(0.12 + i * 0.06)}" stroke-opacity=".5"/>' for i in range(3)]
+    return _svg("contract", "0 0 300 180", "<g>" + "".join(p) + "</g>")
+
+
 # Pages carry placeholders; assets/site.js draws the same formulas client-side (keeps pages light).
 def slot(spec: str) -> str:
     return f'<i class="sig-slot" data-sig="{spec}"></i>'
@@ -73,7 +91,8 @@ def wave_slot(n: int, w: int, h: int, kind: str) -> str:
 
 
 SIGNATURE = {k: (lambda k=k: slot(k)) for k in ["revenue", "support", "sales", "knowledge", "operations"]}
-SVG_SIGNATURE = {"revenue": lambda: wave(22, 300, 180, "revenue"), "support": support, "sales": sales, "knowledge": knowledge, "operations": operations}
+SIGNATURE.update({"rights": rights, "contract-intelligence": contract})  # inline SVG (not drawn by site.js)
+SVG_SIGNATURE = {"rights": rights, "contract-intelligence": contract, "revenue": lambda: wave(22, 300, 180, "revenue"), "support": support, "sales": sales, "knowledge": knowledge, "operations": operations}
 
 # ───────────── icons (24px grid, 1.6 stroke) ─────────────
 ICONS = {
