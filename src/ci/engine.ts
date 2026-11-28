@@ -177,7 +177,7 @@ export function findings(pairs, { side = "supplier" } = {}) {
       continue;
     }
     if (p.kind === "added") {
-      const obligation = /\bshall\b|\bmust\b|\bdeverá\b/i.test(p.b.text);
+      const obligation = /\bshall\b|\bmust\b|\bdever(?:á|ão)(?=\s|$)|\bobriga-se\b|\bobrigam-se\b/i.test(p.b.text);
       add({ ...base, kind: "added", severity: obligation ? "medium" : "low", title: obligation ? "New obligation added" : `New clause ${p.b.num}`,
         what: `${obligation ? "A new obligation" : "New text"} was introduced in §${p.b.num} (${heading(p.b)}): “${clip(p.b.text, 90)}”`,
         impact: impactFor(obligation ? "new-obligation" : "other", side), cost: obligation && side === "supplier" });

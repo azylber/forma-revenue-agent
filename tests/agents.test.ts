@@ -185,3 +185,10 @@ test("Portuguese contracts: sections, durations in dias and payment changes are 
   assert.ok(r.findings.some((f) => /Payment term extended/.test(f.title) && /30 to 60 dias/.test(f.what)), JSON.stringify(r.findings.map((f) => f.what)));
   assert.ok(r.findings.some((f) => f.kind === "removed"));
 });
+
+test("Portuguese obligations ('deverá', 'obriga-se') are flagged as new obligations", () => {
+  const v1 = "[page 1]\n2. Níveis de Serviço\n2.1. Atendimento em dias úteis.";
+  const v2 = "[page 1]\n2. Níveis de Serviço\n2.1. Atendimento em dias úteis.\n2.2. A Contratada deverá manter equipe de plantão 24 horas.";
+  const r = serialize(compareDocs(v1, v2, { side: "supplier" }));
+  assert.ok(r.findings.some((f) => f.title === "New obligation added"), JSON.stringify(r.findings.map((f) => f.title)));
+});
