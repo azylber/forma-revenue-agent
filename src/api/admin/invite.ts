@@ -31,10 +31,10 @@ export async function POST(req: Request): Promise<Response> {
     method: "POST", headers: { apikey: service, authorization: `Bearer ${service}`, "content-type": "application/json" }, body: JSON.stringify({ email }),
   });
   if (invite.ok) return json({ sent: "invite" });
-  // Existing account: send a regular sign-in link instead; the invite is accepted on sign-in.
-  const otp = await fetch(`${url}/auth/v1/otp?redirect_to=${encodeURIComponent(redirect)}`, {
-    method: "POST", headers: { apikey: anon ?? service, "content-type": "application/json" }, body: JSON.stringify({ email, create_user: false }),
+  // Existing account: send a "set your password" link instead (it also signs them in); the invite is accepted on sign-in.
+  const otp = await fetch(`${url}/auth/v1/recover?redirect_to=${encodeURIComponent(redirect)}`, {
+    method: "POST", headers: { apikey: anon ?? service, "content-type": "application/json" }, body: JSON.stringify({ email }),
   });
-  if (otp.ok) return json({ sent: "magic_link" });
+  if (otp.ok) return json({ sent: "password_link" });
   return json({ error: "email not sent", status: otp.status }, 502);
 }

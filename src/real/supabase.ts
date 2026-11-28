@@ -19,12 +19,13 @@ export class ApiError extends Error {
 const base = (extra: Record<string, string> = {}) => ({ apikey: SUPABASE_PUBLISHABLE_KEY, "content-type": "application/json", ...extra });
 
 /** Reads the tokens Supabase puts in the URL after the e-mail link (#access_token=…), or an error. */
-export function sessionFromUrlHash(hash: string, now = Date.now()): Session | { error: string } | null {
+export type LinkType = "signup" | "invite" | "recovery" | "magiclink" | "email_change" | string;
+export function sessionFromUrlHash(hash: string, now = Date.now()): (Session & { linkType?: LinkType }) | { error: string } | null {
   const h = new URLSearchParams(hash.replace(/^#/, ""));
   if (h.get("error_description") || h.get("error")) return { error: h.get("error_description") || h.get("error") || "erro" };
   const at = h.get("access_token"), rt = h.get("refresh_token");
   if (!at || !rt) return null;
-  return { accessToken: at, refreshToken: rt, expiresAt: now + Number(h.get("expires_in") || 3600) * 1000, email: emailFromJwt(at) };
+  return { accessToken: at, refreshToken: rt, expiresAt: now + Number(h.get("expires_in") || 3600) * 1000, email: emailFromJwt(at), linkType: h.get("type") ?? undefined };
 }
 
 export function emailFromJwt(token: string): string | undefined {
@@ -52,6 +53,40 @@ async function check(res: Response): Promise<Response> {
 export async function sendLoginLink(email: string, redirectTo: string): Promise<void> {
   await check(await fetch(`${SUPABASE_URL}/auth/v1/otp?redirect_to=${encodeURIComponent(redirectTo)}`, {
     method: "POST", headers: base(), body: JSON.stringify({ email: email.trim().toLowerCase(), create_user: true }),
+  }));
+}
+
+const toSession = (j: { access_token: string; refresh_token: string; expires_in: number; user?: { email?: string } }): Session =>
+  ({ accessToken: j.access_token, refreshToken: j.refresh_token, expiresAt: Date.now() + j.expires_in * 1000, email: j.user?.email ?? emailFromJwt(j.access_token) });
+
+/** E-mail + password sign-in. */
+export async function signInWithPassword(email: string, password: string): Promise<Session> {
+  const res = await check(await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    method: "POST", headers: base(), body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+  }));
+  return toSession(await res.json());
+}
+
+/** New account with a password. Returns a session only when e-mail confirmation is off; otherwise the person confirms by e-mail. */
+export async function signUp(email: string, password: string, redirectTo: string): Promise<Session | null> {
+  const res = await check(await fetch(`${SUPABASE_URL}/auth/v1/signup?redirect_to=${encodeURIComponent(redirectTo)}`, {
+    method: "POST", headers: base(), body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+  }));
+  const j = await res.json();
+  return j.access_token ? toSession(j) : null;
+}
+
+/** "Forgot my password" / first access: e-mails a link that signs the person in so they can set a password. */
+export async function sendPasswordReset(email: string, redirectTo: string): Promise<void> {
+  await check(await fetch(`${SUPABASE_URL}/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTo)}`, {
+    method: "POST", headers: base(), body: JSON.stringify({ email: email.trim().toLowerCase() }),
+  }));
+}
+
+/** Sets (or changes) the signed-in person's password. */
+export async function setPassword(s: Session, password: string): Promise<void> {
+  await check(await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    method: "PUT", headers: base({ authorization: `Bearer ${s.accessToken}` }), body: JSON.stringify({ password }),
   }));
 }
 

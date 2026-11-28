@@ -17,8 +17,9 @@ import { PortalProvider } from "./portal/context";
 import { Workspace } from "./portal/workspace";
 import { CiApp } from "./agents/ci";
 import { RightsApp } from "./agents/rights";
-import { saveSession, sessionFromUrlHash } from "../real/supabase";
-import { DEFAULT_LANDING, takeReturn } from "../real/return-to";
+import { loadSession, saveSession, sessionFromUrlHash } from "../real/supabase";
+import { DEFAULT_LANDING, pendingPassword, requirePassword, takeReturn } from "../real/return-to";
+import { SetPasswordPage } from "./portal/entrance";
 import { StoreProvider, useRoute } from "./store";
 
 const TITLE: Record<string, string> = {
@@ -28,6 +29,7 @@ const TITLE: Record<string, string> = {
 function App() {
   const [parts, , query] = useRoute();
   const [section = "", sub] = parts;
+  if (section === "senha" || (pendingPassword() && loadSession())) return <SetPasswordPage />;
   if (section === "workspace") return <PortalProvider query={query} staff={false}><Workspace sub={parts.slice(1)} query={query} /></PortalProvider>;
   if (section === "admin") return <PortalProvider query={query} staff><Control sub={parts.slice(1)} query={query} /></PortalProvider>;
   if (section === "rights" && sub) return <RightsApp ws={sub} tab={parts[2]} />;
@@ -52,8 +54,13 @@ function App() {
 function takeLinkSession(): boolean {
   const fromLink = sessionFromUrlHash(location.hash);
   if (!fromLink) return false;
-  if ("error" in fromLink) sessionStorage.setItem("forma-login-notice", "Esse link de acesso não vale mais: já foi usado ou foi trocado por um mais novo. Peça um novo link aqui e abra o e-mail mais recente.");
-  else saveSession(fromLink);
+  if ("error" in fromLink) sessionStorage.setItem("forma-login-notice", "Esse link não vale mais: já foi usado ou foi trocado por um mais novo. Entre com sua senha ou toque em “Esqueci minha senha” para receber outro.");
+  else {
+    const { linkType, ...session } = fromLink;
+    saveSession(session);
+    // Invitation, new account or "forgot my password": set a password before anything else.
+    if (linkType === "invite" || linkType === "signup" || linkType === "recovery") { requirePassword(takeReturn()); history.replaceState(null, "", `${location.pathname}#/senha`); return true; }
+  }
   history.replaceState(null, "", `${location.pathname}${takeReturn()}`);
   return true;
 }

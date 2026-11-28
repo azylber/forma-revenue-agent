@@ -10,3 +10,9 @@ export function rememberReturn(hash: string) {
 export function takeReturn(): string {
   try { const h = localStorage.getItem(KEY); localStorage.removeItem(KEY); return h && ALLOWED.test(h) ? h : DEFAULT_LANDING; } catch { return DEFAULT_LANDING; }
 }
+
+// After an invitation, account confirmation or "forgot my password" link: ask for a password first.
+const PW_KEY = "forma-set-password";
+export function requirePassword(returnTo: string) { try { localStorage.setItem(PW_KEY, ALLOWED.test(returnTo) ? returnTo : DEFAULT_LANDING); } catch { /* private mode */ } }
+export function pendingPassword(): string | null { try { return localStorage.getItem(PW_KEY); } catch { return null; } }
+export function clearPassword(): string { const r = pendingPassword() ?? DEFAULT_LANDING; try { localStorage.removeItem(PW_KEY); } catch { /* ignore */ } return r; }

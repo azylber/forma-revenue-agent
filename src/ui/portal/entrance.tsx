@@ -2,11 +2,11 @@
 // It is a home page, not a bare login form: every Forma agent is listed (locked, not clickable) next to a
 // "sign in or create an account" card. Opening an agent still requires an active workspace entitlement,
 // which the database enforces (open_agent / agent_access) — the locks here are only a visual indicator.
-import { useState } from "react";
+import { useState, type InputHTMLAttributes } from "react";
 import { CATALOG } from "../../portal/catalog";
 import type { CatalogAgent } from "../../portal/types";
-import { loadSession, sendLoginLink, signOut } from "../../real/supabase";
-import { rememberReturn } from "../../real/return-to";
+import { loadSession, saveSession, sendPasswordReset, setPassword, signInWithPassword, signOut, signUp } from "../../real/supabase";
+import { clearPassword, rememberReturn } from "../../real/return-to";
 import { Icon, type IconName } from "../icons";
 import { cx } from "../ui";
 import { AgentArt, AgentWord, Wave } from "./art";
@@ -34,55 +34,133 @@ export function takeNotice(): string {
 export function loginError(e: unknown): string {
   const m = e instanceof Error ? e.message : String(e);
   const wait = /after (\d+) seconds/i.exec(m);
-  if (wait) return `Por segurança, espere ${wait[1]} segundos para pedir outro link.`;
-  if (/rate limit|security purposes/i.test(m)) return "Muitos pedidos de link em pouco tempo. Espere alguns minutos e tente de novo.";
+  if (wait) return `Por segurança, espere ${wait[1]} segundos para pedir outro e-mail.`;
+  if (/invalid login credentials/i.test(m)) return "E-mail ou senha incorretos. Se é seu primeiro acesso ou você ainda não tem senha, toque em “Esqueci minha senha” para criar uma.";
+  if (/email not confirmed/i.test(m)) return "Falta confirmar seu e-mail. Abra o link que enviamos quando você criou a conta.";
+  if (/already registered|already been registered|user already exists/i.test(m)) return "Já existe uma conta com esse e-mail. Entre com sua senha ou toque em “Esqueci minha senha”.";
+  if (/password.*(at least|characters|weak|short)/i.test(m)) return "Escolha uma senha mais forte, com pelo menos 8 caracteres.";
+  if (/same.*password|different from the old/i.test(m)) return "A nova senha precisa ser diferente da anterior.";
+  if (/rate limit|security purposes/i.test(m)) return "Muitos pedidos em pouco tempo. Espere alguns minutos e tente de novo.";
   if (/invalid.*email|email.*invalid/i.test(m)) return "Esse e-mail não parece válido. Confira e tente de novo.";
   if (/failed to fetch|network/i.test(m)) return "Sem conexão com o servidor. Confira sua internet e tente de novo.";
-  return "Não foi possível enviar o link agora. Tente de novo em instantes.";
+  return "Não deu certo agora. Tente de novo em instantes.";
 }
 
-/** E-mail sign-in card. Works for new and existing people (the account is created on first sign-in). */
+type Mode = "entrar" | "criar" | "esqueci";
+
+function Field({ dark, id, label, ...rest }: { dark?: boolean; id: string; label: string } & InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <div className="mt-3 first:mt-0">
+      <label className={cx("text-[13px] font-medium", dark ? "text-white/70" : "text-ink/70")} htmlFor={id}>{label}</label>
+      <input id={id} {...rest} className={cx("mt-1.5 h-12 w-full rounded-xl border px-4 text-[16px] outline-none focus:ring-2", dark ? "border-white/15 bg-white/10 text-white placeholder:text-white/40 focus:ring-white/30" : "border-[#d9d6cb] bg-white focus:ring-[#a9bd86]")} />
+    </div>
+  );
+}
+
+/** Customer sign-in: e-mail + password, create account, forgot password. */
 export function SignInCard({ dark, bare, initialNotice }: { dark?: boolean; bare?: boolean; initialNotice?: string }) {
+  const [mode, setMode] = useState<Mode>("entrar");
   const [email, setEmail] = useState("");
-  const [sent, setSent] = useState("");
+  const [pw, setPw] = useState("");
+  const [pw2, setPw2] = useState("");
+  const [show, setShow] = useState(false);
+  const [sent, setSent] = useState<"" | "confirm" | "reset">("");
   const [err, setErr] = useState(initialNotice ?? "");
   const [busy, setBusy] = useState(false);
-  const valid = /\S+@\S+\.\S+/.test(email);
+  const validEmail = /\S+@\S+\.\S+/.test(email);
+  const ready = validEmail && (mode === "esqueci" || (mode === "entrar" ? pw.length > 0 : pw.length >= 8 && pw === pw2));
+  const go = (m: Mode) => { setMode(m); setErr(""); setSent(""); setPw(""); setPw2(""); };
   const submit = async () => {
-    if (!valid || busy) return;
+    if (!ready || busy) return;
     setBusy(true); setErr("");
     try {
-      // After the link, come back to the page that was open (Workspace, Control, an agent…).
       rememberReturn(location.hash);
-      await sendLoginLink(email, `${location.origin}/`);
-      setSent(email.trim().toLowerCase());
+      if (mode === "entrar") { saveSession(await signInWithPassword(email, pw)); location.reload(); return; }
+      if (mode === "criar") {
+        const s = await signUp(email, pw, `${location.origin}/`);
+        if (s) { saveSession(s); location.reload(); return; }
+        setSent("confirm");
+      } else { await sendPasswordReset(email, `${location.origin}/`); setSent("reset"); }
     } catch (e) { setErr(loginError(e)); } finally { setBusy(false); }
   };
   const box = bare ? "" : cx("rounded-[24px] border p-6 sm:p-7", dark ? "border-white/10 bg-white/[0.06] text-white" : "border-[#e4e1d6] bg-white");
   const muted = dark ? "text-white/65" : "text-ink/60";
+  const linkCls = cx("text-[14px] font-medium underline underline-offset-2", dark ? "text-white/85 hover:text-white" : "text-ink/75 hover:text-ink");
   if (sent) return (
     <div className={box} data-testid="login-sent" aria-live="polite">
       <span className={cx("grid h-11 w-11 place-items-center rounded-2xl", dark ? "bg-white/10" : "bg-[#e8eedb] text-[#3b5a2a]")}><Icon name="send" size={20} /></span>
       <h2 className="serif mt-4 text-[26px] leading-tight">Confira seu e-mail</h2>
-      <p className={cx("mt-2 text-[15px]", muted)}>Mandamos um link de acesso para <b className={dark ? "text-white" : "text-ink"}>{sent}</b>. Toque em <b>Log In</b> no e-mail <b>mais recente</b> — links anteriores deixam de valer quando você pede um novo.</p>
+      <p className={cx("mt-2 text-[15px]", muted)}>{sent === "confirm"
+        ? <>Enviamos um link de confirmação para <b className={dark ? "text-white" : "text-ink"}>{email.trim().toLowerCase()}</b>. Abra o link para ativar sua conta.</>
+        : <>Se existir uma conta com <b className={dark ? "text-white" : "text-ink"}>{email.trim().toLowerCase()}</b>, você recebe um link para criar uma nova senha. Use o e-mail <b>mais recente</b>.</>}</p>
       <p className={cx("mt-3 text-[13.5px]", muted)}>Não chegou em 1 minuto? Veja a caixa de spam ou promoções.</p>
-      <button className={cx("mt-5 text-[14px] font-medium underline underline-offset-2", dark ? "text-white/80" : "text-ink/70")} onClick={() => { setSent(""); setErr(""); }}>Usar outro e-mail ou reenviar</button>
+      <button className={cx("mt-5", linkCls)} onClick={() => go("entrar")}>Voltar para entrar</button>
     </div>
   );
+  const title = mode === "entrar" ? "Área do cliente" : mode === "criar" ? "Criar conta" : "Esqueci minha senha";
+  const sub = mode === "entrar" ? "Entre com seu e-mail e senha." : mode === "criar" ? "Use o e-mail da sua empresa e escolha uma senha." : "Digite seu e-mail. Enviamos um link para você criar uma nova senha.";
+  const pwType = show ? "text" : "password";
   return (
-    <div className={box} id="entrar" data-testid="sign-in-card">
-      <h2 className="serif text-[28px] leading-tight">Entrar ou criar conta</h2>
-      <p className={cx("mt-2 text-[15px]", muted)}>Sem senha. Digite seu e-mail e você recebe um link de acesso.</p>
+    <div className={box} id="entrar" data-testid="sign-in-card" data-mode={mode}>
+      <h2 className="serif text-[28px] leading-tight">{title}</h2>
+      <p className={cx("mt-2 text-[15px]", muted)}>{sub}</p>
       <form className="mt-5" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <label className={cx("text-[13px] font-medium", muted)} htmlFor="entrance-email">E-mail</label>
-        <input id="entrance-email" type="email" required autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@empresa.com.br"
-          className={cx("mt-1.5 h-12 w-full rounded-xl border px-4 text-[16px] outline-none focus:ring-2", dark ? "border-white/15 bg-white/10 text-white placeholder:text-white/40 focus:ring-white/30" : "border-[#d9d6cb] bg-white focus:ring-[#a9bd86]")} />
-        <button type="submit" disabled={!valid || busy} className={cx("mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full text-[15px] font-medium transition-opacity disabled:opacity-60", dark ? "bg-[#f7f5e8] text-[#1f2c1b]" : "bg-[#24331f] text-white")}>
-          {busy ? "Enviando…" : <>Receber link de acesso <Icon name="arrowRight" size={16} /></>}
+        <Field dark={dark} id="entrance-email" label="E-mail" type="email" required autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@empresa.com.br" />
+        {mode !== "esqueci" && <Field dark={dark} id="entrance-password" label={mode === "criar" ? "Senha (mínimo 8 caracteres)" : "Senha"} type={pwType} required autoComplete={mode === "criar" ? "new-password" : "current-password"} value={pw} onChange={(e) => setPw(e.target.value)} />}
+        {mode === "criar" && <Field dark={dark} id="entrance-password2" label="Repita a senha" type={pwType} required autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />}
+        {mode !== "esqueci" && (
+          <label className={cx("mt-2 flex items-center gap-2 text-[13px]", muted)}><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Mostrar senha</label>
+        )}
+        {mode === "criar" && pw2 && pw !== pw2 && <p className={cx("mt-2 text-[13px]", dark ? "text-[#f3c4b8]" : "text-[#7a2e1f]")}>As senhas não são iguais.</p>}
+        <button type="submit" disabled={!ready || busy} className={cx("mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full text-[15px] font-medium transition-opacity disabled:opacity-60", dark ? "bg-[#f7f5e8] text-[#1f2c1b]" : "bg-[#24331f] text-white")}>
+          {busy ? "Aguarde…" : <>{mode === "entrar" ? "Entrar" : mode === "criar" ? "Criar conta" : "Enviar link"} <Icon name="arrowRight" size={16} /></>}
         </button>
       </form>
       {err && <p role="alert" className={cx("mt-4 rounded-xl px-4 py-3 text-[14px]", dark ? "bg-[#5a2a22]/60 text-white" : "bg-[#fbeae6] text-[#7a2e1f]")} data-testid="login-error">{err}</p>}
-      <p className={cx("mt-4 text-[13px]", muted)}>Novo por aqui? É só digitar seu e-mail: a conta é criada no primeiro acesso. Os agentes são liberados pela Forma para a sua empresa.</p>
+      <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2">
+        {mode !== "entrar" && <button className={linkCls} onClick={() => go("entrar")}>Já tenho conta</button>}
+        {mode !== "criar" && <button className={linkCls} onClick={() => go("criar")}>Criar conta</button>}
+        {mode !== "esqueci" && <button className={linkCls} onClick={() => go("esqueci")}>Esqueci minha senha</button>}
+      </div>
+    </div>
+  );
+}
+
+/** Shown after an invitation, new-account or "forgot my password" link: the person picks a password. */
+export function SetPasswordPage() {
+  const session = loadSession();
+  const [pw, setPw] = useState("");
+  const [pw2, setPw2] = useState("");
+  const [show, setShow] = useState(false);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!session) { clearPassword(); location.hash = "#/workspace"; return null; }
+  const ready = pw.length >= 8 && pw === pw2;
+  const save = async () => {
+    if (!ready || busy) return;
+    setBusy(true); setErr("");
+    try { await setPassword(session, pw); location.hash = clearPassword(); location.reload(); }
+    catch (e) { setErr(loginError(e)); setBusy(false); }
+  };
+  const pwType = show ? "text" : "password";
+  return (
+    <div className="portal grid min-h-dvh place-items-center bg-[#f8f6f0] px-4 py-10" data-testid="set-password">
+      <div className="w-full max-w-[440px]">
+        <p className="serif mb-5 text-center text-[30px] font-semibold tracking-[-0.03em]">forma<span className="text-[#8aa070]">.</span></p>
+        <article className="relative overflow-hidden rounded-[28px] p-6 text-white sm:p-8" style={{ background: `radial-gradient(120% 90% at 20% 10%, #33452b 0%, ${FOREST} 60%)` }}>
+          <h1 className="serif text-[28px] leading-tight">Crie sua senha</h1>
+          <p className="mt-2 text-[15px] text-white/70">Para <b className="text-white">{session.email}</b>. Nas próximas vezes, é só entrar com e-mail e senha.</p>
+          <form className="mt-5" onSubmit={(e) => { e.preventDefault(); save(); }}>
+            <input type="email" value={session.email ?? ""} autoComplete="username" readOnly hidden />
+            <Field dark id="new-password" label="Nova senha (mínimo 8 caracteres)" type={pwType} autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+            <Field dark id="new-password2" label="Repita a senha" type={pwType} autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+            <label className="mt-2 flex items-center gap-2 text-[13px] text-white/65"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Mostrar senha</label>
+            {pw2 && pw !== pw2 && <p className="mt-2 text-[13px] text-[#f3c4b8]">As senhas não são iguais.</p>}
+            <button type="submit" disabled={!ready || busy} className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#f7f5e8] text-[15px] font-medium text-[#1f2c1b] disabled:opacity-60">{busy ? "Salvando…" : <>Salvar e continuar <Icon name="arrowRight" size={16} /></>}</button>
+          </form>
+          {err && <p role="alert" className="mt-4 rounded-xl bg-[#5a2a22]/60 px-4 py-3 text-[14px]">{err}</p>}
+        </article>
+      </div>
     </div>
   );
 }
@@ -133,7 +211,7 @@ export function Entrance({ email, staff }: { email?: string; staff?: boolean }) 
             <Wave className="absolute -top-8 right-0 hidden h-[170px] w-[520px] text-[#8aa070] opacity-70 md:block" />
             <p className="relative text-[11.5px] font-medium uppercase tracking-[0.08em] text-ink/55">Workspace</p>
             <h1 className="serif relative mt-2 text-[34px] leading-[1.05] sm:text-[48px]">{email ? "Sua conta está pronta." : "Bem-vindo à Forma."}</h1>
-            <p className="relative mt-2 text-[16px] text-ink/65">{email ? "Falta só liberar um agente para você." : "Entre com o e-mail da sua empresa para abrir os seus agentes."}</p>
+            <p className="relative mt-2 text-[16px] text-ink/65">{email ? "Falta só liberar um agente para você." : "Entre na área do cliente para abrir os seus agentes."}</p>
           </section>
 
           <section className="mt-8 grid gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
@@ -171,7 +249,7 @@ export function Entrance({ email, staff }: { email?: string; staff?: boolean }) 
                 <span className="text-[15px] font-medium">Como funciona</span>
               </div>
               <ol className="mt-5 space-y-4 text-[14.5px] leading-relaxed text-ink/70">
-                {["Digite seu e-mail e toque no link de acesso que chega na hora. Sem senha.", "A Forma libera para a sua empresa os agentes contratados.", "Os agentes liberados aparecem abertos; os outros ficam com cadeado."].map((x, i) => (
+                {["Entre com seu e-mail e senha. Primeiro acesso? Toque em “Criar conta” ou use o link do convite.", "A Forma libera para a sua empresa os agentes contratados.", "Os agentes liberados aparecem abertos; os outros ficam com cadeado."].map((x, i) => (
                   <li key={i} className="flex gap-3"><span className="serif grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#f0efe8] text-[15px] text-[#2f4a22]">{i + 1}</span><span>{x}</span></li>
                 ))}
               </ol>
