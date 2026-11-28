@@ -11,6 +11,7 @@ import { autoMapOrderColumns, buildOrdersImport, ORDER_FIELDS, type OrderField, 
 import { computeStats, LIFECYCLE_LABEL } from "../../domain/stats";
 import type { Customer, Lifecycle, Order } from "../../domain/types";
 import { readXlsx } from "../../domain/xlsx";
+import { takeNotice } from "../portal/entrance";
 import { Api, ApiError, loadSession, sendLoginLink, signOut, type ImportResult, type Session, type Workspace } from "../../real/supabase";
 import { AgentFlow } from "../agent-art";
 import { Icon, type IconName } from "../icons";
@@ -183,7 +184,7 @@ function RealShell({ title, list, ws, section, email, onSignOut, children, actio
 export function Login({ notice }: { notice?: string }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
-  const [err, setErr] = useState(notice ?? "");
+  const [err, setErr] = useState(() => notice || takeNotice());
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     setBusy(true); setErr("");

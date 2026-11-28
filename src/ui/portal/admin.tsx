@@ -10,6 +10,7 @@ import { cx } from "../ui";
 import { AgentWord, Wave } from "./art";
 import { DemoBar, usePortal } from "./context";
 import { LogoField } from "./logo";
+import { loadSession, signOut } from "../../real/supabase";
 
 const FOREST = "#1f2c1b";
 const CUR: Currency[] = ["BRL", "USD", "EUR", "GBP"];
@@ -74,7 +75,10 @@ function Unauthorized() {
       <div className="max-w-md"><span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[#f0efe8]"><Icon name="lock" size={24} /></span>
         <p className="serif mt-5 text-[32px] leading-tight">Forma Control is for the Forma team.</p>
         <p className="mt-3 text-[15px] text-ink/60">Your account doesn't have access. If you're a customer, your workspace is here:</p>
-        <a href="#/workspace" className="mt-6 inline-block rounded-full bg-[#24331f] px-5 py-2.5 text-[14px] text-white">Open my workspace</a></div>
+        <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <a href="#/workspace" className="inline-block rounded-full bg-[#24331f] px-5 py-2.5 text-[14px] text-white">Open my workspace</a>
+          <button data-testid="switch-account" onClick={async () => { const s = loadSession(); if (s) await signOut(s); location.reload(); }} className="rounded-full border border-[#d9d6cb] px-5 py-2.5 text-[14px]">Sign in with another e-mail</button>
+        </div></div>
     </div>
   );
 }

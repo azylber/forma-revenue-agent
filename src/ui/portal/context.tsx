@@ -5,7 +5,7 @@ import { DemoPortal, type DemoViewer } from "../../portal/demo";
 import { LivePortal } from "../../portal/live";
 import type { PortalActions, Snapshot } from "../../portal/types";
 import { Api, loadSession, type Session } from "../../real/supabase";
-import { Login } from "../real/account";
+import { Entrance, SignInCard, takeNotice } from "./entrance";
 import { cx } from "../ui";
 
 interface Ctx { snap: Snapshot; actions: PortalActions; demo?: DemoPortal }
@@ -27,7 +27,7 @@ function DemoProvider({ viewer, children }: { viewer: DemoViewer; children: Reac
   return <C.Provider value={{ snap, actions: demo, demo }}>{children}</C.Provider>;
 }
 
-function LiveProvider({ session, children }: { session: Session; children: ReactNode }) {
+function LiveProvider({ session, staff, children }: { session: Session; staff: boolean; children: ReactNode }) {
   const [sess, setSess] = useState<Session | null>(session);
   const api = useMemo(() => (sess ? new Api(sess, setSess) : null), [sess?.refreshToken]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = useMemo(() => (api ? new LivePortal(api, () => api.accessToken(), sess?.email ?? "") : null), [api]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -39,7 +39,7 @@ function LiveProvider({ session, children }: { session: Session; children: React
     live.load().catch((e) => setErr(e instanceof Error ? e.message : String(e)));
     return off;
   }, [live]);
-  if (!sess || !live) return <Login />;
+  if (!sess || !live) return <SignedOut staff={staff} />;
   if (err) return <Centered><p className="text-[15px]">We couldn't load your workspace.</p><p className="mt-1 text-[13px] text-ink/55">{err}</p><button className="mt-4 underline" onClick={() => location.reload()}>Try again</button></Centered>;
   if (!snap) return <Centered><span className="h-5 w-5 animate-spin rounded-full border-2 border-ink/15 border-t-[#2f4a22]" role="status" aria-label="Loading" /></Centered>;
   return <C.Provider value={{ snap, actions: live }}>{children}</C.Provider>;
@@ -55,8 +55,22 @@ export function PortalProvider({ query, staff, children }: { query: URLSearchPar
     return <DemoProvider viewer={staff ? { kind: "staff" } : { kind: "customer", orgId: org }}>{children}</DemoProvider>;
   }
   const session = loadSession();
-  if (!session) return <Login />;
-  return <LiveProvider session={session}>{children}</LiveProvider>;
+  if (!session) return <SignedOut staff={staff} />;
+  return <LiveProvider session={session} staff={staff}>{children}</LiveProvider>;
+}
+
+/** Signed out: customers get the Workspace home (agents locked + sign-in); Control gets a plain sign-in. */
+function SignedOut({ staff }: { staff: boolean }) {
+  const [notice] = useState(takeNotice);
+  if (!staff) return <Entrance />;
+  return (
+    <div className="portal grid min-h-dvh place-items-center bg-[#1f2c1b] px-4 py-10">
+      <div className="w-full max-w-[420px]">
+        <p className="serif mb-5 text-center text-[30px] font-semibold tracking-[-0.03em] text-white">forma<span className="text-[#a9bd86]">.</span> <span className="text-white/60">Control</span></p>
+        <SignInCard dark initialNotice={notice} />
+      </div>
+    </div>
+  );
 }
 
 /** Floating switcher shown only in the demo: jump between the three fictional customers and Forma Control. */

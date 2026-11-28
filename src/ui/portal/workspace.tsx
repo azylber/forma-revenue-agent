@@ -9,6 +9,7 @@ import { Icon, type IconName } from "../icons";
 import { cx } from "../ui";
 import { AgentArt, AgentWord, Wave } from "./art";
 import { DemoBar, usePortal } from "./context";
+import { Entrance } from "./entrance";
 import { LogoField, OrgLogo, PoweredBy } from "./logo";
 
 const FOREST = "#1f2c1b";
@@ -42,7 +43,7 @@ export function Workspace({ sub, query }: { sub: string[]; query: URLSearchParam
   const org = orgs.find((o) => o.id === orgId);
   const [lang, setLang] = useLang(org);
   const t = useMemo(() => translator(lang), [lang]);
-  if (!org) return <NoWorkspace staff={Boolean(snap.me.staff)} />;
+  if (!org) return <Entrance email={snap.me.email} staff={Boolean(snap.me.staff)} />;
   const [section = "", id] = sub;
   const base = `#/workspace`;
   const link = (path: string) => `${base}${path ? `/${path}` : ""}${qs(query, org.id)}`;
@@ -71,20 +72,6 @@ export function Workspace({ sub, query }: { sub: string[]; query: URLSearchParam
 
 interface PageCtx { snap: Snapshot; org: Org; t: T; lang: Lang; link: (p: string) => string; query: URLSearchParams }
 
-function NoWorkspace({ staff }: { staff: boolean }) {
-  return (
-    <div className="portal grid min-h-dvh place-items-center bg-[#f8f6f0] px-6 text-center">
-      <div className="max-w-md">
-        <p className="serif text-[34px] leading-tight">No workspace yet.</p>
-        <p className="mt-3 text-[15px] text-ink/60">{staff ? "You're signed in as Forma staff. Manage customers in Forma Control." : "Your invitation may still be on its way. Ask your company's Forma administrator to invite this e-mail."}</p>
-        <div className="mt-6 flex justify-center gap-2">
-          {staff && <a href="#/admin" className="rounded-full bg-[#24331f] px-5 py-2.5 text-[14px] font-medium text-white">Open Forma Control</a>}
-          <a href="#/workspace?demo=1" className="rounded-full border border-[#d9d6cb] px-5 py-2.5 text-[14px]">Explore the demo</a>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // ───────────── navigation ─────────────
 const NAV: [string, IconName, "nav.home" | "nav.agents" | "nav.reports" | "nav.integrations"][] = [["", "home", "nav.home"], ["agents", "grid", "nav.agents"], ["reports", "chart", "nav.reports"], ["integrations", "link", "nav.integrations"]];

@@ -52,7 +52,7 @@ function App() {
 function takeLinkSession(): boolean {
   const fromLink = sessionFromUrlHash(location.hash);
   if (!fromLink) return false;
-  if ("error" in fromLink) sessionStorage.setItem("forma-login-notice", "O link de acesso expirou ou já foi usado. Peça um novo.");
+  if ("error" in fromLink) sessionStorage.setItem("forma-login-notice", "Esse link de acesso não vale mais: já foi usado ou foi trocado por um mais novo. Peça um novo link aqui e abra o e-mail mais recente.");
   else saveSession(fromLink);
   history.replaceState(null, "", `${location.pathname}${takeReturn()}`);
   return true;
