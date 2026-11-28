@@ -323,19 +323,27 @@ create trigger rights_investigations_audit after insert on rights_investigations
 create trigger ci_documents_audit after insert on ci_documents for each row execute function audit_agent_rows('ci.document_uploaded');
 
 -- ───────────────────────────── Storage (private bucket, folder = workspace/agent) ─────────────────────────────
+-- Path = <workspace uuid>/<rights|ci>/<file>. Parsed inside a function so a malformed path never errors.
+create or replace function agent_file_access(p_name text, p_write boolean) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare ws text := split_part(p_name, '/', 1); folder text := split_part(p_name, '/', 2); ag text;
+begin
+  if ws !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then return false; end if;
+  ag := case folder when 'rights' then 'rights' when 'ci' then 'contract-intelligence' end;
+  if ag is null or not agent_enabled(ws::uuid, ag) then return false; end if;
+  return not p_write or has_role(ws::uuid, array['owner','admin','operator']::member_role[]);
+end $$;
+revoke execute on function agent_file_access(text, boolean) from anon, public;
+grant execute on function agent_file_access(text, boolean) to authenticated;
+
 do $$
 begin
-  if exists (select 1 from information_schema.schemata where schema_name = 'storage') and exists (select 1 from information_schema.tables where table_schema = 'storage' and table_name = 'buckets') then
+  if exists (select 1 from information_schema.tables where table_schema = 'storage' and table_name = 'buckets') then
     insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
       values ('agent-files', 'agent-files', false, 33554432, array['application/pdf','text/plain','image/jpeg','image/png','image/webp'])
       on conflict (id) do nothing;
-    execute $p$create policy agent_files_select on storage.objects for select to authenticated using (
-      bucket_id = 'agent-files' and agent_enabled(((storage.foldername(name))[1])::uuid,
-        case (storage.foldername(name))[2] when 'rights' then 'rights' when 'ci' then 'contract-intelligence' end))$p$;
-    execute $p$create policy agent_files_insert on storage.objects for insert to authenticated with check (
-      bucket_id = 'agent-files' and has_role(((storage.foldername(name))[1])::uuid, array['owner','admin','operator']::member_role[])
-      and agent_enabled(((storage.foldername(name))[1])::uuid,
-        case (storage.foldername(name))[2] when 'rights' then 'rights' when 'ci' then 'contract-intelligence' end))$p$;
+    execute $p$create policy agent_files_select on storage.objects for select to authenticated using (bucket_id = 'agent-files' and agent_file_access(name, false))$p$;
+    execute $p$create policy agent_files_insert on storage.objects for insert to authenticated with check (bucket_id = 'agent-files' and agent_file_access(name, true))$p$;
   end if;
 end $$;
 
