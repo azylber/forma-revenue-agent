@@ -467,3 +467,27 @@ dialog::backdrop{background:rgb(21 23 19/.32);backdrop-filter:blur(2px)}
   .art,.sig g,.sig path,.net-lines .ln-next,.msg-typing span,.dots i,.spark,.tl-dot{animation:none!important}
   [data-at]{transition:none}
 }
+
+/* ───────────── specialized products (Rights, Contract Intelligence) ───────────── */
+.dd-sep{padding:14px 10px 4px;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.dd-sep span{display:block;border-top:1px solid var(--line);padding-top:12px}
+.dd-icon{display:grid;place-items:center;border-radius:10px;background:var(--sage-wash);color:var(--olive)}
+.dd-icon svg{width:22px;height:22px}
+.sp-hero{position:relative;padding:clamp(28px,4vw,56px) 0 clamp(36px,5vw,64px)}
+.sp-copy{max-width:860px}
+.sp-name{display:block;margin:20px 0 10px;font-size:15px;font-weight:600;color:var(--olive);letter-spacing:-.005em}
+.sp-copy h1{font-size:clamp(44px,6.2vw,84px);line-height:.98;letter-spacing:-.05em;font-weight:700}
+.sp-copy .lead{max-width:640px;margin:22px 0 30px}
+.sp-preview{margin:clamp(36px,5vw,60px) 0 0}
+.sp-frame{position:relative;overflow:hidden;border-radius:22px;border:1px solid var(--line);background:var(--paper);box-shadow:0 2px 4px rgb(21 23 19/.04),0 40px 90px -30px rgb(21 23 19/.35);aspect-ratio:16/10}
+.sp-frame iframe{position:absolute;left:0;top:0;width:1440px;height:900px;border:0;transform-origin:0 0;background:transparent}
+.sp-rights .sp-frame{background:#121311;border-color:#2a2c27}
+.sp-preview figcaption{margin-top:14px;font-size:12.5px;color:var(--muted);text-align:center}
+.sp-preview figcaption a{text-decoration:underline;text-underline-offset:3px}
+.sp-note{max-width:720px;margin:24px auto 0;text-align:center;color:var(--muted);font-size:15px}
+.sp-contract-intelligence .sp-copy h1{font-family:Gelasio,Georgia,"Times New Roman",serif;font-weight:500;letter-spacing:-.035em}
+@font-face{font-family:Gelasio;src:url(/assets/fonts/gelasio-var.woff) format("woff");font-weight:400 700;font-display:swap}
+@media (max-width:700px){
+  .sp-frame{aspect-ratio:auto;height:680px}
+  .sp-frame iframe{width:100%;height:100%;transform:none}
+}

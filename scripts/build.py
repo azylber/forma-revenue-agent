@@ -13,7 +13,7 @@ import html, pathlib, re, sys
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from art import SIGNATURE, icon, sprite, wave_slot as wave  # noqa: E402
 from demos import DEMOS, MINI, network  # noqa: E402
-from site_data import PRODUCTS, STATUS_LABEL  # noqa: E402
+from site_data import PRODUCTS, SPECIALIZED, STATUS_LABEL  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FORMSPREE = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] != "-" else None
@@ -47,6 +47,10 @@ def header(active: str = "") -> str:
         f'<li><a href="/products/{p["id"]}"{" aria-current=page" if p["id"] == active else ""}>'
         f'<span class="dd-art" aria-hidden="true">{SIGNATURE[p["id"]]()}</span><span><b>{e(p["name"])}</b><small>{e(p["tagline"])}</small></span>'
         f'<em class="dd-status is-{p["status"]}">{STATUS_LABEL[p["status"]]}</em></a></li>' for p in PRODUCTS)
+    items += '<li class="dd-sep" role="presentation"><span>Specialized</span></li>' + "".join(
+        f'<li><a href="/products/{p["id"]}"{" aria-current=page" if p["id"] == active else ""}>'
+        f'<span class="dd-art dd-icon" aria-hidden="true">{icon(p["icon"], 22)}</span><span><b>{e(p["name"])}</b><small>{e(p["tagline"])}</small></span>'
+        f'<em class="dd-status is-{p["status"]}">{STATUS_LABEL[p["status"]]}</em></a></li>' for p in SPECIALIZED)
     return f"""<header class="site-head"><div class="wrap head-row">
 <a class="logo" href="/" aria-label="Forma — home">forma<span>.</span></a>
 <nav aria-label="Primary"><ul class="nav">
@@ -57,7 +61,7 @@ def header(active: str = "") -> str:
 
 
 def footer() -> str:
-    links = "".join(f'<a href="/products/{p["id"]}">{e(p["name"])}</a>' for p in PRODUCTS)
+    links = "".join(f'<a href="/products/{p["id"]}">{e(p["name"])}</a>' for p in PRODUCTS + SPECIALIZED)
     return f"""<footer class="site-foot"><div class="wrap foot-row"><a class="logo logo-sm" href="/">forma<span>.</span></a>
 <nav aria-label="Footer">{links}<a href="/about">About</a></nav><span>Independent AI studio · Forma is a product of SQUAD TECHNOLOGY LTDA · CNPJ 58.049.058/0001-00</span></div></footer>"""
 
@@ -168,6 +172,25 @@ def product_page(p) -> str:
 for p in PRODUCTS:
     (ROOT / "products" / f"{p['id']}.html").write_text(product_page(p))
 
+# ───────────────────────── specialized products ─────────────────────────
+def specialized_page(p) -> str:
+    out = head(f"Forma {p['name']} — {p['headline']}", p["meta"], f"/products/{p['id']}")
+    out += header(p["id"]) + f"""<main id="main" tabindex="-1" class="sp sp-{p['id']}">
+<section class="sp-hero" aria-labelledby="p-title"><div class="wrap">
+<div class="sp-copy">{badge(p)}<span class="sp-name">Forma {e(p['name'])}</span><h1 id="p-title">{e(p['headline'])}</h1><p class="lead">{e(p['sub'])}</p>
+<div class="p-actions">{cta("Book a demo", p['name'])}<a class="btn btn-line" href="{p['demo']}">Open the interactive demo</a></div></div>
+<figure class="sp-preview" data-preview><div class="sp-frame"><iframe src="{p['demo']}" title="Interactive demo of Forma {e(p['name'])} with fictional data" loading="lazy" tabindex="-1"></iframe></div>
+<figcaption>Live interactive demo · fictional data · <a href="{p['demo']}">open full screen</a></figcaption></figure></div></section>
+<section class="wrap p-benefits" aria-label="Benefits">{benefits(p)}</section>
+<section class="wrap p-how" aria-label="How the agent works">{workflow(p['steps'], "How the agent works")}<p class="sp-note">{e(p['how_note'])}</p></section>
+{final_cta(p['final'][0], p['final'][1], "Book a demo", p['name'])}
+</main>""" + tail()
+    return out
+
+
+for p in SPECIALIZED:
+    (ROOT / "products" / f"{p['id']}.html").write_text(specialized_page(p))
+
 # ───────────────────────── about ─────────────────────────
 about = head("About Forma — Independent AI studio", "Forma is an independent AI studio. We build AI agents that do real work, designed around each business and measured by results.", "/about")
 about += header("about") + f"""<main id="main" tabindex="-1">
@@ -185,7 +208,7 @@ about += header("about") + f"""<main id="main" tabindex="-1">
 
 # ───────────────────────── robots + sitemap ─────────────────────────
 (ROOT / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITE}/sitemap.xml\n")
-urls = [f"{SITE}/", f"{SITE}/about"] + [f"{SITE}/products/{p['id']}" for p in PRODUCTS]
+urls = [f"{SITE}/", f"{SITE}/about"] + [f"{SITE}/products/{p['id']}" for p in PRODUCTS + SPECIALIZED]
 (ROOT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                                   + "".join(f"  <url><loc>{u}</loc></url>\n" for u in urls) + "</urlset>\n")
-print("built: index, about,", len(PRODUCTS), "product pages", "(Formspree on)" if FORMSPREE else "(form in demo mode)")
+print("built: index, about,", len(PRODUCTS) + len(SPECIALIZED), "product pages", "(Formspree on)" if FORMSPREE else "(form in demo mode)")

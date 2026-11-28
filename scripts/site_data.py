@@ -58,3 +58,30 @@ PRODUCTS = [
         "final": ("Let’s get to work.", "Tell us which routine you’d like to hand off."),
     },
 ]
+
+# Specialized products: separate marketing template (hero with live demo preview, 3 benefits,
+# how the agent works, book a demo). Status stays honest: interactive demos only, not in production.
+SPECIALIZED = [
+    {
+        "id": "rights", "name": "Rights", "status": "in_development", "icon": "shield", "demo": "/demo/rights",
+        "tagline": "Protect your brand.",
+        "headline": "Protect what is yours.",
+        "sub": "Discover potential infringements, investigate suspicious listings and protect your brand at scale.",
+        "meta": "Forma Rights helps brands discover potential infringements, investigate suspicious listings and prepare enforcement with human approval. In development — interactive demo available.",
+        "benefits": [("search", "Discover potential infringements"), ("layers", "Reduce manual investigation"), ("shield", "Streamline enforcement workflows")],
+        "steps": [("box", "Register assets"), ("search", "Discover"), ("layers", "Match images"), ("user", "Investigate"), ("check", "Enforce")],
+        "how_note": "Image fingerprints find candidates. A person decides. A visual match is never treated as proof of infringement, and no notice is sent without approval.",
+        "final": ("Protect what is yours.", "See Forma Rights with your own brand. We’ll walk you through the workflow."),
+    },
+    {
+        "id": "contract-intelligence", "name": "Contract Intelligence", "status": "in_development", "icon": "file", "demo": "/demo/contract-intelligence",
+        "tagline": "Know what changed. Understand what matters.",
+        "headline": "Know what changed. Understand what matters.",
+        "sub": "Compare complex documents, understand contractual changes and review tender requirements with confidence.",
+        "meta": "Forma Contract Intelligence compares contract versions deterministically, explains what changed and helps review tender requirements. In development — interactive demo available.",
+        "benefits": [("file", "Reduce manual document review"), ("coins", "Identify potentially costly changes"), ("bolt", "Accelerate tender preparation")],
+        "steps": [("file", "Upload"), ("layers", "Extract & align"), ("search", "Compare"), ("sparkle", "Explain"), ("check", "Review")],
+        "how_note": "Differences are found by a deterministic comparison engine. AI only explains them, and every explanation points to the exact clause and page.",
+        "final": ("Review your next contract with Forma.", "Bring two versions of a real contract. We’ll show you what changed and why it matters."),
+    },
+]

@@ -130,6 +130,15 @@
     $("[data-replay]", d)?.focus({ preventScroll: true });
   }));
 
+  // ── Specialized product pages: live demo preview. Desktop shows the 1440px layout scaled to fit;
+  //    small screens get the demo's own mobile layout.
+  $$("[data-preview] .sp-frame").forEach((f) => {
+    const fr = $("iframe", f);
+    const fit = () => { fr.style.transform = innerWidth > 700 ? `scale(${f.clientWidth / 1440})` : "none"; };
+    fit();
+    if ("ResizeObserver" in window) new ResizeObserver(fit).observe(f); else addEventListener("resize", fit);
+  });
+
   // ── Pause the hero artwork while it is off-screen
   const art = $(".hero-art .art");
   if (art && "IntersectionObserver" in window) new IntersectionObserver((es) => (art.style.animationPlayState = es[0].isIntersecting ? "running" : "paused")).observe($(".hero-art"));

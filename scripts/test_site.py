@@ -11,7 +11,8 @@ srv = subprocess.Popen([sys.executable, os.path.join(ROOT, "scripts/serve.py"), 
 time.sleep(1)
 B = f"http://127.0.0.1:{PORT}"
 PRODUCTS = ["revenue", "support", "sales", "knowledge", "operations"]
-PAGES = ["/", "/about"] + [f"/products/{p}" for p in PRODUCTS]
+SPECIALIZED = ["rights", "contract-intelligence"]
+PAGES = ["/", "/about"] + [f"/products/{p}" for p in PRODUCTS + SPECIALIZED]
 res, errors, external = [], [], []
 
 def check(name, ok):
@@ -59,7 +60,7 @@ try:
         # Navigation
         pg.get_by_role("button", name="Products").click(); pg.wait_for_timeout(250)
         dd = pg.locator("#products-menu")
-        check("Products dropdown opens with five agents", dd.is_visible() and dd.locator("a").count() == 5)
+        check("Products dropdown: five agents + two specialized products", dd.is_visible() and dd.locator("a").count() == 7)
         check("dropdown aria-expanded", pg.get_by_role("button", name="Products").get_attribute("aria-expanded") == "true")
         pg.keyboard.press("Escape"); pg.wait_for_timeout(250)
         check("Escape closes dropdown", not dd.is_visible())
@@ -127,7 +128,8 @@ try:
                 small = m.evaluate("[...document.querySelectorAll('main p, main b, main span, main a, main button')].filter(e => e.offsetParent && e.textContent.trim() && parseFloat(getComputedStyle(e).fontSize) < 10.5).length")
                 check(f"{w}px {path}: no tiny text", small == 0)
                 if path.startswith("/products"):
-                    check(f"{w}px {path}: headline and demo near the top", m.locator("#demo").bounding_box()["y"] < 700)
+                    demo_sel = "[data-preview]" if path.split("/")[-1] in SPECIALIZED else "#demo"
+                    check(f"{w}px {path}: headline and demo near the top", m.locator(demo_sel).bounding_box()["y"] < (900 if demo_sel != "#demo" else 700))
                     bt = m.locator(".p-actions .btn").first
                     check(f"{w}px {path}: CTA fully visible", bt.evaluate("e => e.scrollWidth <= e.clientWidth + 1"))
             m.goto(B + "/"); m.wait_for_timeout(300)
