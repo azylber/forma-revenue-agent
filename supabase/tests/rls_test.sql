@@ -244,6 +244,63 @@ select t_as('99999999-0000-0000-0000-000000000001');
 insert into agent_catalog (id, name, tagline) values ('scheduling', 'Scheduling', 'Book appointments for you.');
 select t_ok((select availability = 'coming_soon' and health = 'not_operational' from agent_catalog where id = 'scheduling'), 'a newly registered agent is never operational by default');
 
+-- 8f. Rights + Contract Intelligence (Phase 2)
+reset role;
+insert into organization_agents (workspace_id, agent_id, status) values
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'rights', 'active'), ('aaaaaaaa-0000-0000-0000-000000000001', 'contract-intelligence', 'active'),
+  ('bbbbbbbb-0000-0000-0000-000000000002', 'rights', 'active');
+set role authenticated;
+select t_as('11111111-0000-0000-0000-00000000000a');
+select t_ok((select agent_access('aaaaaaaa-0000-0000-0000-000000000001', 'rights')) = 'owner', 'agent_access returns the caller role');
+select t_err($$select agent_access('bbbbbbbb-0000-0000-0000-000000000002', 'rights')$$, 'agent_access rejects another tenant');
+insert into rights_assets (id, workspace_id, name) values ('f1000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'Bolsa Linha Verão');
+select t_ok((select created_by = '11111111-0000-0000-0000-00000000000a' from rights_assets), 'asset creator is recorded from the token');
+insert into rights_asset_images (id, workspace_id, asset_id, storage_path, sha256, pdq, pdq_quality) values
+  ('f2000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'f1000000-0000-0000-0000-000000000001',
+   'aaaaaaaa-0000-0000-0000-000000000001/rights/a.jpg', repeat('a', 64), repeat('0', 256)::bit(256), 90);
+select t_err($$insert into rights_asset_images (workspace_id, asset_id, storage_path, sha256, pdq, pdq_quality, embedding) values ('aaaaaaaa-0000-0000-0000-000000000001', 'f1000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001/rights/b.jpg', repeat('b', 64), repeat('0', 256)::bit(256), 90, '{1,2}')$$, 'users cannot write embeddings');
+select t_err($$insert into rights_asset_images (workspace_id, asset_id, storage_path, sha256, pdq, pdq_quality) values ('aaaaaaaa-0000-0000-0000-000000000001', 'f1000000-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002/rights/x.jpg', repeat('b', 64), repeat('0', 256)::bit(256), 90)$$, 'storage path must belong to the workspace');
+insert into rights_candidates (id, workspace_id, source, url, pdq, pdq_quality) values
+  ('f3000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'manual_link', 'https://example.test/item', (repeat('1', 10) || repeat('0', 246))::bit(256), 80),
+  ('f3000000-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000001', 'manual_upload', null, (repeat('1', 128) || repeat('0', 128))::bit(256), 80);
+select t_err($$insert into rights_candidates (workspace_id, source, url) values ('aaaaaaaa-0000-0000-0000-000000000001', 'mercadolivre', 'https://fake.test')$$, 'users cannot fabricate discovery results');
+select t_err($$insert into rights_candidates (workspace_id, source, url, raw) values ('aaaaaaaa-0000-0000-0000-000000000001', 'manual_link', 'https://x.test', '{"fake":true}')$$, 'users cannot attach provider metadata');
+select t_ok((select verdict from rights_matches('aaaaaaaa-0000-0000-0000-000000000001', 'f3000000-0000-0000-0000-000000000001')) = 'same_image', 'PDQ distance 10 is a same-image match');
+select t_ok((select pdq_distance from rights_matches('aaaaaaaa-0000-0000-0000-000000000001', 'f3000000-0000-0000-0000-000000000002')) = 128 and (select verdict from rights_matches('aaaaaaaa-0000-0000-0000-000000000001', 'f3000000-0000-0000-0000-000000000002')) = 'different', 'PDQ distance 128 is different');
+update rights_candidates set status = 'investigating' where id = 'f3000000-0000-0000-0000-000000000001';
+select t_ok((select status from rights_candidates where id = 'f3000000-0000-0000-0000-000000000001') = 'investigating', 'status of a candidate can change');
+select t_err($$update rights_candidates set url = 'https://other.test' where id = 'f3000000-0000-0000-0000-000000000001'$$, 'candidate evidence cannot be edited');
+insert into rights_investigations (id, workspace_id, candidate_id, asset_id) values ('f4000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'f3000000-0000-0000-0000-000000000001', 'f1000000-0000-0000-0000-000000000001');
+select t_err($$insert into rights_drafts (workspace_id, investigation_id, body, model) values ('aaaaaaaa-0000-0000-0000-000000000001', 'f4000000-0000-0000-0000-000000000001', 'x', 'claude')$$, 'users cannot insert drafts labelled as AI');
+reset role;
+insert into rights_drafts (id, workspace_id, investigation_id, body, model) values ('f5000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'f4000000-0000-0000-0000-000000000001', 'Draft notice', 'claude-test');
+set role authenticated;
+select t_as('11111111-0000-0000-0000-00000000000a');
+select t_err($$update rights_drafts set status = 'sent_manually' where id = 'f5000000-0000-0000-0000-000000000001'$$, 'a draft must be approved before it is marked as sent');
+update rights_drafts set status = 'approved' where id = 'f5000000-0000-0000-0000-000000000001';
+select t_ok((select approved_by = '11111111-0000-0000-0000-00000000000a' and approved_at is not null from rights_drafts), 'approval records who approved and when');
+select t_as('11111111-0000-0000-0000-00000000000c');
+select t_err($$insert into rights_assets (workspace_id, name) values ('aaaaaaaa-0000-0000-0000-000000000001', 'X')$$, 'viewer cannot create assets');
+select t_as('22222222-0000-0000-0000-00000000000a');
+select t_ok((select count(*) from rights_assets) = 0 and (select count(*) from rights_candidates) = 0 and (select count(*) from rights_drafts) = 0, 'other tenant sees none of the Rights data');
+select t_err($$select * from rights_matches('aaaaaaaa-0000-0000-0000-000000000001', 'f3000000-0000-0000-0000-000000000001')$$, 'other tenant cannot run matches');
+select t_err($$select agent_access('bbbbbbbb-0000-0000-0000-000000000002', 'contract-intelligence')$$, 'unsubscribed agent is rejected even for own workspace');
+select t_as('11111111-0000-0000-0000-00000000000a');
+insert into ci_documents (id, workspace_id, title, storage_path, mime, bytes, sha256, extraction_status, pages) values
+  ('f6000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'Contrato v1', 'aaaaaaaa-0000-0000-0000-000000000001/ci/v1.pdf', 'application/pdf', 1000, repeat('c', 64), 'done', 99);
+select t_ok((select extraction_status = 'pending' and pages is null and uploaded_by = '11111111-0000-0000-0000-00000000000a' from ci_documents), 'uploaded documents start pending; users cannot claim extraction');
+select t_err($$insert into ci_pages (document_id, workspace_id, page, text, method) values ('f6000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 1, 'fake', 'claude_ocr')$$, 'users cannot write extracted text');
+select t_err($$insert into ci_questions (workspace_id, document_ids, question, answer, model) values ('aaaaaaaa-0000-0000-0000-000000000001', '{}', 'q?', 'fake', 'claude')$$, 'users cannot fabricate AI answers');
+select t_err($$update ci_documents set extraction_status = 'done' where id = 'f6000000-0000-0000-0000-000000000001'$$, 'users cannot mark documents as extracted');
+update ci_documents set title = 'Contrato versão 1' where id = 'f6000000-0000-0000-0000-000000000001';
+select t_ok((select title from ci_documents) = 'Contrato versão 1', 'document title can be edited');
+reset role;
+update organization_agents set status = 'suspended' where workspace_id = 'aaaaaaaa-0000-0000-0000-000000000001' and agent_id = 'contract-intelligence';
+set role authenticated;
+select t_as('11111111-0000-0000-0000-00000000000a');
+select t_ok((select count(*) from ci_documents) = 0, 'suspending Contract Intelligence cuts access to its documents');
+select t_ok((select count(*) from rights_assets) = 1, 'Rights stays available while active');
+
 -- 9. Job queue (service role)
 reset role;
 select t_ok((select count(*) from claim_jobs('worker-1')) = 1, 'worker claims queued job');

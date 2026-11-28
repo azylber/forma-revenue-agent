@@ -34,5 +34,13 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/ci/*.mjs": {
+      "maxDuration": 300
+    },
+    "api/rights/*.mjs": {
+      "maxDuration": 60
+    }
+  }
 }

@@ -33,7 +33,7 @@ try:
         # Demo customers as seeded
         check("Leve home greets the org", "Leve à Mesa" in pg.inner_text("[data-testid=greeting]"))
         check("Leve: Revenue featured and active", pg.locator("[data-testid=featured-revenue]").count() == 1)
-        check("Leve: other agents are locked cards", pg.locator("[data-testid=catalog] [data-state=locked], [data-testid=catalog] [data-state=coming_soon]").count() >= 4)
+        check("Leve: other agents are locked cards", pg.locator("[data-testid=catalog] a:not([data-state=active])").count() >= 5 and pg.locator("[data-testid=catalog] a [title]").count() >= 5)
         check("Leve: agent update card present", pg.locator("[data-testid=agent-update]").count() == 1)
         pg.screenshot(path=f"{SHOTS}/workspace-desktop.png", full_page=True)
         go(pg, "#/workspace?demo=1&org=demo-cafe")
