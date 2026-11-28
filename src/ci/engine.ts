@@ -114,7 +114,7 @@ export function diffWords(a, b) {
 
 // ───────────── 4. facts + findings ─────────────
 const NUMWORDS = "(?:\\s*\\([a-z\\- ]+\\))?";
-const DURATION = new RegExp(`(\\d+)${NUMWORDS}\\s*(business days|calendar days|days|months|years|dias úteis|dias corridos|dias|meses|anos)`, "gi");
+const DURATION = new RegExp(`(\\d+)${NUMWORDS}\\s*(business days|calendar days|days|months|years|hours|dias úteis|dias corridos|dias|meses|anos|horas)`, "gi");
 const PERCENT = /(\d+(?:[.,]\d+)?)\s*%/g;
 const MONEY = /(R\$|US\$|BRL|USD|\$)\s?(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{2})?)/g;
 const DATE = /\b(\d{1,2} (?:January|February|March|April|May|June|July|August|September|October|November|December) \d{4}|\d{2}\/\d{2}\/\d{4})\b/g;
@@ -131,16 +131,40 @@ export function facts(text) {
 
 const TOPIC = [
   ["penalty", /penalt|late payment|interest|multa|liquidated/i],
-  ["payment", /payment|invoice|pay\b|fees|pagamento/i],
+  ["readjust", /reajust|ipca|igp-?m|inpc|adjust(?:ed|ment)|indexa/i],
+  ["payment", /payment|invoice|pay\b|fees|pagamento|pagar|nota fiscal|notas fiscais/i],
   ["warranty", /warrant|guarantee|garantia/i],
   ["liability", /liabilit|indemn|responsabilidade/i],
   ["termination", /terminat|notice|rescis/i],
-  ["confidentiality", /confidential|data|security|privacy|personal/i],
+  ["confidentiality", /confidential|confidencial|sigilo|data|security|privacy|personal|dados pessoais/i],
   ["law", /governing law|jurisdiction|courts|foro|venue/i],
-  ["scope", /scope|services|deliverable|service level|response/i],
+  ["scope", /scope|services|deliverable|service level|response|serviços|chamados|plantão|atendimento/i],
+  ["deadline", /prazo|vig[eê]ncia|renova|term\b|duration/i],
 ];
 const topicOf = (c) => (TOPIC.find(([, re]) => re.test(`${c.heading} ${c.text}`)) ?? ["general"])[0];
-const ICON = { payment: "scale", warranty: "shield", penalty: "percent", liability: "shieldOff", termination: "calendar", confidentiality: "obligation", law: "globe", scope: "list", general: "file" };
+const ICON = { payment: "scale", warranty: "shield", penalty: "percent", liability: "shieldOff", termination: "calendar", confidentiality: "obligation", law: "globe", scope: "list", readjust: "percent", deadline: "calendar", general: "file" };
+export const CATEGORY = {
+  pt: { payment: "Financeiro", penalty: "Multas", readjust: "Reajustes", warranty: "Garantias", liability: "Responsabilidade", termination: "Rescisão", confidentiality: "Confidencialidade", law: "Foro", scope: "Escopo", deadline: "Prazos", general: "Geral" },
+  en: { payment: "Financial", penalty: "Penalties", readjust: "Adjustments", warranty: "Warranties", liability: "Liability", termination: "Termination", confidentiality: "Confidentiality", law: "Jurisdiction", scope: "Scope", deadline: "Deadlines", general: "General" },
+};
+
+// Who carries a duty in a sentence ("A Contratada deverá…"): supplier-like or client-like roles.
+const SUPPLIER_ROLE = /\b(contratad[ao]|fornecedor[a]?|prestador[a]?|locador[a]?|vendedor[a]?|supplier|provider|lessor|seller)\b/i;
+const CLIENT_ROLE = /\b(contratante|cliente|tomador[a]?|locat[aá]ri[oa]|comprador[a]?|client|customer|lessee|buyer)\b/i;
+export function dutyHolder(text) {
+  const t = text.replace(/\s+/g, " ");
+  const m = /\b(?:a|o|as|os|the)?\s*(contratad[ao]|fornecedor[a]?|prestador[a]?|locador[a]?|vendedor[a]?|contratante|cliente|tomador[a]?|locat[aá]ri[oa]|comprador[a]?|supplier|provider|client|customer|lessor|lessee|seller|buyer|(?:ambas as |qualquer das )?partes|(?:both |either )?part(?:y|ies))\b[^.;]{0,40}?\b(dever[áa]o?|obriga-se|obrigam-se|compromete-se|pagar[áa]|manter[áa]|garante|prestar[áa]|atender[áa]|shall|must|will pay|agrees to)(?![\wÀ-ú])/i.exec(t);
+  if (!m) return null;
+  const who = m[1];
+  if (/part/i.test(who)) return "both";
+  return SUPPLIER_ROLE.test(who) ? "supplier" : CLIENT_ROLE.test(who) ? "client" : null;
+}
+/** Who pays a late-payment / late-delivery penalty, when the clause says so. */
+function penaltyPayer(text) {
+  if (/atraso (?:no|de) pagamento|pagamentos? em atraso|valores (?:não pagos|em atraso)|late payment|overdue (?:amounts|invoices)/i.test(text)) return "client";
+  if (/atraso na (?:entrega|execução|prestação)|descumprimento d[oa]s? (?:prazo|nível|sla)|late delivery|service level/i.test(text)) return "supplier";
+  const d = dutyHolder(text); return d === "supplier" || d === "client" ? d : null;
+}
 const ref = (c, doc) => `${doc} §${c.num}${c.page ? ` · p. ${c.page}` : ""}`;
 
 /** Impact texts depend on which side you are on. */
@@ -149,8 +173,8 @@ const IMPACT = {
     "payment-longer": (S, d) => S ? `You receive payment ${d} days later, which may increase working capital requirements.` : `You pay ${d} days later, which improves your cash flow.`,
     "payment-shorter": (S, d) => S ? `You receive payment ${d} days sooner.` : `You must pay ${d} days sooner, which may pressure your cash flow.`,
     "warranty-removed": (S) => S ? "Your obligation to fix defects after delivery disappears; confirm the client accepted this." : "Defects found after delivery are no longer covered by a contractual warranty.",
-    "penalty-up": (S) => S ? "Late payments by the client cost them more; review whether penalties also apply to you." : "Late payments become more expensive for you.",
-    "penalty-down": () => "Late-payment exposure decreases.",
+    "penalty-up": (S) => S ? "The penalty rate increased; check which party it applies to." : "The penalty rate increased; check which party it applies to.",
+    "penalty-down": () => "The penalty rate decreased; check which party it applies to.",
     "liability-down": (S) => S ? "Your maximum liability decreases." : "Your ability to recover losses from the supplier is reduced.",
     "liability-up": (S) => S ? "Your maximum liability increases." : "You can recover more in case of losses.",
     "notice-shorter": () => "Either party can exit the contract faster; plan for a shorter transition.",
@@ -164,8 +188,8 @@ const IMPACT = {
     "payment-longer": (S, d) => S ? `Você recebe ${d} dias mais tarde, o que pode aumentar a necessidade de capital de giro.` : `Você paga ${d} dias mais tarde, o que melhora seu fluxo de caixa.`,
     "payment-shorter": (S, d) => S ? `Você recebe ${d} dias mais cedo.` : `Você precisa pagar ${d} dias mais cedo, o que pode apertar seu caixa.`,
     "warranty-removed": (S) => S ? "Sua obrigação de corrigir defeitos após a entrega deixa de existir; confirme que o contratante aceitou isso." : "Defeitos encontrados após a entrega deixam de ter garantia contratual.",
-    "penalty-up": (S) => S ? "Atrasos de pagamento do contratante ficam mais caros para ele; verifique se as multas também valem para você." : "Atrasar pagamentos fica mais caro para você.",
-    "penalty-down": () => "A exposição a multas por atraso diminui.",
+    "penalty-up": (S) => S ? "A taxa da multa aumentou; confira a qual parte ela se aplica." : "A taxa da multa aumentou; confira a qual parte ela se aplica.",
+    "penalty-down": () => "A taxa da multa diminuiu; confira a qual parte ela se aplica.",
     "liability-down": (S) => S ? "Sua responsabilidade máxima diminui." : "Sua capacidade de recuperar prejuízos junto ao fornecedor diminui.",
     "liability-up": (S) => S ? "Sua responsabilidade máxima aumenta." : "Você pode recuperar mais em caso de prejuízo.",
     "notice-shorter": () => "As partes podem sair do contrato mais rápido; planeje uma transição mais curta.",
@@ -178,8 +202,64 @@ const IMPACT = {
 };
 function impactFor(kind, side, d, lang = "en") {
   const t = IMPACT[lang === "pt" ? "pt" : "en"];
-  return (t[kind] ?? t.other)(side === "supplier", d);
+  const f = t[kind] ?? t.other;
+  if (side === "neutral") {
+    const a = f(true, d), b = f(false, d);
+    return a === b ? a : lang === "pt" ? `Para o fornecedor: ${a} Para o cliente: ${b}` : `For the supplier: ${a} For the client: ${b}`;
+  }
+  return f(side === "supplier", d);
 }
+
+/** Favourable / unfavourable / needs review for each party, by rule. null holder = can't tell from the text. */
+function effectFor(kind, side, holder) {
+  if (side === "neutral") return "review";
+  const S = side === "supplier";
+  const good = (forSupplier) => (forSupplier === S ? "favorable" : "unfavorable");
+  switch (kind) {
+    case "payment-longer": return good(false);
+    case "payment-shorter": return good(true);
+    case "warranty-removed": return good(true);
+    case "liability-down": return good(true);
+    case "liability-up": return good(false);
+    case "penalty-up": return holder ? (holder === side ? "unfavorable" : "favorable") : "review";
+    case "penalty-down": return holder ? (holder === side ? "favorable" : "unfavorable") : "review";
+    case "new-obligation": return holder === "supplier" || holder === "client" ? (holder === side ? "unfavorable" : "favorable") : "review";
+    default: return "review";
+  }
+}
+
+const NEGOTIATE = {
+  pt: {
+    "payment-longer": "Negociar manter o prazo original ou contrapartidas, como desconto por antecipação ou correção dos valores no período.",
+    "payment-shorter": "Negociar um prazo compatível com o seu ciclo de aprovação e pagamento.",
+    "warranty-removed": "Pedir a volta da garantia ou um período mínimo de cobertura para defeitos.",
+    "penalty-up": "Negociar manter a taxa original ou um teto para a multa.",
+    "penalty-down": "Confirmar se a multa menor ainda desestimula atrasos da outra parte.",
+    "liability-down": "Avaliar se o novo limite cobre os prejuízos possíveis; negociar um valor maior ou exceções.",
+    "liability-up": "Negociar um limite proporcional ao valor do contrato.",
+    "notice-shorter": "Confirmar se o novo aviso prévio dá tempo para uma transição; negociar o prazo anterior se necessário.",
+    "notice-longer": "Confirmar se o prazo maior para sair do contrato é aceitável.",
+    "new-obligation": "Confirmar custo, prazo e critério de cumprimento da nova obrigação antes de aceitar.",
+    law: "Avaliar o custo de resolver disputas no novo foro; negociar o foro anterior se for desfavorável.",
+    removed: "Confirmar com a outra parte se a remoção foi intencional.",
+    other: "Confirmar se a mudança foi combinada e se o sentido continua o mesmo.",
+  },
+  en: {
+    "payment-longer": "Negotiate keeping the original term or compensation, such as an early-payment discount or indexation.",
+    "payment-shorter": "Negotiate a term that fits your approval and payment cycle.",
+    "warranty-removed": "Ask to restore the warranty or a minimum defect-coverage period.",
+    "penalty-up": "Negotiate keeping the original rate or a cap on the penalty.",
+    "penalty-down": "Check the lower penalty still discourages late performance by the other party.",
+    "liability-down": "Check the new cap covers likely losses; negotiate a higher cap or carve-outs.",
+    "liability-up": "Negotiate a cap proportional to the contract value.",
+    "notice-shorter": "Check the shorter notice allows a transition; negotiate the previous period if needed.",
+    "notice-longer": "Check the longer exit period is acceptable.",
+    "new-obligation": "Confirm the cost, deadline and acceptance criteria of the new duty before accepting.",
+    law: "Assess the cost of disputes in the new venue; negotiate the previous one if unfavourable.",
+    removed: "Confirm with the other party that the removal was intended.",
+    other: "Confirm the change was agreed and the meaning is unchanged.",
+  },
+};
 
 const W = {
   en: {
@@ -203,7 +283,7 @@ const W = {
     warrantyRemoved: "Garantia removida", clauseRemoved: (n) => `Cláusula ${n} removida`,
     warrantyWhat: (h, n) => `A cláusula de ${h} (§${n}) foi excluída na versão revisada.`, removedWhat: (n, h) => `O §${n} (${h}) não existe mais na versão revisada.`,
     newObligation: "Nova obrigação incluída", newClause: (n) => `Nova cláusula ${n}`,
-    addedWhat: (ob, n, h, t) => `${ob ? "Uma nova obrigação" : "Um novo texto"} foi incluído no §${n} (${h}): “${t}”`,
+    addedWhat: (ob, n, h, t) => `${ob ? "Uma nova obrigação foi incluída" : "Um novo texto foi incluído"} no §${n} (${h}): “${t}”`,
     moved: (a, b) => ` (renumerada de §${a} para §${b})`,
     payLonger: "Prazo de pagamento maior", payShorter: "Prazo de pagamento menor",
     payWhat: (f, t, u, d) => `Prazo de pagamento passou de ${f} para ${t} ${u} (${d > 0 ? "+" : ""}${d} ${u})`,
@@ -216,31 +296,48 @@ const W = {
   },
 };
 
+function penaltyText(L, up, payer, side) {
+  if (!payer) return null;
+  const pt = L === "pt";
+  if (side === "neutral") return pt ? `A multa paga pelo ${payer === "client" ? "contratante" : "fornecedor"} em caso de atraso ${up ? "aumentou" : "diminuiu"}.` : `The penalty paid by the ${payer} for delays ${up ? "increased" : "decreased"}.`;
+  if (payer === side) return pt ? `A multa que você paga em caso de atraso ficou ${up ? "mais cara" : "mais barata"}.` : `The penalty you pay for delays became ${up ? "more" : "less"} expensive.`;
+  return pt ? `A multa que a outra parte paga em caso de atraso ${up ? "aumentou" : "diminuiu"}.` : `The penalty the other party pays for delays ${up ? "increased" : "decreased"}.`;
+}
+
+/** Edits that only touch punctuation, spacing or letter case. */
+export function formatOnly(p) {
+  if (!p.a || !p.b) return false;
+  const k = (t) => norm(t).replace(/[^a-z0-9%$]+/g, "");
+  return p.a.text !== p.b.text && k(p.a.text) === k(p.b.text);
+}
+
 export function findings(pairs, { side = "supplier", lang = "en" } = {}) {
   const L = lang === "pt" ? "pt" : "en", w = W[L];
   const imp = (k, d) => impactFor(k, side, d, L);
+  const extra = (k, holder = null) => { const effect = effectFor(k, side, holder); return { rule: k, holder, effect, negotiate: effect === "favorable" ? null : NEGOTIATE[L][k] ?? NEGOTIATE[L].other }; };
   const hd = (c) => (c.heading ? c.heading.toLowerCase() : w.clause(c.num));
   const out = [];
   const add = (f) => out.push({ id: `f${out.length + 1}`, reviewed: false, ...f });
   for (const p of pairs) {
     if (p.kind === "same" || p.kind === "moved") continue;
     const c = p.b ?? p.a, topic = topicOf(c);
-    const base = { pair: p, topic, icon: ICON[topic], refA: p.a ? ref(p.a, w.orig) : null, refB: p.b ? ref(p.b, w.rev) : null, original: p.a?.text ?? null, revised: p.b?.text ?? null };
+    const base = { pair: p, topic, category: CATEGORY[L][topic] ?? CATEGORY[L].general, icon: ICON[topic], pageA: p.a?.page ?? null, pageB: p.b?.page ?? null, numA: p.a?.num ?? null, numB: p.b?.num ?? null, heading: c.heading || null, refA: p.a ? ref(p.a, w.orig) : null, refB: p.b ? ref(p.b, w.rev) : null, original: p.a?.text ?? null, revised: p.b?.text ?? null };
     if (p.kind === "removed") {
       const prot = topic === "warranty";
       add({ ...base, kind: "removed", severity: prot ? "high" : "medium", title: prot ? w.warrantyRemoved : w.clauseRemoved(p.a.num),
         what: prot ? w.warrantyWhat(hd(p.a), p.a.num) : w.removedWhat(p.a.num, hd(p.a)),
-        impact: imp(prot ? "warranty-removed" : "removed"), cost: prot && side === "client" });
+        impact: imp(prot ? "warranty-removed" : "removed"), cost: prot && side === "client", ...extra(prot ? "warranty-removed" : "removed") });
       continue;
     }
     if (p.kind === "added") {
       const obligation = /\bshall\b|\bmust\b|\bdever(?:á|ão)(?=\s|$)|\bobriga-se\b|\bobrigam-se\b/i.test(p.b.text);
       add({ ...base, kind: "added", severity: obligation ? "medium" : "low", title: obligation ? w.newObligation : w.newClause(p.b.num),
         what: w.addedWhat(obligation, p.b.num, hd(p.b), clip(p.b.text, 90)),
-        impact: imp(obligation ? "new-obligation" : "other"), cost: obligation && side === "supplier" });
+        impact: imp(obligation ? "new-obligation" : "other"), cost: obligation && side === "supplier", ...extra(obligation ? "new-obligation" : "other", obligation ? dutyHolder(p.b.text) : null) });
       continue;
     }
-    // modified (possibly renumbered)
+    // modified (possibly renumbered); punctuation/spacing/case-only edits are formatting, not findings
+    if (formatOnly(p)) continue;
     const del = p.ops.filter((o) => o.t === "del").map((o) => o.s).join(" "), ins = p.ops.filter((o) => o.t === "ins").map((o) => o.s).join(" ");
     const fa = facts(p.a.text), fb = facts(p.b.text);
     const moved = p.moved ? w.moved(p.a.num, p.b.num) : "";
@@ -250,25 +347,25 @@ export function findings(pairs, { side = "supplier", lang = "en" } = {}) {
     if (topic === "payment" && dur) {
       const d = dur.to.n - dur.from.n;
       add({ ...base, kind: "modified", severity: Math.abs(d) >= 30 ? "high" : "medium", title: d > 0 ? w.payLonger : w.payShorter,
-        what: `${w.payWhat(dur.from.n, dur.to.n, dur.to.unit, d)}${moved}.`, impact: imp(d > 0 ? "payment-longer" : "payment-shorter", Math.abs(d)), cost: side === "supplier" ? d > 0 : d < 0 });
+        what: `${w.payWhat(dur.from.n, dur.to.n, dur.to.unit, d)}${moved}.`, impact: imp(d > 0 ? "payment-longer" : "payment-shorter", Math.abs(d)), cost: side === "supplier" ? d > 0 : d < 0, ...extra(d > 0 ? "payment-longer" : "payment-shorter") });
     } else if (topic === "penalty" && pct) {
-      const up = pct.to.n > pct.from.n;
+      const up = pct.to.n > pct.from.n, payer = penaltyPayer(`${p.b.heading} ${p.b.text}`);
       add({ ...base, kind: "modified", severity: pct.to.n >= pct.from.n * 2 ? "medium" : "low", title: up ? w.penUp : w.penDown,
-        what: `${w.penWhat(pct.from.raw, pct.to.raw, /month|m[eê]s/i.test(p.b.text))}${moved}.`, impact: imp(up ? "penalty-up" : "penalty-down"), cost: up && side === "client" });
+        what: `${w.penWhat(pct.from.raw, pct.to.raw, /month|m[eê]s/i.test(p.b.text))}${moved}.`, impact: penaltyText(L, up, payer, side) ?? imp(up ? "penalty-up" : "penalty-down"), cost: payer ? payer === side && up : up && side === "client", ...extra(up ? "penalty-up" : "penalty-down", payer) });
     } else if (topic === "liability" && (money || dur)) {
       const from = money?.from ?? dur.from, to = money?.to ?? dur.to, down = to.n < from.n;
       add({ ...base, kind: "modified", severity: "high", title: down ? w.capDown : w.capUp,
-        what: `${w.capWhat(from.raw, to.raw)}${moved}.`, impact: imp(down ? "liability-down" : "liability-up"), cost: side === "client" ? down : !down });
+        what: `${w.capWhat(from.raw, to.raw)}${moved}.`, impact: imp(down ? "liability-down" : "liability-up"), cost: side === "client" ? down : !down, ...extra(down ? "liability-down" : "liability-up") });
     } else if (topic === "termination" && dur) {
       const shorter = dur.to.n < dur.from.n;
       add({ ...base, kind: "modified", severity: "medium", title: shorter ? w.noticeShort : w.noticeLong,
-        what: `${w.noticeWhat(dur.from.n, dur.to.n, dur.to.unit)}${moved}.`, impact: imp(shorter ? "notice-shorter" : "notice-longer") });
+        what: `${w.noticeWhat(dur.from.n, dur.to.n, dur.to.unit)}${moved}.`, impact: imp(shorter ? "notice-shorter" : "notice-longer"), ...extra(shorter ? "notice-shorter" : "notice-longer") });
     } else if (topic === "law") {
-      add({ ...base, kind: "modified", severity: "low", title: w.law, what: `${w.lawWhat(clip(del, 60), clip(ins, 60))}${moved}.`, impact: imp("law") });
+      add({ ...base, kind: "modified", severity: "low", title: w.law, what: `${w.lawWhat(clip(del, 60), clip(ins, 60))}${moved}.`, impact: imp("law"), ...extra("law") });
     } else {
       const numbers = dur || pct || money;
       add({ ...base, kind: "modified", severity: numbers ? "medium" : "low", title: numbers ? w.valueChanged(cap(hd(p.b))) : w.reworded(cap(hd(p.b))),
-        what: numbers ? `${w.valueWhat(numbers.from.raw, numbers.to.raw, p.b.num)}${moved}.` : w.rewordWhat(p.b.num, moved, clip(del, 50), clip(ins, 50)), impact: imp("other") });
+        what: numbers ? `${w.valueWhat(numbers.from.raw, numbers.to.raw, p.b.num)}${moved}.` : w.rewordWhat(p.b.num, moved, clip(del, 50), clip(ins, 50)), impact: imp("other"), ...extra("other") });
     }
   }
   const order = { high: 0, medium: 1, low: 2 };
@@ -328,4 +425,56 @@ export function answer(question, result) {
   }
   if (!list.length) return { text: intro ? `${intro} none found.` : "I couldn't find that in either document. Try asking about payment, warranty, penalties, obligations or liability.", items: [] };
   return { text: intro, items: list };
+}
+
+
+// ───────────── obligations & deadlines (deterministic; only what the text states) ─────────────
+const OBLIG_VERB = /\b(dever[áa]o?|dever[ãa]o|obriga-se|obrigam-se|compromete-se|comprometem-se|pagar[áa]|manter[áa]|manter[ãa]o|prestar[áa]|atender[áa]|garante|ser[áa] (?:realizad[ao]|pag[ao]|emitid[ao]|refeit[ao])s?|ser[ãa]o (?:realizad[ao]|pag[ao]|emitid[ao]|refeit[ao])s|shall|must|agrees? to|will pay)(?![\wÀ-ú])/i;
+const CONDITION = /\b(sob pena de|em caso de|caso|se houver|desde que|mediante|salvo|under penalty of|in case of|provided that|unless|subject to)\b\s*[^.;]{3,140}/i;
+const DEADLINE_EXTRA = /\b(?:até o (?:\d{1,2}º?|primeiro|último) dia (?:útil )?(?:de cada mês|do mês(?: subsequente| seguinte)?)?|no (?:primeiro|último) dia útil de cada mês|mensalmente|anualmente|trimestralmente|durante toda a vigência|monthly|annually|quarterly|by the \d{1,2}(?:st|nd|rd|th) of each month)\b/i;
+const sentences = (t) => t.replace(/\s+/g, " ").split(/(?<=[.;])\s+(?=[A-ZÀ-Ú0-9])/).map((x) => x.trim()).filter(Boolean);
+
+/** Obligations and deadlines stated in a parsed document. Nothing is inferred: a deadline is only listed when written. */
+export function obligations(doc, lang = "pt") {
+  const L = lang === "pt" ? "pt" : "en";
+  const out = [];
+  for (const c of doc.clauses) {
+    const topic = topicOf(c);
+    for (const s of sentences(c.text)) {
+      const f = facts(s);
+      const durations = f.durations.map((d) => d.raw), dates = f.dates.map((d) => d.raw), extra = DEADLINE_EXTRA.exec(s)?.[0];
+      const hasDeadline = durations.length || dates.length || extra;
+      const isDuty = OBLIG_VERB.test(s);
+      const penalty = /\b(multa|juros|penalidade|penalty|interest|fine)\b/i.test(s);
+      const relevant = isDuty || penalty || (hasDeadline && ["payment", "termination", "deadline", "readjust", "penalty", "warranty", "confidentiality", "scope"].includes(topic));
+      if (!relevant) continue;
+      const holder = dutyHolder(s) ?? (/\b(qualquer das partes|ambas as partes|as partes|either party|both parties|the parties)\b/i.test(s) ? "both" : null);
+      const who = /\b(contratad[ao]|fornecedor[a]?|prestador[a]?|locador[a]?|vendedor[a]?|contratante|cliente|locat[aá]ri[oa]|comprador[a]?|supplier|client|customer)\b/i.exec(s.split(OBLIG_VERB)[0] ?? "")?.[1];
+      out.push({
+        id: `o${out.length + 1}`, text: s.length > 220 ? s.slice(0, 219) + "…" : s, holder,
+        party: who ? who.charAt(0).toUpperCase() + who.slice(1).toLowerCase() : holder === "both" ? (L === "pt" ? "Ambas as partes" : "Both parties") : null,
+        deadline: [...durations, ...dates, ...(extra ? [extra] : [])].join(" · ") || null, explicitDate: dates.length > 0,
+        condition: (CONDITION.exec(s)?.[0] ?? (penalty ? /\b(multa|juros|penalidade|penalty|interest|fine)\b[^.;]{0,120}/i.exec(s)?.[0] : null))?.replace(/[.;]$/, "") ?? null,
+        category: CATEGORY[L][topic] ?? CATEGORY[L].general, topic, num: c.num, heading: c.heading || null, page: c.page ?? null,
+      });
+    }
+  }
+  return out;
+}
+
+// ───────────── parties (only when the contract names them explicitly) ─────────────
+const ROLE = "(contratante|contratad[ao]|locador[a]?|locat[aá]ri[oa]|vendedor[a]?|comprador[a]?|fornecedor[a]?|prestador[a]?|cliente)";
+export function parties(text) {
+  const t = text.replace(/\s+/g, " ");
+  const found = new Map();
+  const add = (role, name) => {
+    const r = role.toLowerCase(), n = name.split(/\b(?:entre|e)\s+(?=[A-ZÀ-Ú])/).pop().replace(/^(?:de um lado|o|a)\s+/i, "").replace(/\s*,$/, "").trim();
+    if (n.length < 3 || n.length > 90 || /^(o|a|as|os)$/i.test(n) || found.has(r)) return;
+    found.set(r, { role: r.charAt(0).toUpperCase() + r.slice(1), name: n, side: SUPPLIER_ROLE.test(r) ? "supplier" : "client" });
+  };
+  for (const m of t.matchAll(new RegExp(`([A-ZÀ-Ú][^,()"“”]{2,90}?),[^()]{0,160}?\\((?:doravante |o |a |os |as )?["“”]?${ROLE}["“”]?\\)`, "gi"))) add(m[2], m[1].split(/ e (?=[A-ZÀ-Ú])/).pop());
+  for (const m of t.matchAll(new RegExp(`([A-ZÀ-Ú][^,()"“”]{2,90}?),[^.]{0,200}?doravante (?:denominad[ao]|chamad[ao])s? (?:simplesmente )?["“”]?${ROLE}\\b`, "gi"))) add(m[2], m[1].split(/ e (?=[A-ZÀ-Ú])/).pop());
+  for (const m of t.matchAll(new RegExp(`\\b${ROLE}\\s*[:–-]\\s*([A-ZÀ-Ú][^,;]{2,80})`, "gi"))) add(m[1], m[2]);
+  const list = [...found.values()];
+  return list.some((p) => p.side === "supplier") && list.some((p) => p.side === "client") ? list : [];
 }

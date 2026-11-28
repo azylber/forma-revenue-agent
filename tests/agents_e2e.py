@@ -52,8 +52,11 @@ def release_explain():
     while held:
         route, body = held.pop(0)
         row = next(r for r in db["ci_comparisons"] if r["id"] == body["comparisonId"])
-        row.update(explanation="The payment term doubled [1].", citations=row.pop("_cits", []), model="claude-test")
-        J(route, {"id": row["id"], "explanation": row["explanation"], "citations": row["citations"], "model": "claude-test"})
+        side = body.get("side") or row["side"]
+        cits = [{"n": 1, "documentId": row["revised_document_id"], "title": "Revised — contrato_v2", "page": 3, "quote": "within 60 (sixty) days"}]
+        row["explanations"][side] = {"explanation": "## Resumo\nO prazo de pagamento dobrou [1].\n## O que revisar ou negociar\n- Negociar o prazo original [1].", "citations": cits, "model": "claude-test"}
+        row["side"] = side
+        J(route, {"id": row["id"], "side": side, "explanations": row["explanations"], **row["explanations"][side]})
 def J(route, body, status=200): return route.fulfill(status=status, body=json.dumps(body), content_type="application/json")
 def now(): return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 def bits_dist(a, b): return sum(1 for x, y in zip(a, b) if x != y)
@@ -143,6 +146,10 @@ def api(route, request):
         d.update(extraction_status="done", extraction_method="plain_text", pages=len(pages))
         return J(route, {"done": True, "pages": len(pages)})
     if "/api/ci/compare" in url and body.get("comparisonId"):
+        row = next(r for r in db["ci_comparisons"] if r["id"] == body["comparisonId"])
+        if not body.get("explain"):
+            row["side"] = body.get("side", row["side"]); return J(route, {"id": row["id"], "side": row["side"], "explanations": row["explanations"]})
+        if row["explanations"].get(body.get("side") or row["side"]): return J(route, {"id": row["id"], "explanations": row["explanations"]})
         held.append((route, body)); return  # answered later by the test, so the progress UI can be checked
     if "/api/ci/compare" in url:
         ok(body.get("explain") is False, "deterministic comparison requested first, without AI")
@@ -152,7 +159,9 @@ def api(route, request):
                    {"kind": "removed", "uncertain": False, "a": {"num": "5.1", "heading": "Garantia", "text": "A Contratada garante os serviços por 12 meses.", "page": 4}, "b": None, "ops": None}],
                "findings": [{"id": "f1", "kind": "modified", "severity": "high", "title": "Payment term extended", "what": "Payment deadline from 30 to 60 days (+30 days).", "impact": "You receive payment 30 days later.", "topic": "payment", "refA": "Original §4.1 · p. 3", "refB": "Revised §4.1 · p. 3", "original": "", "revised": "", "icon": "scale"}]}
         cits = [{"n": 1, "documentId": body["revisedId"], "title": "Revised — contrato_v2", "page": 3, "quote": "within 60 (sixty) days"}]
-        row = {"id": str(uuid.uuid4()), "base_document_id": body["baseId"], "revised_document_id": body["revisedId"], "side": body["side"], "result": res, "explanation": None, "citations": [], "model": None, "created_at": now(), "_cits": cits}
+        ok(body.get("side") in ("supplier", "client", "neutral"), "perspective chosen explicitly")
+        row = {"id": str(uuid.uuid4()), "base_document_id": body["baseId"], "revised_document_id": body["revisedId"], "side": body["side"], "result": res, "explanation": None, "citations": [], "model": None, "created_at": now(),
+               "concerns": body.get("concerns"), "focus": body.get("focus", []), "explanations": {}}
         db["ci_comparisons"].append(row)
         return J(route, {"id": row["id"], "result": res, "explanation": None, "citations": [], "model": None})
     if "/api/ci/ask" in url:
@@ -211,42 +220,97 @@ with sync_playwright() as p:
         ok(db["rights_drafts"][0]["status"] == "approved" and "MLB-999" in db["rights_drafts"][0]["body"], f"{name}: edited draft approved by a person")
         ok(not any("send" in u or "report" in u for _, u in log if "/api/" in u and "draft" not in u), f"{name}: nothing was sent or reported")
         if name == "desk": pg.screenshot(path=f"{SHOTS}/rights-investigation.png", full_page=True)
-        # Contract Intelligence — approved layout: two slots → compare → case
+        # Contract Intelligence — review workspace
         pg.goto(f"{BASE}/#/ci/{WS}"); pg.wait_for_timeout(900)
-        ok(pg.locator("[data-testid=ci-new]").count() == 1 and "Vamos revisar seus documentos." in pg.inner_text("h1"), f"{name}: CI opens on 'Vamos revisar seus documentos.'")
-        ok(pg.locator("[data-testid=slot-a]").count() == 1 and pg.locator("[data-testid=slot-b]").count() == 1, f"{name}: two slots, original and revised")
-        ok(pg.locator("[data-testid=compare]").is_disabled(), f"{name}: compare waits for both documents")
-        pg.set_input_files("[data-testid=file-a]", "/tmp/contrato_v1.txt"); pg.wait_for_timeout(1200)
-        pg.set_input_files("[data-testid=file-b]", "/tmp/contrato_v2.txt"); pg.wait_for_timeout(1200)
-        ok(len(db["ci_documents"]) == 2 and all(d["extraction_status"] == "done" for d in db["ci_documents"]), f"{name}: two contracts uploaded and read")
-        ok(all(d["storage_path"].startswith(f"{WS}/ci/") for d in db["ci_documents"]), f"{name}: contracts stored in the workspace's private folder")
-        ok(pg.locator("[data-ready=true]").count() == 2, f"{name}: both slots show the read documents")
-        if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-new.png", full_page=True)
+        ok(pg.locator("[data-testid=ci-new]").count() == 1 and "Revise seus contratos com confiança." in pg.inner_text("h1"), f"{name}: CI opens on the new-analysis screen")
+        ok(pg.locator("[data-testid=mode-single]").is_disabled() and "Em breve" in pg.inner_text("[data-testid=mode-single]"), f"{name}: single-document mode disabled until implemented")
+        pg.click("[data-testid=start]"); pg.wait_for_timeout(300)
+        ok(len(db["ci_documents"]) == 0 and pg.locator("[role=alert]").count() >= 2, f"{name}: start asks for both documents and the party, sends nothing")
+        pg.set_input_files("[data-testid=file-a]", "/tmp/contrato_v1.txt"); pg.wait_for_timeout(300)
+        pg.set_input_files("[data-testid=file-b]", "/tmp/contrato_v2.txt"); pg.wait_for_timeout(300)
+        ok(pg.locator("[data-ready=true]").count() == 2 and len(db["ci_documents"]) == 0, f"{name}: files staged locally (nothing uploaded before starting)")
+        ok("TXT" in pg.inner_text("[data-testid=slot-a]") and pg.locator("[data-testid=remove-a]").count() == 1, f"{name}: slot shows file, size and remove")
+        pg.click("[data-testid=side-client]"); pg.click("[data-testid=focus-pagamentos]"); pg.fill("[data-testid=concerns]", "Verifique o prazo de pagamento")
+        if name == "desk":
+            pg.screenshot(path=f"{SHOTS}/ci-new.png", full_page=True)
+            bad = []
+            for w in [320, 375, 390, 430, 768, 1024, 1440]:
+                pg.set_viewport_size({"width": w, "height": 900}); pg.wait_for_timeout(200)
+                if pg.evaluate("document.documentElement.scrollWidth") > w + 1: bad.append(w)
+                b = pg.locator("[data-testid=start]").bounding_box()
+                if b["height"] < 44: bad.append(("start", w))
+            pg.set_viewport_size(vp); pg.wait_for_timeout(200)
+            ok(not bad, f"new-analysis screen fits 320–1440px with large touch targets {bad}")
         if name == "mob": ok(pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "mob: CI start has no horizontal overflow")
-        pg.click("[data-testid=compare]"); pg.wait_for_timeout(1500)
-        ok("/caso/" in pg.url and pg.locator("[data-testid=ci-case]").count() == 1, f"{name}: comparison opens the case")
-        ok("Encontrei 1 mudança relevante" in pg.inner_text("[data-testid=case-title]"), f"{name}: 'Encontrei N mudanças relevantes'")
-        ok(pg.locator("[data-testid=findings] li").count() == 1 and pg.locator("[data-testid=explain-progress]").count() == 1, f"{name}: findings shown while the AI analysis runs")
-        ok(pg.locator("[data-testid=canvas] mark").count() >= 2, f"{name}: side-by-side clauses with highlighted changes")
-        if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-explaining.png")
-        release_explain(); pg.wait_for_timeout(700)
-        ok("p. 3" in pg.inner_text("[data-testid=ai-analysis]"), f"{name}: AI analysis shows page citations")
-        pg.click("[data-testid=finding-f1]"); pg.wait_for_timeout(300)
-        ok(pg.locator("[data-testid=finding-detail]:visible").count() == 1 and "interpretação por regras" in pg.inner_text("[data-testid=finding-detail]:visible"), f"{name}: finding detail with rule-based impact label")
-        pg.click("[data-testid=mode-all]"); pg.wait_for_timeout(200)
-        ok("Cláusula removida" in pg.inner_text("[data-testid=canvas]"), f"{name}: every difference, removed clause shown")
-        pg.fill("[data-testid=question]", "Qual o prazo de pagamento?"); pg.click("[data-testid=ask]"); pg.wait_for_timeout(900)
-        ok("Qual o prazo de pagamento?" in pg.inner_text("[data-testid=thread]") and "p. 3" in pg.inner_text("[data-testid=thread]"), f"{name}: question answered in the case, with citation")
-        ok(db["ci_questions"][-1]["document_ids"] == [db["ci_comparisons"][0]["base_document_id"], db["ci_comparisons"][0]["revised_document_id"]], f"{name}: question scoped to the two compared documents")
-        if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-compare.png")
+        pg.click("[data-testid=start]"); pg.wait_for_timeout(1800)
+        ok(pg.locator("[data-testid=ci-processing]").count() == 1 and pg.locator("[data-testid=step-ai][data-state=active]").count() == 1, f"{name}: processing shows real stages, waiting on the AI step")
+        ok(pg.locator("[data-testid=step-prep][data-state=done]").count() == 1 and pg.locator("[data-testid=step-cmp][data-state=done]").count() == 1, f"{name}: upload, reading and comparison done")
+        ok(len(db["ci_documents"]) == 2 and all(d["extraction_status"] == "done" for d in db["ci_documents"]) and all(d["storage_path"].startswith(f"{WS}/ci/") for d in db["ci_documents"]), f"{name}: contracts stored privately and read")
+        cmp = db["ci_comparisons"][0]
+        ok(cmp["side"] == "client" and cmp["focus"] == ["pagamentos"] and cmp["concerns"] == "Verifique o prazo de pagamento", f"{name}: perspective, focus and concerns saved")
+        if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-processing.png")
+        release_explain(); pg.wait_for_timeout(1500)
+        ok("/analise/" in pg.url and pg.locator("[data-testid=ci-analysis]").count() == 1, f"{name}: opens the analysis when done")
+        ok("Comparação de versões" in pg.inner_text("[data-testid=analysis-title]"), f"{name}: analysis title")
+        if name == "desk":
+            bad = []
+            for w in [320, 375, 390, 430, 768, 1024, 1440]:
+                pg.set_viewport_size({"width": w, "height": 900}); pg.wait_for_timeout(250)
+                for t in ["overview", "changes", "risks", "obligations", "documents"]:
+                    pg.click(f"[data-testid=tab-{t}]"); pg.wait_for_timeout(120)
+                    if pg.evaluate("document.documentElement.scrollWidth") > w + 1: bad.append((w, t))
+                pg.screenshot(path=f"{SHOTS}/ci-analysis-{w}.png")
+            pg.click("[data-testid=tab-overview]"); pg.set_viewport_size(vp); pg.wait_for_timeout(200)
+            ok(not bad, f"no horizontal overflow on any analysis tab at 320–1440px {bad}")
+        ok("O prazo de pagamento dobrou" in pg.inner_text("[data-testid=summary]") and "p. 3" in pg.inner_text("[data-testid=summary]"), f"{name}: executive summary with page citation")
+        ok("Prazo de pagamento maior" in pg.inner_text("[data-testid=overview]"), f"{name}: key findings in Portuguese")
+        cnt = pg.inner_text("[data-testid=counts]")
+        ok("Riscos relevantes" in cnt and "Alterações favoráveis" in cnt, f"{name}: overview counts")
+        if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-overview.png")
+        # As the client: longer payment term is favourable, warranty removal is a risk
+        pg.click("[data-testid=tab-changes]"); pg.wait_for_timeout(300)
+        txt = pg.inner_text("[data-testid=changes]")
+        ok("Favorável" in txt and "Risco alto" in txt, f"{name}: client perspective classification")
+        ok(pg.locator("[data-testid=finding-detail] mark").count() >= 1 and "Mudança objetiva" in txt and "interpretação por regras" in txt, f"{name}: finding shows highlighted text, objective change and rule-based impact")
+        if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-changes.png")
+        objective = pg.locator("[data-testid=finding-detail]").inner_text().split("Mudança objetiva")[1].split("\n")[1]
+        pg.select_option("[data-testid=perspective]", "supplier"); pg.wait_for_timeout(500)
+        txt2 = pg.inner_text("[data-testid=changes]")
+        ok("Risco alto" in txt2 and objective in txt2 and "fornecedor" in txt2.lower(), f"{name}: switching to supplier changes interpretation, not the objective change")
+        ok(db["ci_comparisons"][0]["side"] == "supplier" and not held, f"{name}: perspective saved without re-uploading or re-running AI")
+        pg.click("[data-testid=tab-overview]"); pg.wait_for_timeout(200)
+        ok(pg.locator("[data-testid=explain]").count() == 1, f"{name}: AI summary for the new perspective is offered, not invented")
+        pg.click("[data-testid=tab-risks]"); pg.wait_for_timeout(200)
+        ok("O que negociar" in pg.inner_text("[data-testid=risks]"), f"{name}: negotiation points")
+        pg.click("[data-testid=tab-obligations]"); pg.wait_for_timeout(300)
+        ok(pg.locator("[data-testid=obligations]").count() == 1, f"{name}: obligations tab")
+        if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-obligations.png")
+        pg.click("[data-testid=tab-documents]"); pg.wait_for_timeout(400)
+        ok(pg.locator("[data-testid=documents] [data-row]").count() >= 1, f"{name}: aligned clauses")
+        pg.fill("[data-testid=doc-search]", "zzzz-not-there"); pg.wait_for_timeout(200)
+        ok("Nenhuma cláusula" in pg.inner_text("[data-testid=documents]"), f"{name}: search filters clauses")
+        pg.fill("[data-testid=doc-search]", "")
+        if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-documents.png")
         if name == "mob":
-            ok(pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "mob: CI case has no horizontal overflow")
-            pg.screenshot(path=f"{SHOTS}/ci-case-mobile.png", full_page=True)
-        pg.goto(f"{BASE}/#/ci/{WS}/casos"); pg.wait_for_timeout(800)
-        ok(pg.locator("[data-testid=cases] li").count() == 1, f"{name}: case listed in Casos")
-        pg.goto(f"{BASE}/#/ci/{WS}/documentos"); pg.wait_for_timeout(800)
+            ok(pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "mob: CI analysis has no horizontal overflow")
+            pg.screenshot(path=f"{SHOTS}/ci-analysis-mobile.png", full_page=True)
+        with pg.expect_popup() as pop: pg.click("[data-testid=export-pdf]")
+        rep = pop.value; rep.wait_for_timeout(500); body = rep.inner_text("body")
+        ok("Resumo executivo" in body and "Obrigações e prazos" in body and "Fornecedor / Prestador" in body and "Não é aconselhamento jurídico" in body, f"{name}: PDF report (print view) with summary, perspective, obligations and disclaimer")
+        rep.close()
+        pg.click("[data-testid=open-ask]"); pg.wait_for_timeout(300)
+        ok("Pergunte sobre este contrato." in pg.inner_text("[data-testid=ask]") and pg.locator("[data-testid=suggestion]").count() == 5, f"{name}: Ask Forma with suggestions")
+        pg.fill("[data-testid=question]", "Qual o prazo de pagamento?"); pg.click("[data-testid=ask-send]"); pg.wait_for_timeout(900)
+        ok("p. 3" in pg.inner_text("[data-testid=thread]"), f"{name}: answer with source")
+        ok(db["ci_questions"][-1]["document_ids"] == [cmp["base_document_id"], cmp["revised_document_id"]], f"{name}: question scoped to the two documents")
+        pg.keyboard.press("Escape")
+        pg.goto(f"{BASE}/#/ci/{WS}/historico"); pg.wait_for_timeout(800)
+        ok(pg.locator("[data-testid=history-row]:visible").count() == 1 and "Fornecedor" in pg.inner_text("[data-testid=history]"), f"{name}: history lists the analysis with perspective")
+        if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-history.png")
+        pg.goto(f"{BASE}/#/ci/{WS}/contratos"); pg.wait_for_timeout(800)
+        ok(pg.locator("[data-testid=contract]").count() == 1 and "2 versões" in pg.inner_text("[data-testid=contracts]"), f"{name}: compared versions grouped as one contract")
         pg.click("text=Ver texto >> nth=0"); pg.wait_for_timeout(400)
-        ok("página 1" in pg.inner_text("[data-testid=docs]").lower(), f"{name}: extracted pages visible in Documentos")
+        ok(pg.locator("[data-testid=pages]").count() == 1, f"{name}: extracted pages visible in Meus contratos")
         if name == "mob":
             ok(pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "mob: no horizontal overflow")
             pg.screenshot(path=f"{SHOTS}/ci-ask-mobile.png", full_page=True)

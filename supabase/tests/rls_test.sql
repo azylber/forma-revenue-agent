@@ -300,8 +300,20 @@ select t_ok((select extraction_status = 'pending' and pages is null and uploaded
 select t_err($$insert into ci_pages (document_id, workspace_id, page, text, method) values ('f6000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 1, 'fake', 'claude_ocr')$$, 'users cannot write extracted text');
 select t_err($$insert into ci_questions (workspace_id, document_ids, question, answer, model) values ('aaaaaaaa-0000-0000-0000-000000000001', '{}', 'q?', 'fake', 'claude')$$, 'users cannot fabricate AI answers');
 select t_err($$update ci_documents set extraction_status = 'done' where id = 'f6000000-0000-0000-0000-000000000001'$$, 'users cannot mark documents as extracted');
+select t_err($$insert into ci_comparisons (workspace_id, base_document_id, revised_document_id, side, result) values ('aaaaaaaa-0000-0000-0000-000000000001', 'f6000000-0000-0000-0000-000000000001', 'f6000000-0000-0000-0000-000000000001', 'neutral', '{}')$$, 'users cannot write comparisons or AI analyses');
+reset role;
+insert into ci_documents (id, workspace_id, title, storage_path, mime, bytes, sha256, extraction_status, pages) values
+  ('f6000000-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000001', 'v2', 'aaaaaaaa-0000-0000-0000-000000000001/ci/b.pdf', 'application/pdf', 10, repeat('d', 64), 'done', 1);
+insert into ci_comparisons (id, workspace_id, base_document_id, revised_document_id, side, result, focus, concerns)
+  values ('f7000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'f6000000-0000-0000-0000-000000000001', 'f6000000-0000-0000-0000-000000000002', 'neutral', '{}', '{multas,prazos}', 'Verifique multas');
+select t_err($$insert into ci_comparisons (workspace_id, base_document_id, revised_document_id, side, result, focus) values ('aaaaaaaa-0000-0000-0000-000000000001', 'f6000000-0000-0000-0000-000000000001', 'f6000000-0000-0000-0000-000000000002', 'neutral', '{}', '{hack}')$$, 'only known focus topics are stored');
+set role authenticated;
+select t_as('11111111-0000-0000-0000-00000000000a');
+select t_ok((select side = 'neutral' and focus = '{multas,prazos}' from ci_comparisons where id = 'f7000000-0000-0000-0000-000000000001'), 'impartial perspective and focus topics are stored');
+update ci_comparisons set explanations = '{"supplier":{"explanation":"fake"}}', side = 'client' where id = 'f7000000-0000-0000-0000-000000000001';
+select t_ok((select explanations = '{}'::jsonb and side = 'neutral' from ci_comparisons where id = 'f7000000-0000-0000-0000-000000000001'), 'users cannot forge AI analyses or edit comparisons directly');
 update ci_documents set title = 'Contrato versão 1' where id = 'f6000000-0000-0000-0000-000000000001';
-select t_ok((select title from ci_documents) = 'Contrato versão 1', 'document title can be edited');
+select t_ok((select title from ci_documents where id = 'f6000000-0000-0000-0000-000000000001') = 'Contrato versão 1', 'document title can be edited');
 reset role;
 update organization_agents set status = 'suspended' where workspace_id = 'aaaaaaaa-0000-0000-0000-000000000001' and agent_id = 'contract-intelligence';
 set role authenticated;

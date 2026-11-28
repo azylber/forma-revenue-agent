@@ -1,0 +1,516 @@
+// Contract Intelligence — one analysis: overview, changes, risks & impacts, obligations & deadlines, documents,
+// Ask Forma and PDF export. Objective differences come from the stored deterministic comparison; the perspective only
+// changes the rule-based interpretation (recomputed here) and which AI summary is shown.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lang, tx } from "../../agents/client";
+import { compareDocs, findingsFor, formatOnly, obligations as findObligations, pagesText, parseDoc, parties as findParties, type Finding, type Obligation, type Pair, type Side } from "../../ci";
+import { Icon, type IconName } from "../icons";
+import { cx } from "../ui";
+import {
+  Alert, Badge, btnDark, btnGhost, btnLine, canWrite, Cited, ciBase, classify, clauseTitle, CMP_COLS, docLabel, Dots, effectLabel, EXPLAIN_KEY, fmtDate, FOCUS, Highlighted,
+  L, loadPages, PagesLoader, prioritise, sideInfo, SIDES, TONE, useDocs, type Cmp, type Doc, type Expl, type PageRow, type Qa,
+} from "./ci-shared";
+import type { AgentCtx } from "./shell";
+
+type Tab = "overview" | "changes" | "risks" | "obligations" | "documents";
+const contractName = (t?: string) => (t ?? "").replace(/[\s_-]*(?:v(?:ers[aã]o)?\s*\d+|revis(?:ad[ao]|ed)|original|final|escaneado|scan(?:ned)?)\b.*$/i, "").trim() || t || tx("Contrato", "Contract");
+
+export function AnalysisView({ c, id }: { c: AgentCtx; id: string }) {
+  const [cmp, setCmp] = useState<Cmp | null | undefined>(undefined);
+  const [docs] = useDocs(c);
+  const [pages, setPages] = useState<{ a: PageRow[]; b: PageRow[] } | null>(null);
+  const [side, setSideState] = useState<Side>("supplier");
+  const [tab, setTab] = useState<Tab>("overview");
+  const [open, setOpen] = useState<string | null>(null);
+  const [focusPair, setFocusPair] = useState<string | null>(null);
+  const [explaining, setExplaining] = useState(false);
+  const [explainErr, setExplainErr] = useState("");
+  const [askOpen, setAskOpen] = useState(false);
+  const load = useCallback(async () => {
+    const [row] = await c.client.select<Cmp>("ci_comparisons", `id=eq.${id}&select=${CMP_COLS}`);
+    if (row) { row.explanations = row.explanations ?? {}; row.focus = row.focus ?? []; if (row.explanation && !row.explanations[row.side]) row.explanations[row.side] = { explanation: row.explanation, citations: row.citations, model: row.model ?? "" }; }
+    setCmp(row ?? null);
+    if (row) setSideState(row.side);
+    return row;
+  }, [c.client, id]);
+  const explain = useCallback(async (s: Side) => {
+    setExplaining(true); setExplainErr("");
+    try {
+      const r = await c.client.post<{ explanations: Partial<Record<Side, Expl>> }>("/api/ci/compare", { comparisonId: id, side: s, explain: true, language: lang() });
+      setCmp((x) => x && { ...x, side: s, explanations: r.explanations });
+    } catch (e) { setExplainErr(e instanceof Error ? e.message : String(e)); }
+    finally { setExplaining(false); try { sessionStorage.removeItem(EXPLAIN_KEY(id)); } catch { /* ignore */ } }
+  }, [c.client, id]);
+  useEffect(() => {
+    load().then((row) => {
+      if (!row) return;
+      Promise.all([loadPages(c, row.base_document_id), loadPages(c, row.revised_document_id)]).then(([a, b]) => setPages({ a, b })).catch(() => setPages({ a: [], b: [] }));
+      let pending = false;
+      try { pending = sessionStorage.getItem(EXPLAIN_KEY(id)) === "1"; } catch { /* ignore */ }
+      if (pending && !row.explanations[row.side] && c.providers.ai) explain(row.side);
+    }).catch(() => setCmp(null));
+  }, [load, explain, c, id]);
+  const setSide = (s: Side) => {
+    setSideState(s);
+    c.client.post("/api/ci/compare", { comparisonId: id, side: s, explain: false, language: lang() }).catch(() => undefined);
+  };
+
+  const A = docs?.find((d) => d.id === cmp?.base_document_id) ?? null;
+  const B = docs?.find((d) => d.id === cmp?.revised_document_id) ?? null;
+  const fs = useMemo(() => (cmp ? prioritise(findingsFor(cmp.result.pairs, side, L()), cmp.focus) : []), [cmp, side]);
+  const full = useMemo(() => {
+    if (!pages || !pages.a.length || !pages.b.length) return null;
+    try { return compareDocs(pagesText(pages.a), pagesText(pages.b), { side, lang: L() }); } catch { return null; }
+  }, [pages, side]);
+  const obligations = useMemo(() => (pages?.b.length ? findObligations(parseDoc(pagesText(pages.b)), L()) : []), [pages]);
+  const partyList = useMemo(() => (pages?.b.length ? findParties(pagesText(pages.b)) : []), [pages]);
+
+  if (cmp === undefined) return <p className="py-24 text-center text-ink/55" role="status">{tx("Carregando análise…", "Loading analysis…")}</p>;
+  if (cmp === null) return <div className="px-6 py-20 text-center"><p className="serif text-[26px]">{tx("Análise não encontrada.", "Analysis not found.")}</p><a className="mt-4 inline-block underline" href={`${ciBase(c.ws)}/historico`}>{tx("Ver histórico", "See history")}</a></div>;
+
+  const R = cmp.result;
+  const total = R.stats.modified + R.stats.added + R.stats.removed;
+  const counts = {
+    risks: fs.filter((f) => f.effect === "unfavorable" && f.severity !== "low").length,
+    attention: fs.filter((f) => f.effect === "review").length,
+    favorable: fs.filter((f) => f.effect === "favorable").length,
+    high: fs.filter((f) => f.severity === "high").length,
+  };
+  const ocr = [A, B].some((d) => d?.extraction_method === "claude_ocr");
+  const limits: string[] = [
+    ...[...new Set(R.warnings)].map((w) => (/No numbered clauses/.test(w) ? tx("Não encontramos cláusulas numeradas em uma das versões: a comparação foi feita pelo texto completo e pode não alinhar cláusulas.", "No numbered clauses were found in one version: the texts were compared as a whole and clauses may not align.") : /Page numbers are not available/.test(w) ? tx("Arquivo de texto sem páginas: as referências usam o número da cláusula.", "Plain text without pages: references use clause numbers.") : w)),
+    ...(R.stats.uncertain ? [tx(`${R.stats.uncertain} cláusula(s) com pareamento incerto entre as versões. Confira na aba Documentos.`, `${R.stats.uncertain} clause(s) with uncertain alignment. Check them in Documents.`)] : []),
+    ...(ocr ? [tx("Pelo menos uma versão foi lida por IA (PDF escaneado ou com imagem). Erros de leitura podem aparecer como diferenças: confira os trechos importantes no original.", "At least one version was read by AI (scanned or image PDF). Reading errors can show up as differences: check important passages against the original.")] : []),
+  ];
+  const expl = cmp.explanations[side];
+  const name = contractName(A?.title ?? B?.title);
+  const jump = (f: Finding) => { setTab("changes"); setOpen(f.id); setTimeout(() => document.querySelector(`[data-finding="${f.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); };
+  const toSource = (f: Finding) => { setTab("documents"); setFocusPair(`${f.numA ?? "-"}>${f.numB ?? "-"}`); };
+  const tabs: [Tab, string, number | null][] = [["overview", tx("Visão geral", "Overview"), null], ["changes", tx("Alterações", "Changes"), fs.length], ["risks", tx("Riscos e impactos", "Risks & impacts"), side === "neutral" ? counts.high : counts.risks], ["obligations", tx("Obrigações e prazos", "Obligations & deadlines"), obligations.length || null], ["documents", tx("Documentos", "Documents"), null]];
+
+  return (
+    <div className="min-h-dvh" data-testid="ci-analysis">
+      {/* Header */}
+      <div className="border-b border-[#e4e1d6] px-5 pb-5 pt-5 sm:px-8">
+        <nav className="flex items-center gap-2 text-[13.5px] text-ink/55" aria-label="breadcrumb">
+          <a href={`${ciBase(c.ws)}/historico`} className="grid h-9 w-9 place-items-center rounded-lg hover:bg-black/[0.04]" aria-label={tx("Voltar ao histórico", "Back to history")}><Icon name="arrowLeft" size={17} /></a>
+          <a href={`${ciBase(c.ws)}/historico`} className="hover:text-ink">{tx("Análises", "Analyses")}</a><span>/</span><span className="truncate text-ink/75">{A?.title ?? "—"} × {B?.title ?? "—"}</span>
+        </nav>
+        <div className="mt-2 flex flex-wrap items-start gap-x-6 gap-y-3">
+          <div className="min-w-0 flex-1 basis-[300px]">
+            <h1 className="serif text-[28px] leading-[1.1] sm:text-[36px]" data-testid="analysis-title">{name} – {tx("Comparação de versões", "Version comparison")}</h1>
+            <p className="mt-1.5 text-[14px] text-ink/55">{tx("Comparação entre", "Comparison of")} {A?.title ?? "—"} {tx("e", "and")} {B?.title ?? "—"} · {tx("Analisado em", "Analysed on")} {fmtDate(cmp.created_at)}</p>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            {c.providers.ai && <button type="button" className={btnLine} onClick={() => setAskOpen(true)} data-testid="open-ask"><Icon name="chat" size={17} /> {tx("Perguntar", "Ask")}</button>}
+            <button type="button" className={cx(btnDark, "h-11")} onClick={() => exportPdf({ cmp, side, fs, A, B, name, obligations, limits, expl })} data-testid="export-pdf"><Icon name="download" size={17} /> {tx("Exportar PDF", "Export PDF")}</button>
+          </div>
+        </div>
+      </div>
+
+      <div className={cx("grid gap-5 px-4 py-5 sm:px-8 xl:grid-cols-[300px_minmax(0,1fr)]", askOpen && "2xl:grid-cols-[300px_minmax(0,1fr)_380px]")}>
+        {/* Overview panel */}
+        <aside className="h-fit space-y-4 xl:sticky xl:top-5" aria-label={tx("Resumo da análise", "Analysis summary")}>
+          <section className="rounded-[20px] border border-[#e4e1d6] bg-[#fbfaf6] p-4">
+            <label htmlFor="ci-side" className="flex items-center gap-1.5 text-[14px] font-semibold">{tx("Perspectiva da análise", "Analysis perspective")}</label>
+            <div className="relative mt-2">
+              <select id="ci-side" value={side} onChange={(e) => setSide(e.target.value as Side)} className="h-12 w-full appearance-none rounded-xl border border-[#d9d6cb] bg-white pl-3.5 pr-10 text-[15px] font-medium outline-none focus:border-[#6f8a52] focus:ring-4 focus:ring-[#a9bd86]/30" data-testid="perspective">
+                {SIDES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+              </select>
+              <Icon name="chevronDown" size={17} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-ink/50" />
+            </div>
+            <p className="mt-2 text-[12.5px] leading-snug text-ink/55">{tx("Mudar a perspectiva só muda a interpretação. As diferenças entre os documentos continuam as mesmas.", "Changing perspective only changes the interpretation. The differences between documents stay the same.")}</p>
+            {partyList.length > 0 && <ul className="mt-3 space-y-1 border-t border-[#ebe8df] pt-3 text-[13px]" data-testid="parties">{partyList.map((p) => <li key={p.role}><span className="text-ink/55">{p.role}:</span> <b className="font-medium">{p.name}</b>{side === p.side && <span className="ml-1 text-[#2f4a22]">· {tx("você", "you")}</span>}</li>)}</ul>}
+          </section>
+          <section className="rounded-[20px] border border-[#e4e1d6] bg-[#fbfaf6] p-4" data-testid="counts">
+            <p className="text-[14.5px] leading-snug text-ink/75">{total === 0 ? tx("Não encontramos diferenças de texto entre as versões.", "No textual differences between the versions.") : side === "neutral" ? tx(`Foram identificadas ${total} alterações; ${counts.high} de impacto alto.`, `${total} changes found; ${counts.high} with high impact.`) : tx(`Foram identificadas ${total} alterações, com ${counts.risks} ${counts.risks === 1 ? "risco relevante" : "riscos relevantes"} para ${side === "supplier" ? "o fornecedor" : "o cliente"}.`, `${total} changes found, with ${counts.risks} relevant risk${counts.risks === 1 ? "" : "s"} for the ${side}.`)}</p>
+            <ul className="mt-3 divide-y divide-[#ebe8df] text-[14px]">
+              {([["file", tx("Alterações totais", "Total changes"), total, ""], ...(side === "neutral" ? [["alert", tx("Impacto alto", "High impact"), counts.high, "text-[#86600f]"]] : [["alert", tx("Riscos relevantes", "Relevant risks"), counts.risks, "text-[#9a3a26]"], ["info", tx("Pontos de atenção", "Attention points"), counts.attention, "text-[#86600f]"], ["checkCircle", tx("Alterações favoráveis", "Favourable changes"), counts.favorable, "text-[#2f4a22]"]])] as [IconName, string, number, string][]).map(([ic, l, n, cls]) => (
+                <li key={l} className="flex items-center gap-3 py-2.5"><Icon name={ic} size={18} className={cx("shrink-0", cls || "text-ink/55")} /><span className="flex-1">{l}</span><b className="font-semibold tabular-nums">{n}</b></li>
+              ))}
+            </ul>
+            <p className="mt-2 text-[12px] text-ink/45">{tx("Classificação por regras a partir das diferenças encontradas.", "Rule-based classification of the differences found.")}</p>
+          </section>
+          <section className="hidden rounded-[20px] border border-[#e4e1d6] bg-[#fbfaf6] p-4 xl:block">
+            <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink/50">{tx("Documentos analisados", "Documents analysed")}</p>
+            <ul className="mt-2 space-y-2 text-[13.5px]">{[[A, tx("Original", "Original")], [B, tx("Revisada", "Revised")]].map(([d, l]) => <li key={l as string}><span className="text-ink/55">{l as string}:</span> <b className="font-medium">{(d as Doc | null)?.title ?? "—"}</b><small className="block text-[12.5px] text-ink/50">{docLabel(d as Doc | null)}</small></li>)}</ul>
+          </section>
+        </aside>
+
+        {/* Main */}
+        <section className="min-w-0" aria-label={tx("Resultado", "Result")}>
+          <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+            <div className="inline-flex min-w-max gap-1 rounded-2xl border border-[#e4e1d6] bg-[#fbfaf6] p-1" role="tablist">
+              {tabs.map(([t, l, n]) => (
+                <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} data-testid={`tab-${t}`}
+                  className={cx("flex h-11 items-center gap-1.5 rounded-xl px-4 text-[14.5px] transition-colors", tab === t ? "bg-[#e4e9d8] font-medium text-[#1f2c1b]" : "text-ink/65 hover:text-ink")}>{l}{n !== null && <span className={cx("rounded-full px-1.5 text-[12px]", tab === t ? "bg-white/70" : "bg-[#eceae2]")}>{n}</span>}</button>
+              ))}
+            </div>
+          </div>
+          <div className="mt-5">
+            {tab === "overview" && <Overview c={c} cmp={cmp} side={side} fs={fs} expl={expl} explaining={explaining} explainErr={explainErr} onExplain={() => explain(side)} limits={limits} onJump={jump} />}
+            {tab === "changes" && <Changes cmp={cmp} side={side} fs={fs} open={open} setOpen={setOpen} onSource={toSource} />}
+            {tab === "risks" && <Risks side={side} fs={fs} onJump={jump} />}
+            {tab === "obligations" && <Obligations list={obligations} loading={!pages} />}
+            {tab === "documents" && <DocumentsCompare stored={R.pairs} full={full?.pairs as Pair[] | undefined} fs={fs} pages={pages} focusPair={focusPair} names={[A?.title ?? tx("Original", "Original"), B?.title ?? tx("Revisada", "Revised")]} />}
+          </div>
+        </section>
+
+        {askOpen && <AskForma c={c} cmp={cmp} onClose={() => setAskOpen(false)} />}
+      </div>
+    </div>
+  );
+}
+
+// ───────────── Visão geral ─────────────
+function Overview({ c, cmp, side, fs, expl, explaining, explainErr, onExplain, limits, onJump }: { c: AgentCtx; cmp: Cmp; side: Side; fs: Finding[]; expl?: Expl; explaining: boolean; explainErr: string; onExplain: () => void; limits: string[]; onJump: (f: Finding) => void }) {
+  const focusLabels = FOCUS.filter((f) => cmp.focus.includes(f.id)).map((f) => f.label);
+  return (
+    <div className="space-y-5" data-testid="overview">
+      {(focusLabels.length > 0 || cmp.concerns) && <p className="rounded-2xl bg-[#eef1e6] px-4 py-3 text-[14px] text-[#2f4a22]"><b className="font-semibold">{tx("Você pediu atenção a:", "You asked to focus on:")}</b> {[focusLabels.join(", "), cmp.concerns ? `“${cmp.concerns}”` : ""].filter(Boolean).join(" · ")}</p>}
+      <section className="rounded-[22px] border border-[#e4e1d6] bg-white p-5 sm:p-6" data-testid="summary">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="serif text-[22px] font-semibold">{tx("Resumo executivo", "Executive summary")}</h2>
+          <span className="rounded-full bg-[#eceae2] px-2 py-0.5 text-[12px] text-ink/60">{tx("IA com fontes", "AI with sources")} · {sideInfo(side).label}</span>
+        </div>
+        <div className="mt-3">
+          {expl ? <Cited text={expl.explanation} citations={expl.citations} model={expl.model} />
+            : explaining ? <div className="flex items-center gap-4" data-testid="explain-progress"><PagesLoader /><p className="text-[14.5px] text-ink/65">{tx("Avaliando riscos e impactos com IA", "Assessing risks and impacts with AI")}<Dots /><small className="block text-[12.5px] text-ink/50">{tx("A IA lê as cláusulas alteradas e cita as páginas. Costuma levar de 10 a 40 segundos.", "AI reads the changed clauses and cites pages. Usually 10 to 40 seconds.")}</small></p></div>
+            : c.providers.ai ? <div><p className="text-[14.5px] text-ink/60">{tx(`Ainda não há resumo da IA para a perspectiva “${sideInfo(side).label}”.`, `There's no AI summary yet for the “${sideInfo(side).label}” perspective.`)}</p>{explainErr && <div className="mt-3"><Alert>{explainErr}</Alert></div>}{canWrite(c) && <button type="button" className={cx(btnLine, "mt-3")} onClick={onExplain} data-testid="explain"><Icon name="sparkle" size={16} /> {tx("Gerar resumo com IA", "Generate AI summary")}</button>}</div>
+            : <p className="text-[14.5px] text-ink/60">{tx("IA não configurada neste ambiente. Abaixo, os pontos encontrados pelas regras.", "AI isn't configured here. Below, the points found by the rules.")}</p>}
+        </div>
+      </section>
+      {limits.length > 0 && <section className="space-y-2" data-testid="limits"><h3 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink/50">{tx("Limitações desta análise", "Limitations of this analysis")}</h3>{limits.map((l) => <Alert key={l} tone="warn">{l}</Alert>)}</section>}
+      <section>
+        <h2 className="serif text-[22px] font-semibold">{tx("Principais conclusões", "Key findings")}</h2>
+        <p className="mt-1 text-[13px] text-ink/50">{tx("Por regras, a partir das diferenças encontradas. Toque para ver o detalhe e a fonte.", "Rule-based, from the differences found. Tap for detail and source.")}</p>
+        {fs.length === 0 ? <p className="mt-3 rounded-2xl border border-dashed border-[#d9d6cb] px-5 py-8 text-center text-[14.5px] text-ink/60">{tx("Nenhuma mudança relevante encontrada pelas regras.", "No relevant change found by the rules.")}</p> : (
+          <ul className="mt-3 divide-y divide-[#ebe8df] overflow-hidden rounded-[20px] border border-[#e4e1d6] bg-white">
+            {fs.slice(0, 5).map((f) => (
+              <li key={f.id}><button type="button" onClick={() => onJump(f)} className="flex w-full items-start gap-3 px-4 py-3.5 text-left hover:bg-[#faf9f5] sm:px-5">
+                <span className="min-w-0 flex-1"><b className="block text-[15px] font-medium">{f.title}</b><small className="mt-0.5 block text-[13.5px] leading-snug text-ink/60">{f.what}</small></span>
+                <Badge f={f} side={side} />
+              </button></li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+// ───────────── Alterações ─────────────
+const pairOf = (pairs: Pair[], f: Finding) => pairs.find((p) => (p.a?.num ?? null) === (f.numA ?? null) && (p.b?.num ?? null) === (f.numB ?? null));
+
+function Changes({ cmp, side, fs, open, setOpen, onSource }: { cmp: Cmp; side: Side; fs: Finding[]; open: string | null; setOpen: (id: string | null) => void; onSource: (f: Finding) => void }) {
+  const [filter, setFilter] = useState("all");
+  const [cat, setCat] = useState("");
+  const tone = (f: Finding) => classify(f, side).tone;
+  const opts: [string, string][] = side === "neutral"
+    ? [["all", tx("Todos", "All")], ["high", tx("Impacto alto", "High impact")], ["medium", tx("Impacto médio", "Medium impact")], ["low", tx("Impacto baixo", "Low impact")]]
+    : [["all", tx("Todos", "All")], ["bad", tx("Risco alto", "High risk")], ["warn", tx("Risco médio", "Medium risk")], ["note", tx("Atenção", "Attention")], ["good", tx("Favorável", "Favourable")]];
+  const match = (f: Finding, k: string) => k === "all" || (side === "neutral" ? f.severity === k : tone(f) === k);
+  const cats = [...new Set(fs.map((f) => f.category).filter(Boolean))] as string[];
+  const shown = fs.filter((f) => match(f, filter) && (!cat || f.category === cat));
+  useEffect(() => { if (open === null && fs[0]) setOpen(fs[0].id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div data-testid="changes">
+      <div className="flex flex-wrap items-center gap-2">
+        {opts.map(([k, l]) => { const n = fs.filter((f) => match(f, k)).length; return <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className={cx("h-10 rounded-full border px-3.5 text-[13.5px]", filter === k ? "border-[#8ea46d] bg-[#e4e9d8] font-medium" : "border-[#dedbd0] bg-white text-ink/70")} data-testid={`filter-${k}`}>{l} ({n})</button>; })}
+        {cats.length > 1 && <select aria-label={tx("Categoria", "Category")} value={cat} onChange={(e) => setCat(e.target.value)} className="h-10 rounded-full border border-[#dedbd0] bg-white px-3 text-[13.5px]"><option value="">{tx("Todas as categorias", "All categories")}</option>{cats.map((x) => <option key={x}>{x}</option>)}</select>}
+      </div>
+      <p className="mt-3 text-[12.5px] text-ink/50">{tx("As diferenças vêm da comparação de texto. Impacto, classificação e ponto de negociação são interpretação por regras.", "Differences come from the text comparison. Impact, classification and negotiation points are rule-based interpretation.")}</p>
+      <ol className="mt-3 space-y-3">
+        {shown.map((f, i) => {
+          const p = pairOf(cmp.result.pairs, f);
+          const isOpen = open === f.id;
+          const t = classify(f, side).tone;
+          return (
+            <li key={f.id} data-finding={f.id} className="scroll-mt-4 overflow-hidden rounded-[20px] border border-[#e4e1d6] bg-white" data-testid="finding">
+              <button type="button" onClick={() => setOpen(isOpen ? null : f.id)} aria-expanded={isOpen} className="flex w-full items-center gap-3 px-4 py-3.5 text-left sm:px-5">
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-[#e4e1d6] text-[13px] font-medium text-ink/60">{i + 1}</span>
+                <span className="min-w-0 flex-1"><b className="serif block text-[17px] font-semibold leading-snug">{clauseTitle(f)}</b><small className="block truncate text-[13px] text-ink/55">{f.title}</small></span>
+                <Badge f={f} side={side} />
+                <Icon name="chevronDown" size={18} className={cx("shrink-0 text-ink/45 transition-transform", isOpen && "rotate-180")} />
+              </button>
+              {isOpen && (
+                <div className="anim-rise space-y-3 border-t border-[#ebe8df] px-4 pb-5 pt-4 sm:px-5" data-testid="finding-detail">
+                  {p && (
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {(["a", "b"] as const).map((w) => { const cl = w === "a" ? p.a : p.b; return (
+                        <div key={w} className={cx("rounded-2xl border p-4", w === "a" ? "border-[#ebe8df] bg-[#faf9f5]" : "border-[#dfe6d2] bg-[#f7f9f2]")}>
+                          <p className="text-[12.5px] font-medium text-ink/55">{w === "a" ? tx("Versão original", "Original version") : tx("Versão revisada", "Revised version")}{cl ? ` · §${cl.num}${cl.page ? ` · p. ${cl.page}` : ""}` : ""}</p>
+                          <p className="mt-1.5 text-[14.5px] leading-relaxed">{!cl ? <span className="italic text-ink/50">{w === "a" ? tx("Não existia na versão original.", "Not in the original version.") : tx("Removida na versão revisada.", "Removed in the revised version.")}</span> : p.ops ? <Highlighted ops={p.ops} which={w} /> : <mark className={cx("rounded px-0.5", w === "a" ? "bg-[#f6dad3]" : "bg-[#dfe9cc]")}>{cl.text}</mark>}</p>
+                        </div>); })}
+                    </div>
+                  )}
+                  <div className={cx("rounded-2xl p-4", t === "bad" ? "bg-[#fbeeea]" : t === "good" ? "bg-[#eff4e6]" : "bg-[#fbf5e8]")}>
+                    <p className="flex flex-wrap items-center gap-2"><b className="serif text-[16px] font-semibold">{sideInfo(side).impact}</b>{side !== "neutral" && <span className={cx("rounded-full px-2 py-0.5 text-[12px] font-medium", TONE[t])}>{effectLabel(f.effect)}</span>}<span className="text-[12px] text-ink/45">{tx("interpretação por regras", "rule-based interpretation")}</span></p>
+                    <p className="mt-1 text-[14.5px] leading-relaxed">{f.impact}</p>
+                  </div>
+                  <dl className="grid gap-3 text-[14px] sm:grid-cols-[1fr_auto]">
+                    <div><dt className="text-[12.5px] font-medium text-ink/55">{tx("Mudança objetiva", "Objective change")}</dt><dd className="mt-0.5">{f.what}</dd></div>
+                    {f.category && <div><dt className="text-[12.5px] font-medium text-ink/55">{tx("Classificação", "Category")}</dt><dd className="mt-1"><span className="rounded-full bg-[#eceae2] px-2.5 py-1 text-[12.5px]">{f.category}</span></dd></div>}
+                  </dl>
+                  {f.negotiate && <div className="rounded-2xl border border-[#e4e1d6] p-4"><p className="text-[12.5px] font-medium text-ink/55">{tx("Ponto para revisar ou negociar", "Point to review or negotiate")}</p><p className="mt-0.5 text-[14.5px]">{f.negotiate}</p></div>}
+                  <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                    <span className="text-ink/55">{tx("Fonte:", "Source:")}</span>
+                    {[f.refA, f.refB].filter(Boolean).map((r) => <button key={r} type="button" onClick={() => onSource(f)} className="rounded-full border border-[#dedbd0] bg-white px-3 py-1.5 text-[13px] hover:border-[#9fb382]" data-testid="source-ref">{r}</button>)}
+                  </div>
+                </div>
+              )}
+            </li>
+          );
+        })}
+        {!shown.length && <li className="rounded-2xl border border-dashed border-[#d9d6cb] px-5 py-8 text-center text-[14.5px] text-ink/60">{tx("Nada neste filtro.", "Nothing in this filter.")}</li>}
+      </ol>
+    </div>
+  );
+}
+
+// ───────────── Riscos e impactos ─────────────
+function Risks({ side, fs, onJump }: { side: Side; fs: Finding[]; onJump: (f: Finding) => void }) {
+  const groups: [string, IconName, string, Finding[]][] = side === "neutral"
+    ? [[tx("Impacto alto", "High impact"), "alert", "text-[#86600f]", fs.filter((f) => f.severity === "high")], [tx("Impacto médio", "Medium impact"), "info", "text-[#86600f]", fs.filter((f) => f.severity === "medium")], [tx("Impacto baixo", "Low impact"), "info", "text-ink/50", fs.filter((f) => f.severity === "low")]]
+    : [[tx("Riscos e alterações desfavoráveis", "Risks and unfavourable changes"), "alert", "text-[#9a3a26]", fs.filter((f) => f.effect === "unfavorable")], [tx("Pontos de atenção", "Points needing attention"), "info", "text-[#86600f]", fs.filter((f) => f.effect === "review")], [tx("Alterações favoráveis", "Favourable changes"), "checkCircle", "text-[#2f4a22]", fs.filter((f) => f.effect === "favorable")]];
+  return (
+    <div className="space-y-6" data-testid="risks">
+      <p className="text-[13px] text-ink/50">{tx(`Interpretação por regras para: ${sideInfo(side).label}. Não é aconselhamento jurídico e não indica se o contrato é seguro para assinar.`, `Rule-based interpretation for: ${sideInfo(side).label}. Not legal advice and not an indication that the contract is safe to sign.`)}</p>
+      {groups.map(([title, ic, cls, list]) => (
+        <section key={title}>
+          <h2 className="flex items-center gap-2 text-[17px] font-semibold"><Icon name={ic} size={19} className={cls} /> {title} <span className="text-ink/45">({list.length})</span></h2>
+          {list.length ? (
+            <ul className="mt-3 divide-y divide-[#ebe8df] overflow-hidden rounded-[20px] border border-[#e4e1d6] bg-white">
+              {list.map((f) => (
+                <li key={f.id} className="px-4 py-4 sm:px-5">
+                  <div className="flex items-start gap-3"><button type="button" onClick={() => onJump(f)} className="min-w-0 flex-1 text-left"><b className="block text-[15.5px] font-medium hover:underline">{clauseTitle(f)} · {f.title}</b></button><Badge f={f} side={side} /></div>
+                  <p className="mt-1 text-[14px] leading-relaxed text-ink/75">{f.impact}</p>
+                  {f.negotiate && <p className="mt-2 text-[13.5px] text-ink/65"><b className="font-medium text-ink/80">{tx("O que negociar:", "What to negotiate:")}</b> {f.negotiate}</p>}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="mt-2 text-[14px] text-ink/50">{tx("Nenhum item.", "None.")}</p>}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+// ───────────── Obrigações e prazos ─────────────
+function Obligations({ list, loading }: { list: Obligation[]; loading: boolean }) {
+  const [who, setWho] = useState("");
+  const partiesList = [...new Set(list.map((o) => o.party ?? tx("Não especificada", "Not specified")))];
+  const shown = list.filter((o) => !who || (o.party ?? tx("Não especificada", "Not specified")) === who);
+  const ref = (o: Obligation) => `§${o.num}${o.page ? ` · p. ${o.page}` : ""}`;
+  if (loading) return <p className="py-10 text-center text-ink/55">{tx("Carregando…", "Loading…")}</p>;
+  return (
+    <div data-testid="obligations">
+      <p className="text-[13.5px] text-ink/60">{tx("Obrigações e prazos escritos na versão revisada, extraídos por regras. Só listamos o prazo quando ele está no texto; nenhuma data é calculada.", "Obligations and deadlines written in the revised version, extracted by rules. A deadline is listed only when the text states it; no date is calculated.")}</p>
+      {partiesList.length > 1 && <div className="mt-3 flex flex-wrap gap-2">{["", ...partiesList].map((p) => <button key={p || "all"} type="button" aria-pressed={who === p} onClick={() => setWho(p)} className={cx("h-10 rounded-full border px-3.5 text-[13.5px]", who === p ? "border-[#8ea46d] bg-[#e4e9d8] font-medium" : "border-[#dedbd0] bg-white text-ink/70")}>{p || tx("Todas as partes", "All parties")}</button>)}</div>}
+      {!shown.length ? <p className="mt-4 rounded-2xl border border-dashed border-[#d9d6cb] px-5 py-8 text-center text-[14.5px] text-ink/60">{tx("Não encontramos obrigações ou prazos escritos de forma reconhecível.", "No recognisable obligations or deadlines found.")}</p> : (
+        <>
+          <div className="mt-4 hidden overflow-hidden rounded-[20px] border border-[#e4e1d6] bg-white md:block">
+            <table className="w-full text-left text-[14px]">
+              <thead className="bg-[#faf9f5] text-[12.5px] text-ink/55"><tr>{[tx("Obrigação", "Obligation"), tx("Parte responsável", "Responsible party"), tx("Prazo", "Deadline"), tx("Condição ou consequência", "Condition or consequence"), tx("Referência", "Reference")].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
+              <tbody className="divide-y divide-[#ebe8df]">{shown.map((o) => (
+                <tr key={o.id} className="align-top">
+                  <td className="px-4 py-3 leading-snug">{o.text}<small className="mt-1 block text-[12px] text-ink/45">{o.category}</small></td>
+                  <td className="px-4 py-3">{o.party ?? <span className="text-ink/45">{tx("Não especificada", "Not specified")}</span>}</td>
+                  <td className="px-4 py-3">{o.deadline ? <>{o.deadline}{o.explicitDate && <small className="block text-[12px] text-[#2f4a22]">{tx("data escrita no contrato", "date written in the contract")}</small>}</> : <span className="text-ink/45">{tx("Não especificado", "Not specified")}</span>}</td>
+                  <td className="px-4 py-3">{o.condition ?? <span className="text-ink/45">—</span>}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-ink/70">{ref(o)}</td>
+                </tr>))}</tbody>
+            </table>
+          </div>
+          <ul className="mt-4 space-y-3 md:hidden">{shown.map((o) => (
+            <li key={o.id} className="rounded-[18px] border border-[#e4e1d6] bg-white p-4 text-[14px]">
+              <p className="leading-snug">{o.text}</p>
+              <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-[13px]">
+                <div><dt className="text-ink/50">{tx("Parte", "Party")}</dt><dd>{o.party ?? "—"}</dd></div>
+                <div><dt className="text-ink/50">{tx("Prazo", "Deadline")}</dt><dd>{o.deadline ?? tx("Não especificado", "Not specified")}</dd></div>
+                {o.condition && <div className="col-span-2"><dt className="text-ink/50">{tx("Condição ou consequência", "Condition or consequence")}</dt><dd>{o.condition}</dd></div>}
+                <div className="col-span-2"><dt className="text-ink/50">{tx("Referência", "Reference")}</dt><dd>{ref(o)} · {o.category}</dd></div>
+              </dl>
+            </li>))}</ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ───────────── Documentos: detailed comparison ─────────────
+type Kind = "all" | "changed" | "modified" | "added" | "removed" | "moved" | "format" | "uncertain";
+const kindOf = (p: Pair): Exclude<Kind, "all" | "changed">[] => {
+  const k: Exclude<Kind, "all" | "changed">[] = [];
+  if (p.kind === "added") k.push("added"); if (p.kind === "removed") k.push("removed");
+  if (p.kind === "modified" || p.kind === "moved-modified") k.push(formatOnly(p) ? "format" : "modified");
+  if (p.kind === "moved" || p.kind === "moved-modified") k.push("moved");
+  if (p.uncertain) k.push("uncertain");
+  return k;
+};
+const KIND_LABEL: Record<string, string> = { modified: tx("Modificada", "Modified"), added: tx("Incluída", "Added"), removed: tx("Removida", "Removed"), moved: tx("Renumerada", "Renumbered"), format: tx("Só formatação", "Formatting only"), uncertain: tx("Pareamento incerto", "Uncertain alignment") };
+
+function DocumentsCompare({ stored, full, fs, pages, focusPair, names }: { stored: Pair[]; full?: Pair[]; fs: Finding[]; pages: { a: PageRow[]; b: PageRow[] } | null; focusPair: string | null; names: [string, string] }) {
+  const [view, setView] = useState<"clauses" | "full">("clauses");
+  const [q, setQ] = useState("");
+  const [kind, setKind] = useState<Kind>("changed");
+  const [impact, setImpact] = useState("");
+  const [cur, setCur] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const pairs = full ?? stored;
+  const key = (p: Pair) => `${p.a?.num ?? "-"}>${p.b?.num ?? "-"}`;
+  const findingFor = (p: Pair) => fs.find((f) => `${f.numA ?? "-"}>${f.numB ?? "-"}` === key(p));
+  const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const shown = pairs.filter((p) => {
+    const ks = kindOf(p);
+    if (kind === "changed" && !ks.length) return false;
+    if (kind !== "all" && kind !== "changed" && !ks.includes(kind)) return false;
+    if (impact && !(impact === "finding" ? findingFor(p) : findingFor(p)?.category === impact)) return false;
+    if (q.trim() && !norm(`${p.a?.text ?? ""} ${p.b?.text ?? ""} ${p.a?.heading ?? ""} ${p.b?.heading ?? ""}`).includes(norm(q.trim()))) return false;
+    return true;
+  });
+  const changedIdx = shown.map((p, i) => (kindOf(p).length ? i : -1)).filter((i) => i >= 0);
+  const goTo = (n: number) => {
+    if (!changedIdx.length) return;
+    const i = (n + changedIdx.length) % changedIdx.length; setCur(i);
+    box.current?.querySelector(`[data-row="${changedIdx[i]}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  useEffect(() => {
+    if (!focusPair) return;
+    setView("clauses"); setKind("all"); setQ("");
+    setTimeout(() => box.current?.querySelector(`[data-key="${CSS.escape(focusPair)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 120);
+  }, [focusPair]);
+  const cats = [...new Set(fs.map((f) => f.category).filter(Boolean))] as string[];
+  return (
+    <div data-testid="documents">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex rounded-xl border border-[#e4e1d6] bg-[#fbfaf6] p-1" role="tablist">{([["clauses", tx("Cláusulas alinhadas", "Aligned clauses")], ["full", tx("Documento completo", "Full document")]] as const).map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} type="button" onClick={() => setView(v)} className={cx("h-10 rounded-lg px-3.5 text-[14px]", view === v ? "bg-[#e4e9d8] font-medium" : "text-ink/65")} data-testid={`view-${v}`}>{l}</button>)}</div>
+        {view === "clauses" && (
+          <>
+            <label className="relative min-w-[180px] flex-1"><span className="sr-only">{tx("Buscar no texto", "Search text")}</span><Icon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/45" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Buscar no texto", "Search text")} className="h-11 w-full rounded-xl border border-[#dedbd0] bg-white pl-9 pr-3 text-[15px] outline-none focus:border-[#6f8a52]" data-testid="doc-search" /></label>
+            <select aria-label={tx("Tipo de mudança", "Change type")} value={kind} onChange={(e) => setKind(e.target.value as Kind)} className="h-11 rounded-xl border border-[#dedbd0] bg-white px-3 text-[14px]" data-testid="doc-kind">
+              <option value="changed">{tx("Só cláusulas com mudança", "Changed clauses only")}</option><option value="all">{tx("Todas as cláusulas", "All clauses")}</option>
+              {Object.entries(KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+            {cats.length > 0 && <select aria-label={tx("Impacto ou categoria", "Impact or category")} value={impact} onChange={(e) => setImpact(e.target.value)} className="h-11 rounded-xl border border-[#dedbd0] bg-white px-3 text-[14px]"><option value="">{tx("Qualquer impacto", "Any impact")}</option><option value="finding">{tx("Com achado relevante", "With a relevant finding")}</option>{cats.map((x) => <option key={x} value={x}>{x}</option>)}</select>}
+            <div className="flex items-center gap-1"><button type="button" className={btnGhost} onClick={() => goTo(cur - 1)} disabled={!changedIdx.length} aria-label={tx("Mudança anterior", "Previous change")}><Icon name="arrowUp" size={16} /></button><span className="min-w-[56px] text-center text-[13px] tabular-nums text-ink/60">{changedIdx.length ? `${Math.min(cur + 1, changedIdx.length)}/${changedIdx.length}` : "0/0"}</span><button type="button" className={btnGhost} onClick={() => goTo(cur + 1)} disabled={!changedIdx.length} aria-label={tx("Próxima mudança", "Next change")} data-testid="next-change"><Icon name="arrowUp" size={16} className="rotate-180" /></button></div>
+          </>
+        )}
+      </div>
+      <p className="mt-2 text-[12.5px] text-ink/50">{tx("Comparação de texto por regras: marcado em vermelho o que saiu, em verde o que entrou. Interpretações ficam nas outras abas.", "Rule-based text comparison: red is removed, green is added. Interpretations live in the other tabs.")}{!full && pages && ` ${tx("Mostrando só as cláusulas alteradas salvas na análise.", "Showing only the changed clauses saved with the analysis.")}`}</p>
+      <div ref={box} className="mt-3 overflow-hidden rounded-[20px] border border-[#e4e1d6] bg-[#fdfcf9]">
+        <div className="hidden grid-cols-2 border-b border-[#e4e1d6] text-[13.5px] font-medium md:grid">{names.map((n, i) => <div key={i} className={cx("truncate px-5 py-3", i === 1 && "border-l border-[#e4e1d6]")}>{n}</div>)}</div>
+        {view === "full" ? (
+          <div className="grid md:grid-cols-2">{([pages?.a ?? [], pages?.b ?? []] as PageRow[][]).map((ps, i) => (
+            <div key={i} className={cx("px-5 py-5", i === 1 && "border-t border-[#ebe8df] md:border-l md:border-t-0")}>
+              <p className="mb-2 text-[11.5px] font-semibold uppercase tracking-[0.08em] text-ink/40 md:hidden">{names[i]}</p>
+              {ps.map((p) => <div key={p.page} className="mb-5"><p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-ink/40">{tx("Página", "Page")} {p.page}</p><p className="mt-1 whitespace-pre-wrap text-[14.5px] leading-[1.7]">{p.text}</p></div>)}
+              {!ps.length && <p className="text-ink/50">—</p>}
+            </div>))}</div>
+        ) : !shown.length ? <p className="px-6 py-12 text-center text-[14.5px] text-ink/55">{tx("Nenhuma cláusula neste filtro.", "No clause in this filter.")}</p> : (
+          <div className="divide-y divide-[#ebe8df]">
+            {shown.map((p, i) => {
+              const ks = kindOf(p), f = findingFor(p);
+              const head = (p.b ?? p.a)!;
+              return (
+                <div key={key(p) + i} data-row={i} data-key={key(p)} className={cx("scroll-mt-24", focusPair === key(p) && "bg-[#f3f6ec]")}>
+                  <div className="flex flex-wrap items-center gap-1.5 px-5 pt-3.5">
+                    <b className="mr-1 text-[14px] font-semibold">{head.heading ? `${head.num} – ${head.heading}` : `${tx("Cláusula", "Clause")} ${head.num}`}</b>
+                    {ks.map((k) => <span key={k} className={cx("rounded-full px-2 py-0.5 text-[11.5px] font-medium", k === "added" ? "bg-[#e3ecd4] text-[#2f4a22]" : k === "removed" ? "bg-[#f8e3de] text-[#9a3a26]" : k === "uncertain" ? "bg-[#f8ecd5] text-[#86600f]" : "bg-[#eceae2] text-ink/65")}>{KIND_LABEL[k]}</span>)}
+                    {f && <span className="rounded-full border border-[#dedbd0] px-2 py-0.5 text-[11.5px] text-ink/65">{f.title}</span>}
+                  </div>
+                  <div className="grid gap-3 px-5 pb-4 pt-2 md:grid-cols-2 md:gap-0 md:px-0">
+                    {(["a", "b"] as const).map((w) => { const cl = w === "a" ? p.a : p.b; return (
+                      <div key={w} className={cx("md:px-5", w === "b" && "md:border-l md:border-[#ebe8df]")}>
+                        <span className="mb-1 block text-[11.5px] font-semibold uppercase tracking-[0.08em] text-ink/40 md:hidden">{w === "a" ? tx("Original", "Original") : tx("Revisada", "Revised")}</span>
+                        {cl ? <p className="text-[14.5px] leading-[1.7]"><span className="mr-1 font-semibold">{cl.num}.</span>{p.ops && (p.kind === "modified" || p.kind === "moved-modified") ? <Highlighted ops={p.ops} which={w} /> : p.kind === "added" || p.kind === "removed" ? <mark className={cx("rounded px-0.5", w === "a" ? "bg-[#f6dad3]" : "bg-[#dfe9cc]")}>{cl.text}</mark> : cl.text}<small className="ml-1 text-[12px] text-ink/40">{cl.page ? `p. ${cl.page}` : ""}</small></p>
+                          : <p className="flex min-h-[48px] items-center gap-2 rounded-xl border border-dashed border-[#dcd8cc] bg-[repeating-linear-gradient(135deg,#f4f2ec_0_8px,#faf9f5_8px_16px)] px-3 text-[13px] text-ink/50">{w === "b" ? <><Icon name="minusCircle" size={15} /> {tx("Cláusula removida", "Clause removed")}</> : <><Icon name="plus" size={15} /> {tx("Não existia", "Not present")}</>}</p>}
+                      </div>); })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ───────────── Pergunte à Forma ─────────────
+function AskForma({ c, cmp, onClose }: { c: AgentCtx; cmp: Cmp; onClose: () => void }) {
+  const [qa, setQa] = useState<Qa[]>([]);
+  const [pending, setPending] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [err, setErr] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  const load = useCallback(async () => setQa(await c.client.select<Qa>("ci_questions", `document_ids=cs.{${cmp.base_document_id},${cmp.revised_document_id}}&select=id,question,answer,citations,model,created_at,document_ids&order=created_at.asc&limit=50`)), [c.client, cmp]);
+  useEffect(() => { load().catch(() => undefined); }, [load]);
+  useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [onClose]);
+  const down = () => setTimeout(() => list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" }), 60);
+  const ask = async (question: string) => {
+    const q = question.trim();
+    if (q.length < 2 || pending) return;
+    setPending(q); setDraft(""); setErr(""); down();
+    try { await c.client.post("/api/ci/ask", { documentIds: [cmp.base_document_id, cmp.revised_document_id], question: q, language: lang() }); await load(); }
+    catch (e) { setDraft(q); setErr(e instanceof Error ? e.message : String(e)); }
+    finally { setPending(null); down(); }
+  };
+  const sugg = [tx("O que mudou nas condições de pagamento?", "What changed in the payment terms?"), tx("Quais são os maiores riscos para minha empresa?", "What are the biggest risks for my company?"), tx("Existem novas multas ou penalidades?", "Are there new penalties?"), tx("O que eu deveria negociar?", "What should I negotiate?"), tx("Quais obrigações preciso cumprir?", "Which obligations must I meet?")];
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/25 2xl:static 2xl:z-auto 2xl:block 2xl:bg-transparent" role="dialog" aria-modal="true" aria-labelledby="ask-title" data-testid="ask" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="flex h-dvh w-full max-w-[440px] flex-col border-l border-[#e4e1d6] bg-[#f8f6f0] 2xl:sticky 2xl:top-5 2xl:h-[calc(100dvh-40px)] 2xl:max-w-none 2xl:rounded-[22px] 2xl:border">
+        <div className="flex items-start gap-3 border-b border-[#e4e1d6] px-5 pb-4 pt-[max(16px,env(safe-area-inset-top))]">
+          <div className="min-w-0 flex-1"><p className="flex items-center gap-1.5 text-[13px] font-medium text-[#2f4a22]"><Icon name="sparkle" size={15} /> {tx("Pergunte à Forma", "Ask Forma")}</p><h2 id="ask-title" className="serif mt-1 text-[22px] font-semibold leading-tight">{tx("Pergunte sobre este contrato.", "Ask about this contract.")}</h2></div>
+          <button type="button" onClick={onClose} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl hover:bg-black/[0.05]" aria-label={tx("Fechar", "Close")}><Icon name="x" size={19} /></button>
+        </div>
+        <div ref={list} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4" aria-live="polite" data-testid="thread">
+          {!qa.length && !pending && <div className="grid gap-2">{sugg.map((s) => <button key={s} type="button" onClick={() => ask(s)} className="rounded-2xl border border-[#dedbd0] bg-white px-4 py-3 text-left text-[14.5px] hover:border-[#9fb382]" data-testid="suggestion">{s}</button>)}</div>}
+          {qa.map((q) => (
+            <div key={q.id} className="grid gap-2">
+              <p className="ml-auto max-w-[88%] rounded-2xl rounded-br-md bg-[#e4e9d8] px-4 py-2.5 text-[14.5px]">{q.question}</p>
+              <div className="rounded-2xl border border-[#e4e1d6] bg-white px-4 py-3"><Cited text={q.answer} citations={q.citations} model={q.model} compact /></div>
+            </div>
+          ))}
+          {pending && <div className="grid gap-2"><p className="ml-auto max-w-[88%] rounded-2xl rounded-br-md bg-[#e4e9d8] px-4 py-2.5 text-[14.5px]">{pending}</p><div className="flex items-center gap-3 rounded-2xl border border-[#e4e1d6] bg-white px-4 py-3" data-testid="ask-progress"><PagesLoader className="h-9 w-11" /><p className="text-[14px] text-ink/65">{tx("Procurando nos documentos", "Searching the documents")}<Dots /></p></div></div>}
+          {err && <Alert>{err}</Alert>}
+        </div>
+        {canWrite(c) && (
+          <form onSubmit={(e) => { e.preventDefault(); ask(draft); }} className="border-t border-[#e4e1d6] px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
+            <div className="rounded-2xl border border-[#dedbd0] bg-white p-2 focus-within:border-[#8ea46d]">
+              <label htmlFor="ask-q" className="sr-only">{tx("Sua pergunta", "Your question")}</label>
+              <textarea id="ask-q" rows={2} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(draft); } }} placeholder={tx("Ex.: O prazo de rescisão mudou?", "e.g. Did the termination notice change?")} className="block max-h-32 w-full resize-none bg-transparent px-2.5 py-2 text-[16px] outline-none" data-testid="question" />
+              <div className="flex items-center justify-between gap-2 px-1"><span className="text-[11.5px] leading-tight text-ink/45">{tx("Respostas só com base nos documentos, com a página de origem.", "Answers only from the documents, with the source page.")}</span><button type="submit" disabled={draft.trim().length < 2 || !!pending} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#3b5a2a] text-white disabled:bg-[#3b5a2a]/35" aria-label={tx("Enviar", "Send")} data-testid="ask-send"><Icon name="arrowUp" size={18} /></button></div>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ───────────── PDF export (print view with the Forma identity; reflects only stored data) ─────────────
+function exportPdf({ cmp, side, fs, A, B, name, obligations, limits, expl }: { cmp: Cmp; side: Side; fs: Finding[]; A: Doc | null; B: Doc | null; name: string; obligations: Obligation[]; limits: string[]; expl?: Expl }) {
+  const e = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
+  const md = (t: string) => e(t).split("\n").map((l) => /^#{1,4}\s/.test(l) ? `<h3>${l.replace(/^#+\s/, "")}</h3>` : /^\s*[-*•]\s/.test(l) ? `<li>${l.replace(/^\s*[-*•]\s/, "")}</li>` : l.trim() ? `<p>${l}</p>` : "").join("").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  const R = cmp.result;
+  const rows = fs.map((f) => { const c = classify(f, side); return `<tr><td><span class="b ${c.tone}">${e(c.label)}</span></td><td><b>${e(clauseTitle(f))}</b><br>${e(f.title)}<br><span class="m">${e(f.what)}</span></td><td>${e(f.impact)}${f.negotiate ? `<br><i>${e(tx("Negociar:", "Negotiate:"))}</i> ${e(f.negotiate)}` : ""}</td><td class="m">${e([f.refA, f.refB].filter(Boolean).join(" → "))}</td></tr>`; }).join("");
+  const diff = R.pairs.map((p) => `<tr><td class="m">${e(p.a?.num ?? "—")} → ${e(p.b?.num ?? "—")}<br>${e(KIND_LABEL[kindOf(p)[0]] ?? "")}</td><td>${p.ops ? p.ops.map((o) => (o.t === "eq" ? e(o.s) : o.t === "del" ? `<del>${e(o.s)}</del>` : `<ins>${e(o.s)}</ins>`)).join("") : e((p.a ?? p.b)!.text)}</td></tr>`).join("");
+  const obl = obligations.map((o) => `<tr><td>${e(o.text)}</td><td>${e(o.party ?? "—")}</td><td>${e(o.deadline ?? tx("Não especificado", "Not specified"))}</td><td>${e(o.condition ?? "—")}</td><td class="m">§${e(o.num)}${o.page ? ` · p. ${o.page}` : ""}</td></tr>`).join("");
+  const html = `<!doctype html><html lang="${lang()}"><meta charset="utf-8"><title>${e(name)} – ${e(tx("Relatório de análise", "Analysis report"))}</title>
+<style>@page{size:A4;margin:16mm 14mm}body{font:10.5pt/1.5 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:#1b1d1a;margin:0}h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:600;letter-spacing:-.01em}h1{font-size:22pt;margin:6px 0 2px}h2{font-size:14pt;margin:22px 0 8px;border-bottom:1px solid #e4e1d6;padding-bottom:4px}h3{font-size:11.5pt;margin:10px 0 4px}.logo{font:600 20pt Georgia,serif}.logo i{color:#8aa070;font-style:normal}.m{color:#5f625a;font-size:9.5pt}table{width:100%;border-collapse:collapse;margin-top:6px}td,th{border-bottom:1px solid #ebe8df;padding:6px;vertical-align:top;text-align:left}th{font-size:9pt;color:#5f625a;font-weight:600}del{background:#f6dad3}ins{background:#dfe9cc;text-decoration:none}.b{display:inline-block;border-radius:99px;padding:1px 8px;font-size:8.5pt;white-space:nowrap}.bad{background:#f8e3de;color:#9a3a26}.warn{background:#f8ecd5;color:#86600f}.good{background:#e3ecd4;color:#2f4a22}.note{background:#f1ede1;color:#6b5a2c}.muted{background:#eceae2}.box{background:#f6f4ee;border-radius:10px;padding:10px 12px;margin:8px 0}tr{break-inside:avoid}</style>
+<body><div class="logo">forma<i>.</i> <span class="m" style="font:10pt sans-serif">Contract Intelligence</span></div>
+<h1>${e(name)} – ${e(tx("Comparação de versões", "Version comparison"))}</h1>
+<p class="m">${e(A?.title ?? "—")} → ${e(B?.title ?? "—")} · ${e(tx("Analisado em", "Analysed on"))} ${e(fmtDate(cmp.created_at))} · ${e(tx("Perspectiva", "Perspective"))}: ${e(sideInfo(side).label)}</p>
+<div class="box">${e(tx(`${R.stats.modified + R.stats.added + R.stats.removed} alterações objetivas · ${fs.length} achados relevantes pelas regras.`, `${R.stats.modified + R.stats.added + R.stats.removed} objective changes · ${fs.length} relevant findings by rules.`))} ${e(tx("Não é aconselhamento jurídico e não indica se o contrato é seguro para assinar.", "Not legal advice and not an indication that the contract is safe to sign."))}</div>
+<h2>${e(tx("Resumo executivo", "Executive summary"))}</h2>${expl ? `${md(expl.explanation)}<p class="m">${e(tx("Gerado por IA a partir dos documentos", "AI-generated from the documents"))} (${e(expl.model)}).</p><ol class="m">${expl.citations.map((ct) => `<li>[${ct.n}] ${e(ct.title)} · p. ${ct.page}: “${e(ct.quote)}”</li>`).join("")}</ol>` : `<p class="m">${e(tx("Sem resumo da IA para esta perspectiva.", "No AI summary for this perspective."))}</p>`}
+${limits.length ? `<h2>${e(tx("Limitações", "Limitations"))}</h2><ul>${limits.map((l) => `<li>${e(l)}</li>`).join("")}</ul>` : ""}
+<h2>${e(tx("Achados relevantes, riscos e impactos", "Relevant findings, risks and impacts"))}</h2><p class="m">${e(tx("Impacto e classificação: interpretação por regras.", "Impact and classification: rule-based interpretation."))}</p><table><tr><th>${e(tx("Classificação", "Class"))}</th><th>${e(tx("Mudança", "Change"))}</th><th>${e(sideInfo(side).impact)}</th><th>${e(tx("Fonte", "Source"))}</th></tr>${rows || `<tr><td colspan="4">—</td></tr>`}</table>
+<h2>${e(tx("Obrigações e prazos (versão revisada)", "Obligations and deadlines (revised version)"))}</h2><table><tr><th>${e(tx("Obrigação", "Obligation"))}</th><th>${e(tx("Parte", "Party"))}</th><th>${e(tx("Prazo", "Deadline"))}</th><th>${e(tx("Condição", "Condition"))}</th><th>${e(tx("Ref.", "Ref."))}</th></tr>${obl || `<tr><td colspan="5">—</td></tr>`}</table>
+<h2>${e(tx("Todas as alterações objetivas", "Every objective change"))}</h2><table><tr><th>${e(tx("Cláusula", "Clause"))}</th><th>${e(tx("Texto", "Text"))}</th></tr>${diff || `<tr><td colspan="2">—</td></tr>`}</table>
+<script>addEventListener("load",()=>setTimeout(()=>print(),300))</script></body></html>`;
+  const w = window.open("", "_blank");
+  if (!w) { const u = URL.createObjectURL(new Blob([html], { type: "text/html" })); const l = document.createElement("a"); l.href = u; l.download = "relatorio-contrato.html"; l.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); return; }
+  w.document.open(); w.document.write(html); w.document.close();
+}
+
