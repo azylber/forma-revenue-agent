@@ -68,5 +68,8 @@
       "destination": "https://agentsbyforma.com/:path*",
       "permanent": true
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": false
+  }
 }
