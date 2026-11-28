@@ -58,6 +58,11 @@
   ],
   "redirects": [
     {
+      "source": "/login",
+      "destination": "https://app.agentsbyforma.com/#/workspace",
+      "permanent": false
+    },
+    {
       "source": "/:path*",
       "has": [
         {

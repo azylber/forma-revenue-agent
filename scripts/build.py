@@ -56,14 +56,15 @@ def header(active: str = "") -> str:
 <nav aria-label="Primary"><ul class="nav">
 <li class="has-dd"><button type="button" class="nav-link" aria-expanded="false" aria-controls="products-menu" data-dd>Products {icon("chevron", 16)}</button>
 <ul class="dd" id="products-menu">{items}</ul></li>
-<li><a class="nav-link{" is-on" if active == "about" else ""}" href="/about">About</a></li>
+<li class="nav-about"><a class="nav-link{" is-on" if active == "about" else ""}" href="/about">About</a></li>
+<li><a class="nav-link" href="/login">Log in</a></li>
 <li>{cta("Let’s talk", "", "dark", "btn-sm")}</li></ul></nav></div></header>"""
 
 
 def footer() -> str:
     links = "".join(f'<a href="/products/{p["id"]}">{e(p["name"])}</a>' for p in PRODUCTS + SPECIALIZED)
     return f"""<footer class="site-foot"><div class="wrap foot-row"><a class="logo logo-sm" href="/">forma<span>.</span></a>
-<nav aria-label="Footer">{links}<a href="/about">About</a></nav><span>Independent AI studio · Forma is a product of SQUAD TECHNOLOGY LTDA · CNPJ 58.049.058/0001-00</span></div></footer>"""
+<nav aria-label="Footer">{links}<a href="/about">About</a><a href="/login">Customer login</a></nav><span>Independent AI studio · Forma is a product of SQUAD TECHNOLOGY LTDA · CNPJ 58.049.058/0001-00</span></div></footer>"""
 
 
 def contact_dialog() -> str:

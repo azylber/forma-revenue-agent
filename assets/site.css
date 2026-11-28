@@ -491,3 +491,5 @@ dialog::backdrop{background:rgb(21 23 19/.32);backdrop-filter:blur(2px)}
   .sp-frame{aspect-ratio:auto;height:680px}
   .sp-frame iframe{width:100%;height:100%;transform:none}
 }
+
+@media (max-width:480px){.nav-about{display:none}}
