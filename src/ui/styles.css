@@ -73,3 +73,14 @@
 .lift { transition: transform .25s cubic-bezier(.2,.7,.2,1), box-shadow .25s, border-color .25s; }
 .lift:hover { transform: translateY(-2px); box-shadow: 0 14px 34px -18px rgb(27 29 26 / .25); }
 @media (prefers-reduced-motion: reduce) { .sig-drift, .sig-drift-slow { animation: none; } .lift, .lift:hover { transition: none; transform: none; } }
+/* Contract Intelligence progress: stacked pages lifting in turn, a scanning line, typing dots. */
+@keyframes ci-lift { 0%, 100% { transform: translate(0, 0); } 40% { transform: translate(0, -7px); } }
+@keyframes ci-scan { 0% { transform: translateY(0); opacity: 0; } 15%, 85% { opacity: .9; } 100% { transform: translateY(70px); opacity: 0; } }
+@keyframes ci-dot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+@keyframes ci-bar { from { background-position: 0 0; } to { background-position: 28px 0; } }
+.ci-page { animation: ci-lift 1.8s ease-in-out infinite; transform-box: fill-box; }
+.ci-page:nth-child(2) { animation-delay: .2s; } .ci-page:nth-child(3) { animation-delay: .4s; }
+.ci-scan { animation: ci-scan 1.8s linear infinite; }
+.ci-dot { display: inline-block; animation: ci-dot 1.2s ease-in-out infinite; } .ci-dot:nth-child(2) { animation-delay: .15s; } .ci-dot:nth-child(3) { animation-delay: .3s; }
+.ci-bar { background-image: linear-gradient(45deg, rgb(255 255 255 / .22) 25%, transparent 25%, transparent 50%, rgb(255 255 255 / .22) 50%, rgb(255 255 255 / .22) 75%, transparent 75%); background-size: 28px 28px; animation: ci-bar .9s linear infinite; transition: width .5s cubic-bezier(.2,.7,.2,1); }
+@media (prefers-reduced-motion: reduce) { .ci-page, .ci-scan, .ci-dot, .ci-bar { animation: none; } }

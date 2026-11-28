@@ -47,7 +47,13 @@ open("/tmp/contrato_v1.txt", "w").write(V1); open("/tmp/contrato_v2.txt", "w").w
 
 # ───────────── mocked backend ─────────────
 db = {t: [] for t in ["rights_assets", "rights_asset_images", "rights_candidates", "rights_discovery_runs", "rights_investigations", "rights_drafts", "ci_documents", "ci_pages", "ci_comparisons", "ci_questions"]}
-storage, log = {}, []
+storage, log, held = {}, [], []
+def release_explain():
+    while held:
+        route, body = held.pop(0)
+        row = next(r for r in db["ci_comparisons"] if r["id"] == body["comparisonId"])
+        row.update(explanation="The payment term doubled [1].", citations=row.pop("_cits", []), model="claude-test")
+        J(route, {"id": row["id"], "explanation": row["explanation"], "citations": row["citations"], "model": "claude-test"})
 def J(route, body, status=200): return route.fulfill(status=status, body=json.dumps(body), content_type="application/json")
 def now(): return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 def bits_dist(a, b): return sum(1 for x, y in zip(a, b) if x != y)
@@ -135,13 +141,16 @@ def api(route, request):
         for i, p in enumerate(pages): db["ci_pages"].append({"document_id": d["id"], "page": i + 1, "text": p, "method": "plain_text", "workspace_id": WS})
         d.update(extraction_status="done", extraction_method="plain_text", pages=len(pages))
         return J(route, {"done": True, "pages": len(pages)})
+    if "/api/ci/compare" in url and body.get("comparisonId"):
+        held.append((route, body)); return  # answered later by the test, so the progress UI can be checked
     if "/api/ci/compare" in url:
+        ok(body.get("explain") is False, "deterministic comparison requested first, without AI")
         res = {"stats": {"added": 1, "removed": 1, "modified": 4, "moved": 1, "same": 9, "uncertain": 0}, "warnings": [], "pairs": [],
                "findings": [{"id": "f1", "kind": "modified", "severity": "high", "title": "Payment term extended", "what": "Payment deadline from 30 to 60 days (+30 days).", "impact": "You receive payment 30 days later.", "topic": "payment", "refA": "Original §4.1 · p. 3", "refB": "Revised §4.1 · p. 3", "original": "", "revised": ""}]}
         cits = [{"n": 1, "documentId": body["revisedId"], "title": "Revised — contrato_v2", "page": 3, "quote": "within 60 (sixty) days"}]
-        row = {"id": str(uuid.uuid4()), "base_document_id": body["baseId"], "revised_document_id": body["revisedId"], "side": body["side"], "result": res, "explanation": "The payment term doubled [1].", "citations": cits, "model": "claude-test", "created_at": now()}
+        row = {"id": str(uuid.uuid4()), "base_document_id": body["baseId"], "revised_document_id": body["revisedId"], "side": body["side"], "result": res, "explanation": None, "citations": [], "model": None, "created_at": now(), "_cits": cits}
         db["ci_comparisons"].append(row)
-        return J(route, {"id": row["id"], "result": res, "explanation": row["explanation"], "citations": cits, "model": "claude-test"})
+        return J(route, {"id": row["id"], "result": res, "explanation": None, "citations": [], "model": None})
     if "/api/ci/ask" in url:
         row = {"id": str(uuid.uuid4()), "question": body["question"], "answer": "Within 60 days of the invoice [1].", "citations": [{"n": 1, "documentId": body["documentIds"][0], "title": "contrato_v2", "page": 3, "quote": "within 60 (sixty) days"}], "model": "claude-test", "created_at": now(), "document_ids": body["documentIds"]}
         db["ci_questions"].append(row); return J(route, {"id": row["id"], "answer": row["answer"], "citations": row["citations"]})
@@ -206,6 +215,9 @@ with sync_playwright() as p:
         pg.goto(f"{BASE}/#/ci/{WS}/compare"); pg.wait_for_timeout(800)
         ids = [d["id"] for d in db["ci_documents"]]
         pg.select_option("[data-testid=base]", ids[0]); pg.select_option("[data-testid=revised]", ids[1]); pg.click("[data-testid=compare]"); pg.wait_for_timeout(800)
+        ok(pg.locator("[data-testid=findings] li").count() >= 1 and pg.locator("[data-testid=explain-progress]").count() == 1, f"{name}: findings shown while the AI explanation is still running")
+        if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-explaining.png", full_page=True)
+        release_explain(); pg.wait_for_timeout(600)
         ok(pg.locator("[data-testid=findings] li").count() >= 1 and "explicação por regra" in pg.inner_text("[data-testid=findings]"), f"{name}: deterministic findings labelled as rule-based")
         ok("p. 3" in pg.inner_text("[data-testid=cited]"), f"{name}: AI explanation shows page citations")
         if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-compare.png", full_page=True)
