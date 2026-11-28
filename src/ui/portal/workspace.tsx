@@ -9,7 +9,7 @@ import { Icon, type IconName } from "../icons";
 import { cx } from "../ui";
 import { AgentArt, AgentWord, Wave } from "./art";
 import { DemoBar, usePortal } from "./context";
-import { Entrance } from "./entrance";
+import { PendingAccess } from "../auth/auth";
 import { LogoField, OrgLogo, PoweredBy } from "./logo";
 
 const FOREST = "#1f2c1b";
@@ -43,7 +43,7 @@ export function Workspace({ sub, query }: { sub: string[]; query: URLSearchParam
   const org = orgs.find((o) => o.id === orgId);
   const [lang, setLang] = useLang(org);
   const t = useMemo(() => translator(lang), [lang]);
-  if (!org) return <Entrance email={snap.me.email} staff={Boolean(snap.me.staff)} />;
+  if (!org) return <PendingAccess email={snap.me.email} staff={Boolean(snap.me.staff)} />;
   const [section = "", id] = sub;
   const base = `#/workspace`;
   const link = (path: string) => `${base}${path ? `/${path}` : ""}${qs(query, org.id)}`;

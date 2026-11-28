@@ -5,7 +5,7 @@ import { DemoPortal, type DemoViewer } from "../../portal/demo";
 import { LivePortal } from "../../portal/live";
 import type { PortalActions, Snapshot } from "../../portal/types";
 import { Api, loadSession, type Session } from "../../real/supabase";
-import { Entrance, SignInCard, takeNotice } from "./entrance";
+import { AuthFlow, takeNotice } from "../auth/auth";
 import { cx } from "../ui";
 
 interface Ctx { snap: Snapshot; actions: PortalActions; demo?: DemoPortal }
@@ -59,18 +59,10 @@ export function PortalProvider({ query, staff, children }: { query: URLSearchPar
   return <LiveProvider session={session} staff={staff}>{children}</LiveProvider>;
 }
 
-/** Signed out: customers get the Workspace home (agents locked + sign-in); Control gets a plain sign-in. */
+/** Signed out: the Forma sign-in (customers land on their workspace; staff on Control). */
 function SignedOut({ staff }: { staff: boolean }) {
   const [notice] = useState(takeNotice);
-  if (!staff) return <Entrance />;
-  return (
-    <div className="portal grid min-h-dvh place-items-center bg-[#1f2c1b] px-4 py-10">
-      <div className="w-full max-w-[420px]">
-        <p className="serif mb-5 text-center text-[30px] font-semibold tracking-[-0.03em] text-white">forma<span className="text-[#a9bd86]">.</span> <span className="text-white/60">Control</span></p>
-        <SignInCard dark initialNotice={notice} />
-      </div>
-    </div>
-  );
+  return <AuthFlow notice={notice} control={staff} />;
 }
 
 /** Floating switcher shown only in the demo: jump between the three fictional customers and Forma Control. */

@@ -68,9 +68,9 @@ export async function signInWithPassword(email: string, password: string): Promi
 }
 
 /** New account with a password. Returns a session only when e-mail confirmation is off; otherwise the person confirms by e-mail. */
-export async function signUp(email: string, password: string, redirectTo: string): Promise<Session | null> {
+export async function signUp(email: string, password: string, redirectTo: string, data: Record<string, string> = {}): Promise<Session | null> {
   const res = await check(await fetch(`${SUPABASE_URL}/auth/v1/signup?redirect_to=${encodeURIComponent(redirectTo)}`, {
-    method: "POST", headers: base(), body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+    method: "POST", headers: base(), body: JSON.stringify({ email: email.trim().toLowerCase(), password, data }),
   }));
   const j = await res.json();
   return j.access_token ? toSession(j) : null;
@@ -83,10 +83,17 @@ export async function sendPasswordReset(email: string, redirectTo: string): Prom
   }));
 }
 
-/** Sets (or changes) the signed-in person's password. */
-export async function setPassword(s: Session, password: string): Promise<void> {
+/** Sends the account confirmation e-mail again. */
+export async function resendSignup(email: string, redirectTo: string): Promise<void> {
+  await check(await fetch(`${SUPABASE_URL}/auth/v1/resend?redirect_to=${encodeURIComponent(redirectTo)}`, {
+    method: "POST", headers: base(), body: JSON.stringify({ type: "signup", email: email.trim().toLowerCase() }),
+  }));
+}
+
+/** Sets (or changes) the signed-in person's password, optionally with profile data (full name). */
+export async function setPassword(s: Session, password: string, data?: Record<string, string>): Promise<void> {
   await check(await fetch(`${SUPABASE_URL}/auth/v1/user`, {
-    method: "PUT", headers: base({ authorization: `Bearer ${s.accessToken}` }), body: JSON.stringify({ password }),
+    method: "PUT", headers: base({ authorization: `Bearer ${s.accessToken}` }), body: JSON.stringify(data ? { password, data } : { password }),
   }));
 }
 

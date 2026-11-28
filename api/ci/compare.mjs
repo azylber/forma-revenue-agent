@@ -146,6 +146,28 @@ async function call(body2, f) {
   const u = d.usage ?? { input_tokens: 0, output_tokens: 0 };
   return { content: d.content, usage: { input: u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), output: u.output_tokens }, stop: d.stop_reason };
 }
+function toBlocks(pages) {
+  const out = [];
+  for (const p of pages) {
+    let cur = [];
+    const flush = () => {
+      const t = cur.join("\n").trim();
+      if (t) out.push({ page: p.page, text: t });
+      cur = [];
+    };
+    for (const line of (p.text || "").split("\n")) {
+      if (!line.trim()) {
+        flush();
+        continue;
+      }
+      if (/^\s*(\d{1,2}(\.\d{1,2})*\.?\s|cl[áa]usula\s|art(igo|\.)\s)/i.test(line) && cur.length) flush();
+      cur.push(line);
+    }
+    flush();
+    if (!out.some((b) => b.page === p.page)) out.push({ page: p.page, text: "[blank]" });
+  }
+  return out;
+}
 async function cite(system, docs, prompt, f = fetch, maxTokens = 2500) {
   if (!docs.length || docs.every((d) => !d.pages.length)) throw new HttpError(400, "no extracted text to work from");
   const { content, usage } = await call({
@@ -158,7 +180,7 @@ async function cite(system, docs, prompt, f = fetch, maxTokens = 2500) {
           type: "document",
           title: d.title,
           citations: { enabled: true },
-          source: { type: "content", content: d.pages.map((p) => ({ type: "text", text: p.text || "[blank]" })) }
+          source: { type: "content", content: toBlocks(d.pages).map((b) => ({ type: "text", text: b.text })) }
         })),
         { type: "text", text: prompt }
       ]
@@ -175,7 +197,8 @@ function assemble(content, docs) {
     for (const c of b.citations ?? []) {
       const d = docs[c.document_index];
       if (!d) continue;
-      const page = d.pages[c.start_block_index ?? 0]?.page ?? d.pages[0]?.page ?? 1;
+      const blocks = toBlocks(d.pages);
+      const page = blocks[c.start_block_index ?? 0]?.page ?? d.pages[0]?.page ?? 1;
       const quote = c.cited_text.trim().slice(0, 400);
       let n = citations.findIndex((x) => x.documentId === d.documentId && x.page === page && x.quote === quote) + 1;
       if (!n) {
@@ -202,6 +225,7 @@ function parseDoc(text, name = "Document") {
   const warnings = [];
   for (const line of lines) {
     if (!line) continue;
+    if (/_{5,}/.test(line)) continue;
     let m;
     if (m = PAGE.exec(line)) {
       page = +m[1];
@@ -377,7 +401,7 @@ function findings(pairs, { side = "supplier" } = {}) {
       continue;
     }
     if (p.kind === "added") {
-      const obligation = /\bshall\b|\bmust\b|\bdeverá\b/i.test(p.b.text);
+      const obligation = /\bshall\b|\bmust\b|\bdever(?:á|ão)(?=\s|$)|\bobriga-se\b|\bobrigam-se\b/i.test(p.b.text);
       add({
         ...base,
         kind: "added",
@@ -490,8 +514,9 @@ var compareDocs2 = compareDocs;
 function serialize(r) {
   const c = (x) => x ? { num: x.num, heading: x.heading, text: x.text, page: x.page } : null;
   return {
+    // Titles and headers before the first clause are expected; only report warnings that affect the result.
     stats: r.stats,
-    warnings: [...r.A.warnings, ...r.B.warnings],
+    warnings: [...r.A.warnings, ...r.B.warnings].filter((w) => !/kept as part of the preamble/.test(w)),
     pairs: r.pairs.filter((p) => p.kind !== "same").map((p) => ({ kind: p.kind, a: c(p.a), b: c(p.b), ops: p.ops, uncertain: Boolean(p.uncertain) })),
     findings: r.findings.map(({ pair, ...rest }) => {
       void pair;
@@ -508,35 +533,46 @@ async function loadDoc(db, ws, id) {
 }
 var asText = (d) => d.pages.map((p) => `[page ${p.page}]
 ${p.text}`).join("\n");
+async function explain(ctx, A, B, result, side, language) {
+  await checkAiBudget(ctx.db, ctx.ws, "contract-intelligence");
+  const lang = language === "en" ? "English" : "Brazilian Portuguese";
+  const findings2 = result.findings.map((f, i) => `${i + 1}. [${f.severity}] ${f.title}: ${f.what} (${f.refA ?? "\u2014"} \u2192 ${f.refB ?? "\u2014"})`).join("\n");
+  const r = await cite(
+    `You explain contract changes for a ${side === "supplier" ? "supplier" : "client"} in ${lang}. The numbered findings were produced deterministically and are the source of truth: do not add changes that are not in them and do not contradict them. Support every statement with a citation from the documents. Be concise and practical; you are not giving legal advice.`,
+    [{ ...A, title: `Original \u2014 ${A.title}` }, { ...B, title: `Revised \u2014 ${B.title}` }],
+    `Findings:
+${findings2 || "(no differences found)"}
+
+Explain what changed and why it matters, most important first.`
+  );
+  const model = claudeModel();
+  await recordLlmUsage(ctx.db, ctx.ws, "contract-intelligence", model, r.usage.input, r.usage.output, "comparison explanation");
+  return { explanation: r.text, citations: r.citations, model };
+}
 async function POST(req) {
   return handle(async () => {
     const b = await body(req);
     const ctx = await authorize(req, b.workspaceId, "contract-intelligence", true);
+    if (b.comparisonId !== void 0) {
+      if (!isUuid(b.comparisonId)) throw new HttpError(400, "invalid comparison");
+      if (!claudeConfigured()) throw new HttpError(503, "AI is not configured for this environment");
+      const c = await ctx.db.one(
+        `ci_comparisons?id=eq.${b.comparisonId}&workspace_id=eq.${ctx.ws}&select=base_document_id,revised_document_id,side,result,explanation,citations,model`
+      );
+      if (c.explanation) return json({ id: b.comparisonId, explanation: c.explanation, citations: c.citations, model: c.model });
+      const [A2, B2] = await Promise.all([loadDoc(ctx.db, ctx.ws, c.base_document_id), loadDoc(ctx.db, ctx.ws, c.revised_document_id)]);
+      const e2 = await explain(ctx, A2, B2, c.result, c.side, b.language);
+      await ctx.db.update("ci_comparisons", `id=eq.${b.comparisonId}&workspace_id=eq.${ctx.ws}`, e2);
+      return json({ id: b.comparisonId, ...e2 });
+    }
     if (!isUuid(b.baseId) || !isUuid(b.revisedId) || b.baseId === b.revisedId) throw new HttpError(400, "choose two different documents");
     const side = b.side === "client" ? "client" : "supplier";
     const [A, B] = await Promise.all([loadDoc(ctx.db, ctx.ws, b.baseId), loadDoc(ctx.db, ctx.ws, b.revisedId)]);
     if (A.extraction_status !== "done" || B.extraction_status !== "done") throw new HttpError(409, "both documents must be fully read first");
     const result = serialize(compareDocs2(asText(A), asText(B), { side, nameA: "Original", nameB: "Revised" }));
-    let explanation = null, citations = [], model = null;
-    if (b.explain && claudeConfigured()) {
-      await checkAiBudget(ctx.db, ctx.ws, "contract-intelligence");
-      const lang = b.language === "en" ? "English" : "Brazilian Portuguese";
-      const findings2 = result.findings.map((f, i) => `${i + 1}. [${f.severity}] ${f.title}: ${f.what} (${f.refA ?? "\u2014"} \u2192 ${f.refB ?? "\u2014"})`).join("\n");
-      const r = await cite(
-        `You explain contract changes for a ${side === "supplier" ? "supplier" : "client"} in ${lang}. The numbered findings were produced deterministically and are the source of truth: do not add changes that are not in them and do not contradict them. Support every statement with a citation from the documents. Be concise and practical; you are not giving legal advice.`,
-        [{ ...A, title: `Original \u2014 ${A.title}` }, { ...B, title: `Revised \u2014 ${B.title}` }],
-        `Findings:
-${findings2 || "(no differences found)"}
-
-Explain what changed and why it matters, most important first.`
-      );
-      explanation = r.text;
-      citations = r.citations;
-      model = claudeModel();
-      await recordLlmUsage(ctx.db, ctx.ws, "contract-intelligence", model, r.usage.input, r.usage.output, "comparison explanation");
-    }
-    const [row] = await ctx.db.insert("ci_comparisons", { workspace_id: ctx.ws, base_document_id: A.documentId, revised_document_id: B.documentId, side, result, explanation, citations, model, created_by: ctx.userId });
-    return json({ id: row.id, result, explanation, citations, model });
+    const e = b.explain && claudeConfigured() ? await explain(ctx, A, B, result, side, b.language) : { explanation: null, citations: [], model: null };
+    const [row] = await ctx.db.insert("ci_comparisons", { workspace_id: ctx.ws, base_document_id: A.documentId, revised_document_id: B.documentId, side, result, ...e, created_by: ctx.userId });
+    return json({ id: row.id, result, ...e });
   });
 }
 export {

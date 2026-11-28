@@ -221,9 +221,17 @@ select admin_invite(current_setting('t.cafe')::uuid, 'Cliente@Cafe.test', 'owner
 select t_ok((select count(*) from activation_requests where status = 'pending') = 1, 'Control sees activation requests');
 select t_ok((select mrr = 790 and jsonb_array_length(agents) = 1 from admin_workspaces() where id = current_setting('t.cafe')::uuid), 'Control table: MRR and agents');
 select t_ok((select count(*) from admin_activity() where action in ('workspace.create','agent.active','member.invited')) >= 3, 'administrative actions are audited');
-select t_as('44444444-0000-0000-0000-00000000000e');
+reset role;
+insert into auth.users (id, email, email_confirmed_at) values ('44444444-0000-0000-0000-00000000000f', 'cliente@cafe.test', null);
+set role authenticated;
+select t_as('44444444-0000-0000-0000-00000000000f');
 select set_config('request.jwt.claim.email', 'cliente@cafe.test', false);
+select t_ok((select count(*) from my_pending_invites()) = 0, 'unconfirmed account with the invited e-mail does not see the invitation');
+select t_ok((select accept_my_invites()) = 0, 'unconfirmed account with the invited e-mail cannot accept it');
+select t_as('44444444-0000-0000-0000-00000000000e');
+select t_ok((select workspace_name from my_pending_invites()) = 'Café Praiano', 'invited person sees which company invited them');
 select t_ok((select accept_my_invites()) = 1, 'invited customer joins on first sign-in');
+select t_ok((select count(*) from my_pending_invites()) = 0, 'accepted invitation no longer pending');
 select t_ok((select (portal_workspace(current_setting('t.cafe')::uuid) ->> 'role') = 'owner'), 'invited customer is the workspace owner');
 select t_ok((select count(*) from notifications where workspace_id = current_setting('t.cafe')::uuid) = 1, 'customer sees the activation notification');
 select t_ok((select count(*) from customers) = 0 and (select count(*) from workspaces) = 1, 'new customer sees only their own workspace');

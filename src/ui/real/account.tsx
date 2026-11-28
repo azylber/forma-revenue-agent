@@ -11,8 +11,8 @@ import { autoMapOrderColumns, buildOrdersImport, ORDER_FIELDS, type OrderField, 
 import { computeStats, LIFECYCLE_LABEL } from "../../domain/stats";
 import type { Customer, Lifecycle, Order } from "../../domain/types";
 import { readXlsx } from "../../domain/xlsx";
-import { takeNotice } from "../portal/entrance";
-import { Api, ApiError, loadSession, sendLoginLink, signOut, type ImportResult, type Session, type Workspace } from "../../real/supabase";
+import { AuthFlow, takeNotice } from "../auth/auth";
+import { Api, ApiError, loadSession, signOut, type ImportResult, type Session, type Workspace } from "../../real/supabase";
 import { AgentFlow } from "../agent-art";
 import { Icon, type IconName } from "../icons";
 import { HealthChart, MonthlyChart } from "../insights";
@@ -21,7 +21,6 @@ import { initials } from "../shell";
 import { navigate } from "../store";
 import { Badge, Button, Callout, cx, fmtBRL, fmtInt, inputCls } from "../ui";
 import { PoweredBy } from "../portal/logo";
-import { rememberReturn } from "../../real/return-to";
 
 const BRAND = "#33503a";
 const ROLE_LABEL: Record<Workspace["role"], string> = { owner: "Proprietário", admin: "Administrador", operator: "Operador", viewer: "Leitura" };
@@ -180,67 +179,10 @@ function RealShell({ title, list, ws, section, email, onSignOut, children, actio
   );
 }
 
-// ───────────── Sign-in ─────────────
-export function Login({ notice }: { notice?: string }) {
-  const [email, setEmail] = useState("");
-  const [sent, setSent] = useState(false);
-  const [err, setErr] = useState(() => notice || takeNotice());
-  const [busy, setBusy] = useState(false);
-  const submit = async () => {
-    setBusy(true); setErr("");
-    // Come back to the page the person was trying to open (their agent, Control…), not to a fixed area.
-    try { rememberReturn(location.hash); await sendLoginLink(email, `${location.origin}/`); setSent(true); } catch (e) { setErr(friendly(e)); } finally { setBusy(false); }
-  };
-  return (
-    <div className="grid min-h-dvh lg:grid-cols-[1.1fr_1fr]" style={{ ["--brand" as string]: BRAND }}>
-      <section className="relative hidden overflow-hidden border-r border-line bg-card lg:block" aria-hidden="true">
-        <AgentFlow className="absolute -right-24 top-1/2 h-[720px] w-[1100px] -translate-y-1/2 opacity-90" />
-        <div className="relative flex h-full flex-col justify-between p-12">
-          <Logo />
-          <div className="max-w-md">
-            <p className="text-[13px] font-medium text-brand">Agente de receita</p>
-            <p className="display mt-3 text-[44px] leading-[1.02]">Sua base de clientes,<br />trabalhando por você.</p>
-            <p className="mt-4 text-[15.5px] text-ink/60">Veja quem está sumindo, quem compra mais e onde está a próxima venda. Com consentimento e privacidade desde o primeiro dia.</p>
-          </div>
-          <p className="text-[12.5px] text-ink/45">Forma · agentsbyforma.com</p>
-        </div>
-      </section>
-      <section className="flex flex-col px-6 py-8 sm:px-12">
-        <Logo className="lg:hidden" />
-        <div className="m-auto w-full max-w-[380px] py-10">
-          {sent ? (
-            <div data-testid="login-sent">
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sage-soft text-brand"><Icon name="send" size={22} /></span>
-              <h1 className="display mt-5 text-[30px]">Confira seu e-mail</h1>
-              <p className="mt-2 text-[15px] text-ink/60">Mandamos um link de acesso para <b className="text-ink">{email}</b>. Abra neste aparelho e toque em “Entrar”. O link vale por 1 hora.</p>
-              <button className="mt-6 text-[13.5px] font-medium text-ink/70 underline underline-offset-2 hover:text-ink" onClick={() => setSent(false)}>Usar outro e-mail</button>
-            </div>
-          ) : (
-            <>
-              <h1 className="display text-[32px]">Entrar</h1>
-              <p className="mt-2 text-[15px] text-ink/60">Sem senha: você recebe um link de acesso no e-mail.</p>
-              <form className="mt-8" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-                <label className="text-[13px] font-medium text-ink/70" htmlFor="login-email">E-mail de trabalho</label>
-                <input id="login-email" className={inputCls + " mt-1.5 !h-12 !rounded-xl !text-[15px]"} type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@empresa.com.br" />
-                <Button type="submit" variant="primary" disabled={busy || !/\S+@\S+\.\S+/.test(email)} className="mt-4 !h-12 w-full !rounded-xl !text-[15px]" iconRight={busy ? undefined : "arrowRight"}>{busy ? "Enviando…" : "Receber link de acesso"}</Button>
-              </form>
-            </>
-          )}
-          {err && <div className="mt-5"><Callout tone="bad">{err}</Callout></div>}
-          <div className="mt-10 flex items-start gap-3 rounded-2xl border border-line bg-card p-4">
-            <Icon name="sparkle" size={18} className="mt-0.5 shrink-0 text-brand" />
-            <p className="text-[13px] text-ink/60">Quer só conhecer o produto? <a className="font-medium text-ink underline underline-offset-2" href="#/">Abra a demonstração</a>, com dados fictícios.</p>
-          </div>
-        </div>
-      </section>
-    </div>
-  );
-}
-
 // ───────────── Entry ─────────────
 export function RealAccount({ sub }: { sub: string[] }) {
   const [session, setSession] = useState<Session | null>(loadSession);
-  const [notice] = useState(() => { const n = sessionStorage.getItem("forma-login-notice") ?? undefined; sessionStorage.removeItem("forma-login-notice"); return n; });
+  const [notice] = useState(takeNotice);
   const api = useMemo(() => (session ? new Api(session, setSession) : null), [session?.refreshToken]); // eslint-disable-line react-hooks/exhaustive-deps
   const [list, setList] = useState<Workspace[] | null>(null);
   const [staff, setStaff] = useState(false);
@@ -251,7 +193,7 @@ export function RealAccount({ sub }: { sub: string[] }) {
   }, [api]);
   useEffect(loadList, [loadList]);
   const out = useCallback(async () => { if (session) await signOut(session); setSession(null); setList(null); navigate("/conta"); }, [session]);
-  if (!session || !api) return <Login notice={notice} />;
+  if (!session || !api) return <AuthFlow notice={notice} />;
   const [wsId, tab = ""] = sub;
   if (err) return <RealShell title="Conta" list={[]} email={session.email} onSignOut={out}><Callout tone="bad">{err}</Callout></RealShell>;
   if (!list) return <RealShell title="Conta" list={[]} email={session.email} onSignOut={out}><Loading /></RealShell>;

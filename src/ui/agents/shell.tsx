@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AgentClient, tx, type Providers } from "../../agents/client";
 import { Api, loadSession, saveSession, type Session } from "../../real/supabase";
 import { Icon, type IconName } from "../icons";
-import { Entrance } from "../portal/entrance";
+import { AuthFlow, takeNotice } from "../auth/auth";
 import { cx } from "../ui";
 import { AgentWord } from "../portal/art";
 import { OrgLogo, PoweredBy } from "../portal/logo";
@@ -42,7 +42,7 @@ export function AgentShell({ agent, name, ws, tabs, tab, children }: {
     })();
     return () => { alive = false; };
   }, [api, ws, agent]);
-  if (!session || !api) return <Entrance />;
+  if (!session || !api) return <SignedOutAgent />;
   const back = `#/workspace?org=${ws}`;
   return (
     <div className="portal min-h-dvh bg-[#f8f6f0] text-[#1b1d1a]">
@@ -113,4 +113,9 @@ export function useBlobUrl(load: (() => Promise<Blob>) | null, key: string) {
     return () => { alive = false; if (u) URL.revokeObjectURL(u); };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return url;
+}
+
+function SignedOutAgent() {
+  const [notice] = useState(takeNotice);
+  return <AuthFlow notice={notice} />;
 }

@@ -145,6 +145,28 @@ async function call(body2, f) {
   const u = d.usage ?? { input_tokens: 0, output_tokens: 0 };
   return { content: d.content, usage: { input: u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), output: u.output_tokens }, stop: d.stop_reason };
 }
+function toBlocks(pages) {
+  const out = [];
+  for (const p of pages) {
+    let cur = [];
+    const flush = () => {
+      const t = cur.join("\n").trim();
+      if (t) out.push({ page: p.page, text: t });
+      cur = [];
+    };
+    for (const line of (p.text || "").split("\n")) {
+      if (!line.trim()) {
+        flush();
+        continue;
+      }
+      if (/^\s*(\d{1,2}(\.\d{1,2})*\.?\s|cl[áa]usula\s|art(igo|\.)\s)/i.test(line) && cur.length) flush();
+      cur.push(line);
+    }
+    flush();
+    if (!out.some((b) => b.page === p.page)) out.push({ page: p.page, text: "[blank]" });
+  }
+  return out;
+}
 async function cite(system, docs, prompt, f = fetch, maxTokens = 2500) {
   if (!docs.length || docs.every((d) => !d.pages.length)) throw new HttpError(400, "no extracted text to work from");
   const { content, usage } = await call({
@@ -157,7 +179,7 @@ async function cite(system, docs, prompt, f = fetch, maxTokens = 2500) {
           type: "document",
           title: d.title,
           citations: { enabled: true },
-          source: { type: "content", content: d.pages.map((p) => ({ type: "text", text: p.text || "[blank]" })) }
+          source: { type: "content", content: toBlocks(d.pages).map((b) => ({ type: "text", text: b.text })) }
         })),
         { type: "text", text: prompt }
       ]
@@ -174,7 +196,8 @@ function assemble(content, docs) {
     for (const c of b.citations ?? []) {
       const d = docs[c.document_index];
       if (!d) continue;
-      const page = d.pages[c.start_block_index ?? 0]?.page ?? d.pages[0]?.page ?? 1;
+      const blocks = toBlocks(d.pages);
+      const page = blocks[c.start_block_index ?? 0]?.page ?? d.pages[0]?.page ?? 1;
       const quote = c.cited_text.trim().slice(0, 400);
       let n = citations.findIndex((x) => x.documentId === d.documentId && x.page === page && x.quote === quote) + 1;
       if (!n) {

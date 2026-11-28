@@ -13,6 +13,10 @@ export function takeReturn(): string {
 
 // After an invitation, account confirmation or "forgot my password" link: ask for a password first.
 const PW_KEY = "forma-set-password";
-export function requirePassword(returnTo: string) { try { localStorage.setItem(PW_KEY, ALLOWED.test(returnTo) ? returnTo : DEFAULT_LANDING); } catch { /* private mode */ } }
+const PW_KIND = "forma-set-password-kind";
+export function requirePassword(returnTo: string, kind: "invite" | "recovery" = "recovery") {
+  try { localStorage.setItem(PW_KEY, ALLOWED.test(returnTo) ? returnTo : DEFAULT_LANDING); localStorage.setItem(PW_KIND, kind); } catch { /* private mode */ }
+}
+export function pendingKind(): "invite" | "recovery" { try { return localStorage.getItem(PW_KIND) === "invite" ? "invite" : "recovery"; } catch { return "recovery"; } }
 export function pendingPassword(): string | null { try { return localStorage.getItem(PW_KEY); } catch { return null; } }
-export function clearPassword(): string { const r = pendingPassword() ?? DEFAULT_LANDING; try { localStorage.removeItem(PW_KEY); } catch { /* ignore */ } return r; }
+export function clearPassword(): string { const r = pendingPassword() ?? DEFAULT_LANDING; try { localStorage.removeItem(PW_KEY); localStorage.removeItem(PW_KIND); } catch { /* ignore */ } return r; }

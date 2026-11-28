@@ -19,9 +19,10 @@ def ok(cond, msg):
 
 def handle(route, request):
     url = request.url
-    if "/auth/v1/otp" in url:
+    if "/auth/v1/token?grant_type=password" in url:
         db["otp"] = json.loads(request.post_data)["email"]
-        return route.fulfill(status=200, body="{}", content_type="application/json")
+        tok = "x." + __import__("base64").urlsafe_b64encode(json.dumps({"email": db["otp"]}).encode()).decode().rstrip("=") + ".y"
+        return route.fulfill(status=200, body=json.dumps({"access_token": tok, "refresh_token": "r0", "expires_in": 3600, "user": {"email": db["otp"]}}), content_type="application/json")
     if url.endswith("/rpc/my_workspaces"):
         return route.fulfill(status=200, body=json.dumps([WS]), content_type="application/json")
     if url.endswith("/rpc/is_agency_staff"):
@@ -70,8 +71,8 @@ with sync_playwright() as p:
         pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto(f"{BASE}/#/conta"); pg.wait_for_timeout(500)
         pg.screenshot(path=f"/tmp/real-login-{name}.png")
-        pg.fill("input[type=email]", "adriano@agentsbyforma.com"); pg.click("text=Receber link de acesso"); pg.wait_for_timeout(300)
-        ok(pg.locator("[data-testid=login-sent]").count() == 1 and db["otp"] == "adriano@agentsbyforma.com", f"{name}: sign-in link requested")
+        pg.fill("#auth-email", "adriano@agentsbyforma.com"); pg.fill("#auth-password", "segredo123"); pg.click("[data-testid=auth-submit]"); pg.wait_for_selector("[data-testid=workspaces] a", timeout=8000)
+        ok(db["otp"] == "adriano@agentsbyforma.com" and pg.locator("[data-testid=workspaces] a").count() == 1, f"{name}: password sign-in opens the account")
         tok = "x." + __import__("base64").urlsafe_b64encode(json.dumps({"email": "adriano@agentsbyforma.com"}).encode()).decode().rstrip("=") + ".y"
         pg.goto(f"{BASE}/#access_token={tok}&refresh_token=r1&expires_in=3600&type=magiclink"); pg.wait_for_timeout(600)
         ok(pg.evaluate("location.hash") == "#/conta", f"{name}: tokens removed from the URL after sign-in")
