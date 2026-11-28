@@ -46,7 +46,7 @@ export async function POST(req: Request): Promise<Response> {
     const side = b.side === "client" ? "client" : "supplier";
     const [A, B] = await Promise.all([loadDoc(ctx.db, ctx.ws, b.baseId), loadDoc(ctx.db, ctx.ws, b.revisedId)]);
     if (A.extraction_status !== "done" || B.extraction_status !== "done") throw new HttpError(409, "both documents must be fully read first");
-    const result = serialize(compareDocs(asText(A), asText(B), { side, nameA: "Original", nameB: "Revised" }));
+    const result = serialize(compareDocs(asText(A), asText(B), { side, nameA: "Original", nameB: "Revised", lang: b.language === "en" ? "en" : "pt" }));
     const e = b.explain && claudeConfigured() ? await explain(ctx, A, B, result, side, b.language) : { explanation: null, citations: [], model: null };
     const [row] = await ctx.db.insert<{ id: string }>("ci_comparisons", { workspace_id: ctx.ws, base_document_id: A.documentId, revised_document_id: B.documentId, side, result, ...e, created_by: ctx.userId });
     return json({ id: row.id, result, ...e });

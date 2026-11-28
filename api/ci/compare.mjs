@@ -349,53 +349,125 @@ var TOPIC = [
 var topicOf = (c) => (TOPIC.find(([, re]) => re.test(`${c.heading} ${c.text}`)) ?? ["general"])[0];
 var ICON = { payment: "scale", warranty: "shield", penalty: "percent", liability: "shieldOff", termination: "calendar", confidentiality: "obligation", law: "globe", scope: "list", general: "file" };
 var ref = (c, doc) => `${doc} \xA7${c.num}${c.page ? ` \xB7 p. ${c.page}` : ""}`;
-function impactFor(kind, side, d) {
-  const S = side === "supplier";
-  switch (kind) {
-    case "payment-longer":
-      return S ? `You receive payment ${d} days later, which may increase working capital requirements.` : `You pay ${d} days later, which improves your cash flow.`;
-    case "payment-shorter":
-      return S ? `You receive payment ${d} days sooner.` : `You must pay ${d} days sooner, which may pressure your cash flow.`;
-    case "warranty-removed":
-      return S ? "Your obligation to fix defects after delivery disappears; confirm the client accepted this." : "Defects found after delivery are no longer covered by a contractual warranty.";
-    case "penalty-up":
-      return S ? "Late payments by the client cost them more; review whether penalties also apply to you." : "Late payments become more expensive for you.";
-    case "penalty-down":
-      return "Late-payment exposure decreases.";
-    case "liability-down":
-      return S ? "Your maximum liability decreases." : "Your ability to recover losses from the supplier is reduced.";
-    case "liability-up":
-      return S ? "Your maximum liability increases." : "You can recover more in case of losses.";
-    case "notice-shorter":
-      return "Either party can exit the contract faster; plan for a shorter transition.";
-    case "notice-longer":
-      return "Exiting the contract takes longer.";
-    case "new-obligation":
-      return S ? "A new duty applies to you; check cost and feasibility before accepting." : "A new duty is imposed on the supplier; confirm it is enforceable and measurable.";
-    case "law":
-      return "Disputes would be heard in a different place, which can change cost and strategy.";
-    case "removed":
-      return "Text that existed in the original is gone; confirm the removal was agreed.";
-    default:
-      return "Wording changed; confirm the meaning is unchanged.";
+var IMPACT = {
+  en: {
+    "payment-longer": (S, d) => S ? `You receive payment ${d} days later, which may increase working capital requirements.` : `You pay ${d} days later, which improves your cash flow.`,
+    "payment-shorter": (S, d) => S ? `You receive payment ${d} days sooner.` : `You must pay ${d} days sooner, which may pressure your cash flow.`,
+    "warranty-removed": (S) => S ? "Your obligation to fix defects after delivery disappears; confirm the client accepted this." : "Defects found after delivery are no longer covered by a contractual warranty.",
+    "penalty-up": (S) => S ? "Late payments by the client cost them more; review whether penalties also apply to you." : "Late payments become more expensive for you.",
+    "penalty-down": () => "Late-payment exposure decreases.",
+    "liability-down": (S) => S ? "Your maximum liability decreases." : "Your ability to recover losses from the supplier is reduced.",
+    "liability-up": (S) => S ? "Your maximum liability increases." : "You can recover more in case of losses.",
+    "notice-shorter": () => "Either party can exit the contract faster; plan for a shorter transition.",
+    "notice-longer": () => "Exiting the contract takes longer.",
+    "new-obligation": (S) => S ? "A new duty applies to you; check cost and feasibility before accepting." : "A new duty is imposed on the supplier; confirm it is enforceable and measurable.",
+    law: () => "Disputes would be heard in a different place, which can change cost and strategy.",
+    removed: () => "Text that existed in the original is gone; confirm the removal was agreed.",
+    other: () => "Wording changed; confirm the meaning is unchanged."
+  },
+  pt: {
+    "payment-longer": (S, d) => S ? `Voc\xEA recebe ${d} dias mais tarde, o que pode aumentar a necessidade de capital de giro.` : `Voc\xEA paga ${d} dias mais tarde, o que melhora seu fluxo de caixa.`,
+    "payment-shorter": (S, d) => S ? `Voc\xEA recebe ${d} dias mais cedo.` : `Voc\xEA precisa pagar ${d} dias mais cedo, o que pode apertar seu caixa.`,
+    "warranty-removed": (S) => S ? "Sua obriga\xE7\xE3o de corrigir defeitos ap\xF3s a entrega deixa de existir; confirme que o contratante aceitou isso." : "Defeitos encontrados ap\xF3s a entrega deixam de ter garantia contratual.",
+    "penalty-up": (S) => S ? "Atrasos de pagamento do contratante ficam mais caros para ele; verifique se as multas tamb\xE9m valem para voc\xEA." : "Atrasar pagamentos fica mais caro para voc\xEA.",
+    "penalty-down": () => "A exposi\xE7\xE3o a multas por atraso diminui.",
+    "liability-down": (S) => S ? "Sua responsabilidade m\xE1xima diminui." : "Sua capacidade de recuperar preju\xEDzos junto ao fornecedor diminui.",
+    "liability-up": (S) => S ? "Sua responsabilidade m\xE1xima aumenta." : "Voc\xEA pode recuperar mais em caso de preju\xEDzo.",
+    "notice-shorter": () => "As partes podem sair do contrato mais r\xE1pido; planeje uma transi\xE7\xE3o mais curta.",
+    "notice-longer": () => "Sair do contrato passa a levar mais tempo.",
+    "new-obligation": (S) => S ? "Uma nova obriga\xE7\xE3o passa a valer para voc\xEA; avalie custo e viabilidade antes de aceitar." : "Uma nova obriga\xE7\xE3o \xE9 imposta ao fornecedor; confirme que ela \xE9 exig\xEDvel e mensur\xE1vel.",
+    law: () => "Disputas passam a ser julgadas em outro lugar, o que pode mudar custo e estrat\xE9gia.",
+    removed: () => "Um texto que existia no original sumiu; confirme que a remo\xE7\xE3o foi combinada.",
+    other: () => "A reda\xE7\xE3o mudou; confirme que o sentido continua o mesmo."
   }
+};
+function impactFor(kind, side, d, lang = "en") {
+  const t = IMPACT[lang === "pt" ? "pt" : "en"];
+  return (t[kind] ?? t.other)(side === "supplier", d);
 }
-function findings(pairs, { side = "supplier" } = {}) {
+var W = {
+  en: {
+    orig: "Original",
+    rev: "Revised",
+    clause: (n) => `clause ${n}`,
+    warrantyRemoved: "Warranty removed",
+    clauseRemoved: (n) => `Clause ${n} removed`,
+    warrantyWhat: (h, n) => `The ${h} clause (\xA7${n}) was excluded in the revised version.`,
+    removedWhat: (n, h) => `\xA7${n} (${h}) has no counterpart in the revised version.`,
+    newObligation: "New obligation added",
+    newClause: (n) => `New clause ${n}`,
+    addedWhat: (ob, n, h, t) => `${ob ? "A new obligation" : "New text"} was introduced in \xA7${n} (${h}): \u201C${t}\u201D`,
+    moved: (a, b) => ` (renumbered from \xA7${a} to \xA7${b})`,
+    payLonger: "Payment term extended",
+    payShorter: "Payment term shortened",
+    payWhat: (f, t, u, d) => `Payment deadline from ${f} to ${t} ${u} (${d > 0 ? "+" : ""}${d} ${u})`,
+    penUp: "Penalty increased",
+    penDown: "Penalty reduced",
+    penWhat: (f, t, m) => `The rate was changed from ${f} to ${t}${m ? " per month" : ""}`,
+    capDown: "Liability cap reduced",
+    capUp: "Liability cap increased",
+    capWhat: (f, t) => `The cap moved from ${f} to ${t}`,
+    noticeShort: "Termination notice shortened",
+    noticeLong: "Termination notice extended",
+    noticeWhat: (f, t, u) => `Notice period from ${f} to ${t} ${u}`,
+    law: "Jurisdiction changed",
+    lawWhat: (a, b) => `Changed \u201C${a}\u201D to \u201C${b}\u201D`,
+    valueChanged: (h) => `${h}: value changed`,
+    reworded: (h) => `${h} reworded`,
+    valueWhat: (f, t, n) => `${f} \u2192 ${t} in \xA7${n}`,
+    rewordWhat: (n, m, a, b) => `Wording changed in \xA7${n}${m}: \u201C${a}\u201D \u2192 \u201C${b}\u201D.`
+  },
+  pt: {
+    orig: "Original",
+    rev: "Revisada",
+    clause: (n) => `cl\xE1usula ${n}`,
+    warrantyRemoved: "Garantia removida",
+    clauseRemoved: (n) => `Cl\xE1usula ${n} removida`,
+    warrantyWhat: (h, n) => `A cl\xE1usula de ${h} (\xA7${n}) foi exclu\xEDda na vers\xE3o revisada.`,
+    removedWhat: (n, h) => `O \xA7${n} (${h}) n\xE3o existe mais na vers\xE3o revisada.`,
+    newObligation: "Nova obriga\xE7\xE3o inclu\xEDda",
+    newClause: (n) => `Nova cl\xE1usula ${n}`,
+    addedWhat: (ob, n, h, t) => `${ob ? "Uma nova obriga\xE7\xE3o" : "Um novo texto"} foi inclu\xEDdo no \xA7${n} (${h}): \u201C${t}\u201D`,
+    moved: (a, b) => ` (renumerada de \xA7${a} para \xA7${b})`,
+    payLonger: "Prazo de pagamento maior",
+    payShorter: "Prazo de pagamento menor",
+    payWhat: (f, t, u, d) => `Prazo de pagamento passou de ${f} para ${t} ${u} (${d > 0 ? "+" : ""}${d} ${u})`,
+    penUp: "Multa aumentada",
+    penDown: "Multa reduzida",
+    penWhat: (f, t, m) => `A taxa mudou de ${f} para ${t}${m ? " ao m\xEAs" : ""}`,
+    capDown: "Limite de responsabilidade reduzido",
+    capUp: "Limite de responsabilidade aumentado",
+    capWhat: (f, t) => `O limite passou de ${f} para ${t}`,
+    noticeShort: "Aviso pr\xE9vio de rescis\xE3o menor",
+    noticeLong: "Aviso pr\xE9vio de rescis\xE3o maior",
+    noticeWhat: (f, t, u) => `Aviso pr\xE9vio passou de ${f} para ${t} ${u}`,
+    law: "Foro alterado",
+    lawWhat: (a, b) => `Mudou de \u201C${a}\u201D para \u201C${b}\u201D`,
+    valueChanged: (h) => `${h}: valor alterado`,
+    reworded: (h) => `${h}: reda\xE7\xE3o alterada`,
+    valueWhat: (f, t, n) => `${f} \u2192 ${t} no \xA7${n}`,
+    rewordWhat: (n, m, a, b) => `A reda\xE7\xE3o mudou no \xA7${n}${m}: \u201C${a}\u201D \u2192 \u201C${b}\u201D.`
+  }
+};
+function findings(pairs, { side = "supplier", lang = "en" } = {}) {
+  const L = lang === "pt" ? "pt" : "en", w = W[L];
+  const imp = (k, d) => impactFor(k, side, d, L);
+  const hd = (c) => c.heading ? c.heading.toLowerCase() : w.clause(c.num);
   const out = [];
   const add = (f) => out.push({ id: `f${out.length + 1}`, reviewed: false, ...f });
   for (const p of pairs) {
     if (p.kind === "same" || p.kind === "moved") continue;
     const c = p.b ?? p.a, topic = topicOf(c);
-    const base = { pair: p, topic, icon: ICON[topic], refA: p.a ? ref(p.a, "Original") : null, refB: p.b ? ref(p.b, "Revised") : null, original: p.a?.text ?? null, revised: p.b?.text ?? null };
+    const base = { pair: p, topic, icon: ICON[topic], refA: p.a ? ref(p.a, w.orig) : null, refB: p.b ? ref(p.b, w.rev) : null, original: p.a?.text ?? null, revised: p.b?.text ?? null };
     if (p.kind === "removed") {
       const prot = topic === "warranty";
       add({
         ...base,
         kind: "removed",
         severity: prot ? "high" : "medium",
-        title: prot ? "Warranty removed" : `Clause ${p.a.num} removed`,
-        what: prot ? `The ${heading(p.a)} clause (\xA7${p.a.num}) was excluded in the revised version.` : `\xA7${p.a.num} (${heading(p.a)}) has no counterpart in the revised version.`,
-        impact: impactFor(prot ? "warranty-removed" : "removed", side),
+        title: prot ? w.warrantyRemoved : w.clauseRemoved(p.a.num),
+        what: prot ? w.warrantyWhat(hd(p.a), p.a.num) : w.removedWhat(p.a.num, hd(p.a)),
+        impact: imp(prot ? "warranty-removed" : "removed"),
         cost: prot && side === "client"
       });
       continue;
@@ -406,16 +478,16 @@ function findings(pairs, { side = "supplier" } = {}) {
         ...base,
         kind: "added",
         severity: obligation ? "medium" : "low",
-        title: obligation ? "New obligation added" : `New clause ${p.b.num}`,
-        what: `${obligation ? "A new obligation" : "New text"} was introduced in \xA7${p.b.num} (${heading(p.b)}): \u201C${clip(p.b.text, 90)}\u201D`,
-        impact: impactFor(obligation ? "new-obligation" : "other", side),
+        title: obligation ? w.newObligation : w.newClause(p.b.num),
+        what: w.addedWhat(obligation, p.b.num, hd(p.b), clip(p.b.text, 90)),
+        impact: imp(obligation ? "new-obligation" : "other"),
         cost: obligation && side === "supplier"
       });
       continue;
     }
     const del = p.ops.filter((o) => o.t === "del").map((o) => o.s).join(" "), ins = p.ops.filter((o) => o.t === "ins").map((o) => o.s).join(" ");
     const fa = facts(p.a.text), fb = facts(p.b.text);
-    const moved = p.moved ? ` (renumbered from \xA7${p.a.num} to \xA7${p.b.num})` : "";
+    const moved = p.moved ? w.moved(p.a.num, p.b.num) : "";
     const dur = changed(fa.durations, fb.durations, (x) => x.unit);
     const pct = changed(fa.percents, fb.percents);
     const money = changed(fa.money, fb.money, (x) => x.cur);
@@ -425,9 +497,9 @@ function findings(pairs, { side = "supplier" } = {}) {
         ...base,
         kind: "modified",
         severity: Math.abs(d) >= 30 ? "high" : "medium",
-        title: d > 0 ? "Payment term extended" : "Payment term shortened",
-        what: `Payment deadline from ${dur.from.n} to ${dur.to.n} ${dur.to.unit} (${d > 0 ? "+" : ""}${d} ${dur.to.unit})${moved}.`,
-        impact: impactFor(d > 0 ? "payment-longer" : "payment-shorter", side, Math.abs(d)),
+        title: d > 0 ? w.payLonger : w.payShorter,
+        what: `${w.payWhat(dur.from.n, dur.to.n, dur.to.unit, d)}${moved}.`,
+        impact: imp(d > 0 ? "payment-longer" : "payment-shorter", Math.abs(d)),
         cost: side === "supplier" ? d > 0 : d < 0
       });
     } else if (topic === "penalty" && pct) {
@@ -436,9 +508,9 @@ function findings(pairs, { side = "supplier" } = {}) {
         ...base,
         kind: "modified",
         severity: pct.to.n >= pct.from.n * 2 ? "medium" : "low",
-        title: up ? "Penalty increased" : "Penalty reduced",
-        what: `The rate was changed from ${pct.from.raw} to ${pct.to.raw}${/month/i.test(p.b.text) ? " per month" : ""}${moved}.`,
-        impact: impactFor(up ? "penalty-up" : "penalty-down", side),
+        title: up ? w.penUp : w.penDown,
+        what: `${w.penWhat(pct.from.raw, pct.to.raw, /month|m[eê]s/i.test(p.b.text))}${moved}.`,
+        impact: imp(up ? "penalty-up" : "penalty-down"),
         cost: up && side === "client"
       });
     } else if (topic === "liability" && (money || dur)) {
@@ -447,9 +519,9 @@ function findings(pairs, { side = "supplier" } = {}) {
         ...base,
         kind: "modified",
         severity: "high",
-        title: down ? "Liability cap reduced" : "Liability cap increased",
-        what: `The cap moved from ${from.raw} to ${to.raw}${moved}.`,
-        impact: impactFor(down ? "liability-down" : "liability-up", side),
+        title: down ? w.capDown : w.capUp,
+        what: `${w.capWhat(from.raw, to.raw)}${moved}.`,
+        impact: imp(down ? "liability-down" : "liability-up"),
         cost: side === "client" ? down : !down
       });
     } else if (topic === "termination" && dur) {
@@ -458,21 +530,21 @@ function findings(pairs, { side = "supplier" } = {}) {
         ...base,
         kind: "modified",
         severity: "medium",
-        title: shorter ? "Termination notice shortened" : "Termination notice extended",
-        what: `Notice period from ${dur.from.n} to ${dur.to.n} ${dur.to.unit}${moved}.`,
-        impact: impactFor(shorter ? "notice-shorter" : "notice-longer", side)
+        title: shorter ? w.noticeShort : w.noticeLong,
+        what: `${w.noticeWhat(dur.from.n, dur.to.n, dur.to.unit)}${moved}.`,
+        impact: imp(shorter ? "notice-shorter" : "notice-longer")
       });
     } else if (topic === "law") {
-      add({ ...base, kind: "modified", severity: "low", title: "Jurisdiction changed", what: `Changed \u201C${clip(del, 60)}\u201D to \u201C${clip(ins, 60)}\u201D${moved}.`, impact: impactFor("law", side) });
+      add({ ...base, kind: "modified", severity: "low", title: w.law, what: `${w.lawWhat(clip(del, 60), clip(ins, 60))}${moved}.`, impact: imp("law") });
     } else {
       const numbers = dur || pct || money;
       add({
         ...base,
         kind: "modified",
         severity: numbers ? "medium" : "low",
-        title: numbers ? `${cap(heading(p.b))}: value changed` : `${cap(heading(p.b))} reworded`,
-        what: numbers ? `${numbers.from.raw} \u2192 ${numbers.to.raw} in \xA7${p.b.num}${moved}.` : `Wording changed in \xA7${p.b.num}${moved}: \u201C${clip(del, 50)}\u201D \u2192 \u201C${clip(ins, 50)}\u201D.`,
-        impact: impactFor("other", side)
+        title: numbers ? w.valueChanged(cap(hd(p.b))) : w.reworded(cap(hd(p.b))),
+        what: numbers ? `${w.valueWhat(numbers.from.raw, numbers.to.raw, p.b.num)}${moved}.` : w.rewordWhat(p.b.num, moved, clip(del, 50), clip(ins, 50)),
+        impact: imp("other")
       });
     }
   }
@@ -485,7 +557,6 @@ function changed(a, b, groupKey = () => "") {
   }
   return null;
 }
-var heading = (c) => c.heading ? c.heading.toLowerCase() : `clause ${c.num}`;
 var cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 var clip = (s, n) => {
   const t = s.replace(/\s+/g, " ").trim();
@@ -569,7 +640,7 @@ async function POST(req) {
     const side = b.side === "client" ? "client" : "supplier";
     const [A, B] = await Promise.all([loadDoc(ctx.db, ctx.ws, b.baseId), loadDoc(ctx.db, ctx.ws, b.revisedId)]);
     if (A.extraction_status !== "done" || B.extraction_status !== "done") throw new HttpError(409, "both documents must be fully read first");
-    const result = serialize(compareDocs2(asText(A), asText(B), { side, nameA: "Original", nameB: "Revised" }));
+    const result = serialize(compareDocs2(asText(A), asText(B), { side, nameA: "Original", nameB: "Revised", lang: b.language === "en" ? "en" : "pt" }));
     const e = b.explain && claudeConfigured() ? await explain(ctx, A, B, result, side, b.language) : { explanation: null, citations: [], model: null };
     const [row] = await ctx.db.insert("ci_comparisons", { workspace_id: ctx.ws, base_document_id: A.documentId, revised_document_id: B.documentId, side, result, ...e, created_by: ctx.userId });
     return json({ id: row.id, result, ...e });

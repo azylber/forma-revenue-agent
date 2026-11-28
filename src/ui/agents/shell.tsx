@@ -12,9 +12,8 @@ import { OrgLogo, PoweredBy } from "../portal/logo";
 
 export interface AgentCtx { client: AgentClient; providers: Providers; role: string; ws: string; wsName: string; logo?: string | null }
 
-export function AgentShell({ agent, name, ws, tabs, tab, children }: {
-  agent: "rights" | "contract-intelligence"; name: string; ws: string; tabs: [string, string, IconName][]; tab: string; children: (c: AgentCtx) => ReactNode;
-}) {
+/** Session + database check that the agent is active for this workspace (open_agent), then the agent context. */
+export function useAgentAccess(agent: "rights" | "contract-intelligence", ws: string) {
   const [session, setSession] = useState<Session | null>(() => loadSession());
   const api = useMemo(() => (session ? new Api(session, (s) => { saveSession(s); setSession(s); }) : null), [session?.refreshToken]); // eslint-disable-line react-hooks/exhaustive-deps
   const [state, setState] = useState<"loading" | "denied" | "ready" | "error">("loading");
@@ -42,6 +41,13 @@ export function AgentShell({ agent, name, ws, tabs, tab, children }: {
     })();
     return () => { alive = false; };
   }, [api, ws, agent]);
+  return { session, api, state, ctx, err };
+}
+
+export function AgentShell({ agent, name, ws, tabs, tab, children }: {
+  agent: "rights" | "contract-intelligence"; name: string; ws: string; tabs: [string, string, IconName][]; tab: string; children: (c: AgentCtx) => ReactNode;
+}) {
+  const { session, api, state, ctx, err } = useAgentAccess(agent, ws);
   if (!session || !api) return <SignedOutAgent />;
   const back = `#/workspace?org=${ws}`;
   return (
@@ -115,7 +121,7 @@ export function useBlobUrl(load: (() => Promise<Blob>) | null, key: string) {
   return url;
 }
 
-function SignedOutAgent() {
+export function SignedOutAgent() {
   const [notice] = useState(takeNotice);
   return <AuthFlow notice={notice} />;
 }

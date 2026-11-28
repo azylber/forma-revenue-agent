@@ -36,7 +36,7 @@ function App() {
   if (section === "workspace") return <PortalProvider query={query} staff={false}><Workspace sub={parts.slice(1)} query={query} /></PortalProvider>;
   if (section === "admin") return <PortalProvider query={query} staff><Control sub={parts.slice(1)} query={query} /></PortalProvider>;
   if (section === "rights" && sub) return <RightsApp ws={sub} tab={parts[2]} />;
-  if (section === "ci" && sub) return <CiApp ws={sub} tab={parts[2]} />;
+  if (section === "ci" && sub) return <CiApp ws={sub} tab={parts[2]} id={parts[3]} />;
   if (section === "conta") return <RealAccount sub={parts.slice(1)} />;
   if (section === "onboarding") return <main className="px-4 py-10 sm:px-8"><Onboarding /></main>;
   const creating = section === "campanhas" && sub === "nova";
