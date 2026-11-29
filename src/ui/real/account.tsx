@@ -498,6 +498,7 @@ function RealImport({ api, wsId, existing, onDone }: { api: Api; wsId: string; e
             <div className="mt-5 flex gap-2"><Button variant="primary" onClick={() => navigate(`/conta/${wsId}`)}>Ver a análise</Button><Button onClick={() => setResult(null)}>Importar outra</Button></div>
           </div>
         ) : !rows ? (
+          <>
           <label className="flex cursor-pointer flex-col items-center justify-center rounded-3xl border border-dashed border-ink/20 bg-card px-6 py-16 text-center transition-colors hover:border-brand/50"
             onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) onFile(f); }}>
             <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sage-soft text-brand"><Icon name="upload" size={22} /></span>
@@ -505,6 +506,11 @@ function RealImport({ api, wsId, existing, onDone }: { api: Api; wsId: string; e
             <span className="mt-1 text-[13px] text-ink/55">Excel (.xlsx) ou CSV · nome e telefone são obrigatórios</span>
             <input type="file" accept=".csv,.txt,.xlsx" className="sr-only" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
           </label>
+          <div className="mt-5 flex items-start gap-3 px-1" data-testid="import-auto-note">
+            <Icon name="sparkle" size={20} className="mt-0.5 shrink-0 text-brand" />
+            <div><p className="text-[15px] font-semibold">Organização automática</p><p className="mt-0.5 text-[13.5px] text-ink/60">Identificamos as informações, eliminamos duplicidades e atualizamos os cadastros existentes.</p></div>
+          </div>
+          </>
         ) : !preview ? (
           <div>
             <h2 className="text-[15px] font-semibold">Colunas de “{fileName}” <span className="font-normal text-ink/50">· {fmtInt(rows.length - 1)} linhas</span></h2>
@@ -619,6 +625,7 @@ function RealOrdersImport({ api, wsId, customers, ordersCount, onDone }: { api: 
             <div className="mt-5 flex gap-2"><Button variant="primary" onClick={() => navigate(`/conta/${wsId}`)}>Ver a análise</Button><Button onClick={() => setResult(null)}>Importar outro</Button></div>
           </div>
         ) : !rows ? (
+          <>
           <label className="flex cursor-pointer flex-col items-center justify-center rounded-3xl border border-dashed border-ink/20 bg-card px-6 py-16 text-center transition-colors hover:border-brand/50"
             onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) onFile(f); }}>
             <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sage-soft text-brand"><Icon name="list" size={22} /></span>
@@ -626,6 +633,11 @@ function RealOrdersImport({ api, wsId, customers, ordersCount, onDone }: { api: 
             <span className="mt-1 text-[13px] text-ink/55">Excel (.xlsx) ou CSV · código, data, cliente e total são obrigatórios</span>
             <input type="file" accept=".csv,.txt,.xlsx" className="sr-only" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
           </label>
+          <div className="mt-5 flex items-start gap-3 px-1" data-testid="import-auto-note">
+            <Icon name="sparkle" size={20} className="mt-0.5 shrink-0 text-brand" />
+            <div><p className="text-[15px] font-semibold">Organização automática</p><p className="mt-0.5 text-[13.5px] text-ink/60">Identificamos as informações, eliminamos duplicidades e atualizamos os cadastros existentes.</p></div>
+          </div>
+          </>
         ) : !preview ? (
           <div>
             <h2 className="text-[15px] font-semibold">Colunas de “{fileName}” <span className="font-normal text-ink/50">· {fmtInt(rows.length - 1)} linhas</span></h2>

@@ -61,7 +61,7 @@ export function Control({ sub, query }: { sub: string[]; query: URLSearchParams 
           <span className="serif text-[24px]">forma<span className="text-[#a9bd86]">.</span></span><span className="text-[13px] text-white/70">Control</span>
           <select className="ml-auto h-9 rounded-lg bg-white/10 px-2 text-[13px]" value={active} onChange={(e) => (location.hash = link(e.target.value))} aria-label="Section">{NAV.map(([id, label]) => <option key={id} value={id} className="text-ink">{label}</option>)}</select>
         </header>
-        <main className="mx-auto max-w-[1240px] px-4 pb-28 pt-8 sm:px-8 lg:px-10" key={`${section}-${id}-${tab}`}><div className="anim-rise">{page}</div></main>
+        <main className="mx-auto max-w-[1240px] px-4 pb-28 pt-8 [overflow-wrap:break-word] [&_.grid>*]:min-w-0 sm:px-8 lg:px-10" key={`${section}-${id}-${tab}`}><div className="anim-rise">{page}</div></main>
       </div>
       <DemoBar />
     </div>
@@ -388,7 +388,7 @@ function WorkspaceDetail({ ctx, id, tab }: { ctx: AdminCtx; id: string; tab: str
       <div className="mt-3 flex flex-wrap items-center gap-4">
         {org.logo ? <span className="grid h-14 min-w-14 place-items-center rounded-2xl border border-[#e4e1d6] bg-white px-2"><img src={org.logo} alt="" className="max-h-9 max-w-[140px] object-contain" /></span>
           : <span className="grid h-14 w-14 place-items-center rounded-2xl bg-[#eef0e6] text-[18px] font-semibold text-[#2f4a22]">{initials(org.name)}</span>}
-        <div className="min-w-0 flex-1"><h1 className="serif text-[34px] leading-tight" data-testid="ws-title">{org.name}</h1><p className="text-[14px] text-ink/60">{org.planName ?? "Custom"} · {org.industry ?? "—"} · {org.language} · {org.currency} · created {fmtDate(org.createdAt)}</p></div>
+        <div className="min-w-[200px] flex-1"><h1 className="serif text-[30px] leading-tight sm:text-[34px]" data-testid="ws-title">{org.name}</h1><p className="text-[14px] text-ink/60">{org.planName ?? "Custom"} · {org.industry ?? "—"} · {org.language} · {org.currency} · created {fmtDate(org.createdAt)}</p></div>
         <Pill tone={statusTone(org.status)}>{cap(org.status)}</Pill>
         {demo && <a href={`#/workspace?demo=1&org=${org.id}`} className="rounded-xl border border-[#d9d6cb] bg-white px-4 py-2.5 text-[14px]" data-testid="view-as-customer">View as customer</a>}
         {org.status === "active" ? <Btn kind="bad" onClick={() => run(() => actions.setWorkspaceStatus(org.id, "suspended"), "Workspace suspended")}>Suspend</Btn> : <Btn kind="line" onClick={() => run(() => actions.setWorkspaceStatus(org.id, "active"), "Workspace reactivated")}>Reactivate</Btn>}
@@ -437,7 +437,7 @@ function CustomerOutcomes({ ctx, orgId }: { ctx: AdminCtx; orgId: string }) {
         : !Object.keys(imp.agents).length ? <p className="mt-3 text-[13.5px] text-ink/55">No active agents.</p>
         : <div className="mt-3 grid gap-4 md:grid-cols-2">{Object.entries(imp.agents).map(([id, ag]) => (
           <div key={id} className="rounded-2xl bg-[#f3f2ec] p-4"><b className="text-[14px]">{name(id)}</b>{!ag.ever && <span className="ml-2 text-[12px] text-ink/50">no events recorded yet</span>}
-            <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-[13px]">{ag.metrics.map((m) => <div key={m.id} className="flex justify-between gap-2"><dt className="truncate text-ink/60">{m.id.replace(/_/g, " ")}</dt><dd className="tnum">{m.value == null ? "—" : m.unit === "money" ? m.value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : m.unit === "percent" ? `${m.value}%` : m.value}</dd></div>)}</dl>
+            <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-[13px]">{ag.metrics.map((m) => <div key={m.id} className="flex justify-between gap-2"><dt className="min-w-0 truncate text-ink/60">{m.id.replace(/_/g, " ")}</dt><dd className="tnum shrink-0 whitespace-nowrap">{m.value == null ? "—" : m.unit === "money" ? m.value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : m.unit === "percent" ? `${m.value}%` : m.value}</dd></div>)}</dl>
           </div>))}</div>}
     </div>
   );
@@ -512,7 +512,7 @@ function UsageTab({ ctx, org }: { ctx: AdminCtx; org: Org }) {
   const rows = snap.usage.filter((x) => x.orgId === org.id).slice(0, 40);
   return (
     <div className="grid gap-5">
-      <UsageTable ctx={{ ...ctx, snap: { ...snap, orgs: [org] } }} days={30} />
+      <Card className="overflow-x-auto"><UsageTable ctx={{ ...ctx, snap: { ...snap, orgs: [org] } }} days={30} /></Card>
       <Card className="overflow-x-auto"><table className="w-full min-w-[720px] text-[14px]"><thead><tr className="border-b border-[#ecebe3] text-left text-[13px] text-ink/55"><th className="px-5 py-3 font-normal">Date</th><th className="px-3 font-normal">Agent</th><th className="px-3 font-normal">Kind</th><th className="px-3 font-normal">Quantity</th><th className="px-3 font-normal">Cost</th><th className="px-3 font-normal">Paid by</th><th className="px-3 font-normal">Type</th></tr></thead>
         <tbody>{rows.map((x, i) => <tr key={i} className="border-b border-[#ecebe3] last:border-0"><td className="px-5 py-2.5 text-ink/60">{fmtDate(x.at)}</td><td className="px-3">{x.agentId ?? "—"}</td><td className="px-3">{cap(x.kind)}</td><td className="tnum px-3">{x.quantity.toLocaleString()} {x.unit}</td><td className="tnum px-3">{money(x.cost, x.currency, L, 2)}</td><td className="px-3">{x.paidBy === "forma" ? "Forma" : "Customer"}</td><td className="px-3">{x.measured ? <Pill tone="good">Measured</Pill> : <Pill tone="warn">Estimated</Pill>}</td></tr>)}
           {!rows.length && <tr><td colSpan={7} className="px-5 py-8 text-center text-ink/55">No usage recorded yet.</td></tr>}</tbody></table></Card>
@@ -570,8 +570,8 @@ function ActivityList({ ctx, orgId, limit = 200, bare }: { ctx: AdminCtx; orgId?
     <ul className="divide-y divide-[#ecebe3]" data-testid="activity">{rows.map((a, i) => (
       <li key={i} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-1 py-2.5 text-[14px]">
         <span className="tnum w-32 shrink-0 text-[12.5px] text-ink/50">{fmtDT(a.at)}</span>
-        <code className="rounded bg-[#f0efe8] px-1.5 py-0.5 text-[12.5px]">{a.action}</code>
-        <span className="min-w-0 flex-1">{a.target}{!orgId && a.orgId && <span className="text-ink/50"> · {ctx.snap.orgs.find((o) => o.id === a.orgId)?.name}</span>}</span>
+        <code className="max-w-full rounded bg-[#f0efe8] px-1.5 py-0.5 text-[12.5px]">{a.action}</code>
+        <span className="min-w-[160px] flex-1">{a.target}{!orgId && a.orgId && <span className="text-ink/50"> · {ctx.snap.orgs.find((o) => o.id === a.orgId)?.name}</span>}</span>
         <span className="text-[12.5px] text-ink/50">{a.actor}</span>
       </li>))}
       {!rows.length && <li className="py-6 text-center text-ink/55">No activity.</li>}</ul>
