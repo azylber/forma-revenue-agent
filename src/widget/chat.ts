@@ -4,7 +4,7 @@
 // Runs in a Shadow DOM so it never inherits or breaks the host site's styles. No cookies, no tracking.
 import { addItem, hints, itemCount, orderLink, parseOrder, setQty, subtotal, type Cart } from "./cart";
 import { answer, norm, type Answer } from "./engine";
-import { BUSINESS } from "./kb-leveamesa";
+import { applyCatalog, BUSINESS } from "./kb-leveamesa";
 import { buildPlan, GOALS, PLAN_DISCLAIMER, planCount, RESTRICTIONS, SIZES, type Goal, type Restriction } from "./planner";
 
 const script = document.currentScript as HTMLScriptElement | null;
@@ -118,7 +118,15 @@ function mount() {
   const input = el("input"); input.placeholder = "Escreva sua dúvida…"; input.setAttribute("aria-label", "Sua dúvida"); input.maxLength = 300; input.autocomplete = "off";
   const send = el("button", "send", "Enviar"); send.type = "submit";
   form.append(input, send);
-  const note = el("div", "note", `Respostas automáticas com base nas informações do site (${BUSINESS.sourceDate}). Não envie dados pessoais por aqui.`);
+  const noteText = () => `Respostas automáticas com base no site (${BUSINESS.sourceDate}). A conversa não é salva; não envie dados pessoais por aqui.`;
+  const note = el("div", "note", noteText());
+  // Latest menu checked by the server today; the bundled copy is the fallback if this fails.
+  if (script?.src) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 5000);
+    fetch(new URL("/api/widget/catalog?client=leveamesa", script.src).toString(), { signal: ctl.signal, credentials: "omit" })
+      .then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && applyCatalog(d)) note.textContent = noteText(); })
+      .catch(() => undefined).finally(() => clearTimeout(t));
+  }
   const bar = el("div", "bar"); bar.setAttribute("aria-live", "polite");
   const sheet = el("div", "sheet"); sheet.setAttribute("aria-label", "Seu pedido");
   panel.append(head, log, sheet, chips, bar, form, note);

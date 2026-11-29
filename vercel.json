@@ -42,5 +42,11 @@
     "api/rights/*.mjs": {
       "maxDuration": 60
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/widget/refresh",
+      "schedule": "0 9 * * *"
+    }
+  ]
 }
