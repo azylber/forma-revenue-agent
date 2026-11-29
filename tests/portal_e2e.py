@@ -175,7 +175,7 @@ try:
         go(pg, "#/workspace/explore?demo=1&org=demo-leve")
         check("pt-BR locked agents copy", all(x in pg.inner_text("main") for x in ["Mais agentes para o seu negócio", "Registrar interesse", "Conhecer solução"]))
         go(pg, "#/workspace/agents/rights?demo=1&org=demo-leve")
-        check("pt-BR discovery: Proteja sua marca + Sob consulta", "Proteja sua marca na internet." in pg.inner_text("main") and "Investimento sob consulta" in pg.inner_text("main"))
+        check("pt-BR discovery: Proteja sua marca + Sob consulta", "Proteja sua marca" in pg.inner_text("main") and "na internet." in pg.inner_text("main") and "Investimento sob consulta" in pg.inner_text("main"))
         pg.screenshot(path=f"{SHOTS}/discover-pt-desktop.png", full_page=True)
         go(pg, "#/workspace?demo=1&org=demo-leve"); pg.screenshot(path=f"{SHOTS}/home-pt-desktop.png", full_page=True)
         pg.evaluate("localStorage.setItem('forma-portal-lang','en')")

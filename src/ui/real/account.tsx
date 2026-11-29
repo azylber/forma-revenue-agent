@@ -432,7 +432,7 @@ function Overview({ ws, customers, orders, whatsapp, onImport }: { ws: Workspace
     .map(([id, s]) => ({ id, name: byId.get(id)!.name, main: fmtBRL(s.lifetimeSpend, 0), sub: `${fmtInt(s.totalPurchases)} ${s.totalPurchases === 1 ? T("compra", "purchase") : T("compras", "purchases")}` })) : [];
   return (
     <div>
-      <AgentHero id="revenue" en={IS_EN} status={T("modo análise", "analysis mode")} sub={<><b className="font-medium text-ink">{greetingT(new Date())}.</b>{" "}
+      <AgentHero id="revenue" en={IS_EN} status={T("modo análise", "analysis mode")} statusTone="muted" sub={<><b className="font-medium text-ink">{greetingT(new Date())}.</b>{" "}
           {customers.length ? <>{fmtInt(customers.length)} {T("clientes na base,", "customers in your base,")} {fmtInt(atRisk)} {T("esfriando ou inativos. O envio de mensagens está desligado até o WhatsApp oficial estar conectado.", "cooling off or inactive. Messaging stays off until the official WhatsApp is connected.")}</>
             : <>{T("Importe a planilha de clientes do seu sistema de vendas. Se ela trouxer a data da última compra e o valor gasto, você já vê quem está sumindo e quem mais compra.", "Import the customer spreadsheet from your sales system. If it includes the last purchase date and amount spent, you'll already see who is slipping away and who buys the most.")}</>}
         </>}>

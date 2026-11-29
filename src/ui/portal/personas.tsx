@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import type { CatalogAgent } from "../../portal/types";
 import { cx } from "../ui";
+import { Icon, type IconName } from "../icons";
 
 export interface Persona { name: string; color: string; soft: string; img: string }
 export const PERSONAS: Record<string, Persona> = {
@@ -26,37 +27,55 @@ export function Face({ a, size = 44, className, dim }: { a: CatalogAgent | strin
   );
 }
 
-type Copy = { a: [string, string]; b: [string, string]; does: [string, string][] };
+type Pair = [string, string];
+type Copy = { label: Pair; a: Pair; b: Pair; desc: Pair; caps: [IconName, Pair, Pair][] };
 const COPY: Record<string, Copy> = {
-  revenue: { a: ["Traga de volta quem", "Win back who"], b: ["parou de comprar.", "stopped buying."], does: [["Encontra na sua base quem está sumindo", "Finds who is slipping away in your base"], ["Prepara campanhas pelo WhatsApp oficial", "Prepares campaigns over the official WhatsApp"], ["Só envia depois da sua aprovação", "Only sends after your approval"]] },
-  sales: { a: ["Venda no seu site,", "Sell on your site,"], b: ["a qualquer hora.", "at any hour."], does: [["Responde dúvidas com base no seu site", "Answers questions from what your site says"], ["Monta o pedido com o cliente", "Builds the order with the customer"], ["Entrega o pedido pronto no seu WhatsApp", "Hands the finished order to your WhatsApp"]] },
-  rights: { a: ["Proteja sua marca", "Protect your brand"], b: ["e suas fotos.", "and your photos."], does: [["Procura cópias das suas fotos na internet", "Looks for copies of your photos online"], ["Investiga e documenta cada caso", "Investigates and documents each case"], ["Prepara notificações; só envia com seu ok", "Prepares notices; only sends with your ok"]] },
-  "contract-intelligence": { a: ["Revise contratos", "Review contracts"], b: ["com mais confiança.", "with more confidence."], does: [["Compara versões e mostra o que mudou", "Compares versions and shows what changed"], ["Aponta mudanças de preço, prazo e multa", "Flags price, deadline and penalty changes"], ["Lista obrigações e prazos importantes", "Lists key obligations and deadlines"]] },
+  revenue: { label: ["Recuperação de clientes", "Customer win-back"], a: ["Traga de volta quem", "Win back who"], b: ["parou de comprar.", "stopped buying."],
+    desc: ["Encontra na sua base quem está sumindo e prepara campanhas no WhatsApp oficial, que só saem com a sua aprovação.", "Finds who is slipping away in your base and prepares official WhatsApp campaigns that only go out with your approval."],
+    caps: [["users", ["Clientes", "Customers"], ["sumindo", "slipping away"]], ["send", ["Campanhas", "Campaigns"], ["no WhatsApp", "on WhatsApp"]], ["shield", ["Envio só", "Sent only"], ["com seu ok", "with your ok"]], ["chart", ["Pedidos", "Orders"], ["acompanhados", "tracked"]]] },
+  sales: { label: ["Vendas no site", "Website sales"], a: ["Venda no seu site,", "Sell on your site,"], b: ["a qualquer hora.", "at any hour."],
+    desc: ["Responde dúvidas com base no que está no seu site, monta o pedido com o cliente e entrega tudo pronto no seu WhatsApp.", "Answers questions from what your site says, builds the order with the customer and hands it over ready on your WhatsApp."],
+    caps: [["chat", ["Responde", "Answers"], ["dúvidas", "questions"]], ["bag", ["Monta", "Builds"], ["o pedido", "the order"]], ["send", ["Pedido pronto", "Order ready"], ["no WhatsApp", "on WhatsApp"]], ["clock", ["Atende", "Works"], ["fora do horário", "after hours"]]] },
+  rights: { label: ["Proteção de marca", "Brand protection"], a: ["Proteja sua marca", "Protect your brand"], b: ["na internet.", "online."],
+    desc: ["Encontra usos não autorizados das suas imagens, acompanha vendedores e prepara notificações que só saem com a sua aprovação.", "Finds unauthorized uses of your images, tracks sellers and prepares notices that only go out with your approval."],
+    caps: [["image", ["Busca visual", "Visual search"], ["por imagem", "by image"]], ["store", ["Vendedores", "Sellers"], ["e marketplaces", "and marketplaces"]], ["folder", ["Investigações", "Investigations"], ["documentadas", "documented"]], ["mail", ["Notificações", "Notices"], ["só com seu ok", "only with your ok"]]] },
+  "contract-intelligence": { label: ["Revisão de contratos", "Contract review"], a: ["Revise contratos", "Review contracts"], b: ["com mais confiança.", "with more confidence."],
+    desc: ["Compara versões, mostra o que mudou e aponta mudanças de preço, prazo e multa, do ponto de vista da sua empresa.", "Compares versions, shows what changed and flags price, deadline and penalty changes from your company's side."],
+    caps: [["layers", ["Compara", "Compares"], ["versões", "versions"]], ["coins", ["Preço, prazo", "Price, terms"], ["e multa", "and penalties"]], ["obligation", ["Obrigações", "Obligations"], ["e prazos", "and deadlines"]], ["chat", ["Perguntas", "Questions"], ["sobre o contrato", "about the contract"]]] },
+  support: { label: ["Atendimento", "Customer support"], a: ["Atenda seus clientes", "Answer your customers"], b: ["a qualquer hora.", "at any hour."],
+    desc: ["As mesmas perguntas chegam todos os dias e ocupam a equipe. A Nina responde as frequentes e passa para uma pessoa quando precisa.", "The same questions arrive every day and take up your team. Nina answers the common ones and hands off to a person when needed."],
+    caps: [["chat", ["Perguntas", "Common"], ["frequentes", "questions"]], ["clock", ["Fora do", "After"], ["horário", "hours"]], ["phone", ["Site e", "Website and"], ["WhatsApp", "WhatsApp"]], ["users", ["Passa para", "Hands off"], ["a equipe", "to the team"]]] },
+  knowledge: { label: ["Conhecimento interno", "Internal knowledge"], a: ["O que sua empresa sabe,", "What your company knows,"], b: ["sempre à mão.", "always at hand."],
+    desc: ["Informação importante fica espalhada em documentos que ninguém encontra. A Ella busca nos seus documentos e responde com a fonte.", "Important information is scattered in documents nobody finds. Ella searches your documents and answers with the source."],
+    caps: [["search", ["Busca nos", "Searches your"], ["documentos", "documents"]], ["file", ["Resposta", "Answers"], ["com a fonte", "with sources"]], ["users", ["Para toda", "For the whole"], ["a equipe", "team"]], ["chat", ["Em linguagem", "In plain"], ["simples", "language"]]] },
+  operations: { label: ["Rotinas", "Operations"], a: ["Menos trabalho manual,", "Less manual work,"], b: ["mais tempo pro negócio.", "more time for business."],
+    desc: ["Documentos como notas fiscais viram digitação e retrabalho. O Adrian extrai os dados e organiza tudo para uma pessoa aprovar.", "Documents like invoices turn into typing and rework. Adrian extracts the data and organizes it for a person to approve."],
+    caps: [["file", ["Lê notas", "Reads"], ["e documentos", "invoices & docs"]], ["list", ["Organiza", "Organizes"], ["os dados", "the data"]], ["checkCircle", ["Aprovação", "Human"], ["humana", "approval"]], ["repeat", ["Rotinas", "Recurring"], ["recorrentes", "routines"]]] },
 };
-const WORD: Record<string, string> = { revenue: "revenue", sales: "sales", rights: "rights", "contract-intelligence": "contracts", support: "support", knowledge: "knowledge", operations: "operations" };
 
-/** Agent home header, same structure as the agent pages on agentsbyforma.com: portrait card + what it does + actions. */
-export function AgentHero({ id, en, status, sub, dark, children }: { id: string; en: boolean; status?: ReactNode; sub?: ReactNode; dark?: boolean; children?: ReactNode }) {
+/** Agent page header, same structure everywhere (modeled on the rights. home): portrait card + cream card with headline, what it does and actions. */
+export function AgentHero({ id, en, status, statusTone = "ok", sub, children }: { id: string; en: boolean; status?: ReactNode; statusTone?: "ok" | "soon" | "muted"; sub?: ReactNode; dark?: boolean; children?: ReactNode }) {
   const p = PERSONAS[id]; const c = COPY[id];
   if (!p || !c) return null;
-  const t = (x: [string, string]) => (en ? x[1] : x[0]);
+  const t = (x: Pair) => (en ? x[1] : x[0]);
+  const dot = statusTone === "ok" ? "#3BB273" : statusTone === "soon" ? "#F4B860" : "#B9B9B3";
   return (
-    <section className="grid gap-4 md:grid-cols-[minmax(0,260px)_minmax(0,1fr)]" data-testid={`agent-hero-${id}`}>
-      <div className="relative min-h-[240px] overflow-hidden rounded-[26px] md:min-h-[300px]" style={{ background: p.color }}>
-        <img src={p.img} alt={en ? `Portrait of ${p.name}` : `Retrato de ${p.name}`} className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: "50% 20%" }} />
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0E1014]/85 to-transparent p-5 text-white">
-          <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-white/80">{WORD[id]}.{status ? <> · {status}</> : null}</div>
-          <div className="text-[40px] font-medium leading-none tracking-[-0.04em]">{p.name}</div>
+    <section className="grid gap-4 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]" data-testid={`agent-hero-${id}`}>
+      <div className="relative min-h-[300px] overflow-hidden rounded-[26px]" style={{ background: p.color }}>
+        <img src={p.img} alt={en ? `Portrait of ${p.name}` : `Retrato de ${p.name}`} className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: "50% 22%" }} />
+        <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-gradient-to-t from-[#0B0C10]/90 to-transparent p-5 text-white">
+          <div className="min-w-0"><div className="font-mono text-[11px] uppercase tracking-[0.14em] text-white/80">{t(c.label)}</div><div className="text-[46px] font-medium leading-none tracking-[-0.04em]">{p.name}</div></div>
+          {status && <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[12.5px] backdrop-blur"><span className="h-2 w-2 rounded-full" style={{ background: dot }} />{status}</span>}
         </div>
       </div>
-      <div className={cx("flex flex-col rounded-[26px] p-6 sm:p-7", dark ? "border border-white/10 bg-white/[0.04] text-r-text" : "border border-line bg-card")}>
-        <h1 className="text-[30px] font-medium leading-[1.05] tracking-[-0.035em] sm:text-[40px]">{t(c.a)} <span className="serif-i" style={{ color: p.color }}>{t(c.b)}</span></h1>
-        {sub && <div className={cx("mt-3 text-[15px]", dark ? "text-r-muted" : "text-ink/60")}>{sub}</div>}
-        <div className={cx("mt-5 font-mono text-[11px] uppercase tracking-[0.12em]", dark ? "text-r-muted" : "text-ink/55")}>{en ? "What it does" : "O que faz"}</div>
-        <ul className="mt-2.5 flex flex-col gap-2">
-          {c.does.map((d) => <li key={d[0]} className="flex items-start gap-2.5 text-[15px] leading-snug"><span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md text-white" style={{ background: p.color }}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" aria-hidden="true"><path d="M5 12.5 10 17 19 7" /></svg></span>{t(d)}</li>)}
+      <div className="flex flex-col rounded-[26px] border border-[#0E1014]/[0.06] bg-[#F1EEE7] p-6 text-[#0E1014] sm:p-8">
+        <h1 className="text-[34px] font-medium leading-[1.02] tracking-[-0.035em] sm:text-[44px]">{t(c.a)}<br /><span className="serif-i" style={{ color: p.color }}>{t(c.b)}</span></h1>
+        <p className="mt-3 max-w-xl text-[15.5px] text-[#3b3b38]">{t(c.desc)}</p>
+        {sub && <div className="mt-2 text-[14.5px] text-[#3b3b38]">{sub}</div>}
+        <ul className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {c.caps.map(([ic, a, b]) => <li key={a[0]} className="flex flex-col gap-2 border-[#0E1014]/10 text-[14px] leading-snug sm:border-l sm:pl-4 sm:first:border-0 sm:first:pl-0"><span className="grid h-10 w-10 place-items-center rounded-full bg-[#0E1014]/[0.06]"><Icon name={ic} size={18} /></span><span>{t(a)}<br />{t(b)}</span></li>)}
         </ul>
-        {children && <div className="mt-6 flex flex-wrap items-center gap-2">{children}</div>}
+        {children && <div className="mt-7 flex flex-wrap items-center gap-2">{children}</div>}
       </div>
     </section>
   );

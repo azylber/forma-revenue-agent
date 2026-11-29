@@ -12,7 +12,7 @@ import { cx } from "../ui";
 import { usePortal } from "./context";
 import { card, fmt, KEY, L, METRICS, REASON, rolling, useImpact, variation } from "./impact-ui";
 import { OrgLogo, PoweredBy } from "./logo";
-import { Face, personaOf } from "./personas";
+import { AgentHero, Face, personaOf } from "./personas";
 
 export interface PageCtx { snap: Snapshot; org: Org; t: T; lang: Lang; link: (p: string) => string; query: URLSearchParams }
 const FOREST = "#0E1014";
@@ -393,6 +393,12 @@ function DemoVisual({ ctx, id }: { ctx: PageCtx; id: string }) {
     </div>);
   else if (id === "contract-intelligence") body = (
     <div className={cx(box, "text-[13px]")}><span className="text-[11.5px] text-[#6B6B66]">§4.1 · {L(ctx, "Pagamento", "Payment")}</span><p className="mt-1">{L(ctx, "A Contratante pagará em até", "Payment due within")} <s className="text-[#a33a2c]">30</s> <b className="text-[#2B35C2]">60</b> {L(ctx, "dias.", "days.")}</p><span className="mt-2 inline-flex rounded-full bg-[#f6ecd9] px-2.5 py-0.5 text-[11.5px] text-[#7a5a17]">{L(ctx, "Atenção alta · você recebe 30 dias depois", "High attention · you get paid 30 days later")}</span></div>);
+  else if (id === "knowledge") body = (
+    <div className="grid gap-2 text-[13px]"><p className="ml-auto max-w-[75%] rounded-2xl rounded-br-md bg-[#0E1014] px-3 py-2 text-white">{L(ctx, "Qual é o prazo para trocar um produto?", "What's the window to exchange a product?")}</p><div className="max-w-[85%] rounded-2xl rounded-bl-md bg-white px-3 py-2 ring-1 ring-[#e0e2d7]"><p>{L(ctx, "Até 7 dias depois da entrega, com o produto sem uso.", "Up to 7 days after delivery, unused.")}</p><span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[#f0efe8] px-2 py-0.5 text-[11.5px] text-[#4A4A47]"><Icon name="file" size={12} /> {L(ctx, "Política de trocas.pdf · p. 2", "Exchange policy.pdf · p. 2")}</span></div></div>);
+  else if (id === "operations") body = (
+    <div className={cx(box, "text-[13px]")}><span className="text-[11.5px] text-[#6B6B66]">{L(ctx, "Nota fiscal lida", "Invoice read")}</span>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1"><dt className="text-[#6B6B66]">{L(ctx, "Fornecedor", "Supplier")}</dt><dd>Hortifruti Exemplo</dd><dt className="text-[#6B6B66]">{L(ctx, "Valor", "Amount")}</dt><dd>R$ 1.240,00</dd><dt className="text-[#6B6B66]">{L(ctx, "Vencimento", "Due")}</dt><dd>15/12</dd></dl>
+      <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#f6ecd9] px-3 py-1 text-[12px] text-[#7a5a17]"><Icon name="clock" size={13} /> {L(ctx, "Aguardando aprovação de uma pessoa", "Awaiting a person's approval")}</span></div>);
   else body = (
     <div className="grid gap-2 text-[13px]"><p className="ml-auto max-w-[75%] rounded-2xl rounded-br-md bg-[#0E1014] px-3 py-2 text-white">{L(ctx, "Vocês atendem no sábado?", "Are you open on Saturday?")}</p><p className="max-w-[80%] rounded-2xl rounded-bl-md bg-white px-3 py-2 ring-1 ring-[#e0e2d7]">{L(ctx, "Sim, das 9h às 13h. Quer que eu passe para a equipe?", "Yes, 9am–1pm. Want me to pass you to the team?")}</p></div>);
   return (
@@ -425,25 +431,37 @@ export function Discover({ ctx, id }: { ctx: PageCtx; id: string }) {
   return (
     <article data-testid="discover" className="pb-20 lg:pb-0">
       <a href={link("explore")} className="inline-flex min-h-[40px] items-center gap-1.5 text-[13.5px] text-[#6B6B66] hover:text-[#16181D]"><Icon name="arrowLeft" size={15} /> {L(ctx, "Início", "Home")}</a>
-      <section className="mt-2 grid items-center gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-        <div>
-          <div className="flex flex-wrap items-center gap-3">{personaOf(a) && <Face a={a} size={64} />}<span>{personaOf(a) && <span className="block text-[15px] font-semibold" style={{ color: personaOf(a)!.color }}>{personaOf(a)!.name}</span>}<Word a={a} className="text-[46px] leading-none sm:text-[56px]" /></span><span className="rounded-full bg-[#ECEEFF] px-3 py-1 text-[12.5px] font-medium text-[#3F4CF2]">{c.label}</span></div>
-          <h1 className="serif mt-3 text-[28px] leading-tight sm:text-[34px]">{d?.headline ?? copy.tagline}</h1>
-          <p className="mt-3 max-w-[560px] text-[15.5px] leading-relaxed text-[#5B5B57]">{d?.problem ?? copy.description}</p>
-          <div className="mt-5 flex flex-wrap items-center gap-2" data-testid="activation">
+      {personaOf(a) ? (
+        <div className="mt-2" data-testid="activation">
+          <AgentHero id={a.id} en={ctx.lang !== "pt-BR"} status={c.label} statusTone={soon ? "soon" : c.st === "active" ? "ok" : "muted"}>
             {c.st === "active" ? <a href={link(`open/${a.id}`)} className={btnPrimary} data-testid={`open-${a.id}`}>{L(ctx, "Abrir agente", "Open agent")}</a>
               : req ? <span className="inline-flex items-center gap-2 rounded-2xl bg-[#E6E8FF] px-4 py-2.5 text-[14px] text-[#2B35C2]" data-testid="request-status"><Icon name="check" size={16} />{req.kind === "interest" ? L(ctx, "Interesse registrado", "Interest registered") : L(ctx, "Solicitação enviada", "Request sent")}{req.createdAt && <span className="text-[#5B5B57]"> · {dateTime(req.createdAt, ctx.lang, org.timezone).split(",")[0]} · {L(ctx, "em análise", "under review")}</span>}</span>
               : canRequest ? <button onClick={() => setOpen(true)} className={btnPrimary} data-testid="request-activation">{primary}</button>
               : <span className="text-[14px] text-[#6B6B66]">{L(ctx, "Peça ao administrador da empresa para solicitar.", "Ask your company administrator to request it.")}</span>}
             {demo && <a href={demo} target={demo.startsWith("http") || demo.endsWith(".html") ? "_blank" : undefined} rel="noopener" onClick={() => actions.logCommercial(org.id, a.id, "demo_opened")} className={btnLine} data-testid="open-demo">{L(ctx, "Ver demonstração", "See demo")}</a>}
-          </div>
+          </AgentHero>
         </div>
+      ) : (
+        <section className="mt-2">
+          <div className="flex flex-wrap items-center gap-3"><Word a={a} className="text-[46px] leading-none sm:text-[56px]" /><span className="rounded-full bg-[#ECEEFF] px-3 py-1 text-[12.5px] font-medium text-[#3F4CF2]">{c.label}</span></div>
+          <h1 className="serif mt-3 text-[28px] leading-tight sm:text-[34px]">{d?.headline ?? copy.tagline}</h1>
+          <p className="mt-3 max-w-[560px] text-[15.5px] leading-relaxed text-[#5B5B57]">{d?.problem ?? copy.description}</p>
+          <div className="mt-5 flex flex-wrap items-center gap-2" data-testid="activation">{c.st === "active" ? <a href={link(`open/${a.id}`)} className={btnPrimary} data-testid={`open-${a.id}`}>{L(ctx, "Abrir agente", "Open agent")}</a>
+              : req ? <span className="inline-flex items-center gap-2 rounded-2xl bg-[#E6E8FF] px-4 py-2.5 text-[14px] text-[#2B35C2]" data-testid="request-status"><Icon name="check" size={16} />{req.kind === "interest" ? L(ctx, "Interesse registrado", "Interest registered") : L(ctx, "Solicitação enviada", "Request sent")}{req.createdAt && <span className="text-[#5B5B57]"> · {dateTime(req.createdAt, ctx.lang, org.timezone).split(",")[0]} · {L(ctx, "em análise", "under review")}</span>}</span>
+              : canRequest ? <button onClick={() => setOpen(true)} className={btnPrimary} data-testid="request-activation">{primary}</button>
+              : <span className="text-[14px] text-[#6B6B66]">{L(ctx, "Peça ao administrador da empresa para solicitar.", "Ask your company administrator to request it.")}</span>}
+            {demo && <a href={demo} target={demo.startsWith("http") || demo.endsWith(".html") ? "_blank" : undefined} rel="noopener" onClick={() => actions.logCommercial(org.id, a.id, "demo_opened")} className={btnLine} data-testid="open-demo">{L(ctx, "Ver demonstração", "See demo")}</a>}</div>
+        </section>
+      )}
+
+      <div className={cx("mt-5 grid gap-5", d && "lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]")}>
+        {d && <section className={cx(card, "p-5")}><h2 className="serif text-[19px]">{L(ctx, "Como funciona", "How it works")}</h2>
+          <ol className="mt-3 grid gap-2 text-[14px]">{d.steps.map((x, i) => <li key={x} className="flex gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#0E1014]/[0.06] text-[12px] font-semibold">{i + 1}</span><span className="pt-0.5">{x}</span></li>)}</ol>
+        </section>}
         <DemoVisual ctx={ctx} id={a.id} />
-      </section>
+      </div>
 
-      {d && <ul className="mt-8 grid gap-4 sm:grid-cols-3" data-testid="benefits">{d.benefits.slice(0, 3).map(([ic, t]) => <li key={t} className="flex flex-col gap-2"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#E6E8FF] text-[#3F4CF2]"><Icon name={ic} size={18} /></span><span className="text-[14.5px] font-medium leading-snug">{t}</span></li>)}</ul>}
-
-      <div className="mt-8 grid gap-5 lg:grid-cols-3">
+      <div className="mt-5 grid gap-5 lg:grid-cols-3">
         <section className={cx(card, "p-5")} data-testid="measures"><h2 className="serif text-[19px]">{L(ctx, "O que você vai medir", "What you'll measure")}</h2>
           {measures.length ? <ul className="mt-3 grid gap-1.5 text-[14px]">{measures.map((x, i) => <li key={x.pt} className="flex gap-2"><Icon name="chart" size={15} className="mt-0.5 shrink-0 text-[#3F4CF2]" /><span className={cx(i === 0 && "font-semibold")}>{L(ctx, x.pt, x.en)}</span></li>)}</ul>
             : <p className="mt-2 text-[14px] text-[#4A4A47]">{L(ctx, "As métricas são definidas antes da ativação, só com o que a Forma consegue medir.", "Metrics are defined before activation.")}</p>}
