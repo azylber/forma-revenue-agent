@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Forma — Começar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@1,8..60,400&family=Sometype+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+html{scroll-behavior:smooth}body{margin:0;background:#0E1014}
+a{color:inherit;text-decoration:none}a:hover{opacity:.85}
+.dots{background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1px);background-size:22px 22px}
+.dotsL{background-image:radial-gradient(rgba(14,16,20,.07) 1px,transparent 1px);background-size:22px 22px}
+.mono{font-family:'Sometype Mono',ui-monospace,monospace}.serif{font-family:'Source Serif 4',Georgia,serif;font-style:italic;font-weight:400}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}.rise{animation:rise .9s cubic-bezier(.2,.7,.2,1) both}
+@keyframes curtain{0%{transform:translateY(0)}100%{transform:translateY(-100%)}}.curtain{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#0E1014;animation:curtain .8s cubic-bezier(.7,0,.25,1) .25s both}
+@keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}.pop{animation:pop .35s ease-out both}
+@keyframes blink{50%{opacity:.35}}.blink{animation:blink 1.2s ease-in-out infinite}
+@supports (animation-timeline:view()){.reveal{animation:rise linear both;animation-timeline:view();animation-range:entry 0% cover 26%}}
+.cur{position:fixed;left:0;top:0;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:1.5px solid #fff;mix-blend-mode:difference;pointer-events:none;z-index:90;transition:transform .14s ease-out}@media (hover:none){.cur{display:none}}
+input,select,textarea{font:inherit}.field{display:flex;flex-direction:column;gap:6px;font-size:14px}.field input,.field select,.field textarea{min-height:48px;padding:0 14px;border-radius:12px;border:1px solid rgba(14,16,20,.18);background:#fff;color:#0E1014}.field textarea{padding:12px 14px;min-height:120px}
+</style>
+</helmet>
+<div onMouseMove="{{move}}" style="font-family:'Host Grotesk',Inter,system-ui,sans-serif;color:#0E1014;background:#F1EEE7;min-height:100vh">
+<div class="curtain" aria-hidden="true"><span style="font-size:34px;font-weight:600;letter-spacing:-0.03em;color:#F1EEE7">forma<span style="color:{{accentSoft}}">.</span></span></div>
+<span class="cur" ref="{{setCur}}" aria-hidden="true"></span>
+<nav style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:22px clamp(20px,4vw,56px)">
+  <a href="Main.dc.html" style="font-size:22px;font-weight:600;letter-spacing:-0.02em">forma<span style="color:{{accentSoft}}">.</span></a>
+  <div style="display:flex;flex-wrap:wrap;gap:4px;padding:5px;border-radius:999px;background:rgba(14,16,20,.06);border:1px solid rgba(14,16,20,.1);font-size:14px">
+    <a href="Produto.dc.html" style="{{navStyle.produto}}">{{t.navProduct}}</a><a href="Agentes.dc.html" style="{{navStyle.agentes}}">{{t.navAgents}}</a><a href="Integracoes.dc.html" style="{{navStyle.integracoes}}">{{t.navInt}}</a><a href="Precos.dc.html" style="{{navStyle.precos}}">{{t.navPrice}}</a><a href="Contato.dc.html" style="{{navStyle.contato}}">{{t.navContact}}</a>
+  </div>
+  <div style="display:flex;align-items:center;gap:12px;font-size:14px">
+    <div role="group" aria-label="Idioma / Language" class="mono" style="display:flex;gap:2px;padding:3px;border-radius:999px;background:rgba(14,16,20,.06);border:1px solid rgba(14,16,20,.1);font-size:11.5px"><sc-for list="{{langs}}" as="l" hint-placeholder-count="3"><button onClick="{{l.pick}}" aria-pressed="{{l.on}}" style="{{l.style}}">{{l.code}}</button></sc-for></div>
+    <a href="https://app.agentsbyforma.com">{{t.signIn}}</a>
+    <a href="Cadastro.dc.html" style="display:inline-flex;align-items:center;min-height:42px;padding:0 18px;border-radius:999px;background:{{accent}};color:#fff;font-weight:500">{{t.start}}</a>
+  </div>
+</nav>
+<section class="dotsL" style="background:#F1EEE7;color:#0E1014;padding:40px clamp(20px,4vw,56px) 110px">
+  <div class="rise" style="max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start">
+  <div style="flex:1.4 1 520px;min-width:0">
+    <span class="mono" style="display:inline-flex;padding:7px 14px;border-radius:999px;background:rgba(14,16,20,.06);font-size:12.5px">{{t.eyebrow}}</span>
+    <h1 style="margin:20px 0 0;font-size:clamp(48px,6vw,88px);font-weight:500;line-height:.92;letter-spacing:-0.045em">{{t.h1a}}<br><span class="serif" style="color:{{accent}}">{{t.h1b}}</span></h1>
+    <ol aria-label="{{t.stepOf}}" style="list-style:none;margin:36px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+      <sc-for list="{{steps}}" as="s" hint-placeholder-count="3"><li style="{{s.style}}"><span class="mono" style="font-size:11.5px;opacity:.7">0{{s.n}}</span><b style="font-weight:500">{{s.label}}</b><span style="{{s.bar}}"></span></li></sc-for>
+    </ol>
+    <div style="margin-top:20px;border-radius:24px;background:#fff;padding:clamp(20px,3vw,34px);box-shadow:0 24px 60px rgba(14,16,20,.08)">
+      <sc-if value="{{at1}}" hint-placeholder-val="{{true}}"><div class="pop" style="display:grid;gap:16px">
+        <label class="field">{{t.company}}<input value="{{f.company}}" onInput="{{set.company}}" autocomplete="organization"></label>
+        <label class="field">{{t.segment}}<select value="{{f.segment}}" onChange="{{set.segment}}"><sc-for list="{{segments}}" as="o" hint-placeholder-count="5"><option value="{{o.v}}">{{o.l}}</option></sc-for></select></label>
+        <label class="field">{{t.site}}<input value="{{f.site}}" onInput="{{set.site}}" inputmode="url" placeholder="www.suaempresa.com.br"></label>
+      </div></sc-if>
+      <sc-if value="{{at2}}" hint-placeholder-val="{{false}}"><div class="pop">
+        <div style="font-weight:600;margin-bottom:14px">{{t.pickAg}}</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px">
+          <sc-for list="{{agentPicks}}" as="a" hint-placeholder-count="5"><button onClick="{{a.toggle}}" aria-pressed="{{a.on}}" style="{{a.style}}"><img src="{{a.img}}" alt="" style="width:100%;height:120px;border-radius:12px;object-fit:cover;object-position:50% 18%"><b style="display:block;margin-top:8px">{{a.persona}}</b><span class="mono" style="font-size:11.5px;opacity:.7">{{a.id}}.{{a.tag}}</span></button></sc-for>
+        </div>
+      </div></sc-if>
+      <sc-if value="{{at3}}" hint-placeholder-val="{{false}}"><div class="pop" style="display:grid;gap:16px">
+        <label class="field">{{t.name}}<input value="{{f.name}}" onInput="{{set.name}}" autocomplete="name"></label>
+        <label class="field">{{t.email}}<input type="email" value="{{f.email}}" onInput="{{set.email}}" autocomplete="email"></label>
+        <label class="field">{{t.wa}}<input type="tel" value="{{f.wa}}" onInput="{{set.wa}}" autocomplete="tel" placeholder="(21) 90000-0000"></label>
+        <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;color:#3b3b38"><input type="checkbox" checked="{{f.consent}}" onChange="{{set.consent}}" style="width:20px;height:20px;margin-top:1px">{{t.consent}}</label>
+      </div></sc-if>
+      <sc-if value="{{at4}}" hint-placeholder-val="{{false}}"><div class="pop" style="text-align:center;padding:20px 0">
+        <div style="display:flex;justify-content:center;gap:-8px"><sc-for list="{{chosenImgs}}" as="i" hint-placeholder-count="2"><img src="{{i}}" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;object-position:50% 18%;border:3px solid #fff;margin:0 -6px"></sc-for></div>
+        <h2 style="margin:18px 0 0;font-size:48px;font-weight:500;letter-spacing:-0.04em">{{t.doneH}}</h2>
+        <p style="margin:10px auto 0;max-width:460px;color:#4a4a47;line-height:1.5">{{t.doneP}}</p>
+      </div></sc-if>
+      <sc-if value="{{showNav}}" hint-placeholder-val="{{true}}"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:26px">
+        <button onClick="{{prev}}" disabled="{{noPrev}}" style="min-height:48px;padding:0 18px;border-radius:999px;border:1px solid rgba(14,16,20,.2);background:#fff;font:inherit;cursor:pointer">{{t.back}}</button>
+        <button onClick="{{nextFn}}" disabled="{{blocked}}" style="{{nextStyle}}">{{nextLabel}}</button>
+      </div></sc-if>
+    </div>
+    <p class="mono" style="margin:14px 0 0;font-size:12px;color:#5b5b57">{{t.demoNote}}</p>
+  </div>
+  <aside aria-label="{{t.ws}}" style="flex:1 1 340px;min-width:0;position:sticky;top:24px;border-radius:24px;background:#0E1014;color:#F1EEE7;padding:24px">
+    <div class="mono" style="font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(241,238,231,.6)">{{t.ws}}</div>
+    <div style="display:flex;align-items:center;gap:12px;margin-top:14px"><span style="display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#F1EEE7;color:#0E1014;font-weight:600">{{wsInitials}}</span><div><b style="display:block;font-size:18px">{{wsName}}</b><span style="font-size:13px;color:rgba(241,238,231,.65)">{{wsSegment}}</span></div></div>
+    <div style="margin-top:20px;display:flex;flex-direction:column;gap:8px"><sc-for list="{{wsAgents}}" as="a" hint-placeholder-count="2"><div class="pop" style="display:flex;align-items:center;gap:10px;padding:8px 12px 8px 8px;border-radius:14px;background:rgba(255,255,255,.06)"><img src="{{a.img}}" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;object-position:50% 18%"><span style="flex:1"><b>{{a.persona}}</b> <span class="mono" style="font-size:11.5px;opacity:.7">{{a.id}}.</span></span><span class="mono" style="font-size:11px;color:rgba(241,238,231,.6)">{{t.waiting}}</span></div></sc-for><sc-if value="{{noAgents}}" hint-placeholder-val="{{false}}"><span style="font-size:14px;color:rgba(241,238,231,.6)">{{t.noAgents}}</span></sc-if></div>
+    <div style="margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.1);display:flex;justify-content:space-between;font-size:14px"><span style="color:rgba(241,238,231,.65)">{{t.contact}}</span><span>{{wsContact}}</span></div>
+  </aside>
+  </div>
+</section>
+<footer style="background:#0E1014;color:#F1EEE7;border-top:1px solid rgba(255,255,255,.08);padding:56px clamp(20px,4vw,56px) 36px">
+  <div style="max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:40px;justify-content:space-between">
+    <div style="font-size:26px;font-weight:600;letter-spacing:-0.02em">forma<span style="color:{{accentSoft}}">.</span></div>
+    <nav aria-label="Rodapé" style="display:flex;flex-wrap:wrap;gap:48px;font-size:14.5px">
+      <div style="display:flex;flex-direction:column;gap:10px"><span class="mono" style="font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(241,238,231,.55)">{{t.fProd}}</span><a href="Produto.dc.html">{{t.navProduct}}</a><a href="Agentes.dc.html">{{t.navAgents}}</a><a href="Integracoes.dc.html">{{t.navInt}}</a><a href="Precos.dc.html">{{t.navPrice}}</a></div>
+      <div style="display:flex;flex-direction:column;gap:10px"><span class="mono" style="font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(241,238,231,.55)">{{t.fCo}}</span><a href="Sobre.dc.html">{{t.navAbout}}</a><a href="Contato.dc.html">{{t.navContact}}</a><a href="Cadastro.dc.html">{{t.start}}</a></div>
+      <div style="display:flex;flex-direction:column;gap:10px"><span class="mono" style="font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(241,238,231,.55)">Legal</span><a href="#">{{t.fPriv}}</a><a href="#">{{t.fTerms}}</a></div>
+    </nav>
+  </div>
+  <div class="mono" style="max-width:1240px;margin:40px auto 0;display:flex;justify-content:space-between;gap:12px;font-size:12px;color:rgba(241,238,231,.5)"><span>© 2026 Forma</span><span>agentsbyforma.com</span></div>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#3F4CF2","options":["#3F4CF2","#2F6B3A","#C2410C","#0E1014"]},"$preview":{"width":1440,"height":1350}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { lang: 'pt', step: 0, at: 1, f: { company: '', segment: 'food', site: '', name: '', email: '', wa: '', consent: false }, ag: { sales: true } }; }
+  pickLang(l, remember) { if (remember) { try { localStorage.setItem('forma-lang', l); } catch (e) {} } this.setState({ lang: l }); }
+  componentDidMount() {
+    let l = null; try { l = localStorage.getItem('forma-lang'); } catch (e) {}
+    if (!l) { const prefs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'pt']).map((x) => String(x).toLowerCase().slice(0, 2)); l = prefs.find((x) => x === 'pt' || x === 'en' || x === 'es') || 'en'; }
+    this.pickLang(l, false);
+    this.t = setInterval(() => this.setState({ step: this.state.step + 1 }), 1300);
+  }
+  componentWillUnmount() { clearInterval(this.t); }
+  renderVals() {
+    const accent = this.props.accent ?? '#3F4CF2';
+    const soft = { '#3F4CF2': '#C3C9FF', '#2F6B3A': '#C5DDB4', '#C2410C': '#F8CDB0', '#0E1014': '#E4E0D6' }[accent] || '#E4E0D6';
+    const st = this.state, L = st.lang, step = st.step;
+    const T = {"pt": {"navAgents": "Agentes", "navHow": "Como funciona", "navPrice": "Preços", "navContact": "Contato", "navProduct": "Produto", "navInt": "Integrações", "navAbout": "Sobre", "signIn": "Entrar", "cta": "Falar com a Forma", "start": "Começar", "fProd": "Produto", "fCo": "Empresa", "fPriv": "Privacidade", "fTerms": "Termos", "demo": "Demonstração ilustrativa · dados fictícios", "eyebrow": "● Começar", "h1a": "Vamos montar", "h1b": "o seu time.", "s1": "Sua empresa", "s2": "Agentes", "s3": "Contato", "company": "Nome da empresa", "segment": "Segmento", "site": "Site (opcional)", "pickAg": "Quais agentes interessam?", "name": "Seu nome", "email": "E-mail", "wa": "WhatsApp", "consent": "Aceito que a Forma entre em contato sobre este pedido.", "next": "Continuar", "back": "Voltar", "send": "Enviar pedido", "doneH": "Recebemos.", "doneP": "A equipe da Forma fala com você em breve para entender o seu negócio e montar a proposta.", "demoNote": "Demonstração: nada é enviado nesta página.", "stepOf": "Etapa", "ws": "Seu espaço na Forma", "waiting": "aguardando instruções", "noAgents": "Escolha os agentes na etapa 2.", "contact": "Contato"}, "en": {"navAgents": "Agents", "navHow": "How it works", "navPrice": "Pricing", "navContact": "Contact", "navProduct": "Product", "navInt": "Integrations", "navAbout": "About", "signIn": "Sign in", "cta": "Talk to Forma", "start": "Get started", "fProd": "Product", "fCo": "Company", "fPriv": "Privacy", "fTerms": "Terms", "demo": "Illustrative demo · fictional data", "eyebrow": "● Get started", "h1a": "Let's build", "h1b": "your team.", "s1": "Your company", "s2": "Agents", "s3": "Contact", "company": "Company name", "segment": "Industry", "site": "Website (optional)", "pickAg": "Which agents interest you?", "name": "Your name", "email": "Email", "wa": "WhatsApp", "consent": "I agree that Forma may contact me about this request.", "next": "Continue", "back": "Back", "send": "Send request", "doneH": "Got it.", "doneP": "The Forma team will reach out shortly to understand your business and prepare a proposal.", "demoNote": "Demo: nothing is sent from this page.", "stepOf": "Step", "ws": "Your Forma workspace", "waiting": "waiting for a brief", "noAgents": "Pick agents in step 2.", "contact": "Contact"}, "es": {"navAgents": "Agentes", "navHow": "Cómo funciona", "navPrice": "Precios", "navContact": "Contacto", "navProduct": "Producto", "navInt": "Integraciones", "navAbout": "Nosotros", "signIn": "Entrar", "cta": "Hablar con Forma", "start": "Empezar", "fProd": "Producto", "fCo": "Empresa", "fPriv": "Privacidad", "fTerms": "Términos", "demo": "Demostración ilustrativa · datos ficticios", "eyebrow": "● Empezar", "h1a": "Armemos", "h1b": "tu equipo.", "s1": "Tu empresa", "s2": "Agentes", "s3": "Contacto", "company": "Nombre de la empresa", "segment": "Rubro", "site": "Sitio (opcional)", "pickAg": "¿Qué agentes te interesan?", "name": "Tu nombre", "email": "Correo", "wa": "WhatsApp", "consent": "Acepto que Forma me contacte sobre esta solicitud.", "next": "Continuar", "back": "Volver", "send": "Enviar solicitud", "doneH": "Recibido.", "doneP": "El equipo de Forma te contactará pronto para entender tu negocio y preparar la propuesta.", "demoNote": "Demostración: nada se envía desde esta página.", "stepOf": "Paso", "ws": "Tu espacio en Forma", "waiting": "esperando instrucciones", "noAgents": "Elige agentes en el paso 2.", "contact": "Contacto"}};
+    const tr = (pt, en, es) => (L === 'en' ? en : L === 'es' ? es : pt);
+    const C = {"revenue": "#8E6BC4", "sales": "#D9744F", "rights": "#5A86C8", "contracts": "#6E9A5A", "support": "#D8955A"}, IMG = {"revenue": "/_blob/a3a2f77aa2cffacba084f36208e07f33", "sales": "/_blob/69fc3f678d9f8db62d0d73267ea6183a", "rights": "/_blob/73fb15cdd416faad93be8c640fcfa1e9", "contracts": "/_blob/19075be5eca19806eae055c431cf64aa", "support": "/_blob/5dc0cbfec7aba9c414095c0f93d15c35"}, PERSONA = {"revenue": "Vera", "sales": "Leo", "rights": "Ivo", "contracts": "Clara", "support": "Nina"};
+    const navOn = 'padding:8px 14px;border-radius:999px;background:rgba(14,16,20,.1);font-weight:500', navOff = 'padding:8px 14px';
+    const f = st.f, at = st.at, ids = ['revenue', 'sales', 'rights', 'contracts', 'support'];
+    const upd = (k, isBool) => (e) => this.setState({ f: { ...f, [k]: isBool ? e.target.checked : e.target.value } });
+    const chosen = ids.filter((x) => st.ag[x]);
+    const blocked = at === 1 ? !f.company.trim() : at === 2 ? !chosen.length : at === 3 ? !(f.name.trim() && /.+@.+\..+/.test(f.email) && f.consent) : false;
+    const vals = {
+      f, at1: at === 1, at2: at === 2, at3: at === 3, at4: at === 4, showNav: at < 4, noPrev: at === 1, blocked,
+      set: { company: upd('company'), segment: upd('segment'), site: upd('site'), name: upd('name'), email: upd('email'), wa: upd('wa'), consent: upd('consent', true) },
+      segments: [['food', tr('Alimentação', 'Food', 'Alimentación')], ['retail', tr('Varejo', 'Retail', 'Comercio')], ['services', tr('Serviços', 'Services', 'Servicios')], ['health', tr('Saúde e bem-estar', 'Health & wellness', 'Salud y bienestar')], ['other', tr('Outro', 'Other', 'Otro')]].map(([v, l]) => ({ v, l })),
+      steps: [[1, T[L].s1], [2, T[L].s2], [3, T[L].s3]].map(([n, label]) => ({ n, label, style: 'display:flex;flex-direction:column;gap:6px;font-size:15px;' + (n <= at ? 'color:#0E1014' : 'color:#8a8a84'),
+        bar: 'display:block;height:3px;border-radius:3px;transition:background .3s;background:' + (n < at || at === 4 ? '#0E1014' : n === at ? accent : 'rgba(14,16,20,.12)') })),
+      agentPicks: ids.map((x) => { const on = !!st.ag[x]; return { id: x, persona: PERSONA[x], img: IMG[x], on: String(on), tag: x === 'support' ? ' · ' + tr('em breve', 'soon', 'pronto') : '', toggle: () => this.setState({ ag: { ...st.ag, [x]: !on } }),
+        style: 'padding:8px 8px 12px;border-radius:18px;font:inherit;text-align:left;cursor:pointer;transition:all .2s;color:#0E1014;' + (on ? 'background:#F6F4EE;border:2px solid #0E1014' : 'background:#fff;border:2px solid rgba(14,16,20,.1)') }; }),
+      chosenImgs: chosen.map((x) => IMG[x]),
+      wsName: f.company.trim() || tr('Sua empresa', 'Your company', 'Tu empresa'), wsInitials: (f.company.trim() || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase(),
+      wsSegment: ({ food: tr('Alimentação', 'Food', 'Alimentación'), retail: tr('Varejo', 'Retail', 'Comercio'), services: tr('Serviços', 'Services', 'Servicios'), health: tr('Saúde e bem-estar', 'Health & wellness', 'Salud y bienestar'), other: tr('Outro', 'Other', 'Otro') })[f.segment] + (f.site.trim() ? ' · ' + f.site.trim() : ''),
+      wsAgents: chosen.map((x) => ({ id: x, persona: PERSONA[x], img: IMG[x] })), noAgents: !chosen.length, wsContact: f.name.trim() || '—',
+      prev: () => this.setState({ at: Math.max(1, at - 1) }), nextFn: () => { if (!blocked) this.setState({ at: at + 1 }); },
+      nextLabel: at === 3 ? T[L].send : T[L].next,
+      nextStyle: 'min-height:48px;padding:0 24px;border-radius:999px;border:0;font:inherit;font-weight:500;cursor:pointer;' + (blocked ? 'background:rgba(14,16,20,.12);color:#6b6b66;cursor:not-allowed' : 'background:#0E1014;color:#fff'),
+    };
+    return Object.assign({
+      accent, accentSoft: soft, t: T[L] || T.pt,
+      navStyle: { produto: navOff, agentes: navOff, integracoes: navOff, precos: navOff, contato: navOff },
+      langs: ['pt', 'en', 'es'].map((x) => ({ code: x.toUpperCase(), on: String(x === L), pick: () => this.pickLang(x, true), style: 'min-height:30px;min-width:38px;padding:0 8px;border:0;border-radius:999px;font:inherit;cursor:pointer;' + (x === L ? 'background:#0E1014;color:#fff' : 'background:transparent;color:inherit') })),
+      move: (e) => { if (this.cur) this.cur.style.transform = 'translate(' + e.clientX + 'px,' + e.clientY + 'px)'; },
+      setCur: (el) => { this.cur = el; },
+    }, vals);
+  }
+}
+</script>
+</body>
+</html>

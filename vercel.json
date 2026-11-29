@@ -63,6 +63,41 @@
       "permanent": false
     },
     {
+      "source": "/products/revenue",
+      "destination": "/agents/vera",
+      "permanent": false
+    },
+    {
+      "source": "/products/sales",
+      "destination": "/agents/leo",
+      "permanent": false
+    },
+    {
+      "source": "/products/support",
+      "destination": "/agents/nina",
+      "permanent": false
+    },
+    {
+      "source": "/products/rights",
+      "destination": "/agents/ivo",
+      "permanent": false
+    },
+    {
+      "source": "/products/contract-intelligence",
+      "destination": "/agents/clara",
+      "permanent": false
+    },
+    {
+      "source": "/products/knowledge",
+      "destination": "/agents",
+      "permanent": false
+    },
+    {
+      "source": "/products/operations",
+      "destination": "/agents",
+      "permanent": false
+    },
+    {
       "source": "/:path*",
       "has": [
         {

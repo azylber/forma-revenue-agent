@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Forma — Sobre</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@1,8..60,400&family=Sometype+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+html{scroll-behavior:smooth}body{margin:0;background:#0E1014}
+a{color:inherit;text-decoration:none}a:hover{opacity:.85}
+.dots{background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1px);background-size:22px 22px}
+.dotsL{background-image:radial-gradient(rgba(14,16,20,.07) 1px,transparent 1px);background-size:22px 22px}
+.mono{font-family:'Sometype Mono',ui-monospace,monospace}.serif{font-family:'Source Serif 4',Georgia,serif;font-style:italic;font-weight:400}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}.rise{animation:rise .9s cubic-bezier(.2,.7,.2,1) both}
+@keyframes curtain{0%{transform:translateY(0)}100%{transform:translateY(-100%)}}.curtain{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#0E1014;animation:curtain .8s cubic-bezier(.7,0,.25,1) .25s both}
+@keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}.pop{animation:pop .35s ease-out both}
+@keyframes blink{50%{opacity:.35}}.blink{animation:blink 1.2s ease-in-out infinite}
+@supports (animation-timeline:view()){.reveal{animation:rise linear both;animation-timeline:view();animation-range:entry 0% cover 26%}}
+.cur{position:fixed;left:0;top:0;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:1.5px solid #fff;mix-blend-mode:difference;pointer-events:none;z-index:90;transition:transform .14s ease-out}@media (hover:none){.cur{display:none}}
+input,select,textarea{font:inherit}.field{display:flex;flex-direction:column;gap:6px;font-size:14px}.field input,.field select,.field textarea{min-height:48px;padding:0 14px;border-radius:12px;border:1px solid rgba(14,16,20,.18);background:#fff;color:#0E1014}.field textarea{padding:12px 14px;min-height:120px}
+</style>
+</helmet>
+<div onMouseMove="{{move}}" style="font-family:'Host Grotesk',Inter,system-ui,sans-serif;color:#F1EEE7;background:#0E1014;min-height:100vh">
+<div class="curtain" aria-hidden="true"><span style="font-size:34px;font-weight:600;letter-spacing:-0.03em;color:#F1EEE7">forma<span style="color:{{accentSoft}}">.</span></span></div>
+<span class="cur" ref="{{setCur}}" aria-hidden="true"></span>
+<nav style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:22px clamp(20px,4vw,56px)">
+  <a href="Main.dc.html" style="font-size:22px;font-weight:600;letter-spacing:-0.02em">forma<span style="color:{{accentSoft}}">.</span></a>
+  <div style="display:flex;flex-wrap:wrap;gap:4px;padding:5px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);font-size:14px">
+    <a href="Produto.dc.html" style="{{navStyle.produto}}">{{t.navProduct}}</a><a href="Agentes.dc.html" style="{{navStyle.agentes}}">{{t.navAgents}}</a><a href="Integracoes.dc.html" style="{{navStyle.integracoes}}">{{t.navInt}}</a><a href="Precos.dc.html" style="{{navStyle.precos}}">{{t.navPrice}}</a><a href="Contato.dc.html" style="{{navStyle.contato}}">{{t.navContact}}</a>
+  </div>
+  <div style="display:flex;align-items:center;gap:12px;font-size:14px">
+    <div role="group" aria-label="Idioma / Language" class="mono" style="display:flex;gap:2px;padding:3px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);font-size:11.5px"><sc-for list="{{langs}}" as="l" hint-placeholder-count="3"><button onClick="{{l.pick}}" aria-pressed="{{l.on}}" style="{{l.style}}">{{l.code}}</button></sc-for></div>
+    <a href="https://app.agentsbyforma.com">{{t.signIn}}</a>
+    <a href="Cadastro.dc.html" style="display:inline-flex;align-items:center;min-height:42px;padding:0 18px;border-radius:999px;background:{{accent}};color:#fff;font-weight:500">{{t.start}}</a>
+  </div>
+</nav>
+<section class="dots" style="padding:40px clamp(20px,4vw,56px) 80px">
+  <div class="rise" style="max-width:1240px;margin:0 auto">
+    <span class="mono" style="display:inline-flex;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.07);font-size:12.5px">{{t.eyebrow}}</span>
+    <h1 style="margin:20px 0 0;font-size:clamp(48px,6.6vw,96px);font-weight:500;line-height:.92;letter-spacing:-0.045em">{{t.h1a}}<br><span class="serif" style="color:{{accentSoft}}">{{t.h1b}}</span></h1>
+    <p style="margin:24px 0 0;max-width:640px;font-size:19px;line-height:1.55;color:rgba(241,238,231,.75)">{{t.lead}}</p>
+    <div style="display:flex;margin-top:32px"><sc-for list="{{faces}}" as="i" hint-placeholder-count="5"><img src="{{i}}" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;object-position:50% 18%;border:3px solid #0E1014;margin-right:-14px"></sc-for></div>
+  </div>
+</section>
+<section class="dotsL" style="background:#F1EEE7;color:#0E1014;padding:100px clamp(20px,4vw,56px)">
+  <div class="reveal" style="max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:48px">
+    <div style="flex:1 1 380px"><span class="mono" style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#4a4a47">{{t.story}}</span>
+      <h2 style="margin:14px 0 0;font-size:clamp(36px,4vw,52px);font-weight:500;line-height:1.02;letter-spacing:-0.035em">{{t.fH1}}<br><span class="serif" style="color:{{accent}}">{{t.fH2}}</span></h2>
+      <p style="margin:22px 0 0;font-size:18px;line-height:1.6;color:#2d2d2a;max-width:560px">{{t.fP1}}</p>
+      <p style="margin:14px 0 0;font-size:18px;line-height:1.6;color:#2d2d2a;max-width:560px">{{t.fP2}}</p></div>
+    <figure style="flex:1 1 340px;margin:0;border-radius:28px;background:#0E1014;color:#F1EEE7;padding:32px;display:flex;flex-direction:column;justify-content:space-between;gap:28px;min-height:320px">
+      <div style="display:flex;align-items:center;gap:16px"><span style="width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:{{accent}};color:#fff;font-size:26px;font-weight:600">A</span><div><div style="font-size:20px;font-weight:500">Adriano</div><div class="mono" style="font-size:12px;color:rgba(241,238,231,.6);margin-top:4px">{{t.fRole}}</div></div></div>
+      <blockquote class="serif" style="margin:0;font-size:24px;line-height:1.35;color:{{accentSoft}}">“{{t.fQuote}}”</blockquote>
+      <div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{facts}}" as="f" hint-placeholder-count="3"><span class="mono" style="padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.08);font-size:12px">{{f}}</span></sc-for></div>
+    </figure>
+  </div>
+</section>
+<section class="dots" style="padding:100px clamp(20px,4vw,56px)">
+  <div class="reveal" style="max-width:1240px;margin:0 auto">
+    <h2 style="margin:0 0 32px;font-size:clamp(40px,4.6vw,64px);font-weight:500;line-height:1;letter-spacing:-0.04em">{{t.rules}}<br><span class="serif" style="color:{{accentSoft}}">{{t.rulesB}}</span></h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px">
+      <sc-for list="{{rules}}" as="r" hint-placeholder-count="3"><article style="border-radius:22px;background:#17191E;border:1px solid rgba(255,255,255,.08);padding:26px;display:flex;flex-direction:column;gap:12px"><span class="mono" style="color:{{accentSoft}}">{{r.n}}</span><h3 style="margin:0;font-size:24px;font-weight:500">{{r.h}}</h3><p style="margin:0;color:rgba(241,238,231,.72);line-height:1.5">{{r.d}}</p></article></sc-for>
+    </div>
+    <a href="Contato.dc.html" style="display:inline-flex;align-items:center;min-height:52px;padding:0 24px;margin-top:32px;border-radius:999px;background:{{accent}};color:#fff;font-weight:500">{{t.talk}} →</a>
+  </div>
+</section>
+<footer style="background:#0E1014;color:#F1EEE7;border-top:1px solid rgba(255,255,255,.08);padding:56px clamp(20px,4vw,56px) 36px">
+  <div style="max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:40px;justify-content:space-between">
+    <div style="font-size:26px;font-weight:600;letter-spacing:-0.02em">forma<span style="color:{{accentSoft}}">.</span></div>
+    <nav aria-label="Rodapé" style="display:flex;flex-wrap:wrap;gap:48px;font-size:14.5px">
+      <div style="display:flex;flex-direction:column;gap:10px"><span class="mono" style="font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(241,238,231,.55)">{{t.fProd}}</span><a href="Produto.dc.html">{{t.navProduct}}</a><a href="Agentes.dc.html">{{t.navAgents}}</a><a href="Integracoes.dc.html">{{t.navInt}}</a><a href="Precos.dc.html">{{t.navPrice}}</a></div>
+      <div style="display:flex;flex-direction:column;gap:10px"><span class="mono" style="font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(241,238,231,.55)">{{t.fCo}}</span><a href="Sobre.dc.html">{{t.navAbout}}</a><a href="Contato.dc.html">{{t.navContact}}</a><a href="Cadastro.dc.html">{{t.start}}</a></div>
+      <div style="display:flex;flex-direction:column;gap:10px"><span class="mono" style="font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(241,238,231,.55)">Legal</span><a href="#">{{t.fPriv}}</a><a href="#">{{t.fTerms}}</a></div>
+    </nav>
+  </div>
+  <div class="mono" style="max-width:1240px;margin:40px auto 0;display:flex;justify-content:space-between;gap:12px;font-size:12px;color:rgba(241,238,231,.5)"><span>© 2026 Forma</span><span>agentsbyforma.com</span></div>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#3F4CF2","options":["#3F4CF2","#2F6B3A","#C2410C","#0E1014"]},"$preview":{"width":1440,"height":1700}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { lang: 'pt', step: 0 }; }
+  pickLang(l, remember) { if (remember) { try { localStorage.setItem('forma-lang', l); } catch (e) {} } this.setState({ lang: l }); }
+  componentDidMount() {
+    let l = null; try { l = localStorage.getItem('forma-lang'); } catch (e) {}
+    if (!l) { const prefs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'pt']).map((x) => String(x).toLowerCase().slice(0, 2)); l = prefs.find((x) => x === 'pt' || x === 'en' || x === 'es') || 'en'; }
+    this.pickLang(l, false);
+    this.t = setInterval(() => this.setState({ step: this.state.step + 1 }), 1300);
+  }
+  componentWillUnmount() { clearInterval(this.t); }
+  renderVals() {
+    const accent = this.props.accent ?? '#3F4CF2';
+    const soft = { '#3F4CF2': '#C3C9FF', '#2F6B3A': '#C5DDB4', '#C2410C': '#F8CDB0', '#0E1014': '#E4E0D6' }[accent] || '#E4E0D6';
+    const st = this.state, L = st.lang, step = st.step;
+    const T = {"pt": {"navAgents": "Agentes", "navHow": "Como funciona", "navPrice": "Preços", "navContact": "Contato", "navProduct": "Produto", "navInt": "Integrações", "navAbout": "Sobre", "signIn": "Entrar", "cta": "Falar com a Forma", "start": "Começar", "fProd": "Produto", "fCo": "Empresa", "fPriv": "Privacidade", "fTerms": "Termos", "demo": "Demonstração ilustrativa · dados fictícios", "eyebrow": "● Sobre a Forma", "h1a": "Construímos os colegas", "h1b": "que todo negócio merece.", "lead": "Pequenas e médias empresas fazem tudo com pouca gente. A Forma cria agentes que assumem o trabalho repetitivo, pedem aprovação antes do que importa e mostram exatamente o que fizeram.", "story": "Quem está por trás", "rules": "Três regras", "rulesB": "que seguimos.", "r1": "Você aprova o que importa", "r1d": "Campanhas, notificações e qualquer ação sensível esperam o seu ok.", "r2": "Linguagem de gente", "r2d": "Se você sabe explicar para alguém novo na equipe, sabe usar um agente.", "r3": "Só números verdadeiros", "r3d": "Mostramos o que conseguimos medir. O resto aparece como \"não disponível\".", "year": "[ANO]", "mile": "[MARCO DA EMPRESA]", "founder": "[Nota do fundador, com foto]", "talk": "Falar com a Forma", "fH1": "Produto de big tech,", "fH2": "feito para o seu negócio.", "fP1": "A Forma foi criada por Adriano, que passou anos na Meta (Facebook) em times internacionais e viveu e trabalhou em mais de quatro países. Hoje segue como Product Manager em empresas internacionais de tecnologia.", "fP2": "Nesse caminho, viu de perto o que muda quando um time tem as ferramentas certas. A Forma existe para levar esse mesmo cuidado de produto a pequenas e médias empresas: agentes simples de contratar, claros no que fazem e que pedem seu ok antes de qualquer decisão importante.", "fRole": "Fundador · Product Manager", "fQuote": "Tecnologia boa é aquela que devolve tempo para quem faz o negócio acontecer.", "fx1": "Ex-Meta / Facebook", "fx2": "4+ países", "fx3": "Produto em empresas globais"}, "en": {"navAgents": "Agents", "navHow": "How it works", "navPrice": "Pricing", "navContact": "Contact", "navProduct": "Product", "navInt": "Integrations", "navAbout": "About", "signIn": "Sign in", "cta": "Talk to Forma", "start": "Get started", "fProd": "Product", "fCo": "Company", "fPriv": "Privacy", "fTerms": "Terms", "demo": "Illustrative demo · fictional data", "eyebrow": "● About Forma", "h1a": "We build the colleagues", "h1b": "every business deserves.", "lead": "Small and mid-sized businesses do everything with few people. Forma builds agents that take on the repetitive work, ask before anything that matters and show exactly what they did.", "story": "Who's behind it", "rules": "Three rules", "rulesB": "we build by.", "r1": "You approve what matters", "r1d": "Campaigns, notices and any sensitive action wait for your ok.", "r2": "Plain language", "r2d": "If you can brief a new hire, you can use an agent.", "r3": "Only real numbers", "r3d": "We show what we can measure. The rest shows as \"not available\".", "year": "[YEAR]", "mile": "[COMPANY MILESTONE]", "founder": "[Founder note, with photo]", "talk": "Talk to Forma", "fH1": "Big-tech product craft,", "fH2": "made for your business.", "fP1": "Forma was founded by Adriano, who spent years at Meta (Facebook) on international teams and has lived and worked in more than four countries. He still works as a Product Manager at international tech companies.", "fP2": "Along the way he saw what changes when a team has the right tools. Forma exists to bring that same product care to small and mid-sized businesses: agents that are easy to hire, clear about what they do, and that ask for your ok before anything important.", "fRole": "Founder · Product Manager", "fQuote": "Good technology gives time back to the people who make the business happen.", "fx1": "Ex-Meta / Facebook", "fx2": "4+ countries", "fx3": "Product at global companies"}, "es": {"navAgents": "Agentes", "navHow": "Cómo funciona", "navPrice": "Precios", "navContact": "Contacto", "navProduct": "Producto", "navInt": "Integraciones", "navAbout": "Nosotros", "signIn": "Entrar", "cta": "Hablar con Forma", "start": "Empezar", "fProd": "Producto", "fCo": "Empresa", "fPriv": "Privacidad", "fTerms": "Términos", "demo": "Demostración ilustrativa · datos ficticios", "eyebrow": "● Sobre Forma", "h1a": "Construimos los colegas", "h1b": "que todo negocio merece.", "lead": "Las pequeñas y medianas empresas hacen todo con poca gente. Forma crea agentes que asumen el trabajo repetitivo, piden aprobación antes de lo importante y muestran exactamente lo que hicieron.", "story": "Quién está detrás", "rules": "Tres reglas", "rulesB": "que seguimos.", "r1": "Tú apruebas lo importante", "r1d": "Campañas, avisos y cualquier acción sensible esperan tu ok.", "r2": "Lenguaje simple", "r2d": "Si sabes explicarlo a alguien nuevo, sabes usar un agente.", "r3": "Solo números reales", "r3d": "Mostramos lo que podemos medir. El resto aparece como \"no disponible\".", "year": "[AÑO]", "mile": "[HITO DE LA EMPRESA]", "founder": "[Nota del fundador, con foto]", "talk": "Hablar con Forma", "fH1": "Producto de big tech,", "fH2": "hecho para tu negocio.", "fP1": "Forma fue creada por Adriano, que pasó años en Meta (Facebook) en equipos internacionales y vivió y trabajó en más de cuatro países. Hoy sigue como Product Manager en empresas internacionales de tecnología.", "fP2": "En ese camino vio de cerca lo que cambia cuando un equipo tiene las herramientas correctas. Forma existe para llevar ese mismo cuidado de producto a pequeñas y medianas empresas: agentes fáciles de contratar, claros en lo que hacen y que piden tu ok antes de cualquier decisión importante.", "fRole": "Fundador · Product Manager", "fQuote": "La buena tecnología devuelve tiempo a quienes hacen que el negocio funcione.", "fx1": "Ex-Meta / Facebook", "fx2": "4+ países", "fx3": "Producto en empresas globales"}};
+    const tr = (pt, en, es) => (L === 'en' ? en : L === 'es' ? es : pt);
+    const C = {"revenue": "#8E6BC4", "sales": "#D9744F", "rights": "#5A86C8", "contracts": "#6E9A5A", "support": "#D8955A"}, IMG = {"revenue": "/_blob/a3a2f77aa2cffacba084f36208e07f33", "sales": "/_blob/69fc3f678d9f8db62d0d73267ea6183a", "rights": "/_blob/73fb15cdd416faad93be8c640fcfa1e9", "contracts": "/_blob/19075be5eca19806eae055c431cf64aa", "support": "/_blob/5dc0cbfec7aba9c414095c0f93d15c35"}, PERSONA = {"revenue": "Vera", "sales": "Leo", "rights": "Ivo", "contracts": "Clara", "support": "Nina"};
+    const navOn = 'padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.14);font-weight:500', navOff = 'padding:8px 14px';
+    const vals = { faces: ['revenue', 'sales', 'rights', 'contracts', 'support'].map((x) => IMG[x]), facts: [T[L].fx1, T[L].fx2, T[L].fx3],
+      rules: [['01', T[L].r1, T[L].r1d], ['02', T[L].r2, T[L].r2d], ['03', T[L].r3, T[L].r3d]].map(([n, h, d]) => ({ n, h, d })) };
+    return Object.assign({
+      accent, accentSoft: soft, t: T[L] || T.pt,
+      navStyle: { produto: navOff, agentes: navOff, integracoes: navOff, precos: navOff, contato: navOff },
+      langs: ['pt', 'en', 'es'].map((x) => ({ code: x.toUpperCase(), on: String(x === L), pick: () => this.pickLang(x, true), style: 'min-height:30px;min-width:38px;padding:0 8px;border:0;border-radius:999px;font:inherit;cursor:pointer;' + (x === L ? 'background:#F1EEE7;color:#0E1014' : 'background:transparent;color:inherit') })),
+      move: (e) => { if (this.cur) this.cur.style.transform = 'translate(' + e.clientX + 'px,' + e.clientY + 'px)'; },
+      setCur: (el) => { this.cur = el; },
+    }, vals);
+  }
+}
+</script>
+</body>
+</html>

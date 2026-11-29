@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Forma — site</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@1,8..60,400&family=Sometype+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+html{scroll-behavior:smooth}body{margin:0;background:#0E1014}
+a{color:inherit;text-decoration:none}a:hover{opacity:.85}
+.dots{background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1px);background-size:22px 22px}
+.dotsL{background-image:radial-gradient(rgba(14,16,20,.07) 1px,transparent 1px);background-size:22px 22px}
+.mono{font-family:'Sometype Mono',ui-monospace,monospace}
+.serif{font-family:'Source Serif 4',Georgia,serif;font-style:italic;font-weight:400}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,.6)}50%{box-shadow:0 0 0 9px rgba(255,255,255,0)}}
+@keyframes bar{from{width:6%}to{width:94%}}
+@keyframes dash{to{stroke-dashoffset:-24}}
+@keyframes travel{0%{offset-distance:0%;opacity:0}10%{opacity:1}90%{opacity:1}100%{offset-distance:100%;opacity:0}}
+@keyframes sway{0%,100%{transform:rotate(-1.6deg)}50%{transform:rotate(1.6deg)}}
+@keyframes orbit{to{transform:rotate(360deg)}}
+@keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+.rise{animation:rise .9s cubic-bezier(.2,.7,.2,1) both}.pulse{animation:pulse 1.8s ease-out infinite}.bar{animation:bar 2.6s ease-in-out both}
+.wire{stroke-dasharray:3 6;animation:dash 1s linear infinite}.pop{animation:pop .35s ease-out both}
+.packet{position:absolute;left:0;top:0;offset-path:path('M0 130 C 140 130 200 4 330 4');animation:travel 2.6s cubic-bezier(.5,0,.3,1) infinite}
+.sway{transform-origin:top center;animation:sway 4.5s ease-in-out infinite}.spin{animation:orbit 40s linear infinite}.unspin{animation:orbit 40s linear infinite reverse}
+@keyframes scan{0%,100%{opacity:.55}50%{opacity:1}}.scan{animation:scan 2.4s ease-in-out infinite}
+.heroimg{background:#2a2520 url(/_blob/a2d7850fd50356c9b1b19f99d013f293) 30% 50%/cover no-repeat}
+@media (max-width:1180px){.wirebox{display:none}}
+@media (max-width:760px){.heroimg{background-position:34% 50%}}
+.loader{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#0E1014;animation:out .6s ease 1.5s forwards}@keyframes out{to{opacity:0;visibility:hidden}}.loadbar{animation:bar 1.3s ease-in-out both}
+@supports (animation-timeline:view()){.reveal{animation:rise linear both;animation-timeline:view();animation-range:entry 0% cover 26%}}
+.cur{position:fixed;left:0;top:0;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:1.5px solid #fff;mix-blend-mode:difference;pointer-events:none;z-index:90;transition:transform .14s ease-out}@media (hover:none){.cur{display:none}}
+.lit{transition:background .35s,color .35s,box-shadow .35s}
+.cur[data-label]:not([data-label=""]){width:auto;height:auto;min-width:30px;margin:-16px 0 0 -16px;padding:8px 12px;border-radius:999px;background:#fff;border-color:#fff;mix-blend-mode:normal}.cur[data-label]:not([data-label=""])::after{content:attr(data-label);font:500 11px 'Sometype Mono',monospace;letter-spacing:.12em;color:#0E1014}
+@property --n{syntax:'<integer>';initial-value:0;inherits:false}@keyframes count{to{--n:var(--to)}}.count{animation:count 1.8s cubic-bezier(.2,.7,.2,1) .2s both;counter-reset:n var(--n)}.count::after{content:counter(n)}
+@supports (animation-timeline:view()){.count{animation-timeline:view();animation-range:entry 10% cover 35%}}
+.caret{display:inline-block;width:2px;height:1.05em;margin-left:2px;vertical-align:-0.15em;background:currentColor;animation:blink 1s steps(1) infinite}@keyframes blink{50%{opacity:0}}
+</style>
+</helmet>
+<div onMouseMove="{{move}}" style="font-family:'Host Grotesk',Inter,system-ui,sans-serif;color:#F1EEE7;background:#0E1014">
+<div class="loader" aria-hidden="true"><div style="display:flex;flex-direction:column;align-items:center;gap:16px"><span style="font-size:38px;font-weight:600;letter-spacing:-0.03em">forma<span style="color:{{accentSoft}}">.</span></span><span style="display:block;width:200px;height:2px;background:rgba(255,255,255,.12);overflow:hidden"><span class="loadbar" style="display:block;height:100%;background:{{accentSoft}}"></span></span><span class="mono" style="font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:rgba(241,238,231,.6)">{{t.loading}}</span></div></div>
+<span class="cur" ref="{{setCur}}" aria-hidden="true"></span>
+
+<section class="heroimg" style="position:relative;min-height:900px;overflow:hidden;padding:0 clamp(20px,4vw,56px) 64px">
+  <button onClick="{{next}}" data-cursor="{{t.curHand}}" aria-label="{{t.heroAlt}} · {{t.nextBtn}}" style="position:absolute;inset:0;padding:0;border:0;background:transparent;cursor:pointer"></button>
+  <div style="position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(14,16,20,.55) 0%,rgba(14,16,20,0) 22%),linear-gradient(90deg,rgba(14,16,20,.45) 0%,rgba(14,16,20,0) 32%),linear-gradient(0deg,rgba(14,16,20,.92) 0%,rgba(14,16,20,.55) 30%,rgba(14,16,20,0) 55%),linear-gradient(270deg,rgba(14,16,20,.5) 0%,rgba(14,16,20,0) 30%)"></div>
+
+  <div class="wirebox" aria-hidden="true" style="position:absolute;left:calc(50% - 96px);top:275px;width:340px;height:160px;pointer-events:none">
+    <svg width="340" height="160" viewBox="0 0 340 160" style="position:absolute;inset:0;overflow:visible"><path class="wire" d="M0 130 C 140 130 200 4 330 4" stroke="rgba(255,255,255,.8)" stroke-width="1.6" fill="none"/><path d="M220 16 C 270 6 300 4 330 4" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>
+    <span class="packet" style="width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;box-shadow:0 0 18px 4px rgba(255,255,255,.6)"></span>
+    <span class="pulse" style="position:absolute;left:-10px;top:120px;width:20px;height:20px;border-radius:50%;background:{{accent}};border:3px solid #fff"></span>
+    <span class="mono" style="position:absolute;left:-60px;top:154px;white-space:nowrap;padding:6px 12px;border-radius:999px;background:rgba(14,16,20,.72);border:1px solid rgba(255,255,255,.2);font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:#fff">{{t.you}}</span>
+  </div>
+
+  <nav style="position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:22px 0">
+    <a href="#" style="font-size:22px;font-weight:600;letter-spacing:-0.02em">forma<span style="color:{{accentSoft}}">.</span></a>
+    <div style="display:flex;flex-wrap:wrap;gap:4px;padding:5px;border-radius:999px;background:rgba(14,16,20,.35);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(10px);font-size:14px">
+      <a href="Produto.dc.html" style="padding:8px 14px">{{t.navProduct}}</a><a href="Agentes.dc.html" style="padding:8px 14px">{{t.navAgents}}</a><a href="#como-funciona" style="padding:8px 14px">{{t.navHow}}</a><a href="Integracoes.dc.html" style="padding:8px 14px">{{t.navInt}}</a><a href="Precos.dc.html" style="padding:8px 14px">{{t.navPrice}}</a>
+    </div>
+    <div style="display:flex;align-items:center;gap:14px;font-size:14px">
+      <div role="group" aria-label="Idioma / Language" class="mono" style="display:flex;gap:2px;padding:3px;border-radius:999px;background:rgba(14,16,20,.35);border:1px solid rgba(255,255,255,.14);font-size:11.5px"><sc-for list="{{langs}}" as="l" hint-placeholder-count="3"><button onClick="{{l.pick}}" aria-pressed="{{l.on}}" style="{{l.style}}">{{l.code}}</button></sc-for></div>
+      <a href="#">{{t.signIn}}</a>
+      <a href="Contato.dc.html" style="display:flex;align-items:center;gap:10px;padding:5px 16px 5px 5px;border-radius:999px;background:#F1EEE7;color:#0E1014;font-weight:500"><span style="display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:{{accent}};color:#fff"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></span>{{t.cta}}</a></div>
+  </nav>
+
+  <div style="position:relative;display:flex;flex-wrap:wrap;justify-content:space-between;gap:40px;margin-top:28px;pointer-events:none">
+    <div class="rise" style="flex:1 1 300px">
+      <div class="mono" style="display:flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.75)"><span style="width:7px;height:7px;border-radius:50%;background:{{accentSoft}}"></span>{{t.doneLbl}}</div>
+      <div style="font-size:46px;font-weight:500;letter-spacing:-0.03em;margin-top:4px;font-variant-numeric:tabular-nums">{{doneTotal}}</div>
+    </div>
+    <div class="rise" style="flex:0 1 430px;min-width:0;animation-delay:.25s;pointer-events:auto">
+      <div style="border-radius:24px;padding:16px;background:rgba(30,28,25,.55);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(16px);box-shadow:0 30px 80px rgba(0,0,0,.4)">
+        <div class="mono" style="display:flex;justify-content:space-between;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.7);padding:2px 4px 12px"><span>{{t.deskTitle}}</span><span>{{working}}</span></div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <sc-for list="{{desk}}" as="t" hint-placeholder-count="2">
+            <div style="{{t.cardStyle}}">
+              <div style="display:flex;align-items:center;gap:12px">
+                <span style="display:grid;place-items:center;width:38px;height:38px;border-radius:50%;flex:none;font-weight:600;font-size:14px;color:#fff;background:{{t.color}}">{{t.initial}}</span>
+                <div style="flex:1;min-width:0"><div style="font-size:12.5px;opacity:.7"><b>{{t.agent}}</b></div><div style="font-size:15px;font-weight:500;line-height:1.3">{{t.task}}</div></div>
+                <span style="{{t.pillStyle}}">{{t.status}}</span>
+              </div>
+              <sc-if value="{{t.live}}" hint-placeholder-val="{{false}}"><div style="margin-top:10px;display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#4a4a47"><sc-for list="{{t.sub}}" as="u" hint-placeholder-count="3"><span style="{{u.style}}">{{u.mark}} {{u.text}}</span></sc-for></div><div style="display:flex;gap:6px;margin-top:10px"><sc-for list="{{t.tools}}" as="o" hint-placeholder-count="2"><span class="mono" style="font-size:10.5px;padding:3px 8px;border-radius:6px;background:rgba(14,16,20,.07);color:#0E1014">{{o}}</span></sc-for></div></sc-if>
+              <sc-if value="{{t.running}}" hint-placeholder-val="{{false}}"><div style="height:3px;border-radius:3px;background:rgba(14,16,20,.12);margin-top:12px;overflow:hidden"><div class="bar" style="height:100%;background:{{accent}}"></div></div></sc-if>
+            </div>
+          </sc-for>
+        </div>
+        <button onClick="{{next}}" data-cursor="{{t.curHand}}" class="mono" style="margin-top:12px;width:100%;min-height:44px;border-radius:14px;border:1px dashed rgba(255,255,255,.32);background:transparent;color:rgba(255,255,255,.8);font-size:12px;letter-spacing:.08em;cursor:pointer">{{t.nextBtn}}</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="rise" style="position:relative;margin-top:150px;max-width:900px;animation-delay:.1s;pointer-events:none">
+    <span class="mono" style="display:inline-flex;align-items:center;gap:10px;padding:5px 14px 5px 5px;border-radius:999px;background:rgba(14,16,20,.5);border:1px solid rgba(255,255,255,.18);font-size:12.5px"><span style="padding:3px 9px;border-radius:999px;background:{{accent}};color:#fff">{{t.newTag}}</span>{{t.newLine}}</span>
+    <h1 style="margin:20px 0 0;font-weight:500;font-size:clamp(56px,8.6vw,128px);line-height:.9;letter-spacing:-0.045em">{{t.h1a}}<br><span class="serif" style="letter-spacing:-0.02em;color:{{accentSoft}}">{{t.h1b}}</span></h1>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:24px;margin-top:26px">
+      <p style="margin:0;max-width:520px;font-size:18.5px;line-height:1.5;color:rgba(255,255,255,.8)">{{t.heroP}}</p>
+      <a href="Agentes.dc.html" data-cursor="{{t.curSee}}" style="pointer-events:auto;display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 24px;border-radius:999px;background:{{accent}};color:#fff;font-weight:500">{{t.seeAgents}}</a>
+    </div>
+  </div>
+</section>
+
+
+<section id="por-que" class="dotsL" style="background:#F1EEE7;color:#0E1014;padding:110px clamp(20px,4vw,56px)">
+  <div class="reveal" style="max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:56px;align-items:flex-start">
+    <div style="flex:1 1 420px;min-width:0">
+      <span class="mono" style="display:inline-flex;padding:7px 14px;border-radius:999px;background:rgba(14,16,20,.06);font-size:12.5px">{{t.e0}}</span>
+      <h2 style="margin:20px 0 0;font-size:clamp(44px,5.6vw,76px);font-weight:500;line-height:.96;letter-spacing:-0.04em">{{t.h0a}}<br><span class="serif" style="color:{{accent}}">{{t.h0b}}</span></h2>
+      <p style="margin:22px 0 0;max-width:440px;font-size:18px;line-height:1.5;color:#4a4a47">{{t.p0}}</p>
+    </div>
+    <div style="flex:1 1 520px;min-width:0;border-radius:24px;background:#fff;box-shadow:0 1px 0 rgba(14,16,20,.06),0 24px 60px rgba(14,16,20,.08);padding:22px 26px">
+      <div class="mono" style="display:flex;justify-content:space-between;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#5b5b57;padding-bottom:12px;border-bottom:1px solid rgba(14,16,20,.08)"><span>{{t.week}}</span><span style="font-variant-numeric:tabular-nums">{{doneCount}}/{{todoTotal}}</span></div>
+      <ul style="list-style:none;margin:0;padding:0">
+        <sc-for list="{{todos}}" as="t" hint-placeholder-count="7">
+          <li style="display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px dashed rgba(14,16,20,.1)">
+            <span style="{{t.boxStyle}}"><sc-if value="{{t.done}}" hint-placeholder-val="{{false}}"><svg class="pop" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg></sc-if></span>
+            <span style="{{t.textStyle}}">{{t.text}}</span>
+            <sc-if value="{{t.done}}" hint-placeholder-val="{{false}}"><span class="mono pop" style="{{t.chipStyle}}">{{t.who}}</span></sc-if>
+          </li>
+        </sc-for>
+      </ul>
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:18px"><span class="mono" style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#5b5b57">{{t.waitingYou}}</span><span style="font-size:44px;font-weight:500;letter-spacing:-0.03em;color:{{accent}};font-variant-numeric:tabular-nums">{{approvals}}</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="agentes" class="dots" style="padding:110px clamp(20px,4vw,56px)">
+  <div class="reveal" style="max-width:1240px;margin:0 auto">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:24px">
+      <div><span class="mono" style="display:inline-flex;gap:8px;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.07);font-size:12.5px">{{t.e1}}</span>
+      <h2 style="margin:20px 0 0;font-size:clamp(44px,5.4vw,76px);font-weight:500;line-height:.96;letter-spacing:-0.04em">{{t.h2a}}<br><span class="serif" style="color:{{accentSoft}}">{{t.h2b}}</span></h2></div>
+      <p style="margin:0;max-width:380px;color:rgba(241,238,231,.68);line-height:1.5">{{t.p2}}</p>
+    </div>
+    <div style="position:relative;margin-top:56px;padding-top:34px">
+      <div aria-hidden="true" style="position:absolute;left:0;right:0;top:0;height:2px;background:rgba(241,238,231,.25)"></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:16px">
+        <sc-for list="{{agents}}" as="a" hint-placeholder-count="5">
+          <a href="Agentes.dc.html" data-cursor="{{t.curSee}}" class="sway" style="{{a.swayStyle}};display:block">
+            <div aria-hidden="true" style="width:2px;height:34px;margin:-34px auto 0;background:{{a.color}}"></div>
+            <article style="border-radius:18px;background:#F1EEE7;color:#0E1014;padding:18px;display:flex;flex-direction:column;gap:12px;min-height:410px">
+              <div class="mono" style="display:flex;justify-content:space-between;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#4a4a47"><span>FORMA · {{t.staff}}</span><span>#{{a.no}}</span></div>
+              <div style="position:relative;height:230px;border-radius:14px;overflow:hidden;background:#14161B">
+                <sc-if value="{{a.hasImg}}" hint-placeholder-val="{{true}}"><img src="{{a.img}}" alt="{{a.alt}}" style="display:block;width:100%;height:100%;object-fit:cover;object-position:50% 18%"></sc-if>
+                <sc-if value="{{a.noImg}}" hint-placeholder-val="{{false}}"><div style="position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,#2a2d35,#14161B 70%)"><svg width="90" height="110" viewBox="0 0 90 110" aria-hidden="true"><circle cx="45" cy="38" r="24" fill="#2f333d"/><path d="M5 110 C 8 80 26 70 45 70 C 64 70 82 80 85 110 Z" fill="#2f333d"/></svg><span class="mono" style="position:absolute;bottom:14px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:rgba(241,238,231,.6)">{{a.badge}}</span></div></sc-if>
+                <span aria-hidden="true" style="position:absolute;left:10px;top:10px;width:10px;height:10px;border-radius:50%;background:{{a.color}};box-shadow:0 0 0 3px rgba(255,255,255,.85)"></span>
+              </div>
+              <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px"><span style="font-size:24px;font-weight:600;letter-spacing:-0.02em">{{a.persona}}</span><span class="mono" style="font-size:12px;color:#4a4a47">{{a.name}}<span style="color:{{accent}}">.</span></span></div>
+              <div><div class="mono" style="font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#4a4a47">{{t.hiredFor}}</div><p style="margin:4px 0 0;font-size:14px;line-height:1.45;color:#2b2b28">{{a.does}}</p></div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{a.tools}}" as="o" hint-placeholder-count="2"><span class="mono" style="font-size:10.5px;padding:3px 8px;border-radius:6px;background:rgba(14,16,20,.07)">{{o}}</span></sc-for></div>
+              <div aria-hidden="true" style="height:22px;background:repeating-linear-gradient(90deg,#0E1014 0 2px,transparent 2px 4px,#0E1014 4px 5px,transparent 5px 8px);opacity:.75"></div>
+              <span class="mono" style="margin-top:auto;align-self:flex-start;font-size:11px;padding:4px 10px;border-radius:999px;background:{{a.badgeBg}}">{{a.badge}}</span>
+            </article>
+          </a>
+        </sc-for>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="como-funciona" class="dotsL" style="background:#F1EEE7;color:#0E1014;padding:110px clamp(20px,4vw,56px)">
+  <div class="reveal" style="max-width:1240px;margin:0 auto">
+    <span class="mono" style="display:inline-flex;padding:7px 14px;border-radius:999px;background:rgba(14,16,20,.06);font-size:12.5px">{{t.eH}}</span>
+    <h2 style="margin:20px 0 40px;font-size:clamp(44px,5.4vw,76px);font-weight:500;line-height:.96;letter-spacing:-0.04em">{{t.hHa}}<br><span class="serif" style="color:{{accent}}">{{t.hHb}}</span></h2>
+    <div style="display:flex;flex-wrap:wrap;gap:28px;align-items:center">
+      <div style="flex:1 1 480px;min-width:0;border-radius:24px;background:#fff;padding:26px;box-shadow:0 24px 60px rgba(14,16,20,.08)">
+        <div style="display:flex;align-items:center;gap:12px"><img src="/_blob/69fc3f678d9f8db62d0d73267ea6183a" alt="" style="width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:50% 20%"><div><div style="font-weight:600">{{t.briefTo}}</div><div class="mono" style="font-size:11.5px;color:#5b5b57">sales.</div></div><span class="mono" style="margin-left:auto;font-size:11px;padding:4px 10px;border-radius:999px;background:#F7DDD2">{{t.brief}}</span></div>
+        <p style="margin:20px 0 0;font-size:clamp(20px,2vw,26px);line-height:1.55;letter-spacing:-0.01em">
+          <sc-for list="{{segs}}" as="g" hint-placeholder-count="9"><span class="lit" style="{{g.style}}">{{g.text}}</span></sc-for><sc-if value="{{typing}}" hint-placeholder-val="{{true}}"><span class="caret" aria-hidden="true"></span></sc-if>
+        </p>
+        <ol style="list-style:none;margin:20px 0 0;padding:0;display:flex;flex-direction:column;gap:6px"><sc-for list="{{briefSteps}}" as="b" hint-placeholder-count="3"><li style="{{b.style}}"><span class="mono" style="font-size:11.5px;opacity:.7">{{b.n}}</span>{{b.label}}</li></sc-for></ol>
+        <div class="mono" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:22px;font-size:12px;color:#5b5b57"><span style="padding:8px 14px;border-radius:999px;background:#0E1014;color:#fff">{{t.briefSend}}</span><span style="padding:8px 14px">{{t.briefHint}}</span></div>
+      </div>
+      <ul style="flex:0 1 360px;min-width:0;list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px">
+        <sc-for list="{{briefTools}}" as="b" hint-placeholder-count="5"><li class="lit" style="{{b.style}}"><span style="{{b.dot}}"></span><span style="flex:1;display:flex;flex-direction:column"><span class="mono" style="font-size:10.5px;letter-spacing:.12em;opacity:.65">{{b.kind}}</span>{{b.label}}</span><span class="mono" style="font-size:11px;opacity:.7">{{b.state}}</span></li></sc-for>
+        <sc-if value="{{ready}}" hint-placeholder-val="{{false}}"><li class="pop" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:16px;background:#D9744F;color:#fff"><img src="/_blob/69fc3f678d9f8db62d0d73267ea6183a" alt="" style="width:40px;height:40px;border-radius:50%;object-fit:cover;object-position:50% 20%"><span><b style="display:block">{{t.ready}}</b><span style="font-size:13px;opacity:.9">{{t.readySub}}</span></span></li></sc-if>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="integracoes" style="background:{{accent}};padding:110px clamp(20px,4vw,56px);overflow:hidden">
+  <div class="reveal" style="max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:48px;align-items:center">
+    <div style="flex:1 1 380px">
+      <span class="mono" style="display:inline-flex;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.14);font-size:12.5px">{{t.e2}}</span>
+      <h2 style="margin:20px 0 0;font-size:clamp(44px,5.2vw,72px);font-weight:500;line-height:.96;letter-spacing:-0.04em;color:#fff">{{t.h3a}}<br><span class="serif">{{t.h3b}}</span></h2>
+      <p style="margin:20px 0 0;max-width:420px;color:rgba(255,255,255,.85);line-height:1.5">{{t.p3}}</p>
+      <ul style="list-style:none;margin:24px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;max-width:460px">
+        <sc-for list="{{intList}}" as="i" hint-placeholder-count="5"><li data-cursor="{{i.name}}" style="display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.12);color:#fff"><span class="mono" style="flex:none;width:86px;font-size:10.5px;letter-spacing:.1em;opacity:.8">{{i.cat}}</span><span style="flex:1"><b style="display:block;font-weight:600">{{i.name}}</b><span style="font-size:13px;opacity:.85">{{i.desc}}</span></span></li></sc-for>
+      </ul>
+    </div>
+    <div aria-hidden="true" style="flex:1 1 460px;position:relative;height:460px;display:grid;place-items:center">
+      <div class="spin" style="position:absolute;width:420px;height:420px;border-radius:50%;border:1px dashed rgba(255,255,255,.35)">
+        <sc-for list="{{tools}}" as="t" hint-placeholder-count="5"><span class="unspin" style="{{t.style}}">{{t.label}}</span></sc-for>
+      </div>
+      <div style="width:120px;height:120px;border-radius:30px;background:#F1EEE7;color:#0E1014;display:grid;place-items:center;font-size:24px;font-weight:600;box-shadow:0 20px 60px rgba(0,0,0,.25)">forma.</div>
+    </div>
+  </div>
+</section>
+
+<section class="dots" style="padding:110px clamp(20px,4vw,56px)">
+  <div class="reveal" style="max-width:1240px;margin:0 auto">
+    <span class="mono" style="display:inline-flex;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.07);font-size:12.5px">{{t.e3}}</span>
+    <h2 style="margin:20px 0 40px;font-size:clamp(44px,5.4vw,76px);font-weight:500;line-height:.96;letter-spacing:-0.04em">{{t.h4a}}<br><span class="serif" style="color:{{accentSoft}}">{{t.h4b}}</span></h2>
+    <div style="display:flex;flex-wrap:wrap;gap:16px">
+      <div style="flex:2 1 520px;min-width:0;border-radius:22px;background:#17191E;border:1px solid rgba(255,255,255,.08);padding:18px;display:flex;flex-direction:column;gap:10px">
+        <div class="mono" style="display:flex;justify-content:space-between;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(241,238,231,.6);padding:2px 6px 6px"><span>{{t.waiting}}</span><span>{{pending}}</span></div>
+        <sc-for list="{{asks}}" as="q" hint-placeholder-count="3">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;border-radius:16px;background:#F1EEE7;color:#0E1014;padding:14px">
+            <span style="display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:{{q.color}};color:#fff;font-weight:600;font-size:13px">{{q.initial}}</span>
+            <div style="flex:1 1 240px;min-width:0"><div style="font-size:12.5px;color:#5b5b57"><b style="color:#0E1014">{{q.agent}}</b> {{t.asksFor}}</div><div style="font-size:15px;font-weight:500">{{q.text}}</div></div>
+            <sc-if value="{{q.open}}" hint-placeholder-val="{{true}}">
+              <div style="display:flex;gap:8px"><button onClick="{{q.no}}" style="min-height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(14,16,20,.2);background:#fff;font:inherit;font-size:13.5px;cursor:pointer">{{t.decline}}</button><button onClick="{{q.yes}}" style="min-height:40px;padding:0 16px;border-radius:999px;border:0;background:#0E1014;color:#fff;font:inherit;font-size:13.5px;cursor:pointer">{{t.approve}}</button></div>
+            </sc-if>
+            <sc-if value="{{q.closed}}" hint-placeholder-val="{{false}}"><span class="mono pop" style="{{q.doneStyle}}">{{q.doneLabel}}</span></sc-if>
+          </div>
+        </sc-for>
+        <div class="mono" style="margin-top:8px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.04);font-size:12px;line-height:1.7;color:rgba(241,238,231,.75)"><div style="letter-spacing:.12em;text-transform:uppercase;color:rgba(241,238,231,.55);margin-bottom:4px">{{t.auditT}}</div><sc-for list="{{auditLog}}" as="l" hint-placeholder-count="1"><div class="pop">{{l}}</div></sc-for></div>
+      </div>
+      <div style="flex:1 1 300px;min-width:0;border-radius:22px;background:#17191E;border:1px solid rgba(255,255,255,.08);padding:22px;display:flex;flex-direction:column;gap:18px">
+        <div class="mono" style="font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(241,238,231,.6)">{{t.rulesT}}</div>
+        <sc-for list="{{rules}}" as="r" hint-placeholder-count="3">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14.5px"><span>{{r.label}}</span><sc-if value="{{r.locked}}" hint-placeholder-val="{{false}}"><span class="mono" style="flex:none;display:inline-flex;align-items:center;gap:6px;font-size:11px;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.1)"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>{{t.always}}</span></sc-if><sc-if value="{{r.free}}" hint-placeholder-val="{{true}}"><button onClick="{{r.toggle}}" aria-label="{{r.label}}" aria-pressed="{{r.on}}" style="{{r.trackStyle}}"><span style="{{r.knobStyle}}"></span></button></sc-if></div>
+        </sc-for>
+        <label style="display:flex;flex-direction:column;gap:8px;font-size:14.5px">{{alertLabel}}<input type="range" min="50" max="500" step="10" value="{{limit}}" onInput="{{setLimit}}" style="width:100%;accent-color:{{accent}}"></label>
+        <div class="mono" style="margin-top:auto;display:flex;gap:8px;flex-wrap:wrap;font-size:11px"><span style="padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.18)">LGPD</span><span style="padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.18)">{{t.audit}}</span><span style="padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.18)">{{t.tenant}}</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="dotsL" style="background:#F1EEE7;color:#0E1014;padding:110px clamp(20px,4vw,56px)">
+  <div class="reveal" style="max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:48px;align-items:center">
+    <div style="flex:1 1 380px">
+      <span class="mono" style="display:inline-flex;padding:7px 14px;border-radius:999px;background:rgba(14,16,20,.06);font-size:12.5px">{{t.e4}}</span>
+      <h2 style="margin:20px 0 0;font-size:clamp(44px,5.2vw,72px);font-weight:500;line-height:.96;letter-spacing:-0.04em">{{t.h5a}}<br><span class="serif" style="color:{{accent}}">{{t.h5b}}</span></h2>
+      <p style="margin:20px 0 0;max-width:420px;color:#4a4a47;line-height:1.5">{{t.p5}}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:28px;margin-top:28px">
+        <div><div style="font-size:56px;font-weight:500;letter-spacing:-0.04em;line-height:1"><span class="count" style="--to:42"></span></div><div class="mono" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#4a4a47;margin-top:6px">{{t.k1}}</div></div>
+        <div><div style="font-size:56px;font-weight:500;letter-spacing:-0.04em;line-height:1"><span class="count" style="--to:86"></span></div><div class="mono" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#4a4a47;margin-top:6px">{{t.k2}}</div></div>
+        <div><div style="font-size:56px;font-weight:500;letter-spacing:-0.04em;line-height:1;color:{{accent}}"><span class="count" style="--to:5"></span></div><div class="mono" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#4a4a47;margin-top:6px">{{t.k3}}</div></div>
+      </div>
+      <p class="mono" style="margin:10px 0 0;font-size:11.5px;color:#4a4a47">{{t.demo}}</p>
+    </div>
+    <div style="flex:1 1 440px;display:flex;justify-content:center">
+      <div style="width:min(420px,100%);background:#fff;border-radius:6px;box-shadow:0 30px 70px rgba(14,16,20,.14);padding:28px 26px;transform:rotate(-1.5deg)">
+        <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:20px;font-weight:600">forma<span style="color:{{accent}}">.</span></span><span class="mono" style="font-size:11px;color:#5b5b57">{{t.repT}}</span></div>
+        <div class="mono" style="font-size:11px;color:#5b5b57;margin-top:4px">{{t.repS}}</div>
+        <div style="margin-top:18px;border-top:1px dashed rgba(14,16,20,.2)"></div>
+        <sc-for list="{{report}}" as="r" hint-placeholder-count="5"><div style="display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px dashed rgba(14,16,20,.12);font-size:14px"><span style="color:#3b3b38">{{r.k}}</span><b style="font-variant-numeric:tabular-nums">{{r.v}}</b></div></sc-for>
+        <div aria-hidden="true" style="margin-top:18px;height:26px;background:repeating-linear-gradient(90deg,#0E1014 0 2px,transparent 2px 4px,#0E1014 4px 5px,transparent 5px 8px)"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="dotsL" style="background:#F1EEE7;color:#0E1014;padding:0 clamp(20px,4vw,56px) 110px">
+  <div class="reveal" style="max-width:1240px;margin:0 auto;display:grid;gap:16px">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:16px">
+      <div id="precos" style="border-radius:24px;background:#fff;padding:28px">
+        <span class="mono" style="font-size:12.5px;color:#5b5b57">{{t.eP}}</span>
+        <h3 style="margin:14px 0 0;font-size:40px;font-weight:500;letter-spacing:-0.035em;line-height:1">{{t.h6a}}<br><span class="serif" style="color:{{accent}}">{{t.h6b}}</span></h3>
+        <p style="margin:14px 0 0;color:#4a4a47">{{t.teamP}}</p>
+        <div role="group" aria-label="{{t.teamP}}" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px">
+          <sc-for list="{{team}}" as="m" hint-placeholder-count="5"><button onClick="{{m.toggle}}" aria-pressed="{{m.on}}" disabled="{{m.disabled}}" style="{{m.style}}"><img src="{{m.img}}" alt="" style="width:26px;height:26px;border-radius:50%;object-fit:cover;object-position:50% 20%">{{m.label}}</button></sc-for>
+        </div>
+        <div style="margin-top:16px;display:flex;flex-direction:column;gap:6px">
+          <sc-for list="{{picked}}" as="p" hint-placeholder-count="2"><div style="display:flex;justify-content:space-between;padding:10px 14px;border-radius:12px;background:#F6F4EE;font-size:14.5px"><span><b>{{p.name}}.</b> <span style="color:#5b5b57">{{p.what}}</span></span><span class="mono" style="font-size:12.5px">{{t.price}}</span></div></sc-for>
+          <div style="display:flex;justify-content:space-between;padding:12px 14px;border-top:1px solid rgba(14,16,20,.12);margin-top:4px;font-weight:600"><span>{{t.total}} · {{pickedCount}}</span><span class="mono">{{t.price}}</span></div>
+        </div>
+      </div>
+      <div style="border-radius:24px;background:#fff;padding:28px">
+        <span class="mono" style="font-size:12.5px;color:#5b5b57">{{t.eQ}}</span>
+        <h3 style="margin:14px 0 18px;font-size:40px;font-weight:500;letter-spacing:-0.035em;line-height:1">{{t.h7a}}<br><span class="serif" style="color:{{accent}}">{{t.h7b}}</span></h3>
+        <div role="group" aria-label="{{t.eQ}}" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px"><sc-for list="{{faqCats}}" as="c" hint-placeholder-count="4"><button onClick="{{c.pick}}" aria-pressed="{{c.on}}" style="{{c.style}}">{{c.label}} <span class="mono" style="opacity:.6">{{c.n}}</span></button></sc-for></div>
+        <sc-for list="{{faq}}" as="f" hint-placeholder-count="4">
+          <div style="border-radius:16px;background:#F6F4EE;margin-top:8px"><button onClick="{{f.toggle}}" aria-expanded="{{f.openStr}}" style="width:100%;min-height:56px;display:flex;flex-direction:column;gap:2px;align-items:flex-start;padding:12px 14px;border:0;background:none;font:inherit;text-align:left;cursor:pointer;color:#0E1014"><span class="mono" style="display:flex;gap:10px;font-size:11px;color:#4a4a47"><span>#FM-10{{f.no}}</span><span>{{f.cat}}</span><span style="color:#2f6b3a">{{t.answered}}</span></span><span style="font-size:16px;font-weight:500">{{f.q}}</span></button>
+          <sc-if value="{{f.open}}" hint-placeholder-val="{{false}}"><p class="pop" style="margin:0;padding:0 14px 14px;color:#3b3b38;line-height:1.5">{{f.a}}</p></sc-if></div>
+        </sc-for>
+      </div>
+    </div>
+    <div style="border-radius:24px;background:#fff;padding:8px 8px 8px 0;overflow-x:auto">
+      <table style="width:100%;min-width:640px;border-collapse:collapse;font-size:14.5px">
+        <caption class="mono" style="text-align:left;padding:18px 22px 8px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#5b5b57">{{t.compare}}</caption>
+        <thead><tr><th scope="col" style="text-align:left;padding:12px 22px;font-weight:500;color:#5b5b57"></th><sc-for list="{{cmpHead}}" as="h" hint-placeholder-count="4"><th scope="col" style="padding:12px;font-weight:600">{{h}}</th></sc-for></tr></thead>
+        <tbody><sc-for list="{{cmpRows}}" as="r" hint-placeholder-count="4"><tr style="border-top:1px solid rgba(14,16,20,.08)"><th scope="row" style="text-align:left;padding:14px 22px;font-weight:400">{{r.label}}</th><sc-for list="{{r.cells}}" as="c" hint-placeholder-count="4"><td style="text-align:center;padding:14px;font-size:16px;color:{{c.color}}" aria-label="{{c.aria}}">{{c.mark}}</td></sc-for></tr></sc-for></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="dots" style="padding:120px clamp(20px,4vw,56px);text-align:center">
+  <h2 style="margin:0 auto;max-width:900px;font-size:clamp(48px,6.4vw,96px);font-weight:500;line-height:.92;letter-spacing:-0.045em">{{t.h8a}}<br><span class="serif" style="color:{{accentSoft}}">{{t.h8b}}</span></h2>
+  <p style="margin:18px auto 0;max-width:520px;color:rgba(241,238,231,.72);font-size:18px">{{t.ctaP}}</p>
+  <div style="margin:28px auto 0;max-width:640px;display:flex;flex-wrap:wrap;gap:8px;padding:8px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14)">
+    <label for="task" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">{{t.taskPh}}</label>
+    <input id="task" placeholder="{{t.taskPh}}" style="flex:1 1 240px;min-height:48px;padding:0 18px;border:0;border-radius:999px;background:transparent;color:#F1EEE7;outline:none">
+    <a href="Cadastro.dc.html" data-cursor="{{t.curHand}}" style="display:inline-flex;align-items:center;min-height:48px;padding:0 24px;border-radius:999px;background:{{accent}};color:#fff;font-weight:500">{{t.handIt}} →</a>
+  </div>
+  <p class="mono" style="margin:16px 0 0;font-size:12px;color:rgba(241,238,231,.55)">{{t.ctaFine}}</p>
+</section>
+<footer style="border-top:1px solid rgba(255,255,255,.08);padding:64px clamp(20px,4vw,56px) 40px">
+  <div class="reveal" style="max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:48px;justify-content:space-between">
+    <div style="flex:1 1 320px;max-width:420px">
+      <div style="font-size:26px;font-weight:600;letter-spacing:-0.02em">forma<span style="color:{{accentSoft}}">.</span></div>
+      <p style="margin:12px 0 0;color:rgba(241,238,231,.65);line-height:1.5">{{t.newsP}}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px">
+        <label for="news" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">E-mail</label>
+        <input id="news" type="email" placeholder="{{t.newsPh}}" style="flex:1 1 200px;min-height:48px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05);color:#F1EEE7;font:inherit">
+        <button onClick="{{subscribe}}" style="min-height:48px;padding:0 20px;border-radius:999px;border:0;background:#F1EEE7;color:#0E1014;font:inherit;font-weight:500;cursor:pointer">{{subLabel}}</button>
+      </div>
+    </div>
+    <nav aria-label="Rodapé" style="display:flex;flex-wrap:wrap;gap:48px;font-size:14.5px">
+      <div style="display:flex;flex-direction:column;gap:10px"><span class="mono" style="font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(241,238,231,.5)">{{t.fProd}}</span><a href="Agentes.dc.html">{{t.navAgents}}</a><a href="#como-funciona">{{t.navHow}}</a><a href="Integracoes.dc.html">{{t.navInt}}</a><a href="Precos.dc.html">{{t.navPrice}}</a></div>
+      <div style="display:flex;flex-direction:column;gap:10px"><span class="mono" style="font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(241,238,231,.5)">{{t.fCo}}</span><a href="Sobre.dc.html">{{t.fAbout}}</a><a href="Contato.dc.html">{{t.fContact}}</a></div>
+      <div style="display:flex;flex-direction:column;gap:10px"><span class="mono" style="font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(241,238,231,.5)">Legal</span><a href="#">{{t.fPriv}}</a><a href="#">{{t.fTerms}}</a></div>
+    </nav>
+  </div>
+  <div class="mono" style="max-width:1240px;margin:48px auto 0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;font-size:12px;color:rgba(241,238,231,.45)"><span>© 2026 Forma</span><span>agentsbyforma.com</span></div>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#3F4CF2","options":["#3F4CF2","#2F6B3A","#C2410C","#0E1014"]},"$preview":{"width":1440,"height":8400}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { step: 0, asks: {}, rules: { a: true, b: true, c: false }, faq: 0, lang: 'pt', team: { revenue: true, sales: true }, subscribed: false, limit: 150, log: [], slide: 0, faqCat: 'all' }; }
+  pickLang(l, remember) { if (remember) { try { localStorage.setItem('forma-lang', l); } catch (e) {} } this.setState({ lang: l }); }
+  componentDidMount() {
+    // Language: the visitor's saved choice, else the browser's preferred languages; Portuguese otherwise. No location lookup needed.
+    let l = null; try { l = localStorage.getItem('forma-lang'); } catch (e) {}
+    if (!l) { const prefs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'pt']).map((x) => String(x).toLowerCase().slice(0, 2)); l = prefs.find((x) => x === 'pt' || x === 'en' || x === 'es') || 'en'; }
+    this.pickLang(l, false);
+    this.t = setInterval(() => this.setState({ step: this.state.step + 1 }), 1600); }
+  componentWillUnmount() { clearInterval(this.t); }
+  renderVals() {
+    const accent = this.props.accent ?? '#3F4CF2';
+    const soft = { '#3F4CF2': '#C3C9FF', '#2F6B3A': '#C5DDB4', '#C2410C': '#F8CDB0', '#0E1014': '#E4E0D6' }[accent] || '#E4E0D6';
+    const st = this.state, step = st.step, L = st.lang;
+    const T = {"pt": {"heroAlt": "Mulher correndo num parque ao pôr do sol", "photoTag": "[Sua foto aqui]", "photoHint": "Dono do negócio vivendo: correndo, com o filho, no jantar. Tela cheia, tons de fim de tarde.", "you": "Você · entrega e vai viver", "doneLbl": "Tarefas entregues nesta demonstração", "deskTitle": "● Mesa de agentes", "nextBtn": "Clique para entregar a próxima tarefa", "newLine": "sales. atende no seu site e entrega o pedido no WhatsApp", "h1a": "Delegue o trabalho.", "heroP": "Agentes de IA que atendem, vendem, trazem clientes de volta e protegem sua marca enquanto você cuida da vida. O que importa espera sua aprovação.", "seeAgents": "Ver os agentes →", "e1": "● Etapa 02 · Os agentes", "h2a": "Um agente", "p2": "Cada agente tem um trabalho só, e faz bem. Contrate o que precisar, quando precisar.", "e2": "● Etapa 04 · Integrações", "h3a": "Funciona com o que", "p3": "Sem trocar de sistema. Os agentes leem suas planilhas, atendem no seu site e conversam pelo WhatsApp oficial.", "e3": "● Etapa 05 · Aprovações", "h4a": "Agentes perguntam.", "rulesT": "Regras que você define", "e4": "● Etapa 06 · Resultados", "h5a": "Cada resultado,", "p5": "Todo mês, um relatório com o que cada agente fez. Só números que conseguimos medir. O que não medimos aparece como \"não disponível\", nunca como zero.", "repT": "RELATÓRIO · NOV", "repS": "Sua empresa · exemplo ilustrativo", "custPhoto": "[Foto do cliente]", "eC": "● Clientes", "quote": "\"[Depoimento real do cliente, com a permissão dele.]\"", "who": "[Nome] · [Empresa]", "eP": "● Preços", "h6a": "Pague por agente,", "eQ": "● Perguntas", "h7a": "Perguntas,", "h8a": "Menos tarefa.", "navAgents": "Agentes", "navHow": "Como funciona", "navInt": "Integrações", "navPrice": "Preços", "signIn": "Entrar", "newTag": "Novo", "h1b": "Viva o resto.", "h2b": "para cada área.", "badge": "Crachá", "h3b": "você já usa.", "h4b": "Você decide.", "waiting": "Aguardando você", "asksFor": "pede aprovação", "decline": "Recusar", "approve": "Aprovar", "audit": "Histórico de tudo", "tenant": "Dados por empresa", "h5b": "registrado.", "h6b": "não por pacote.", "price": "Sob proposta", "h7b": "respondidas.", "h8b": "Mais vida.", "cta": "Falar com a Forma", "e0": "● Etapa 01 · Por que a Forma", "eH": "● Etapa 03 · Como funciona", "h0a": "Sua lista de tarefas,", "h0b": "entregue.", "p0": "O trabalho repetitivo da semana vai para agentes que não cansam. Você fica com o que só você faz.", "week": "Esta semana", "waitingYou": "Aguardando sua aprovação", "hHa": "Explique como explicaria", "hHb": "a alguém novo na equipe.", "briefTo": "Instruções para o Leo", "brief": "Rascunho", "briefSend": "Entregar ao Leo", "briefHint": "A Forma configura com você", "teamP": "Escolha os agentes do seu time. Cada um é contratado à parte.", "mo": "mês", "total": "Total", "compare": "O que cada agente faz", "newsP": "Novidades da Forma uma vez por mês, sem spam.", "newsPh": "seu@email.com", "fProd": "Produto", "fCo": "Empresa", "fAbout": "Sobre", "fContact": "Contato", "fPriv": "Privacidade", "fTerms": "Termos", "loading": "Acordando os agentes", "curHand": "ENTREGAR", "curSee": "VER", "staff": "EQUIPE", "hiredFor": "Contratado para", "ready": "Agente pronto · Leo", "readySub": "Começa a atender no seu site hoje", "always": "Sempre", "auditT": "Histórico", "k1": "Clientes que responderam", "k2": "Pedidos preparados", "k3": "Correspondências validadas", "demo": "Demonstração ilustrativa · dados fictícios", "prevQ": "Depoimento anterior", "nextQ": "Próximo depoimento", "answered": "Respondida", "ctaP": "Explique como explicaria a alguém novo na equipe. A Forma configura o agente com você.", "taskPh": "Descreva uma tarefa…", "handIt": "Entregar", "ctaFine": "Sem compromisso · Nada é ativado sem o seu acordo · LGPD", "navProduct": "Produto"}, "en": {"heroAlt": "Woman running in a park at sunset", "photoTag": "[Your photo here]", "photoHint": "Business owner living life: running, with the kids, at dinner. Full screen, late-afternoon tones.", "you": "You · hand it off and live", "doneLbl": "Tasks handed off in this demo", "deskTitle": "● Agent desk", "nextBtn": "Click to hand off the next task", "newLine": "sales. now serves your website and hands the order to WhatsApp", "h1a": "Hand off the work.", "heroP": "AI agents that serve, sell, win back customers and protect your brand while you get on with life. What matters waits for your approval.", "seeAgents": "See the agents →", "e1": "● Step 02 · The agents", "h2a": "One agent", "p2": "Each agent has one job and does it well. Hire what you need, when you need it.", "e2": "● Step 04 · Integrations", "h3a": "Works with what", "p3": "No new system to learn. Agents read your spreadsheets, serve your website and talk over the official WhatsApp.", "e3": "● Step 05 · Approvals", "h4a": "Agents ask.", "rulesT": "Rules you set", "e4": "● Step 06 · Results", "h5a": "Every result,", "p5": "Every month, a report of what each agent did. Only numbers we can measure. What we don't measure shows as \"not available\", never as zero.", "repT": "REPORT · NOV", "repS": "Your company · illustrative example", "custPhoto": "[Customer photo]", "eC": "● Customers", "quote": "\"[A real customer quote, with their permission.]\"", "who": "[Name] · [Company]", "eP": "● Pricing", "h6a": "Pay per agent,", "eQ": "● Questions", "h7a": "Questions,", "h8a": "Less busywork.", "navAgents": "Agents", "navHow": "How it works", "navInt": "Integrations", "navPrice": "Pricing", "signIn": "Sign in", "newTag": "New", "h1b": "Live the rest.", "h2b": "for every desk.", "badge": "Badge", "h3b": "you already use.", "h4b": "You decide.", "waiting": "Waiting on you", "asksFor": "asks for approval", "decline": "Decline", "approve": "Approve", "audit": "Full audit log", "tenant": "Data kept per company", "h5b": "on the record.", "h6b": "not per bundle.", "price": "By proposal", "h7b": "answered.", "h8b": "More life.", "cta": "Talk to Forma", "e0": "● Step 01 · Why Forma", "eH": "● Step 03 · How it works", "h0a": "Your to-do list,", "h0b": "handed off.", "p0": "The busywork that eats your week goes to agents that never get tired. You keep the work only you can do.", "week": "This week", "waitingYou": "Waiting for your approval", "hHa": "Brief it like you would", "hHb": "a new hire.", "briefTo": "Instructions for Leo", "brief": "Draft", "briefSend": "Hand it to Leo", "briefHint": "Forma sets it up with you", "teamP": "Pick the agents for your team. Each one is hired separately.", "mo": "mo", "total": "Total", "compare": "What each agent does", "newsP": "Forma news once a month, no spam.", "newsPh": "you@email.com", "fProd": "Product", "fCo": "Company", "fAbout": "About", "fContact": "Contact", "fPriv": "Privacy", "fTerms": "Terms", "loading": "Waking the agents", "curHand": "HAND OFF", "curSee": "VIEW", "staff": "STAFF", "hiredFor": "Hired for", "ready": "Agent ready · Leo", "readySub": "Starts serving your site today", "always": "Always", "auditT": "Audit log", "k1": "Customers who replied", "k2": "Orders prepared", "k3": "Matches validated", "demo": "Illustrative demo · fictional data", "prevQ": "Previous quote", "nextQ": "Next quote", "answered": "Answered", "ctaP": "Describe it the way you would brief a new hire. Forma sets the agent up with you.", "taskPh": "Describe a task…", "handIt": "Hand it off", "ctaFine": "No commitment · Nothing switches on without your agreement · LGPD", "navProduct": "Product"}, "es": {"heroAlt": "Mujer corriendo en un parque al atardecer", "photoTag": "[Tu foto aquí]", "photoHint": "Dueño del negocio viviendo: corriendo, con sus hijos, en la cena. Pantalla completa, tonos de atardecer.", "you": "Tú · delega y vive", "doneLbl": "Tareas entregadas en esta demostración", "deskTitle": "● Mesa de agentes", "nextBtn": "Haz clic para entregar la próxima tarea", "newLine": "sales. atiende en tu sitio y entrega el pedido por WhatsApp", "h1a": "Delega el trabajo.", "heroP": "Agentes de IA que atienden, venden, recuperan clientes y protegen tu marca mientras tú vives. Lo importante espera tu aprobación.", "seeAgents": "Ver los agentes →", "e1": "● Paso 02 · Los agentes", "h2a": "Un agente", "p2": "Cada agente tiene un solo trabajo y lo hace bien. Contrata lo que necesites, cuando lo necesites.", "e2": "● Paso 04 · Integraciones", "h3a": "Funciona con lo que", "p3": "Sin cambiar de sistema. Los agentes leen tus planillas, atienden en tu sitio y conversan por WhatsApp oficial.", "e3": "● Paso 05 · Aprobaciones", "h4a": "Los agentes preguntan.", "rulesT": "Reglas que tú defines", "e4": "● Paso 06 · Resultados", "h5a": "Cada resultado,", "p5": "Cada mes, un informe con lo que hizo cada agente. Solo números que podemos medir. Lo que no medimos aparece como \"no disponible\", nunca como cero.", "repT": "INFORME · NOV", "repS": "Tu empresa · ejemplo ilustrativo", "custPhoto": "[Foto del cliente]", "eC": "● Clientes", "quote": "\"[Testimonio real del cliente, con su permiso.]\"", "who": "[Nombre] · [Empresa]", "eP": "● Precios", "h6a": "Paga por agente,", "eQ": "● Preguntas", "h7a": "Preguntas,", "h8a": "Menos tareas.", "navAgents": "Agentes", "navHow": "Cómo funciona", "navInt": "Integraciones", "navPrice": "Precios", "signIn": "Entrar", "newTag": "Nuevo", "h1b": "Vive el resto.", "h2b": "para cada área.", "badge": "Credencial", "h3b": "ya usas.", "h4b": "Tú decides.", "waiting": "Esperándote", "asksFor": "pide aprobación", "decline": "Rechazar", "approve": "Aprobar", "audit": "Historial de todo", "tenant": "Datos por empresa", "h5b": "registrado.", "h6b": "no por paquete.", "price": "Según propuesta", "h7b": "respondidas.", "h8b": "Más vida.", "cta": "Hablar con Forma", "e0": "● Paso 01 · Por qué Forma", "eH": "● Paso 03 · Cómo funciona", "h0a": "Tu lista de tareas,", "h0b": "entregada.", "p0": "El trabajo repetitivo de la semana va a agentes que no se cansan. Tú te quedas con lo que solo tú haces.", "week": "Esta semana", "waitingYou": "Esperando tu aprobación", "hHa": "Explícalo como lo harías", "hHb": "con alguien nuevo en el equipo.", "briefTo": "Instrucciones para Leo", "brief": "Borrador", "briefSend": "Entregar a Leo", "briefHint": "Forma lo configura contigo", "teamP": "Elige los agentes de tu equipo. Cada uno se contrata por separado.", "mo": "mes", "total": "Total", "compare": "Qué hace cada agente", "newsP": "Novedades de Forma una vez al mes, sin spam.", "newsPh": "tu@email.com", "fProd": "Producto", "fCo": "Empresa", "fAbout": "Sobre nosotros", "fContact": "Contacto", "fPriv": "Privacidad", "fTerms": "Términos", "loading": "Despertando a los agentes", "curHand": "ENTREGAR", "curSee": "VER", "staff": "EQUIPO", "hiredFor": "Contratado para", "ready": "Agente listo · Leo", "readySub": "Empieza a atender en tu sitio hoy", "always": "Siempre", "auditT": "Historial", "k1": "Clientes que respondieron", "k2": "Pedidos preparados", "k3": "Coincidencias validadas", "demo": "Demostración ilustrativa · datos ficticios", "prevQ": "Testimonio anterior", "nextQ": "Siguiente testimonio", "answered": "Respondida", "ctaP": "Descríbelo como a alguien nuevo en el equipo. Forma configura el agente contigo.", "taskPh": "Describe una tarea…", "handIt": "Entregar", "ctaFine": "Sin compromiso · Nada se activa sin tu acuerdo · LGPD", "navProduct": "Producto"}};
+    const tr = (pt, en, es) => (L === 'en' ? en : L === 'es' ? es : pt);
+    const jobs = [
+      { agent: 'sales.', sub: [tr('Leu a pergunta do cliente', 'Read the customer question', 'Leyó la pregunta'), tr('Montou o pedido com ele', 'Built the order with them', 'Armó el pedido con él'), tr('Levou o pedido ao WhatsApp', 'Took the order to WhatsApp', 'Llevó el pedido a WhatsApp')], tools: [tr('Site', 'Website', 'Sitio'), 'WhatsApp'], initial: 'S', color: '#D9744F', task: tr('Montar um pedido com o cliente e enviar ao WhatsApp', 'Build an order with the customer and send it to WhatsApp', 'Armar un pedido con el cliente y enviarlo por WhatsApp'), end: 'done' },
+      { agent: 'revenue.', sub: [tr('Leu a planilha de clientes', 'Read the customer sheet', 'Leyó la planilla'), tr('Encontrou 212 que sumiram', 'Found 212 who lapsed', 'Encontró 212 que se fueron'), tr('Escreveu a campanha', 'Wrote the campaign', 'Escribió la campaña')], tools: [tr('Planilha', 'Sheet', 'Planilla'), 'WhatsApp'], initial: 'R', color: '#8E6BC4', task: tr('Preparar campanha para clientes que sumiram', 'Prepare a win-back campaign for lapsed customers', 'Preparar campaña para clientes que desaparecieron'), end: 'wait' },
+      { agent: 'rights.', sub: [tr('Buscou 24 fotos', 'Searched 24 photos', 'Buscó 24 fotos'), tr('Achou 3 usos indevidos', 'Found 3 misuses', 'Encontró 3 usos indebidos'), tr('Documentou as provas', 'Documented evidence', 'Documentó las pruebas')], tools: [tr('Fotos', 'Photos', 'Fotos'), 'Web'], initial: 'R', color: '#5A86C8', task: tr('Procurar uso indevido das fotos dos produtos', 'Look for misuse of the product photos', 'Buscar uso indebido de las fotos de productos'), end: 'done' },
+      { agent: 'contracts.', sub: [tr('Leu as duas versões', 'Read both versions', 'Leyó ambas versiones'), tr('Comparou cláusula a cláusula', 'Compared clause by clause', 'Comparó cláusula por cláusula'), tr('Achou 3 mudanças', 'Found 3 changes', 'Encontró 3 cambios')], tools: ['PDF'], initial: 'C', color: '#6E9A5A', task: tr('Comparar nova versão do contrato do fornecedor', 'Compare the new version of the supplier contract', 'Comparar la nueva versión del contrato del proveedor'), end: 'done' },
+    ];
+    const cur = Math.floor(step / 2) % jobs.length, running = step % 2 === 0;
+    const desk = [jobs[(cur + 3) % 4], jobs[cur]].map((j, i) => { const live = i === 1, isRun = live && running, waits = j.end === 'wait';
+      return { ...j, live, sub: j.sub.map((text, n) => ({ text, mark: !isRun || n < 2 ? '✓' : '…', style: !isRun || n < 2 ? 'color:#0E1014' : 'color:#8a8a84' })), running: isRun, status: isRun ? tr('Trabalhando', 'Working', 'Trabajando') : waits ? tr('Aguarda você', 'Needs you', 'Te espera') : tr('Feito', 'Done', 'Hecho'),
+        cardStyle: 'border-radius:16px;padding:14px;' + (live ? 'background:#F6F4EE;color:#0E1014' : 'background:rgba(255,255,255,.08);color:#fff;opacity:.7'),
+        pillStyle: 'flex:none;font-family:Sometype Mono,monospace;font-size:11.5px;padding:4px 10px;border-radius:999px;' + (!live ? 'background:rgba(255,255,255,.1);color:#fff' : isRun ? 'background:#F7E7C2;color:#6b4a00' : waits ? 'background:#E1E3FF;color:#2a33a8' : 'background:#D2EEE2;color:#14684a') }; });
+    const ask = (id, agent, initial, color, text) => { const v = st.asks[id];
+      return { agent, initial, color, text, open: !v, closed: !!v, doneLabel: v === 'yes' ? tr('Aprovado · registrado', 'Approved · logged', 'Aprobado · registrado') : tr('Recusado · registrado', 'Declined · logged', 'Rechazado · registrado'),
+        doneStyle: 'font-size:11.5px;padding:6px 12px;border-radius:999px;' + (v === 'yes' ? 'background:#D2EEE2;color:#14684a' : 'background:#e6e4dd;color:#3b3b38'),
+        yes: () => this.setState({ asks: { ...st.asks, [id]: 'yes' }, log: [...st.log, new Date().toTimeString().slice(0, 8) + ' · ' + agent + ' · ' + text + ' · ' + tr('aprovado por você', 'approved by you', 'aprobado por ti')] }), no: () => this.setState({ asks: { ...st.asks, [id]: 'no' }, log: [...st.log, new Date().toTimeString().slice(0, 8) + ' · ' + agent + ' · ' + text + ' · ' + tr('recusado por você', 'declined by you', 'rechazado por ti')] }) }; };
+    const asks = [ask('a', 'revenue.', 'R', '#8E6BC4', tr('Enviar campanha "Sentimos sua falta" para 212 clientes', 'Send the "We miss you" campaign to 212 customers', 'Enviar la campaña "Te extrañamos" a 212 clientes')), ask('b', 'rights.', 'R', '#5A86C8', tr('Enviar notificação ao site que usa 3 fotos suas', 'Send a notice to the site using 3 of your photos', 'Enviar aviso al sitio que usa 3 de tus fotos')), ask('c', 'sales.', 'S', '#D9744F', tr('Publicar 4 itens novos encontrados no catálogo do site', 'Publish 4 new items found in your website catalog', 'Publicar 4 ítems nuevos encontrados en el catálogo del sitio'))];
+    const rule = (id, label, locked) => { const on = locked || st.rules[id]; return { label, locked: !!locked, free: !locked, on: String(on), toggle: () => this.setState({ rules: { ...st.rules, [id]: !on } }),
+      trackStyle: 'flex:none;width:46px;height:28px;border-radius:999px;border:0;padding:3px;cursor:pointer;transition:background .2s;background:' + (on ? accent : 'rgba(255,255,255,.18)'),
+      knobStyle: 'display:block;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s;transform:translateX(' + (on ? 18 : 0) + 'px)' }; };
+    const tools = [tr('WhatsApp oficial', 'Official WhatsApp', 'WhatsApp oficial'), tr('Seu site', 'Your website', 'Tu sitio'), tr('Planilhas Excel', 'Excel sheets', 'Planillas Excel'), tr('Sistema de vendas', 'Sales system', 'Sistema de ventas'), tr('Contratos em PDF', 'PDF contracts', 'Contratos en PDF')];
+    const faq = L === 'en' ? [['What is an agent?', 'An AI assistant with one specific job, like serving your website or preparing campaigns, set up with your company\'s data.'], ['Do I need to code?', 'No. Forma sets it up with you and each agent shows up ready in your dashboard.'], ['Is anything sent without me knowing?', 'No. Campaigns and notices only go out after your approval, and everything is logged.'], ['Is my data safe?', 'Each company only sees its own data, and we follow Brazil\'s LGPD.']]
+      : L === 'es' ? [['¿Qué es un agente?', 'Un asistente de IA con un trabajo específico, como atender tu sitio o preparar campañas, configurado con los datos de tu empresa.'], ['¿Necesito programar?', 'No. Forma lo configura contigo y cada agente aparece listo en tu panel.'], ['¿Se envía algo sin que lo sepa?', 'No. Las campañas y avisos solo salen después de tu aprobación, y todo queda registrado.'], ['¿Mis datos están seguros?', 'Cada empresa ve solo sus propios datos, y seguimos la LGPD de Brasil.']]
+      : [['O que é um agente?', 'Um assistente de IA com um trabalho específico, como atender no site ou preparar campanhas, configurado com os dados da sua empresa.'], ['Preciso saber programar?', 'Não. A Forma configura com você e cada agente aparece pronto no seu painel.'], ['Algo é enviado sem eu saber?', 'Não. Campanhas e notificações só saem depois da sua aprovação, e tudo fica registrado.'], ['Meus dados ficam seguros?', 'Cada empresa vê só os próprios dados, e seguimos a LGPD.']];
+    const C = { revenue: '#8E6BC4', sales: '#D9744F', rights: '#5A86C8', contracts: '#6E9A5A', support: '#D8955A' };
+    const IMG = { revenue: '/_blob/a3a2f77aa2cffacba084f36208e07f33', sales: '/_blob/69fc3f678d9f8db62d0d73267ea6183a', rights: '/_blob/73fb15cdd416faad93be8c640fcfa1e9', contracts: '/_blob/19075be5eca19806eae055c431cf64aa', support: '/_blob/5dc0cbfec7aba9c414095c0f93d15c35' };
+    const PERSONA = { revenue: 'Vera', sales: 'Leo', rights: 'Ivo', contracts: 'Clara', support: 'Nina' };
+    const todoList = [
+      [tr('Responder 18 dúvidas de clientes', 'Answer 18 customer questions', 'Responder 18 dudas de clientes'), 'sales'], [tr('Montar 9 pedidos no WhatsApp', 'Build 9 WhatsApp orders', 'Armar 9 pedidos por WhatsApp'), 'sales'],
+      [tr('Achar clientes que pararam de comprar', 'Find customers who stopped buying', 'Encontrar clientes que dejaron de comprar'), 'revenue'], [tr('Preparar campanha de volta', 'Prepare a win-back campaign', 'Preparar campaña de regreso'), 'revenue'],
+      [tr('Verificar uso das fotos da marca', 'Check where brand photos are used', 'Verificar el uso de las fotos de la marca'), 'rights'], [tr('Revisar contrato do fornecedor', 'Review the supplier contract', 'Revisar el contrato del proveedor'), 'contracts'],
+      [tr('Atualizar o catálogo do site', 'Refresh the website catalog', 'Actualizar el catálogo del sitio'), 'sales']];
+    const nTodo = step % (todoList.length + 3), doneCount = Math.min(nTodo, todoList.length);
+    const segDefs = L === 'en' ? [['Every day, ', -1], ['answer customer questions', 0], [' on the ', -1], ['website', 1], [', ', -1], ['build the orders', 2], [' and send them to ', -1], ['WhatsApp', 3], ['. At closing time, ', -1], ['send me a summary', 4], ['.', -1]]
+      : L === 'es' ? [['Todos los días, ', -1], ['responde las dudas de los clientes', 0], [' en el ', -1], ['sitio', 1], [', ', -1], ['arma los pedidos', 2], [' y envíalos por ', -1], ['WhatsApp', 3], ['. Al cerrar, ', -1], ['mándame un resumen', 4], ['.', -1]]
+      : [['Todo dia, ', -1], ['responda as dúvidas dos clientes', 0], [' no ', -1], ['site', 1], [', ', -1], ['monte os pedidos', 2], [' e envie para o ', -1], ['WhatsApp', 3], ['. No fim do dia, ', -1], ['me mande um resumo', 4], ['.', -1]];
+    const phase = step % 8, hi = Math.min(phase, 5), ready = phase >= 6;
+    const toolNames = [tr('Perguntas frequentes', 'FAQ', 'Preguntas frecuentes'), tr('Seu site', 'Your website', 'Tu sitio'), tr('Catálogo sincronizado', 'Synced catalog', 'Catálogo sincronizado'), 'WhatsApp', tr('Resumo diário', 'Daily summary', 'Resumen diario')];
+    const tm = st.team;
+    const agentWhat = { revenue: tr('recupera clientes', 'wins customers back', 'recupera clientes'), sales: tr('vende no site', 'sells on your site', 'vende en tu sitio'), rights: tr('protege a marca', 'protects your brand', 'protege tu marca'), contracts: tr('revisa contratos', 'reviews contracts', 'revisa contratos') };
+    const yes = { mark: '✓', color: '#2f6b3a', aria: tr('sim', 'yes', 'sí') }, no = { mark: '—', color: '#9a9a94', aria: tr('não', 'no', 'no') };
+    return {
+      move: (e) => { if (!this.cur) return; this.cur.style.transform = 'translate(' + e.clientX + 'px,' + e.clientY + 'px)'; const h = e.target && e.target.closest ? e.target.closest('[data-cursor]') : null; this.cur.dataset.label = h ? h.getAttribute('data-cursor') : ''; },
+      setCur: (el) => { this.cur = el; },
+      todoTotal: String(todoList.length), doneCount: String(doneCount), approvals: String(doneCount >= 4 ? 1 : 0),
+      todos: todoList.map(([text, ag], i) => { const done = i < doneCount; return { text, done, who: PERSONA[ag] + ' · ' + ag + '.',
+        chipStyle: 'font-size:11.5px;padding:4px 10px;border-radius:999px;color:#0E1014;background:' + C[ag] + '33',
+        boxStyle: 'display:grid;place-items:center;width:22px;height:22px;flex:none;border-radius:7px;transition:all .25s;' + (done ? 'background:' + C[ag] + ';border:1.5px solid ' + C[ag] : 'border:1.5px solid rgba(14,16,20,.25)'),
+        textStyle: 'flex:1;font-size:16px;transition:color .3s;' + (done ? 'color:#6b6b66;text-decoration:line-through' : 'color:#0E1014') }; }),
+      segs: (() => { let g = 0; return segDefs.map(([text, k]) => { if (k >= 0) g = k; const show = g <= hi || ready; return { text: show ? text : '', k }; }).filter((x) => x.text); })().map(({ text, k }) => ({ text, style: k < 0 ? '' : 'padding:1px 6px;border-radius:8px;' + (k === hi ? 'background:#D9744F;color:#fff;box-shadow:0 6px 18px rgba(217,116,79,.35)' : k < hi ? 'background:#F7DDD2;color:#0E1014' : 'background:rgba(14,16,20,.05);color:#0E1014') })),
+      typing: !ready, ready, briefSteps: [[ '01', tr('Descreva a tarefa', 'Describe the task', 'Describe la tarea')], ['02', tr('Conecte suas ferramentas', 'Connect your tools', 'Conecta tus herramientas')], ['03', tr('Entregue', 'Hand it off', 'Entrega')]].map(([n, label], i) => { const on = (i === 0 && hi < 4 && !ready) || (i === 1 && hi >= 4 && !ready) || (i === 2 && ready); return { n, label, style: 'display:flex;gap:12px;align-items:center;min-height:40px;padding:0 14px;border-radius:12px;font-size:14.5px;transition:all .3s;' + (on ? 'background:#0E1014;color:#fff' : 'background:transparent;color:#6b6b66') }; }),
+      briefTools: toolNames.map((label, k) => ({ label, kind: [tr('QUANDO', 'WHEN', 'CUÁNDO'), tr('LÊ', 'READS', 'LEE'), tr('MONTA', 'BUILDS', 'ARMA'), tr('USA', 'USES', 'USA'), tr('REPORTA', 'REPORTS', 'REPORTA')][k], state: k < hi ? tr('pronto', 'ready', 'listo') : k === hi ? tr('conectando', 'connecting', 'conectando') : '',
+        style: 'display:flex;align-items:center;gap:12px;min-height:54px;padding:0 18px;border-radius:16px;font-weight:500;' + (k === hi ? 'background:#0E1014;color:#fff;box-shadow:0 14px 30px rgba(14,16,20,.2);transform:translateX(-8px)' : k < hi ? 'background:#fff;color:#0E1014' : 'background:rgba(255,255,255,.55);color:#6b6b66'),
+        dot: 'width:10px;height:10px;border-radius:50%;background:' + (k <= hi ? '#D9744F' : 'rgba(14,16,20,.18)') })),
+      team: ['revenue', 'sales', 'rights', 'contracts', 'support'].map((id) => { const soon = id === 'support', on = !!tm[id] && !soon;
+        return { label: PERSONA[id] + ' · ' + id + '.' + (soon ? ' (' + tr('em breve', 'soon', 'pronto') + ')' : ''), img: IMG[id], on: String(on), disabled: soon,
+          toggle: () => this.setState({ team: { ...tm, [id]: !tm[id] } }),
+          style: 'display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px 0 6px;border-radius:999px;font:inherit;font-size:13.5px;cursor:' + (soon ? 'not-allowed;opacity:.5' : 'pointer') + ';' + (on ? 'background:#0E1014;color:#fff;border:1px solid #0E1014' : 'background:#fff;color:#0E1014;border:1px solid rgba(14,16,20,.2)') }; }),
+      picked: ['revenue', 'sales', 'rights', 'contracts'].filter((id) => tm[id]).map((id) => ({ name: id, what: agentWhat[id] })),
+      pickedCount: String(['revenue', 'sales', 'rights', 'contracts'].filter((id) => tm[id]).length) + ' ' + tr('agentes', 'agents', 'agentes'),
+      cmpHead: ['revenue.', 'sales.', 'rights.', 'contracts.'],
+      cmpRows: [[tr('Conversa pelo WhatsApp oficial', 'Talks over the official WhatsApp', 'Conversa por WhatsApp oficial'), [yes, yes, no, no]], [tr('Pede sua aprovação antes de agir', 'Asks for your approval before acting', 'Pide tu aprobación antes de actuar'), [yes, no, yes, no]],
+        [tr('Lê planilhas e documentos seus', 'Reads your spreadsheets and documents', 'Lee tus planillas y documentos'), [yes, yes, no, yes]], [tr('Relatório mensal de resultados', 'Monthly results report', 'Informe mensual de resultados'), [yes, yes, yes, yes]]].map(([label, cells]) => ({ label, cells })),
+      subLabel: st.subscribed ? tr('Inscrito ✓', 'Subscribed ✓', 'Suscrito ✓') : tr('Assinar', 'Subscribe', 'Suscribirme'), subscribe: () => this.setState({ subscribed: true }),
+      intList: [[tr('PEDIDOS', 'ORDERS', 'PEDIDOS'), tr('WhatsApp oficial', 'Official WhatsApp', 'WhatsApp oficial'), tr('Recebe pedidos e envia campanhas aprovadas', 'Receives orders and sends approved campaigns', 'Recibe pedidos y envía campañas aprobadas')],
+        [tr('ATENDIMENTO', 'SERVICE', 'ATENCIÓN'), tr('Seu site', 'Your website', 'Tu sitio'), tr('Assistente no canto da tela, com uma linha de código', 'Assistant in the corner of the screen, one line of code', 'Asistente en la esquina, con una línea de código')],
+        [tr('CLIENTES', 'CUSTOMERS', 'CLIENTES'), tr('Planilhas Excel e CSV', 'Excel and CSV sheets', 'Planillas Excel y CSV'), tr('Sua base organizada, sem duplicados', 'Your base organised, no duplicates', 'Tu base organizada, sin duplicados')],
+        [tr('VENDAS', 'SALES', 'VENTAS'), tr('Relatório do sistema de vendas', 'Sales system report', 'Informe del sistema de ventas'), tr('Mostra quem está sumindo e quem mais compra', 'Shows who is lapsing and who buys most', 'Muestra quién se va y quién más compra')],
+        [tr('JURÍDICO', 'LEGAL', 'JURÍDICO'), tr('Contratos em PDF', 'PDF contracts', 'Contratos en PDF'), tr('Compara versões e aponta mudanças', 'Compares versions and flags changes', 'Compara versiones y señala cambios')]].map(([cat, name, desc]) => ({ cat, name, desc })),
+      limit: String(st.limit), setLimit: (e) => this.setState({ limit: Number(e.target.value) }),
+      alertLabel: tr('Me avisar no WhatsApp de pedidos acima de R$ ' + st.limit, 'Ping me on WhatsApp for orders over R$ ' + st.limit, 'Avisarme por WhatsApp de pedidos sobre R$ ' + st.limit),
+      auditLog: st.log.length ? st.log.slice(-4) : [tr('Nada decidido ainda nesta demonstração.', 'Nothing decided yet in this demo.', 'Nada decidido aún en esta demostración.')],
+      slideNo: '0' + (st.slide + 1), slideQuote: [tr('"[Depoimento real de cliente, com permissão.]"', '"[A real customer quote, with permission.]"', '"[Testimonio real de cliente, con permiso.]"'), tr('"[Segundo depoimento.]"', '"[Second quote.]"', '"[Segundo testimonio.]"'), tr('"[Terceiro depoimento.]"', '"[Third quote.]"', '"[Tercer testimonio.]"')][st.slide],
+      prevSlide: () => this.setState({ slide: (st.slide + 2) % 3 }), nextSlide: () => this.setState({ slide: (st.slide + 1) % 3 }),
+      accent, accentSoft: soft, desk, working: running ? tr('1 trabalhando', '1 working', '1 trabajando') : tr('em dia', 'all caught up', 'al día'), t: T[L] || T.pt,
+      langs: ['pt', 'en', 'es'].map((x) => ({ code: x.toUpperCase(), on: String(x === L), pick: () => this.pickLang(x, true), style: 'min-height:30px;min-width:38px;padding:0 8px;border:0;border-radius:999px;font:inherit;cursor:pointer;' + (x === L ? 'background:#F1EEE7;color:#0E1014' : 'background:transparent;color:#fff') })), doneTotal: String(Math.floor(step / 2)),
+      next: () => this.setState({ step: step + (running ? 1 : 2) }),
+      agents: [
+        ['revenue', 'Vera', tr('Traz de volta quem parou de comprar, com campanhas que você aprova.', 'Wins back customers who stopped buying, with campaigns you approve.', 'Recupera a quien dejó de comprar, con campañas que tú apruebas.'), '#8E6BC4', 'av', '#E9E0F5'],
+        ['sales', 'Leo', tr('Atende no seu site e entrega o pedido pronto no WhatsApp.', 'Serves your website and hands the finished order to WhatsApp.', 'Atiende en tu sitio y entrega el pedido listo por WhatsApp.'), '#D9744F', 'av', '#F7DDD2'],
+        ['rights', 'Ivo', tr('Procura uso indevido das suas fotos e da sua marca.', 'Finds misuse of your photos and your brand.', 'Busca uso indebido de tus fotos y tu marca.'), '#5A86C8', 'av', '#DCE6F4'],
+        ['contracts', 'Clara', tr('Compara versões de contratos e aponta o que mudou.', 'Compares contract versions and flags what changed.', 'Compara versiones de contratos y señala qué cambió.'), '#6E9A5A', 'av', '#E0EAD8'],
+        ['support', 'Nina', tr('Responde dúvidas dos clientes a qualquer hora.', 'Answers customer questions at any hour.', 'Responde dudas de clientes a cualquier hora.'), '#D8955A', 'soon', '#F5E4D3']]
+        .map(([name, persona, does, color, b, badgeBg], i) => ({ name, persona, does, color, badgeBg, tools: [[tr('Planilha', 'Sheet', 'Planilla'), 'WhatsApp'], [tr('Site', 'Website', 'Sitio'), 'WhatsApp'], [tr('Fotos', 'Photos', 'Fotos'), 'Web'], ['PDF'], ['WhatsApp']][i], no: '0' + (i + 1),
+          badge: b === 'av' ? tr('Disponível', 'Available', 'Disponible') : tr('Em breve', 'Coming soon', 'Próximamente'),
+          img: ['/_blob/a3a2f77aa2cffacba084f36208e07f33', '/_blob/69fc3f678d9f8db62d0d73267ea6183a', '/_blob/73fb15cdd416faad93be8c640fcfa1e9', '/_blob/19075be5eca19806eae055c431cf64aa', '/_blob/5dc0cbfec7aba9c414095c0f93d15c35'][i], hasImg: true, noImg: false,
+          alt: tr('Retrato de ' + persona + ', agente ' + name + '.', 'Portrait of ' + persona + ', the ' + name + '. agent', 'Retrato de ' + persona + ', agente ' + name + '.'),
+          swayStyle: 'animation-delay:-' + (i * 0.9) + 's' })),
+      tools: tools.map((label, i) => { const a = (i / tools.length) * 2 * Math.PI - Math.PI / 2; return { label,
+        style: 'position:absolute;left:' + (210 + 210 * Math.cos(a)) + 'px;top:' + (210 + 210 * Math.sin(a)) + 'px;margin:-20px 0 0 -70px;width:140px;min-height:40px;display:grid;place-items:center;border-radius:12px;background:#fff;color:#0E1014;font-size:13px;font-weight:500;box-shadow:0 10px 30px rgba(0,0,0,.18)' }; }),
+      pending: String(asks.filter((q) => q.open).length),
+      asks, rules: [rule('a', tr('Pedir aprovação antes de enviar campanhas', 'Ask before sending campaigns', 'Pedir aprobación antes de enviar campañas'), true), rule('b', tr('Pedir aprovação antes de notificar terceiros', 'Ask before notifying third parties', 'Pedir aprobación antes de notificar a terceros'), true), rule('c', tr('Avisar no WhatsApp quando houver pedido', 'Ping me on WhatsApp for new orders', 'Avisarme por WhatsApp cuando haya pedido'))],
+      report: [[tr('Clientes que responderam', 'Customers who replied', 'Clientes que respondieron'), '42'], [tr('Pedidos preparados para o WhatsApp', 'Orders prepared for WhatsApp', 'Pedidos preparados para WhatsApp'), '86'], [tr('Correspondências validadas', 'Matches validated', 'Coincidencias validadas'), '5'], [tr('Mudanças relevantes em contratos', 'Relevant contract changes', 'Cambios relevantes en contratos'), '3'], [tr('Horas economizadas', 'Hours saved', 'Horas ahorradas'), tr('não disponível', 'not available', 'no disponible')]].map(([k, v]) => ({ k, v })),
+      prices: [['revenue', tr('recupera clientes', 'wins customers back', 'recupera clientes')], ['sales', tr('vende no site', 'sells on your site', 'vende en tu sitio')], ['rights', tr('protege a marca', 'protects your brand', 'protege tu marca')], ['contracts', tr('revisa contratos', 'reviews contracts', 'revisa contratos')]].map(([name, what]) => ({ name, what })),
+      faqCats: [['all', tr('Todas', 'All', 'Todas')], ['prod', tr('Produto', 'Product', 'Producto')], ['sec', tr('Segurança', 'Security', 'Seguridad')]].map(([id, label]) => ({ label, n: String(id === 'all' ? faq.length : faq.filter((_, i) => (i < 2 ? 'prod' : 'sec') === id).length), on: String(st.faqCat === id), pick: () => this.setState({ faqCat: id }),
+        style: 'min-height:36px;padding:0 12px;border-radius:999px;font:inherit;font-size:13px;cursor:pointer;' + (st.faqCat === id ? 'background:#0E1014;color:#fff;border:1px solid #0E1014' : 'background:#fff;color:#0E1014;border:1px solid rgba(14,16,20,.18)') })),
+      faq: faq.map(([q, a], i) => ({ q, a, i, no: String(i + 1).padStart(2, '0'), cat: i < 2 ? tr('PRODUTO', 'PRODUCT', 'PRODUCTO') : tr('SEGURANÇA', 'SECURITY', 'SEGURIDAD'), open: st.faq === i, openStr: String(st.faq === i), toggle: () => this.setState({ faq: st.faq === i ? -1 : i }) })).filter((f) => st.faqCat === 'all' || (f.i < 2 ? 'prod' : 'sec') === st.faqCat),
+    };
+  }
+}
+</script>
+</body>
+</html>

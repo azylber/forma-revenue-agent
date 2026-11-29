@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://agentsbyforma.com/</loc></url>
+  <url><loc>https://agentsbyforma.com</loc></url>
+  <url><loc>https://agentsbyforma.com/agents</loc></url>
+  <url><loc>https://agentsbyforma.com/agents/vera</loc></url>
+  <url><loc>https://agentsbyforma.com/agents/leo</loc></url>
+  <url><loc>https://agentsbyforma.com/agents/ivo</loc></url>
+  <url><loc>https://agentsbyforma.com/agents/clara</loc></url>
+  <url><loc>https://agentsbyforma.com/agents/nina</loc></url>
+  <url><loc>https://agentsbyforma.com/product</loc></url>
+  <url><loc>https://agentsbyforma.com/integrations</loc></url>
+  <url><loc>https://agentsbyforma.com/pricing</loc></url>
+  <url><loc>https://agentsbyforma.com/contact</loc></url>
+  <url><loc>https://agentsbyforma.com/signup</loc></url>
   <url><loc>https://agentsbyforma.com/about</loc></url>
-  <url><loc>https://agentsbyforma.com/products/revenue</loc></url>
-  <url><loc>https://agentsbyforma.com/products/support</loc></url>
-  <url><loc>https://agentsbyforma.com/products/sales</loc></url>
-  <url><loc>https://agentsbyforma.com/products/knowledge</loc></url>
-  <url><loc>https://agentsbyforma.com/products/operations</loc></url>
-  <url><loc>https://agentsbyforma.com/products/rights</loc></url>
-  <url><loc>https://agentsbyforma.com/products/contract-intelligence</loc></url>
+  <url><loc>https://agentsbyforma.com/privacy</loc></url>
 </urlset>
