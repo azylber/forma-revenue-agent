@@ -15,6 +15,9 @@ export const CATALOG: CatalogAgent[] = [
 /** Interactive public demos shown in the product overview (fictional data, not connected to a workspace). */
 export const AGENT_DEMO: Record<string, string> = {
   // Only demos in the current look. The old Revenue/Rights/Contracts demos were retired from here.
+  revenue: "#/demo/revenue",
+  rights: "#/demo/rights",
+  "contract-intelligence": "#/demo/contract-intelligence",
   sales: "/chat-demo.html",
 };
 

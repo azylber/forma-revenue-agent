@@ -297,7 +297,7 @@ export class DemoPortal implements PortalActions {
     const ok = (this.state.entitlements[orgId] ?? []).some((e) => e.agentId === agentId && e.status === "active");
     if (!ok || (this.viewer.kind === "customer" && this.viewer.orgId !== orgId)) throw new Error("agent not enabled for this workspace");
     // Demo: Revenue opens the Revenue demo; other agents open their public demos.
-    return agentId === "revenue" ? "#/?legacy=1" : agentId === "sales" ? `#/workspace/sales?demo=1&org=${orgId}` : this.state.catalog.find((c) => c.id === agentId)?.appUrl ?? `#/workspace/agents/${agentId}`;
+    return agentId === "revenue" ? "#/demo/revenue" : agentId === "sales" ? `#/workspace/sales?demo=1&org=${orgId}` : this.state.catalog.find((c) => c.id === agentId)?.appUrl ?? `#/workspace/agents/${agentId}`;
   }
   async markRead(orgId: string, ids?: string[]) {
     const s = this.state;

@@ -17,6 +17,7 @@ import { PortalProvider } from "./portal/context";
 import { Workspace } from "./portal/workspace";
 import { CiApp } from "./agents/ci";
 import { RightsApp } from "./agents/rights";
+import { AgentDemo } from "./portal/agent-demos";
 import { loadSession, saveSession, sessionFromUrlHash } from "../real/supabase";
 import { DEFAULT_LANDING, pendingKind, pendingPassword, requirePassword, takeReturn } from "../real/return-to";
 import { InvitePage, NOTICE_KEY, NOTICE_LINK, ResetPasswordPage } from "./auth/auth";
@@ -40,6 +41,7 @@ function App() {
   if (section === "admin") return <PortalProvider query={query} staff><Control sub={parts.slice(1)} query={query} /></PortalProvider>;
   if (section === "rights" && sub) return <RightsApp ws={sub} tab={parts[2]} id={parts[3]} />;
   if (section === "ci" && sub) return <CiApp ws={sub} tab={parts[2]} id={parts[3]} />;
+  if (section === "demo") return <AgentDemo id={sub ?? ""} />;
   if (section === "conta") return <RealAccount sub={parts.slice(1)} />;
   if (section === "onboarding") return <main className="px-4 py-10 sm:px-8"><Onboarding /></main>;
   // The old Revenue demo (fictional data) is retired: its routes go to the Workspace unless the legacy flag is set.

@@ -122,7 +122,7 @@ try:
         check("6. Other agents shown as not contracted", pg.locator("[data-testid=locked-agents] [data-testid^=lock-]").count() >= 4)
         go(pg, f"#/workspace?demo=1&org={new_id}", 900)
         pg.click("[data-testid=open-revenue]"); pg.wait_for_timeout(1200)
-        check("7. Opening Revenue enters the agent app", pg.evaluate("location.hash") in ("#/", "", "#/?legacy=1") or "Visão geral" in pg.inner_text("body"))
+        check("7. Opening Revenue enters the agent app", pg.evaluate("location.hash") in ("#/", "", "#/?legacy=1", "#/demo/revenue") or "Visão geral" in pg.inner_text("body"))
 
         # 8-9 Admin suspends Revenue; customer workspace reflects it
         go(pg, f"#/admin/workspaces/{new_id}/agents?demo=1")
