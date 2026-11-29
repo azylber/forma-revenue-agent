@@ -9,6 +9,8 @@ export const PERSONAS: Record<string, Persona> = {
   rights: { name: "Ivo", color: "#5A86C8", soft: "#DFE8F5", img: "/agents/ivo.webp" },
   "contract-intelligence": { name: "Clara", color: "#6E9A5A", soft: "#E3EEDB", img: "/agents/clara.webp" },
   support: { name: "Nina", color: "#D8955A", soft: "#F7E6D6", img: "/agents/nina.webp" },
+  knowledge: { name: "Ella", color: "#3E9C9A", soft: "#DDF0EF", img: "/agents/ella.webp" },
+  operations: { name: "Adrian", color: "#B3803A", soft: "#F3E7D4", img: "/agents/adrian.webp" },
 };
 export const personaOf = (a: CatalogAgent | string) => PERSONAS[typeof a === "string" ? a : a.id];
 
