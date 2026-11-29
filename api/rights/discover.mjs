@@ -217,22 +217,31 @@ async function POST(req) {
       await ctx.db.update("rights_discovery_runs", `id=eq.${run.id}`, { status: "error", error: e instanceof Error ? e.message.slice(0, 300) : "error", finished_at: (/* @__PURE__ */ new Date()).toISOString() });
       throw e;
     }
-    const rows = found.map((x) => ({
-      workspace_id: ctx.ws,
-      source: b.provider,
-      url: x.url,
-      title: x.title ?? null,
-      seller: x.seller ?? null,
-      price: x.price ?? null,
-      currency: x.currency ?? null,
-      image_url: x.imageUrl ?? null,
-      raw: x.raw,
-      discovery_run_id: run.id,
-      created_by: ctx.userId
-    }));
-    const inserted = rows.length ? await ctx.db.insert("rights_candidates", rows, { upsert: "workspace_id,source,url" }) : [];
-    await ctx.db.update("rights_discovery_runs", `id=eq.${run.id}`, { status: "done", results: found.length, finished_at: (/* @__PURE__ */ new Date()).toISOString() });
     await recordProviderUsage(ctx.db, ctx.ws, b.provider, 1, b.provider === "google_vision" ? Number(process.env.GOOGLE_VISION_USD_PER_REQUEST ?? 0) || null : null);
+    let inserted = [];
+    try {
+      const seen = /* @__PURE__ */ new Set();
+      const fresh = found.filter((x) => x.url && !seen.has(x.url) && seen.add(x.url));
+      const existing = fresh.length ? new Set((await ctx.db.select(`rights_candidates?workspace_id=eq.${ctx.ws}&source=eq.${b.provider}&select=url&limit=10000`)).map((r) => r.url)) : /* @__PURE__ */ new Set();
+      const rows = fresh.filter((x) => !existing.has(x.url)).map((x) => ({
+        workspace_id: ctx.ws,
+        source: b.provider,
+        url: x.url,
+        title: x.title ?? null,
+        seller: x.seller ?? null,
+        price: x.price ?? null,
+        currency: x.currency ?? null,
+        image_url: x.imageUrl ?? null,
+        raw: x.raw,
+        discovery_run_id: run.id,
+        created_by: ctx.userId
+      }));
+      inserted = rows.length ? await ctx.db.insert("rights_candidates", rows) : [];
+    } catch (e) {
+      await ctx.db.update("rights_discovery_runs", `id=eq.${run.id}`, { status: "error", error: e instanceof Error ? e.message.slice(0, 300) : "error", finished_at: (/* @__PURE__ */ new Date()).toISOString() });
+      throw e;
+    }
+    await ctx.db.update("rights_discovery_runs", `id=eq.${run.id}`, { status: "done", results: found.length, finished_at: (/* @__PURE__ */ new Date()).toISOString() });
     return json({ runId: run.id, found: found.length, newCandidates: inserted.length });
   });
 }

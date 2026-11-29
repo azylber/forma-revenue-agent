@@ -129,6 +129,8 @@ test("API: discovery stores candidates with the service role and records usage, 
     [/rest\/v1\/(rights_discovery_runs|rights_candidates|usage_events)/, (c) => {
       const t = /rest\/v1\/(\w+)/.exec(c.url)![1];
       if (c.init?.method === "PATCH") return new Response(null, { status: 204 });
+      if (!c.init?.method || c.init.method === "GET") return J(t === "rights_candidates" ? [{ url: "https://produto.mercadolivre.com.br/MLB-0" }] : []);
+      assert.ok(!c.url.includes("on_conflict"), "no ON CONFLICT against a partial unique index");
       (inserted[t] ??= []).push(JSON.parse(String(c.init?.body)));
       assert.equal(new Headers(c.init?.headers).get("authorization"), "Bearer service");
       return J([{ id: "11111111-1111-1111-1111-111111111111" }], 201);
