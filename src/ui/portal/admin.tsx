@@ -20,7 +20,7 @@ const fmtMoney = (byCur: Record<string, number>, digits = 0) => Object.keys(byCu
 const fmtDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 const fmtDT = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-const NAV: [string, string, IconName][] = [["", "Overview", "home"], ["workspaces", "Workspaces", "building"], ["agents", "Agents", "grid"], ["billing", "Plans & Billing", "card"], ["usage", "Usage & Costs", "chart"], ["integrations", "Integrations", "link"], ["activity", "Activity Log", "history"], ["settings", "Settings", "settings"]];
+const NAV: [string, string, IconName][] = [["", "Overview", "home"], ["workspaces", "Workspaces", "building"], ["prospects", "Prospects", "mail"], ["agents", "Agents", "grid"], ["billing", "Plans & Billing", "card"], ["usage", "Usage & Costs", "chart"], ["integrations", "Integrations", "link"], ["activity", "Activity Log", "history"], ["settings", "Settings", "settings"]];
 
 export function Control({ sub, query }: { sub: string[]; query: URLSearchParams }) {
   const { snap } = usePortal();
@@ -39,6 +39,7 @@ export function Control({ sub, query }: { sub: string[]; query: URLSearchParams 
     : section === "integrations" ? <IntegrationsAdmin ctx={ctx} />
     : section === "activity" ? <Activity ctx={ctx} />
     : section === "settings" ? <SettingsAdmin ctx={ctx} />
+    : section === "prospects" ? <Prospects />
     : <Overview ctx={ctx} />;
   const active = section === "new" ? "workspaces" : section;
   return (
@@ -191,6 +192,72 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
         {tab === "sales funnel" ? <SiteAssistantFunnel days={range} /> : tab === "workspaces" ? <WorkspaceTable ctx={ctx} orgs={orgs} /> : tab === "agents" ? <AgentTable ctx={ctx} /> : tab === "usage" ? <UsageTable ctx={ctx} days={range} /> : <BillingTable ctx={ctx} records={snap.billing.slice(0, 12)} />}
       </Card>
     </>
+  );
+}
+
+// ───────────── prospects (sign-ups and contacts from agentsbyforma.com) ─────────────
+type Prospect = { id: string; created_at: string; kind: "signup" | "contact"; name: string; email: string; whatsapp: string | null; company: string | null; segment: string | null; website: string | null; topic: string | null; message: string | null; agents: string[]; lang: string | null; status: string; notes: string | null };
+const P_STATUS = ["new", "contacted", "qualified", "won", "lost", "archived"] as const;
+function Prospects() {
+  const [rows, setRows] = useState<Prospect[] | null>(null);
+  const [err, setErr] = useState("");
+  const [filter, setFilter] = useState<string>("open");
+  const [open, setOpen] = useState<string | null>(null);
+  const api = useMemo(() => { const s = loadSession(); return s ? new Api(s, saveSession) : null; }, []);
+  const load = () => { if (!api) { setErr("Sign in to see live data (not available in the demo)."); return; } api.rpc<Prospect[]>("list_prospects", { p_status: null }).then(setRows).catch((e) => setErr(e instanceof Error ? e.message : String(e))); };
+  useEffect(load, [api]);
+  const save = async (id: string, status: string, notes: string | null) => {
+    if (!api) return;
+    try { await api.rpc("update_prospect", { p_id: id, p_status: status, p_notes: notes }); setRows((r) => r && r.map((x) => (x.id === id ? { ...x, status, notes } : x))); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+  };
+  const shown = (rows ?? []).filter((r) => filter === "all" ? true : filter === "open" ? !["won", "lost", "archived"].includes(r.status) : r.status === filter);
+  const count = (st: string) => (rows ?? []).filter((r) => r.status === st).length;
+  return (
+    <>
+      <Head eyebrow="Pipeline" title="Prospects" sub="Sign-ups and contact messages from agentsbyforma.com. Nothing here is a customer until a workspace is created." />
+      <div className="mt-6 flex flex-wrap gap-1 rounded-xl bg-[#f0efe8] p-1" role="tablist" data-testid="prospect-filter">
+        {["open", ...P_STATUS, "all"].map((x) => <button key={x} role="tab" aria-selected={filter === x} onClick={() => setFilter(x)} className={cx("rounded-lg px-3.5 py-2 text-[13.5px]", filter === x ? "bg-[#e3ead3] font-medium text-[#2f4a22]" : "text-ink/65")}>{cap(x)}{P_STATUS.includes(x as typeof P_STATUS[number]) && rows ? ` · ${count(x)}` : ""}</button>)}
+      </div>
+      <Card className="mt-3 overflow-x-auto">
+        {err ? <p className="p-5 text-[14px] text-ink/60">{err}</p> : !rows ? <p className="p-5 text-[14px] text-ink/55">Loading…</p> : !shown.length ? <p className="p-5 text-[14px] text-ink/55" data-testid="prospects-empty">No prospects here yet.</p> : (
+          <ul className="divide-y divide-[#ecebe3]" data-testid="prospects">
+            {shown.map((r) => (
+              <li key={r.id} className="px-5 py-4">
+                <button className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 text-left" onClick={() => setOpen(open === r.id ? null : r.id)} aria-expanded={open === r.id}>
+                  <span className="min-w-0 flex-1 basis-[240px]"><b className="font-medium">{r.name}</b>{r.company && <span className="text-ink/60"> · {r.company}</span>}<span className="block text-[12.5px] text-ink/50">{fmtDT(r.created_at)} · {r.kind === "signup" ? "Sign-up" : "Contact"}{r.lang ? ` · ${r.lang.toUpperCase()}` : ""}</span></span>
+                  {r.agents.length > 0 && <span className="text-[12.5px] text-ink/60">{r.agents.map((a) => `${a}.`).join(" ")}</span>}
+                  <Pill tone={r.status === "new" ? "warn" : r.status === "won" ? "good" : r.status === "lost" ? "bad" : "neutral"}>{r.status}</Pill>
+                </button>
+                {open === r.id && <ProspectDetail p={r} onSave={save} />}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      <p className="mt-2 text-[12.5px] text-ink/55">Only staff can read this list (checked in the database). Prospects agreed to be contacted about their request; don't add them to marketing lists.</p>
+    </>
+  );
+}
+function ProspectDetail({ p, onSave }: { p: Prospect; onSave: (id: string, status: string, notes: string | null) => Promise<void> }) {
+  const [status, setStatus] = useState(p.status);
+  const [notes, setNotes] = useState(p.notes ?? "");
+  const row = (k: string, v: ReactNode) => <div className="flex gap-3 py-1"><span className="w-[92px] shrink-0 text-ink/50">{k}</span><span className="min-w-0 flex-1 break-words">{v}</span></div>;
+  return (
+    <div className="mt-3 grid gap-4 rounded-2xl bg-[#f3f2ec] p-4 text-[13.5px] md:grid-cols-2">
+      <div>
+        {row("E-mail", <a className="underline" href={`mailto:${p.email}`}>{p.email}</a>)}
+        {p.whatsapp && row("WhatsApp", <a className="underline" href={`https://wa.me/${p.whatsapp.replace(/[^0-9]/g, "")}`} target="_blank" rel="noreferrer">{p.whatsapp}</a>)}
+        {p.website && row("Website", p.website)}
+        {p.segment && row("Segment", p.segment)}
+        {p.topic && row("Topic", p.topic)}
+        {p.message && row("Message", <span className="whitespace-pre-wrap">{p.message}</span>)}
+      </div>
+      <div className="flex flex-col gap-2">
+        <label className="flex flex-col gap-1 text-[12.5px] text-ink/60">Status<select value={status} onChange={(e) => setStatus(e.target.value)} className="h-10 rounded-lg border border-[#d9d6cb] bg-white px-2 text-[14px] text-ink">{P_STATUS.map((x) => <option key={x} value={x}>{cap(x)}</option>)}</select></label>
+        <label className="flex flex-col gap-1 text-[12.5px] text-ink/60">Notes<textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={4000} rows={3} className="rounded-lg border border-[#d9d6cb] bg-white p-2 text-[14px] text-ink" /></label>
+        <div><Btn kind="line" onClick={() => onSave(p.id, status, notes || null)} data-testid="save-prospect">Save</Btn></div>
+      </div>
+    </div>
   );
 }
 
