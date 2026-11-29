@@ -93,5 +93,6 @@ begin
   update prospects set status = coalesce(p_status, status), notes = left(p_notes, 4000) where id = p_id;
   if not found then raise exception 'prospect not found'; end if;
 end $$;
-revoke all on function list_prospects(text), update_prospect(uuid, text, text) from public;
+revoke all on function list_prospects(text), update_prospect(uuid, text, text) from public, anon;
+revoke all on function prospects_touch() from public, anon, authenticated;
 grant execute on function list_prospects(text), update_prospect(uuid, text, text) to authenticated;
