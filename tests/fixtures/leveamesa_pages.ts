@@ -23,7 +23,9 @@ const item = ([id, label, slug, price, was, unavailable]: Item, cat: string) => 
 </li>`;
 const page = (items: Item[], cat: string) => `<!DOCTYPE html><html><head><meta name="generator" content="Loja Integrada" /></head><body>
 <script>$('.listagem-item').click(function(){});</script>
-<ul>${items.map((i) => item(i, cat)).join("\n")}</ul></body></html>`;
+<ul>${items.map((i) => item(i, cat)).join("\n")}</ul>
+<footer><p>Produto esgotado? Avise-me quando estiver disponível.</p><span class="indisponivel">Indisponível</span></footer>
+<script>var t = "esgotado";</script></body></html>`;
 
 export const PAGES_HTML: Record<string, string> = {
   "/carnes-e-frutos-do-mar": page([

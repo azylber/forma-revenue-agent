@@ -48,7 +48,10 @@ export function cleanName(label: string): { name: string; weight?: string } {
 export function parseCategoryPage(html: string, category: Category): CatalogProduct[] {
   const blocks = html.split(/<div[^>]+class="listagem-item\b/).slice(1);
   const out: CatalogProduct[] = [];
-  for (const b of blocks) {
+  for (const raw of blocks) {
+    // Each block must stop at its own item; the last one would otherwise run into the page footer and scripts.
+    const end = raw.search(/<\/li>|<div[^>]+class="listagem-linha\b/);
+    const b = (end > 0 ? raw.slice(0, end) : raw).slice(0, 12000);
     const id = /prod-id-(\d+)/.exec(b.slice(0, 200))?.[1];
     const a = /<a[^>]*class="nome-produto[^"]*"[^>]*>([\s\S]*?)<\/a>/.exec(b);
     if (!id || !a) continue;
@@ -57,7 +60,8 @@ export function parseCategoryPage(html: string, category: Category): CatalogProd
     const promo = brl(/class="preco-promocional[^"]*"[^>]*>([\s\S]*?)<\//.exec(b)?.[1]);
     const was = brl(/class="preco-venda[^"]*"[^>]*>([\s\S]*?)<\//.exec(b)?.[1]);
     const price = promo ?? was;
-    if (!price || !label || /indispon[ií]vel|esgotado/i.test(text(b))) continue;
+    // Available items carry their own add-to-cart link; unavailable ones don't.
+    if (!price || !label || !b.includes(`/carrinho/produto/${id}/adicionar`)) continue;
     const { name, weight } = cleanName(label);
     out.push({ id, name, price, ...(promo && was && was > promo ? { was } : {}), ...(weight ? { weight } : {}), category, tags: tagsFrom(label, category), url: href ?? SITE + PAGES.find(([, c]) => c === category)![0] });
   }
