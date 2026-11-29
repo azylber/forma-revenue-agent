@@ -73,7 +73,7 @@ function RealPill({ className }: { className?: string }) {
 
 // ───────────── Shell ─────────────
 const NAV: { id: string; label: string; icon: IconName; write?: boolean; admin?: boolean }[] = [
-  { id: "", label: "Visão geral", icon: "home" },
+  { id: "", label: "Visão geral", icon: "chart" },
   { id: "clientes", label: "Clientes", icon: "users" },
   { id: "importar", label: "Importar", icon: "upload", write: true },
   { id: "equipe", label: "Equipe", icon: "user", admin: true },
@@ -135,7 +135,7 @@ function RealShell({ title, list, ws, section, email, onSignOut, children, actio
       <div className="mx-auto flex max-w-[1480px]">
         <aside className="sticky top-0 hidden h-dvh w-[248px] shrink-0 flex-col border-r border-line px-4 pb-5 pt-6 lg:flex">
           <Logo className="mb-3 px-2" />
-          <a href="#/workspace" className="mb-4 flex items-center gap-1.5 px-2 text-[12.5px] text-ink/55 hover:text-ink">← Forma Workspace</a>
+          <a href={`#/workspace${ws ? `?org=${ws.id}` : ""}`} data-testid="back-workspace" className="mb-4 flex items-center gap-1.5 px-2 text-[12.5px] text-ink/55 hover:text-ink">← Início da Forma</a>
           {logo && ws && <div className="mb-3 flex flex-col items-start gap-1 px-2" data-testid="org-logo"><img src={logo} alt={`${ws.name} logo`} className="max-h-9 max-w-[180px] object-contain" /><PoweredBy className="text-ink/45" /></div>}
           <Switcher list={list} current={ws} />
           {ws && (
@@ -155,7 +155,7 @@ function RealShell({ title, list, ws, section, email, onSignOut, children, actio
         <div className="min-w-0 flex-1">
           <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-paper/90 px-4 backdrop-blur sm:h-16 sm:px-8 lg:border-0 lg:bg-paper/80 lg:px-10">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="lg:hidden">{ws ? <WsAvatar name={ws.name} size={28} /> : <Logo className="text-[22px]" />}</span>
+              {ws ? <a href={`#/workspace${ws ? `?org=${ws.id}` : ""}`} className="flex items-center gap-1 lg:hidden" aria-label="Voltar ao início da Forma" data-testid="back-workspace-mobile"><Icon name="arrowLeft" size={18} className="text-ink/60" /><WsAvatar name={ws.name} size={28} /></a> : <span className="lg:hidden"><Logo className="text-[22px]" /></span>}
               <h1 className="truncate text-[17px] font-semibold tracking-[-0.01em] sm:text-[19px]">{title}</h1>
             </div>
             <div className="flex items-center gap-2">{actions}<UserMenu email={email} onSignOut={onSignOut} /></div>
@@ -166,12 +166,12 @@ function RealShell({ title, list, ws, section, email, onSignOut, children, actio
       {ws && (
         <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 backdrop-blur lg:hidden" aria-label="Navegação">
           <div className="mx-auto grid max-w-md px-2 pt-1.5" style={{ gridTemplateColumns: `repeat(${nav.length + 1}, minmax(0, 1fr))` }}>
+            <a href={`#/workspace${ws ? `?org=${ws.id}` : ""}`} data-testid="tab-workspace" className="flex flex-col items-center gap-0.5 py-1.5 text-[11px] text-ink/55"><Icon name="home" size={22} /> Início</a>
             {nav.map((n) => (
               <a key={n.id} href={href(n.id)} aria-current={section === n.id ? "page" : undefined} className={cx("flex flex-col items-center gap-0.5 py-1.5 text-[11px]", section === n.id ? "font-semibold text-brand" : "text-ink/55")}>
-                <Icon name={n.icon} size={22} /> {n.label === "Visão geral" ? "Início" : n.label}
+                <Icon name={n.icon} size={22} /> {n.label}
               </a>
             ))}
-            <a href="#/conta" className="flex flex-col items-center gap-0.5 py-1.5 text-[11px] text-ink/55"><Icon name="grid" size={22} /> Espaços</a>
           </div>
         </nav>
       )}
