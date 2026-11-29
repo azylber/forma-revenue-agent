@@ -35,7 +35,7 @@ input,select,textarea{font:inherit}.field{display:flex;flex-direction:column;gap
   </div>
   <div style="display:flex;align-items:center;gap:12px;font-size:14px">
     <div role="group" aria-label="Idioma / Language" class="mono" style="display:flex;gap:2px;padding:3px;border-radius:999px;background:rgba(14,16,20,.06);border:1px solid rgba(14,16,20,.1);font-size:11.5px"><sc-for list="{{langs}}" as="l" hint-placeholder-count="3"><button onClick="{{l.pick}}" aria-pressed="{{l.on}}" style="{{l.style}}">{{l.code}}</button></sc-for></div>
-    <a href="https://app.agentsbyforma.com">{{t.signIn}}</a>
+    <a href="https://app.agentsbyforma.com/#/workspace">{{t.signIn}}</a>
     <a href="Cadastro.dc.html" style="display:inline-flex;align-items:center;min-height:42px;padding:0 18px;border-radius:999px;background:{{accent}};color:#fff;font-weight:500">{{t.start}}</a>
   </div>
 </nav>
