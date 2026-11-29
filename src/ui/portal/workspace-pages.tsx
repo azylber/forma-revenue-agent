@@ -281,8 +281,15 @@ export function Home({ ctx }: { ctx: PageCtx }) {
 
 function agentStatus(ctx: PageCtx, a: CatalogAgent, ag?: AgentImpact): { label: string; tone: "ok" | "warn" | "muted" } {
   const st = ag?.state ?? {};
-  if (a.id === "sales" && st.menu_status === "held") return { label: L(ctx, "Atenção: catálogo", "Attention: catalog"), tone: "warn" };
-  if (a.id === "sales" && !st.last_seen && !ag?.ever) return { label: L(ctx, "Aguardando instalação", "Awaiting installation"), tone: "muted" };
+  if (a.id === "sales") {
+    // Status from verified telemetry: the widget's load signal (or any recorded event), never from the entitlement alone.
+    const seen = [st.last_seen, ag?.last].filter(Boolean).map((x) => new Date(String(x)).getTime()).sort((x, y) => y - x)[0];
+    if (!seen) return { label: L(ctx, "Aguardando instalação", "Awaiting installation"), tone: "muted" };
+    const days = Math.floor((Date.now() - seen) / 86_400_000);
+    if (days >= 7) return { label: L(ctx, `Sem sinal do site há ${days} dias`, `No site signal for ${days} days`), tone: "warn" };
+    if (st.menu_status === "held") return { label: L(ctx, "Atenção: catálogo", "Attention: catalog"), tone: "warn" };
+    return { label: L(ctx, "Em operação", "Operating"), tone: "ok" };
+  }
   if (a.health === "degraded") return { label: L(ctx, "Instável", "Degraded"), tone: "warn" };
   return { label: L(ctx, "Em operação", "Operating"), tone: "ok" };
 }
@@ -291,7 +298,7 @@ function agentStatus(ctx: PageCtx, a: CatalogAgent, ag?: AgentImpact): { label: 
 function emptyNote(ctx: PageCtx, a: CatalogAgent, ag: AgentImpact): string {
   const st = ag.state ?? {};
   if (a.id === "revenue" && !st.whatsapp) return L(ctx, "Respostas e alcance aparecem quando o WhatsApp oficial estiver conectado. Não mostramos zero para o que ainda não medimos.", "Replies and reach appear once the official WhatsApp is connected.");
-  if (a.id === "sales" && !st.last_seen) return L(ctx, "Ainda não recebemos sinal do assistente no seu site. Os números aparecem assim que ele for instalado e usado.", "No signal from the assistant on your site yet.");
+  if (a.id === "sales" && !st.last_seen && !ag.ever) return L(ctx, "Ainda não recebemos sinal do assistente no seu site. Os números aparecem assim que ele for instalado e usado.", "No signal from the assistant on your site yet.");
   if (ag.metrics.every((m) => m.value == null)) return L(ctx, "Este agente ainda não registra métricas.", "This agent doesn't record metrics yet.");
   return L(ctx, "Nenhuma atividade registrada até agora.", "No activity recorded yet.");
 }
@@ -313,7 +320,7 @@ function ImpactCard({ ctx, a, ag, loading, wide, days }: { ctx: PageCtx; a: Cata
     : a.id === "sales" && state.menu_items ? [[fmt(ctx, { unit: "count" }, Number(state.menu_items)), L(ctx, "produtos no catálogo sincronizado", "products in the synced catalog")]]
     : a.id === "rights" && state.awaiting ? [[fmt(ctx, { unit: "count" }, Number(state.awaiting)), L(ctx, "correspondências aguardando revisão", "matches awaiting review")]] : [];
   const v = primary ? variation(ctx, primary) : null;
-  const action = a.id === "sales" && !state.last_seen && !ag?.ever ? [link("sales"), L(ctx, "Ver instalação", "See installation")] : [link(`open/${a.id}`), L(ctx, "Abrir agente", "Open agent")];
+  const action = a.id === "sales" && !state.last_seen && !ag?.last ? [link("sales"), L(ctx, "Ver instalação", "See installation")] : [link(`open/${a.id}`), L(ctx, "Abrir agente", "Open agent")];
   return (
     <article className={cx(card, "flex flex-col gap-4 p-5", wide && "sm:grid sm:grid-cols-[260px_minmax(0,1fr)_auto] sm:items-center sm:gap-7")} data-testid={`agent-card-${a.id}`}>
       <div className="flex items-start gap-3 sm:flex-col sm:gap-2" >

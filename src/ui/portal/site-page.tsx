@@ -43,7 +43,12 @@ export function SitePage({ ctx, word }: { ctx: PageCtx; word: ReactNode }) {
   const base = F?.interacted ?? 0;
   const steps: [string, number][] = F ? [[L(ctx, "Conversas iniciadas", "Conversations started"), F.interacted], [L(ctx, "Produtos adicionados", "Products added"), F.products], [L(ctx, "Pedidos montados", "Orders built"), F.built], [L(ctx, "Cliques para WhatsApp", "WhatsApp clicks"), F.whatsapp]] : [];
   const problems = d?.menu?.status === "held" || (d?.menu?.problems?.length ?? 0) > 0;
-  const status = !d ? null : !installed ? { label: L(ctx, "Aguardando instalação", "Awaiting installation"), tone: "muted" } : d.menu?.status === "held" ? { label: L(ctx, "Atenção: catálogo", "Attention: catalog"), tone: "warn" } : { label: L(ctx, "Em operação", "Operating"), tone: "ok" };
+  // Operational status from verified telemetry (widget load signal or recorded events), not from the contract.
+  const lastSignal = [d?.last_seen, d?.last_event].filter(Boolean).map((x) => new Date(String(x)).getTime()).sort((x, y) => y - x)[0];
+  const silentDays = lastSignal ? Math.floor((Date.now() - lastSignal) / 86_400_000) : null;
+  const status = !d ? null : !installed ? { label: L(ctx, "Aguardando instalação", "Awaiting installation"), tone: "muted" }
+    : silentDays != null && silentDays >= 7 ? { label: L(ctx, `Sem sinal do site há ${silentDays} dias`, `No site signal for ${silentDays} days`), tone: "warn" }
+    : d.menu?.status === "held" ? { label: L(ctx, "Atenção: catálogo", "Attention: catalog"), tone: "warn" } : { label: L(ctx, "Em operação", "Operating"), tone: "ok" };
   const big = (id: string) => { const x = m(id); if (!x) return null; const v = variation(ctx, x); const def = METRICS[id];
     return <div key={id} className={cx(card, "p-5")} data-testid={`m-${id}`}><div className="text-[13px] text-[#5f645c]">{def ? L(ctx, def.pt, def.en) : id}</div>
       <div className="tnum mt-2 text-[38px] font-medium leading-none tracking-[-0.02em]">{x.value == null ? "—" : id === "cart_value" ? money(x.value, org.currency, ctx.lang, x.value % 1 ? 2 : 0) : id === "conversation_to_whatsapp" ? `${num(x.value, ctx.lang)}%` : num(x.value, ctx.lang)}</div>

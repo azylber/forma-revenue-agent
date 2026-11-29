@@ -50,7 +50,10 @@ export class LivePortal implements PortalActions {
       capabilities: (r.capabilities as string[]) ?? [], requiredIntegrations: (r.required_integrations as string[]) ?? [], industries: (r.industries as string[]) ?? [], version: String(r.version), sort: n(r.sort),
     })) : CATALOG;
     const staff = staffRows[0]?.role;
-    const snap: Snapshot = staff ? await this.loadStaff(catalog, staff) : await this.loadCustomer(catalog.filter((c) => c.availability !== "retired"));
+    // site. is now a capability of sales.: retired catalog entries and their closed ('migrated') entitlements are
+    // never shown as products, for customers or for Forma staff.
+    const current = catalog.filter((c) => c.availability !== "retired");
+    const snap: Snapshot = staff ? await this.loadStaff(current, staff) : await this.loadCustomer(current);
     this.state = snap;
     this.subs.forEach((f) => f());
     return snap;
@@ -70,7 +73,7 @@ export class LivePortal implements PortalActions {
         ...(Array.isArray(a.extra_capabilities) ? { extraCapabilities: a.extra_capabilities as { id: string; name: string; monthly_fee?: number }[] } : {}),
         ...(a.overage && typeof a.overage === "object" ? { overage: a.overage as Record<string, number> } : {}), ...(a.price_negotiated ? { priceNegotiated: true } : {}) }))
         // site. is now a capability of sales.: its legacy row isn't shown as a separate agent.
-        .filter((e) => catalog.find((c) => c.id === e.agentId)?.availability !== "retired");
+        .filter((e) => (e.status as string) !== "migrated" && catalog.some((c) => c.id === e.agentId));
       const reqRows = (d.requests as Row[] | undefined);
       if (reqRows) for (const q of reqRows) requests.push({ id: String(q.id), orgId: String(d.id), agentId: String(q.agent_id), status: q.status as ActivationRequest["status"], kind: (s(q.kind) as ActivationRequest["kind"]) ?? "activation", message: s(q.message), createdAt: String(q.created_at) });
       else for (const id of (d.pending_requests as string[]) ?? []) requests.push({ id: `${d.id}-${id}`, orgId: String(d.id), agentId: id, status: "pending", createdAt: "" });
@@ -119,7 +122,9 @@ export class LivePortal implements PortalActions {
     const orgs: Org[] = rows.map((r) => ({ id: String(r.id), name: String(r.name), industry: s(r.industry), language: "pt-BR", timezone: "America/Sao_Paulo", currency: (r.currency as Currency) ?? "BRL", status: (r.status as Org["status"]) ?? "active", planName: s(r.plan_name), createdAt: String(r.created_at), memberCount: n(r.members) }));
     await this.attachLogos(orgs);
     const entitlements: Snapshot["entitlements"] = {};
-    for (const r of rows) entitlements[String(r.id)] = ((r.agents as Row[]) ?? []).map((a) => ({ agentId: String(a.agent_id), status: a.status as EntStatus, setupFee: 0, monthlyFee: n(a.monthly_fee), currency: (a.currency as Currency) ?? "BRL", activatedAt: "" }));
+    for (const r of rows) entitlements[String(r.id)] = ((r.agents as Row[]) ?? [])
+      .filter((a) => a.status !== "migrated" && catalog.some((c) => c.id === a.agent_id))
+      .map((a) => ({ agentId: String(a.agent_id), status: a.status as EntStatus, setupFee: 0, monthlyFee: n(a.monthly_fee), currency: (a.currency as Currency) ?? "BRL", activatedAt: "" }));
     return {
       mode: "live",
       me: { id: "", email: this.email, name: this.email.split("@")[0], staff, memberships: [] },

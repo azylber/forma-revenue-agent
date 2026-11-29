@@ -388,18 +388,20 @@ select t_as('22222222-0000-0000-0000-00000000000a');
 select t_err($$select workspace_site_assistant('aaaaaaaa-0000-0000-0000-000000000001', 30)$$, 'another customer cannot see the funnel');
 select t_ok(workspace_site_assistant('bbbbbbbb-0000-0000-0000-000000000002', 30) is null, 'a workspace without a site assistant gets nothing');
 reset role;
-insert into organization_agents (workspace_id, agent_id, status) values ('aaaaaaaa-0000-0000-0000-000000000001', 'site', 'active');
+select t_err($$insert into organization_agents (workspace_id, agent_id, status) values ('aaaaaaaa-0000-0000-0000-000000000001', 'site', 'active')$$, 'site. can no longer be activated as a separate agent');
+insert into organization_agents (workspace_id, agent_id, status, migrated_from) values ('aaaaaaaa-0000-0000-0000-000000000001', 'sales', 'active', 'site');
+insert into organization_agents (workspace_id, agent_id, status) values ('aaaaaaaa-0000-0000-0000-000000000001', 'site', 'migrated');
+select t_err($$update organization_agents set status = 'active' where agent_id = 'site'$$, 'a migrated site. row cannot be reactivated');
 set role authenticated;
 select t_as('11111111-0000-0000-0000-00000000000a');
-select t_ok((select open_agent('aaaaaaaa-0000-0000-0000-000000000001', 'site')) = '#/workspace/sales?org=aaaaaaaa-0000-0000-0000-000000000001', 'old site. entitlements open the sales. page');
+select t_ok((select open_agent('aaaaaaaa-0000-0000-0000-000000000001', 'site')) = '#/workspace/sales?org=aaaaaaaa-0000-0000-0000-000000000001', 'old site. links open the sales. page through the sales. entitlement');
 select t_ok((workspace_site_assistant('aaaaaaaa-0000-0000-0000-000000000001', 30) ? 'menu'), 'site page includes the menu status');
 reset role;
 -- 11. Workspace overview, commercial events, interest requests
 set role authenticated;
 select t_as('11111111-0000-0000-0000-00000000000c');
-select t_ok((workspace_overview('aaaaaaaa-0000-0000-0000-000000000001', 30) -> 'agents') ? 'site', 'overview lists the contracted Site agent for members');
+select t_ok(not ((workspace_overview('aaaaaaaa-0000-0000-0000-000000000001', 30) -> 'agents') ? 'site'), 'legacy overview no longer lists site. as an agent');
 select t_ok(jsonb_array_length(workspace_overview('aaaaaaaa-0000-0000-0000-000000000001', 30) -> 'estimated') = 0, 'no estimates without a documented method');
-select t_ok(exists (select 1 from jsonb_array_elements(workspace_overview('aaaaaaaa-0000-0000-0000-000000000001', 30) -> 'activity') a where a->>'id' = 'orders_whatsapp' and (a->>'value')::int = 1), 'site orders opened in WhatsApp counted as activity, not as sales');
 select t_err($$select workspace_overview('bbbbbbbb-0000-0000-0000-000000000002', 30)$$, 'overview of another tenant is rejected');
 select log_commercial_event('aaaaaaaa-0000-0000-0000-000000000001', 'support', 'agent_viewed');
 select log_commercial_event('aaaaaaaa-0000-0000-0000-000000000001', 'support', 'agent_viewed');
@@ -419,7 +421,6 @@ select t_ok((select count(*) from commercial_events where event = 'agent_viewed'
 reset role;
 -- 12. Forma Impact Engine (site. capability now inside sales.)
 reset role;
-insert into organization_agents (workspace_id, agent_id, status, migrated_from) values ('aaaaaaaa-0000-0000-0000-000000000001', 'sales', 'active', 'site') on conflict do nothing;
 insert into widget_catalogs (client, products, fetched_at, status) values ('leveamesa', '[{"id":"1","url":"https://www.leveamesa.com.br/p1","name":"Prato 1","price":32},{"id":"2","url":"https://www.leveamesa.com.br/p2","name":"Prato 2","price":40.5}]', now(), 'ok')
   on conflict (client) do update set products = excluded.products;
 select t_ok((impact_site_event('leveamesa', 'abcdef0123456789', 'chat_open') ->> 'new')::boolean, 'site event recorded');
@@ -453,6 +454,7 @@ update integrations set status = 'conectado' where workspace_id = 'aaaaaaaa-0000
 set role authenticated;
 select t_ok(not (workspace_impact('aaaaaaaa-0000-0000-0000-000000000001', now() - interval '30 days', now()) -> 'agents' ? 'site'), 'retired site. is not shown next to sales.');
 select t_err($$select request_activation('aaaaaaaa-0000-0000-0000-000000000001', 'site', null)$$, 'retired agents cannot be requested');
+select t_ok((select count(*) from organization_agents where workspace_id = 'aaaaaaaa-0000-0000-0000-000000000001' and agent_id in ('site','sales') and status = 'active') = 1, 'exactly one active product for the website assistant (no double billing)');
 select t_ok((select availability from agent_catalog where id = 'sales') = 'available' and (select availability from agent_catalog where id = 'support') = 'coming_soon', 'catalog only sells what operates');
 select t_as('22222222-0000-0000-0000-00000000000a');
 select t_err($$select workspace_impact('aaaaaaaa-0000-0000-0000-000000000001', now() - interval '30 days', now())$$, 'impact of another tenant is rejected');

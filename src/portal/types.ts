@@ -4,7 +4,7 @@
 
 export type Availability = "available" | "early_access" | "coming_soon" | "retired";
 export type Health = "operational" | "degraded" | "not_operational";
-export type EntStatus = "active" | "paused" | "suspended";
+export type EntStatus = "active" | "paused" | "suspended" | "migrated";
 export type Role = "owner" | "admin" | "operator" | "viewer";
 export type StaffRole = "admin" | "support";
 export type Lang = "en" | "pt-BR";
