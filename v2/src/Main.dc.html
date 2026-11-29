@@ -61,13 +61,13 @@ a{color:inherit;text-decoration:none}a:hover{opacity:.85}
   </div>
 
   <nav style="position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:22px 0">
-    <a href="#" style="font-size:22px;font-weight:600;letter-spacing:-0.02em">forma<span style="color:{{accentSoft}}">.</span></a>
+    <a href="/" style="font-size:22px;font-weight:600;letter-spacing:-0.02em">forma<span style="color:{{accentSoft}}">.</span></a>
     <div style="display:flex;flex-wrap:wrap;gap:4px;padding:5px;border-radius:999px;background:rgba(14,16,20,.35);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(10px);font-size:14px">
       <a href="Produto.dc.html" style="padding:8px 14px">{{t.navProduct}}</a><a href="Agentes.dc.html" style="padding:8px 14px">{{t.navAgents}}</a><a href="#como-funciona" style="padding:8px 14px">{{t.navHow}}</a><a href="Integracoes.dc.html" style="padding:8px 14px">{{t.navInt}}</a><a href="Precos.dc.html" style="padding:8px 14px">{{t.navPrice}}</a>
     </div>
     <div style="display:flex;align-items:center;gap:14px;font-size:14px">
       <div role="group" aria-label="Idioma / Language" class="mono" style="display:flex;gap:2px;padding:3px;border-radius:999px;background:rgba(14,16,20,.35);border:1px solid rgba(255,255,255,.14);font-size:11.5px"><sc-for list="{{langs}}" as="l" hint-placeholder-count="3"><button onClick="{{l.pick}}" aria-pressed="{{l.on}}" style="{{l.style}}">{{l.code}}</button></sc-for></div>
-      <a href="#">{{t.signIn}}</a>
+      <a href="https://app.agentsbyforma.com/#/workspace">{{t.signIn}}</a>
       <a href="Contato.dc.html" style="display:flex;align-items:center;gap:10px;padding:5px 16px 5px 5px;border-radius:999px;background:#F1EEE7;color:#0E1014;font-weight:500"><span style="display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:{{accent}};color:#fff"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></span>{{t.cta}}</a></div>
   </nav>
 
