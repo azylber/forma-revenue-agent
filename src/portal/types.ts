@@ -15,7 +15,7 @@ export interface CatalogAgent {
   availability: Availability; health: Health; appUrl?: string; capabilities: string[]; requiredIntegrations: string[];
   industries: string[]; version: string; sort: number;
 }
-export interface Entitlement { agentId: string; status: EntStatus; setupFee: number; monthlyFee: number; currency: Currency; activatedAt: string; config?: Record<string, unknown>; limits?: Record<string, number> }
+export interface Entitlement { agentId: string; status: EntStatus; setupFee: number; monthlyFee: number; currency: Currency; activatedAt: string; config?: Record<string, unknown>; limits?: Record<string, number>; termsVisible?: boolean }
 export interface Org {
   id: string; name: string; industry?: string; language: Lang; timezone: string; currency: Currency;
   status: "active" | "paused" | "suspended"; planName?: string; legalName?: string; createdAt: string; memberCount?: number; logo?: string;
@@ -30,7 +30,13 @@ export interface UsageEvent { orgId: string; agentId?: string; kind: "llm" | "wh
 export interface BillingRecord { id: string; orgId: string; kind: "setup_fee" | "recurring" | "usage_passthrough" | "payment" | "credit"; description: string; amount: number; currency: Currency; status: "scheduled" | "invoiced" | "paid" | "overdue" | "void"; dueDate?: string; paidAt?: string; createdAt: string }
 export interface ReportMetric { label: string; value: number; kind: "count" | "money" | "hours" | "percent"; measured: boolean; note?: string }
 export interface ImpactReport { id: string; orgId: string; period: string; agentId?: string; metrics: ReportMetric[]; summary: string; recommendations: string[]; history?: { period: string; value: number }[] }
-export interface ActivationRequest { id: string; orgId: string; agentId: string; message?: string; status: "pending" | "approved" | "declined"; createdAt: string; by?: string }
+export interface ActivationRequest { id: string; orgId: string; agentId: string; message?: string; status: "pending" | "approved" | "declined"; kind?: "activation" | "interest"; createdAt: string; by?: string }
+/** Value overview for a workspace. Three classes are never mixed: confirmed outcomes, recorded activity, estimates.
+ *  A metric absent from the lists has no data source; value 0 means it was measured as zero. */
+export interface OverviewMetric { agent: string | null; id: string; value: number; unit: "count" | "money"; source?: string }
+export interface AttentionItem { agent: string | null; id: string; value: number; href: string; provider?: string; at?: string }
+export interface RecentItem { at: string; agent: string; kind: string; text: string }
+export interface Overview { days: number; confirmed: OverviewMetric[]; activity: OverviewMetric[]; estimated: OverviewMetric[]; attention: AttentionItem[]; agents: Record<string, Record<string, unknown>>; recent: RecentItem[]; illustrative?: boolean }
 export interface Invite { id: string; orgId: string; email: string; role: Role; createdAt: string; acceptedAt?: string }
 export interface AuditEntry { at: string; actor: string; action: string; target?: string; orgId?: string; detail?: string }
 
@@ -73,6 +79,8 @@ export interface PortalActions {
   addUsage(orgId: string, u: Omit<UsageEvent, "orgId">): Promise<void>;
   setCatalog(a: CatalogAgent): Promise<void>;
   setLogo(orgId: string, dataUrl: string | null): Promise<void>;
+  overview(orgId: string, days: number): Promise<Overview>;
+  logCommercial(orgId: string, agentId: string | null, event: "agent_viewed" | "demo_opened" | "bundle_viewed"): Promise<void>;
 }
 
 export const isStaff = (me: Me) => Boolean(me.staff);

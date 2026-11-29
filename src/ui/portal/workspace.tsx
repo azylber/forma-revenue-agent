@@ -3,15 +3,16 @@
 // backed by data, and the database rejects opening an agent that is not active (open_agent).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AGENT_DEMO, INTEGRATIONS } from "../../portal/catalog";
-import { agentCopy, date, integrationCopy, dateTime, greetingKey, money, monthLabel, num, translator, type T } from "../../portal/i18n";
-import { activeAgents, cardState, rankCatalog, rankUpdates, roleIn, type AgentMetric, type CatalogAgent, type CardState, type ImpactReport, type Integration, type Lang, type Org, type Snapshot } from "../../portal/types";
+import { agentCopy, date, integrationCopy, dateTime, money, monthLabel, num, translator, type T } from "../../portal/i18n";
+import { activeAgents, cardState, rankUpdates, roleIn, type AgentMetric, type CatalogAgent, type CardState, type ImpactReport, type Integration, type Lang, type Org } from "../../portal/types";
 import { Icon, type IconName } from "../icons";
 import { cx } from "../ui";
-import { SiteAgentPage, WorkspaceSiteAssistant } from "./site-funnel";
+import { SiteAgentPage } from "./site-funnel";
 import { AgentArt, AgentWord, Wave } from "./art";
 import { DemoBar, usePortal } from "./context";
 import { PendingAccess } from "../auth/auth";
-import { LogoField, OrgLogo, PoweredBy } from "./logo";
+import { LogoField } from "./logo";
+import { Discover, Explore, Home as NewHome, More, MyAgents, Shell, Subscription, type PageCtx } from "./workspace-pages";
 
 const FOREST = "#1f2c1b";
 const LANG_KEY = "forma-portal-lang";
@@ -34,7 +35,6 @@ function useOutside(open: boolean, close: () => void) {
   return ref;
 }
 
-const icon = (a: CatalogAgent) => a.icon as IconName;
 const qs = (q: URLSearchParams, org: string) => { const p = new URLSearchParams(q); p.set("org", org); return `?${p.toString()}`; };
 
 export function Workspace({ sub, query }: { sub: string[]; query: URLSearchParams }) {
@@ -49,87 +49,36 @@ export function Workspace({ sub, query }: { sub: string[]; query: URLSearchParam
   const base = `#/workspace`;
   const link = (path: string) => `${base}${path ? `/${path}` : ""}${qs(query, org.id)}`;
   const ctx: PageCtx = { snap, org, t, lang, link, query };
+  const top = <><Bell ctx={ctx} /><UserMenu ctx={ctx} setLang={setLang} /></>;
   return (
-    <div className="portal min-h-dvh bg-[#f8f6f0] text-[#1b1d1a]">
-      <TopNav ctx={ctx} section={section} setLang={setLang} />
-      <main id="conteudo" className="mx-auto max-w-[1180px] px-4 pb-32 pt-6 sm:px-8 lg:pb-20" key={`${section}-${id}-${org.id}`}>
-        <div className="anim-rise">
-          {section === "agents" && id ? <AgentPage ctx={ctx} id={id} />
-            : section === "agents" ? <AgentsPage ctx={ctx} />
+    <>
+      <Shell ctx={ctx} section={section === "agents" && id && !snap.catalog.some((a) => a.id === id && cardState(snap, org.id, a) === "active") ? "explore" : section} top={top}>
+        <div className="anim-rise" key={`${section}-${id}-${org.id}`}>
+          {section === "agents" && id ? (snap.catalog.some((a) => a.id === id && cardState(snap, org.id, a) === "active") ? <AgentPage ctx={ctx} id={id} /> : <Discover ctx={ctx} id={id} />)
+            : section === "agents" ? <MyAgents ctx={ctx} />
+            : section === "explore" ? <Explore ctx={ctx} />
+            : section === "subscription" ? <Subscription ctx={ctx} />
+            : section === "more" ? <More ctx={ctx} />
             : section === "open" && id ? <OpenAgent ctx={ctx} id={id} />
             : section === "reports" ? <Reports ctx={ctx} />
             : section === "integrations" ? <Integrations ctx={ctx} />
             : section === "notifications" ? <NotificationsPage ctx={ctx} />
             : section === "settings" ? <SettingsPage ctx={ctx} setLang={setLang} />
             : section === "site" ? <SiteAgentPage ws={org.id} lang={lang === "en" ? "en" : "pt"} active={activeAgents(snap, org.id).some((e) => e.agentId === "site")} back={link("")} />
-            : <Home ctx={ctx} />}
+            : <NewHome ctx={ctx} />}
         </div>
-      </main>
-      <Footer ctx={ctx} />
-      <BottomNav ctx={ctx} section={section} />
+      </Shell>
       <DemoBar />
-    </div>
+    </>
   );
 }
 
-interface PageCtx { snap: Snapshot; org: Org; t: T; lang: Lang; link: (p: string) => string; query: URLSearchParams }
+
 
 
 // ───────────── navigation ─────────────
-const NAV: [string, IconName, "nav.home" | "nav.agents" | "nav.reports" | "nav.integrations"][] = [["", "home", "nav.home"], ["agents", "grid", "nav.agents"], ["reports", "chart", "nav.reports"], ["integrations", "link", "nav.integrations"]];
 
-function TopNav({ ctx, section, setLang }: { ctx: PageCtx; section: string; setLang: (l: Lang) => void }) {
-  const { snap, org, t, link } = ctx;
-  return (
-    <header className="sticky top-0 z-40 text-white" style={{ background: FOREST }}>
-      <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-3 px-4 sm:px-6 lg:h-[68px] lg:px-8">
-        {org.logo ? (
-          <a href={link("")} className="flex shrink-0 items-center gap-2.5" aria-label={`${org.name} — Workspace home`}>
-            <OrgLogo src={org.logo} name={org.name} /><PoweredBy className="hidden text-white/60 sm:inline" />
-          </a>
-        ) : <a href={link("")} className="serif shrink-0 text-[26px] font-semibold tracking-[-0.03em] lg:text-[30px]" aria-label="forma. Workspace home">forma<span className="text-[#a9bd86]">.</span></a>}
-        <span className="mx-1 hidden h-8 w-px bg-white/15 sm:block" />
-        <OrgSwitcher ctx={ctx} />
-        <nav className="mx-auto hidden items-center gap-1 lg:flex" aria-label="Workspace">
-          {NAV.map(([id, ic, k]) => (
-            <a key={id} href={link(id)} aria-current={section === id ? "page" : undefined} className={cx("flex items-center gap-2 rounded-xl px-4 py-2 text-[14.5px] transition-colors", section === id ? "bg-white/12 text-white" : "text-white/75 hover:bg-white/6 hover:text-white")}>
-              <Icon name={ic} size={18} /> {t(k)}
-            </a>
-          ))}
-        </nav>
-        <div className="ml-auto flex items-center gap-1.5 lg:ml-0">
-          <Bell ctx={ctx} />
-          <UserMenu ctx={ctx} setLang={setLang} />
-        </div>
-      </div>
-      {snap.mode === "demo" && <div className="sr-only">Demo workspace</div>}
-    </header>
-  );
-}
 
-function OrgSwitcher({ ctx }: { ctx: PageCtx }) {
-  const { snap, org, query } = ctx;
-  const [open, setOpen] = useState(false);
-  const ref = useOutside(open, useCallback(() => setOpen(false), []));
-  return (
-    <div className="relative min-w-0" ref={ref}>
-      <button onClick={() => setOpen((o) => !o)} className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-white/6" aria-expanded={open} aria-label="Switch workspace">
-        <span className="min-w-0"><span className="block text-[11px] text-white/60">Workspace</span><span className="block truncate text-[14.5px] font-medium">{org.name}</span></span>
-        <Icon name="chevronDown" size={15} className="shrink-0 text-white/70" />
-      </button>
-      {open && (
-        <div className="anim-rise absolute left-0 top-12 z-50 w-64 rounded-2xl border border-[#e4e1d6] bg-white p-1.5 text-[#1b1d1a] shadow-2xl">
-          {snap.orgs.map((o) => (
-            <a key={o.id} href={`#/workspace${qs(query, o.id)}`} onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13.5px] hover:bg-[#f2f1ea]">
-              {o.id === org.id ? <Icon name="check" size={15} className="text-[#3b5a2a]" /> : <span className="w-[15px]" />}<span className="truncate">{o.name}</span>
-            </a>
-          ))}
-          <p className="px-3 pb-1 pt-2 text-[11.5px] text-ink/45">Only workspaces you belong to are listed.</p>
-        </div>
-      )}
-    </div>
-  );
-}
 
 function Bell({ ctx }: { ctx: PageCtx }) {
   const { snap, org, t, lang, link } = ctx;
@@ -140,9 +89,9 @@ function Bell({ ctx }: { ctx: PageCtx }) {
   const unread = list.filter((n) => !n.readAt).length;
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => setOpen((o) => !o)} className="relative grid h-10 w-10 place-items-center rounded-full hover:bg-white/8" aria-label={`${t("nav.notifications")}${unread ? ` (${unread})` : ""}`} aria-expanded={open}>
+      <button onClick={() => setOpen((o) => !o)} className="relative grid h-10 w-10 place-items-center rounded-full hover:bg-white/8 lg:hover:bg-[#ecebe3]" aria-label={`${t("nav.notifications")}${unread ? ` (${unread})` : ""}`} aria-expanded={open}>
         <Icon name="bell" size={20} />
-        {unread > 0 && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-[#1f2c1b] bg-[#c9df8f]" />}
+        {unread > 0 && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-[#1f2c1b] bg-[#c9df8f] lg:border-[#f6f4ee] lg:bg-[#5f9a3a]" />}
       </button>
       {open && (
         <div className="anim-rise absolute right-0 top-12 z-50 w-[min(360px,calc(100vw-24px))] rounded-2xl border border-[#e4e1d6] bg-white p-2 text-[#1b1d1a] shadow-2xl" data-testid="notif-pop">
@@ -167,9 +116,9 @@ function UserMenu({ ctx, setLang }: { ctx: PageCtx; setLang: (l: Lang) => void }
   const initials = org.name.split(/\s+/).filter((w) => /^[A-ZÀ-Ú]/.test(w)).slice(0, 2).map((w) => w[0]).join("") || "F";
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => setOpen((o) => !o)} className="flex items-center gap-1.5 rounded-full py-1 pl-1 pr-2 hover:bg-white/8" aria-label="Account" aria-expanded={open}>
+      <button onClick={() => setOpen((o) => !o)} className="flex items-center gap-1.5 rounded-full py-1 pl-1 pr-2 hover:bg-white/8 lg:hover:bg-[#ecebe3]" aria-label="Account" aria-expanded={open}>
         <span className="grid h-9 w-9 place-items-center rounded-full bg-[#f6f3e8] text-[13px] font-semibold text-[#1f2c1b]">{initials}</span>
-        <Icon name="chevronDown" size={15} className="hidden text-white/70 sm:block" />
+        <Icon name="chevronDown" size={15} className="hidden text-white/70 sm:block lg:text-[#747970]" />
       </button>
       {open && (
         <div className="anim-rise absolute right-0 top-12 z-50 w-64 rounded-2xl border border-[#e4e1d6] bg-white p-1.5 text-[#1b1d1a] shadow-2xl">
@@ -177,112 +126,18 @@ function UserMenu({ ctx, setLang }: { ctx: PageCtx; setLang: (l: Lang) => void }
           <div className="flex gap-1 px-2 pb-2" role="group" aria-label="Language">
             {(["en", "pt-BR"] as Lang[]).map((l) => <button key={l} onClick={() => setLang(l)} aria-pressed={lang === l} className={cx("flex-1 rounded-lg py-1.5 text-[12.5px]", lang === l ? "bg-[#24331f] text-white" : "bg-[#f2f1ea]")}>{l === "en" ? "English" : "Português"}</button>)}
           </div>
-          <a href={link("settings")} onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13.5px] hover:bg-[#f4f3ed]"><Icon name="settings" size={16} /> Workspace settings</a>
+          <a href={link("settings")} onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13.5px] hover:bg-[#f4f3ed]"><Icon name="settings" size={16} /> {lang === "pt-BR" ? "Configurações" : "Settings"}</a>
           {snap.me.staff && <a href="#/admin" className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13.5px] hover:bg-[#f4f3ed]"><Icon name="cpu" size={16} /> Forma Control</a>}
-          {snap.mode === "live" && <button onClick={() => { try { localStorage.removeItem("forma-session-v1"); } catch { /* ignore */ } location.hash = "#/conta"; location.reload(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13.5px] hover:bg-[#f4f3ed]"><Icon name="logout" size={16} /> Sign out</button>}
+          {snap.mode === "live" && <button onClick={() => { try { localStorage.removeItem("forma-session-v1"); } catch { /* ignore */ } location.hash = "#/conta"; location.reload(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13.5px] hover:bg-[#f4f3ed]"><Icon name="logout" size={16} /> {lang === "pt-BR" ? "Sair" : "Sign out"}</button>}
         </div>
       )}
     </div>
   );
 }
 
-function BottomNav({ ctx, section }: { ctx: PageCtx; section: string }) {
-  const { t, link } = ctx;
-  return (
-    <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-[#e4e1d6] bg-[#f8f6f0]/95 backdrop-blur lg:hidden" aria-label="Workspace">
-      <div className="mx-auto grid max-w-md grid-cols-4 px-2 pt-1.5">
-        {NAV.map(([id, ic, k]) => (
-          <a key={id} href={link(id)} aria-current={section === id ? "page" : undefined} className={cx("flex flex-col items-center gap-0.5 py-1.5 text-[11px]", section === id ? "font-semibold text-[#2f4a22]" : "text-ink/55")}>
-            <Icon name={ic} size={22} /> {t(k)}
-          </a>
-        ))}
-      </div>
-    </nav>
-  );
-}
 
-function Footer({ ctx }: { ctx: PageCtx }) {
-  const { org, t, link, snap } = ctx;
-  return (
-    <footer className="border-t border-[#e4e1d6] pb-24 lg:pb-0">
-      <div className="mx-auto flex max-w-[1180px] flex-wrap items-center gap-x-6 gap-y-3 px-4 py-6 text-[14px] sm:px-8">
-        <span className="serif text-[24px]">forma<span className="text-[#8aa070]">.</span></span>
-        <span className="hidden h-6 w-px bg-[#e4e1d6] sm:block" />
-        <span className="text-ink/70">{org.name}</span>
-        {snap.mode === "demo" && <span className="rounded-full bg-[#eef0e6] px-2 py-0.5 text-[11.5px] text-[#3b5a2a]">{t("demo.note")}</span>}
-        <span className="ml-auto flex gap-5">
-          <a href="mailto:contato@agentsbyforma.com?subject=Help%20with%20my%20Forma%20workspace" className="flex items-center gap-2 text-ink/70 hover:text-ink"><Icon name="help" size={17} /> {t("foot.help")}</a>
-          <a href={link("settings")} className="flex items-center gap-2 text-ink/70 hover:text-ink"><Icon name="settings" size={17} /> {t("foot.settings")}</a>
-        </span>
-      </div>
-    </footer>
-  );
-}
 
 // ───────────── home ─────────────
-function Home({ ctx }: { ctx: PageCtx }) {
-  const { snap, org, t, link } = ctx;
-  const actives = activeAgents(snap, org.id).map((e) => snap.catalog.find((c) => c.id === e.agentId)!).filter(Boolean);
-  const updates = rankUpdates(snap, org.id);
-  // Featured = the active agent with the most urgent update.
-  const ordered = [...actives].sort((a, b) => {
-    const ua = updates.findIndex((u) => u.agentId === a.id), ub = updates.findIndex((u) => u.agentId === b.id);
-    return (ua < 0 ? 99 : ua) - (ub < 0 ? 99 : ub) || a.sort - b.sort;
-  });
-  const [featured, ...others] = ordered;
-  const catalog = rankCatalog(snap, org).filter((a) => !actives.includes(a));
-  const greet = t(greetingKey(new Date(), org.timezone));
-  return (
-    <>
-      <section className="relative">
-        <Wave className="absolute -top-8 right-0 hidden h-[170px] w-[520px] text-[#8aa070] opacity-70 md:block" />
-        <p className="relative text-[11.5px] font-medium uppercase tracking-[0.08em] text-ink/55">Workspace / {org.name}</p>
-        <h1 className="serif relative mt-2 text-[34px] leading-[1.05] sm:text-[48px]" data-testid="greeting">{greet}, {org.name}.</h1>
-        <p className="relative mt-2 text-[16px] text-ink/65">{actives.length ? t("home.ready") : t("home.none")}</p>
-      </section>
-
-      {featured ? (
-        <section className="mt-8 grid gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]" aria-label="Active agents">
-          <FeaturedAgent ctx={ctx} agent={featured} />
-          <UpdateCard ctx={ctx} update={updates[0]} />
-        </section>
-      ) : (
-        <section className="mt-8 rounded-3xl border border-dashed border-[#cfccc0] px-6 py-10 text-center">
-          <p className="serif text-[24px]">{t("home.none")}</p>
-          <a href={link("agents")} className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#24331f] px-5 py-2.5 text-[14px] text-white">{t("nav.agents")} <Icon name="arrowRight" size={16} /></a>
-        </section>
-      )}
-      {others.length > 0 && (
-        <section className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3" aria-label="More active agents" data-testid="active-others">
-          {others.map((a) => <CompactAgent key={a.id} ctx={ctx} agent={a} />)}
-        </section>
-      )}
-      {!ctx.query.has("demo") && <WorkspaceSiteAssistant ws={org.id} lang={ctx.lang === "en" ? "en" : "pt"} href={link("site")} />}
-      {updates.length > 1 && (
-        <section className="mt-5 rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-5" aria-label="More updates">
-          <ul className="divide-y divide-[#ecebe3]">
-            {updates.slice(1, 4).map((u) => { const a = snap.catalog.find((c) => c.id === u.agentId)!; return (
-              <li key={u.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#eef0e6] text-[#3b5a2a]"><Icon name={icon(a)} size={17} /></span>
-                <span className="min-w-0 flex-1"><span className="block text-[14px] font-medium leading-snug">{u.title}</span><span className="text-[12.5px] text-ink/55">{a.name}{u.needsDecision ? (ctx.lang === "pt-BR" ? " · precisa da sua decisão" : " · needs your decision") : ""}</span></span>
-                {u.href && <a href={u.href} className="shrink-0 text-[13px] font-medium text-[#3b5a2a] hover:underline">{ctx.lang === "pt-BR" ? "Revisar" : "Review"} →</a>}
-              </li>); })}
-          </ul>
-        </section>
-      )}
-
-      <section className="mt-14" aria-labelledby="expand">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div><h2 id="expand" className="serif text-[30px] leading-tight sm:text-[40px]">{t("home.expand")}</h2><p className="mt-1 text-[15px] text-ink/60">{t("home.expandSub")}</p></div>
-          <a href={link("agents")} className="flex items-center gap-2 text-[14.5px] font-medium text-[#2f4a22] hover:underline">{t("home.seeAll")} <Icon name="arrowRight" size={16} /></a>
-        </div>
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="catalog">
-          {catalog.map((a) => <CatalogCard key={a.id} ctx={ctx} agent={a} />)}
-        </div>
-      </section>
-    </>
-  );
-}
 
 function MetricBlock({ m, ctx, light }: { m: AgentMetric; ctx: PageCtx; light?: boolean }) {
   return (
@@ -297,122 +152,15 @@ function OpenButton({ ctx, agent, className, children }: { ctx: PageCtx; agent: 
   return <a href={ctx.link(`open/${agent.id}`)} className={className} data-testid={`open-${agent.id}`}>{children}</a>;
 }
 
-function FeaturedAgent({ ctx, agent }: { ctx: PageCtx; agent: CatalogAgent }) {
-  const { snap, org, t } = ctx;
-  const metrics = (snap.metrics[org.id]?.[agent.id] ?? []).slice(0, 2);
-  return (
-    <article className="relative overflow-hidden rounded-[28px] p-6 text-white sm:p-8" style={{ background: `radial-gradient(120% 90% at 20% 10%, #33452b 0%, ${FOREST} 60%)` }} data-testid={`featured-${agent.id}`}>
-      <AgentArt art={agent.art} className="absolute -bottom-10 -left-10 h-[210px] w-[520px] text-[#b5c98f] opacity-55" />
-      <div className="relative flex items-start gap-4">
-        <span className="hidden h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/10 sm:grid"><Icon name={icon(agent)} size={24} /></span>
-        <div className="min-w-0 flex-1">
-          <AgentWord name={agent.name} className="block text-[44px] leading-[0.95] sm:text-[56px]" />
-          <p className="mt-1.5 text-[16px] text-white/80">{agentCopy(agent, ctx.lang).tagline}</p>
-          <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#eef3d9] px-3 py-1 text-[13px] font-medium text-[#2f4a22] sm:hidden"><span className="h-2 w-2 rounded-full bg-[#5f9a3a]" />{t("state.active")}</span>
-        </div>
-        <span className="hidden shrink-0 items-center gap-1.5 sm:flex rounded-full bg-[#eef3d9] px-3 py-1 text-[13px] font-medium text-[#2f4a22]"><span className="h-2 w-2 rounded-full bg-[#5f9a3a]" />{t("state.active")}</span>
-      </div>
-      <div className="relative mt-8 flex flex-col gap-6 sm:ml-auto sm:mt-6 sm:w-[min(100%,330px)]">
-        {metrics.length > 0 && (
-          <div className="grid grid-cols-2 gap-6">
-            {metrics.map((m, i) => <div key={m.label} className={cx(i === 1 && "border-l border-white/20 pl-6")}><MetricBlock m={m} ctx={ctx} light /></div>)}
-          </div>
-        )}
-        <OpenButton ctx={ctx} agent={agent} className="flex items-center justify-center gap-2 rounded-full bg-[#f7f5e8] px-6 py-3.5 text-[15px] font-medium text-[#1f2c1b] transition-transform hover:-translate-y-0.5">
-          {t("agent.open", { name: ctx.lang === "pt-BR" ? `agente ${agent.name}` : `${agent.name} Agent` })} <Icon name="arrowRight" size={17} />
-        </OpenButton>
-      </div>
-    </article>
-  );
-}
 
-function CompactAgent({ ctx, agent }: { ctx: PageCtx; agent: CatalogAgent }) {
-  const { snap, org, t } = ctx;
-  const metrics = (snap.metrics[org.id]?.[agent.id] ?? []).slice(0, 2);
-  return (
-    <article className="relative overflow-hidden rounded-[24px] p-5 text-white" style={{ background: FOREST }}>
-      <AgentArt art={agent.art} className="absolute -bottom-6 -right-6 h-[130px] w-[220px] text-[#b5c98f] opacity-40" />
-      <div className="relative flex items-center gap-3">
-        <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/10"><Icon name={icon(agent)} size={19} /></span>
-        <AgentWord name={agent.name} className="text-[30px] leading-none" />
-        <span className="ml-auto rounded-full bg-[#eef3d9] px-2.5 py-0.5 text-[12px] font-medium text-[#2f4a22]">{agent.availability === "early_access" ? t("state.early_access") : t("state.active")}</span>
-      </div>
-      {metrics.length > 0 && <div className="relative mt-5 grid grid-cols-2 gap-4">{metrics.map((m) => <MetricBlock key={m.label} m={m} ctx={ctx} light />)}</div>}
-      <OpenButton ctx={ctx} agent={agent} className="relative mt-5 inline-flex items-center gap-2 rounded-full bg-[#f7f5e8] px-4 py-2 text-[13.5px] font-medium text-[#1f2c1b]">{t("agent.open", { name: agent.name })} <Icon name="arrowRight" size={15} /></OpenButton>
-    </article>
-  );
-}
 
-function UpdateCard({ ctx, update }: { ctx: PageCtx; update?: Snapshot["updates"][number] }) {
-  const { t, link } = ctx;
-  return (
-    <article className="relative flex flex-col rounded-[28px] border border-[#e4e1d6] bg-[#fcfbf7] p-6 sm:p-7" data-testid="agent-update">
-      <div className="flex items-center gap-3">
-        <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#e8eedb] text-[#3b5a2a]"><Icon name="sparkle" size={19} /></span>
-        <span className="text-[15px] font-medium">{t("agent.update")}</span>
-        <a href={link("notifications")} className="ml-auto grid h-8 w-8 place-items-center rounded-full text-ink/50 hover:bg-[#f0efe8]" aria-label="All updates"><Icon name="more" size={18} /></a>
-      </div>
-      {update ? (
-        <>
-          <h3 className="serif mt-5 text-[24px] leading-[1.15] sm:text-[27px]">{update.title}</h3>
-          {update.body && <p className="mt-3 text-[14.5px] leading-relaxed text-ink/65">{update.body}</p>}
-          {update.impact && <p className="mt-3 text-[14.5px] text-ink/70">{update.impact}</p>}
-          {update.href && <a href={update.href} className="mt-auto inline-flex items-center gap-2 self-start border-b-2 border-[#b7c99a] pb-0.5 pt-6 text-[15px] font-semibold text-[#2f4a22] hover:border-[#2f4a22]">{t("agent.review")} <Icon name="arrowRight" size={16} /></a>}
-        </>
-      ) : <p className="mt-5 text-[14.5px] text-ink/60">{t("agent.noUpdate")}</p>}
-    </article>
-  );
-}
 
 function stateLabel(t: T, s: CardState) {
   return s === "locked" ? t("state.locked") : s === "requested" ? t("state.requested") : s === "early_access" ? t("state.early_access") : s === "coming_soon" ? t("state.coming_soon") : s === "paused" ? t("state.paused") : t("state.active");
 }
 
-/** Every agent is listed, but only the ones this workspace has are clickable; the rest show a lock. */
-function CatalogCard({ ctx, agent }: { ctx: PageCtx; agent: CatalogAgent }) {
-  const { snap, org, t, link } = ctx;
-  const st = cardState(snap, org.id, agent);
-  const open = st === "active";
-  const body = (
-    <>
-      <AgentArt art={agent.art} className={cx("absolute -bottom-3 -right-4 h-[118px] w-[190px] text-[#8aa070] transition-transform duration-500", open ? "opacity-80 group-hover:scale-105" : "opacity-40")} />
-      <div className="relative flex items-center gap-3">
-        <span className={cx("grid h-10 w-10 shrink-0 place-items-center rounded-xl", open ? "bg-[#e8eedb] text-[#3b5a2a]" : "bg-[#f0efe8] text-ink/40")}><Icon name={icon(agent)} size={19} /></span>
-        <AgentWord name={agent.name} className={cx("text-[28px] leading-none sm:text-[30px]", !open && "text-ink/55")} />
-        {!open && <span className="ml-auto grid h-8 w-8 place-items-center rounded-lg border border-[#e4e1d6] text-ink/50" aria-label={stateLabel(t, st)}><Icon name="lock" size={15} /></span>}
-      </div>
-      <p className={cx("relative mt-3 max-w-[62%] text-[15px] leading-snug", open ? "text-ink/70" : "text-ink/45")}>{agentCopy(agent, ctx.lang).tagline}</p>
-      <div className="relative mt-auto flex items-center gap-3 pt-6">
-        {open ? <span className="flex items-center gap-2 text-[14px] font-semibold text-[#2f4a22]">{t("agent.open", { name: agent.name })} <Icon name="arrowRight" size={15} className="transition-transform group-hover:translate-x-0.5" /></span>
-          : <span className="rounded-full bg-[#f0efe8] px-2.5 py-1 text-[12px] text-ink/55">{stateLabel(t, st)}</span>}
-      </div>
-    </>
-  );
-  const cls = "relative flex min-h-[200px] flex-col overflow-hidden rounded-[22px] border border-[#e4e1d6] p-5 sm:p-6";
-  return open
-    ? <a href={link(`open/${agent.id}`)} className={cx(cls, "lift group bg-[#fcfbf7]")} data-testid={`card-${agent.id}`} data-state={st}>{body}</a>
-    : <div className={cx(cls, "cursor-default bg-[#f6f5f0]")} aria-disabled="true" data-testid={`card-${agent.id}`} data-state={st}>{body}</div>;
-}
 
 // ───────────── agents ─────────────
-function AgentsPage({ ctx }: { ctx: PageCtx }) {
-  const { snap, org, t } = ctx;
-  const all = rankCatalog(snap, org);
-  const groups: [string, CatalogAgent[]][] = [
-    [t("state.active"), all.filter((a) => cardState(snap, org.id, a) === "active")],
-    [t("cta.request"), all.filter((a) => ["locked", "requested", "paused", "early_access"].includes(cardState(snap, org.id, a)))],
-    [t("state.coming_soon"), all.filter((a) => cardState(snap, org.id, a) === "coming_soon")],
-  ];
-  return (
-    <>
-      <h1 className="serif text-[36px] leading-tight sm:text-[44px]">{t("nav.agents")}</h1>
-      {groups.filter(([, xs]) => xs.length).map(([label, xs]) => (
-        <section key={label} className="mt-8"><h2 className="text-[13px] font-medium uppercase tracking-[0.08em] text-ink/55">{label}</h2>
-          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{xs.map((a) => <CatalogCard key={a.id} ctx={ctx} agent={a} />)}</div></section>
-      ))}
-    </>
-  );
-}
 
 function AgentPage({ ctx, id }: { ctx: PageCtx; id: string }) {
   const { snap, org, t, lang, link } = ctx;

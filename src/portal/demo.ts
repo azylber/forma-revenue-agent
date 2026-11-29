@@ -4,7 +4,7 @@
 // Demo-only catalog note: to demonstrate multi-agent layouts, Support and Knowledge run here as
 // "early access pilots". In the real registry they stay "coming soon" until they ship.
 import { CATALOG } from "./catalog";
-import type { AgentUpdate, AuditEntry, BillingRecord, CatalogAgent, Currency, EntStatus, NewWorkspace, Org, PortalActions, Role, Snapshot, UsageEvent } from "./types";
+import type { AgentUpdate, AttentionItem, Overview, OverviewMetric, RecentItem, AuditEntry, BillingRecord, CatalogAgent, Currency, EntStatus, NewWorkspace, Org, PortalActions, Role, Snapshot, UsageEvent } from "./types";
 
 const KEY = "forma-portal-demo-v1";
 export type DemoViewer = { kind: "staff" } | { kind: "customer"; orgId: string };
@@ -150,7 +150,7 @@ export class DemoPortal implements PortalActions {
       orgs: s.orgs.filter((o) => o.id === orgId),
       entitlements: { [orgId]: s.entitlements[orgId] ?? [] },
       notifications: only(s.notifications), updates: only(s.updates), integrations: only(s.integrations), reports: only(s.reports),
-      requests: only(s.requests).filter((r) => r.status === "pending"), billing: only(s.billing), usage: [], audit: [], invites: [],
+      requests: only(s.requests), billing: only(s.billing), usage: [], audit: [], invites: [],
       metrics: { [orgId]: s.metrics[orgId] ?? {} }, members: { [orgId]: s.members[orgId] ?? [] },
     };
   }
@@ -226,10 +226,30 @@ export class DemoPortal implements PortalActions {
     if ((s.entitlements[orgId] ?? []).some((e) => e.agentId === agentId && e.status === "active")) throw new Error("agent already active");
     const exists = s.requests.find((r) => r.orgId === orgId && r.agentId === agentId && r.status === "pending");
     this.commit({
-      ...s, requests: exists ? s.requests.map((r) => (r === exists ? { ...r, message } : r)) : [{ id: `q${Date.now()}`, orgId, agentId, message, status: "pending", createdAt: new Date().toISOString(), by: s.members[orgId]?.[0]?.email }, ...s.requests],
+      ...s, requests: exists ? s.requests.map((r) => (r === exists ? { ...r, message } : r)) : [{ id: `q${Date.now()}`, orgId, agentId, message, status: "pending", kind: s.catalog.find((c) => c.id === agentId)?.availability === "coming_soon" ? "interest" : "activation", createdAt: new Date().toISOString(), by: s.members[orgId]?.[0]?.email }, ...s.requests],
       audit: this.log({ action: "agent.activation_requested", target: agentId, orgId }, s),
     });
   }
+  /** Illustrative overview for the demo workspaces (fictional data, labelled as such in the UI). */
+  async overview(orgId: string, days: number): Promise<Overview> {
+    const s = this.state;
+    const active = new Set((s.entitlements[orgId] ?? []).filter((e) => e.status === "active").map((e) => e.agentId));
+    const f = Math.max(1, Math.round(days / 30));
+    const confirmed: OverviewMetric[] = [], activity: OverviewMetric[] = [], attention: AttentionItem[] = [], agents: Overview["agents"] = {}, recent: RecentItem[] = [];
+    const ago = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+    if (active.has("revenue")) {
+      confirmed.push({ agent: "revenue", id: "attributed_orders", value: 31 * f, unit: "count" }, { agent: "revenue", id: "attributed_revenue", value: 2480 * f, unit: "money" });
+      activity.push({ agent: "revenue", id: "campaigns_sent", value: 2 * f, unit: "count" });
+      const awaiting = s.updates.filter((u) => u.orgId === orgId && u.agentId === "revenue" && u.needsDecision).length;
+      if (awaiting) attention.push({ agent: "revenue", id: "campaigns_awaiting", value: awaiting, href: "#/campanhas" });
+      agents.revenue = { customers: 2140, awaiting, last: ago(5) };
+      recent.push({ at: ago(5), agent: "revenue", kind: "campaign_aguardando_aprovacao", text: "Reativação de inativos" }, { at: ago(80), agent: "revenue", kind: "campaign_concluida", text: "Cardápio de verão" });
+    }
+    if (active.has("support")) { activity.push({ agent: "support", id: "questions_answered", value: 182 * f, unit: "count" }); agents.support = { last: ago(2) }; }
+    if (active.has("knowledge")) { activity.push({ agent: "knowledge", id: "questions_answered", value: 64 * f, unit: "count" }); agents.knowledge = { last: ago(30) }; }
+    return { days, confirmed, activity, estimated: [], attention, agents, recent: recent.sort((a, b) => b.at.localeCompare(a.at)), illustrative: true };
+  }
+  async logCommercial() { /* demo: nothing is recorded */ }
   async openAgent(orgId: string, agentId: string) {
     const ok = (this.state.entitlements[orgId] ?? []).some((e) => e.agentId === agentId && e.status === "active");
     if (!ok || (this.viewer.kind === "customer" && this.viewer.orgId !== orgId)) throw new Error("agent not enabled for this workspace");

@@ -2,7 +2,7 @@
 // (RLS + checks inside each function); this file only shapes data for the UI.
 // Staff (agency_staff) get Forma Control data; customers get only their own workspaces.
 import { CATALOG } from "./catalog";
-import type { ActivationRequest, AgentMetric, AgentUpdate, AuditEntry, BillingRecord, CatalogAgent, Currency, EntStatus, ImpactReport, Integration, Invite, NewWorkspace, Notification, Org, PortalActions, Role, Snapshot, StaffRole, UsageEvent } from "./types";
+import type { ActivationRequest, AgentMetric, Overview, AgentUpdate, AuditEntry, BillingRecord, CatalogAgent, Currency, EntStatus, ImpactReport, Integration, Invite, NewWorkspace, Notification, Org, PortalActions, Role, Snapshot, StaffRole, UsageEvent } from "./types";
 import { Api, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "../real/supabase";
 
 type Row = Record<string, unknown>;
@@ -64,8 +64,11 @@ export class LivePortal implements PortalActions {
     const entitlements: Snapshot["entitlements"] = {};
     const requests: ActivationRequest[] = [];
     for (const d of details) {
-      entitlements[String(d.id)] = ((d.agents as Row[]) ?? []).map((a) => ({ agentId: String(a.agent_id), status: a.status as EntStatus, setupFee: 0, monthlyFee: 0, currency: (d.currency as Currency) ?? "BRL", activatedAt: String(a.activated_at) }));
-      for (const id of (d.pending_requests as string[]) ?? []) requests.push({ id: `${d.id}-${id}`, orgId: String(d.id), agentId: id, status: "pending", createdAt: "" });
+      // Fees and limits come only for owners/admins (the database decides); others see none.
+      entitlements[String(d.id)] = ((d.agents as Row[]) ?? []).map((a) => ({ agentId: String(a.agent_id), status: a.status as EntStatus, setupFee: n(a.setup_fee), monthlyFee: n(a.monthly_fee), currency: (s(a.currency) ?? s(d.currency) ?? "BRL") as Currency, activatedAt: String(a.activated_at), ...(a.limits ? { limits: a.limits as Record<string, number> } : {}), ...("monthly_fee" in a ? { termsVisible: true } : {}) }));
+      const reqRows = (d.requests as Row[] | undefined);
+      if (reqRows) for (const q of reqRows) requests.push({ id: String(q.id), orgId: String(d.id), agentId: String(q.agent_id), status: q.status as ActivationRequest["status"], kind: (s(q.kind) as ActivationRequest["kind"]) ?? "activation", message: s(q.message), createdAt: String(q.created_at) });
+      else for (const id of (d.pending_requests as string[]) ?? []) requests.push({ id: `${d.id}-${id}`, orgId: String(d.id), agentId: id, status: "pending", createdAt: "" });
     }
     const [notifs, updates, reports, integs, billing] = await Promise.all([
       this.get("notifications?select=*&order=created_at.desc&limit=100").catch(() => []),
@@ -147,6 +150,8 @@ export class LivePortal implements PortalActions {
   async decideRequest(id: string, approve: boolean) { await this.api.rpc("admin_decide_request", { p_id: id, p_approve: approve }); await this.load(); }
   async requestActivation(orgId: string, agentId: string, message?: string) { await this.api.rpc("request_activation", { p_ws: orgId, p_agent: agentId, p_message: message ?? null }); await this.load(); }
   async openAgent(orgId: string, agentId: string) { return this.api.rpc<string>("open_agent", { p_ws: orgId, p_agent: agentId }); }
+  async overview(orgId: string, days: number) { return this.api.rpc<Overview>("workspace_overview", { p_ws: orgId, p_days: days }); }
+  async logCommercial(orgId: string, agentId: string | null, event: "agent_viewed" | "demo_opened" | "bundle_viewed") { await this.api.rpc("log_commercial_event", { p_ws: orgId, p_agent: agentId, p_event: event }).catch(() => undefined); }
   async markRead(orgId: string, ids?: string[]) { await this.api.rpc("mark_notifications_read", { p_ws: orgId, p_ids: ids ?? null }); await this.load(); }
   async addBilling(orgId: string, r: Omit<BillingRecord, "id" | "orgId" | "createdAt">) {
     await this.api.rpc("admin_add_billing", { p_ws: orgId, p: { kind: r.kind, description: r.description, amount: r.amount, currency: r.currency, status: r.status, due_date: r.dueDate ?? null, paid_at: r.paidAt ?? null } });
