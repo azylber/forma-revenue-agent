@@ -167,7 +167,7 @@ function TestNumbers() {
   );
 }
 
-const BRAND_COLORS = ["#33503a", "#2f4b6e", "#6b3f5a", "#7a4a1f", "#1b1d1a", "#4f6f52"];
+const BRAND_COLORS = ["#3F4CF2", "#2f4b6e", "#6b3f5a", "#7a4a1f", "#0E1014", "#4f6f52"];
 
 function Business() {
   const { state, update, toast } = useStore();

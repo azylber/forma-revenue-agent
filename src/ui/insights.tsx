@@ -1,6 +1,6 @@
 // Overview charts: base health, monthly revenue (returning × first purchase) and money on the table.
 // Palette validated with the dataviz validator against the card surface (#fdfcf9):
-// RETURNING #2e7d52 and FIRST #d29b3c pass lightness, chroma, CVD and normal-vision checks;
+// RETURNING #2E7D52 and FIRST #d29b3c pass lightness, chroma, CVD and normal-vision checks;
 // FIRST is under 3:1 contrast, so every chart carries visible values, a legend and a table view.
 import { useMemo, useState, type ReactNode } from "react";
 import { baseHealth, HEALTH_LABEL, monthlyRevenueSplit, type HealthRow, type MonthSplit } from "../domain/insights";
@@ -8,9 +8,9 @@ import type { Opportunity } from "../domain/opportunities";
 import { useStore } from "./store";
 import { cx, fmtBRL, fmtInt, fmtPct } from "./ui";
 
-const RETURNING = "#2e7d52";
+const RETURNING = "#2E7D52";
 const FIRST = "#d29b3c";
-const SINGLE = "#2e7d52";
+const SINGLE = "#2E7D52";
 
 const compactBRL = (n: number) =>
   n >= 1000 ? `R$ ${(n / 1000).toLocaleString("pt-BR", { maximumFractionDigits: n >= 10000 ? 0 : 1 })} mil` : fmtBRL(n, 0);

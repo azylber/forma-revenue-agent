@@ -41,7 +41,7 @@ function LiveProvider({ session, staff, children }: { session: Session; staff: b
   }, [live]);
   if (!sess || !live) return <SignedOut staff={staff} />;
   if (err) return <Centered><p className="text-[15px]">We couldn't load your workspace.</p><p className="mt-1 text-[13px] text-ink/55">{err}</p><button className="mt-4 underline" onClick={() => location.reload()}>Try again</button></Centered>;
-  if (!snap) return <Centered><span className="h-5 w-5 animate-spin rounded-full border-2 border-ink/15 border-t-[#2f4a22]" role="status" aria-label="Loading" /></Centered>;
+  if (!snap) return <Centered><span className="h-5 w-5 animate-spin rounded-full border-2 border-ink/15 border-t-[#2B35C2]" role="status" aria-label="Loading" /></Centered>;
   return <C.Provider value={{ snap, actions: live }}>{children}</C.Provider>;
 }
 
@@ -78,9 +78,9 @@ export function DemoBar({ dark }: { dark?: boolean }) {
   const go = (v: string) => { location.hash = v === "staff" ? "#/admin?demo=1" : `#/workspace?demo=1&org=${v}`; };
   return (
     <div className={cx("fixed inset-x-0 bottom-4 z-[70] mx-auto flex w-fit max-w-[calc(100vw-24px)] items-center gap-1 overflow-x-auto rounded-full border p-1 text-[12px] shadow-[0_10px_30px_-12px_rgb(0_0_0/.35)] max-lg:bottom-[76px]", dark ? "border-white/10 bg-[#1b2618] text-white/80" : "border-[#d9d6cb] bg-white/95 text-ink/70 backdrop-blur")} data-testid="demo-bar">
-      <span className={cx("shrink-0 rounded-full px-2.5 py-1 font-semibold", dark ? "bg-white/10" : "bg-[#eef0e6] text-[#2f4a22]")} title="Fictional data and simulated integrations">Demo</span>
+      <span className={cx("shrink-0 rounded-full px-2.5 py-1 font-semibold", dark ? "bg-white/10" : "bg-[#ECEEFF] text-[#2B35C2]")} title="Fictional data and simulated integrations">Demo</span>
       {[...s.orgs.map((o) => [o.id, o.name] as const), ["staff", "Forma Control"] as const].map(([id, label]) => (
-        <button key={id} onClick={() => go(id)} aria-pressed={cur === id} className={cx("shrink-0 rounded-full px-3 py-1", cur === id ? (dark ? "bg-white text-[#1b2618]" : "bg-[#24331f] text-white") : "hover:bg-black/5")}>{label}</button>
+        <button key={id} onClick={() => go(id)} aria-pressed={cur === id} className={cx("shrink-0 rounded-full px-3 py-1", cur === id ? (dark ? "bg-white text-[#1b2618]" : "bg-[#1B1E25] text-white") : "hover:bg-black/5")}>{label}</button>
       ))}
       <button onClick={() => { demo.reset(); }} className="shrink-0 rounded-full px-2.5 py-1 opacity-70 hover:opacity-100" title="Restore the original demo data">Reset</button>
       <span className="sr-only">{snap.mode}</span>

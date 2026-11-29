@@ -84,5 +84,5 @@ export function AgentArt({ art, className }: { art: string; className?: string }
 
 /** "revenue." — lowercase first word + sage dot, the Forma product wordmark style. */
 export function AgentWord({ name, className }: { name: string; className?: string }) {
-  return <span className={cx("serif", className)}>{name.split(" ")[0].toLowerCase()}<span className="text-[#8aa070]">.</span></span>;
+  return <span className={cx("serif", className)}>{name.split(" ")[0].toLowerCase()}<span className="text-[#8F98FF]">.</span></span>;
 }

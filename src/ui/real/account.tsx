@@ -4,6 +4,9 @@
 // Customer data stays in memory only (never in localStorage) and sending is OFF here: no campaign,
 // automation or message can be started from this area.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { Lang } from "../../portal/types";
+import { LangPill, readLang, saveLang } from "../portal/lang-pill";
+import { Face } from "../portal/personas";
 import { parseCsv } from "../../domain/csv";
 import { autoMapColumns, buildImport, IMPORT_FIELDS, type ImportField, type ImportPreview } from "../../domain/import";
 import { baseHealth, monthlyRevenueSplit } from "../../domain/insights";
@@ -22,7 +25,8 @@ import { navigate } from "../store";
 import { Badge, Button, Callout, cx, fmtBRL, fmtInt, inputCls } from "../ui";
 import { PoweredBy } from "../portal/logo";
 
-const BRAND = "#33503a";
+const BRAND = "#3F4CF2";
+const NAV_EN: Record<string, string> = { "Visão geral": "Overview", Clientes: "Customers", Importar: "Import", Equipe: "Team", "Início": "Home" };
 const ROLE_LABEL: Record<Workspace["role"], string> = { owner: "Proprietário", admin: "Administrador", operator: "Operador", viewer: "Leitura" };
 const CONSENT: Record<Customer["consent"], { label: string; tone: "good" | "neutral" | "bad" }> = {
   opt_in: { label: "Autorizado", tone: "good" }, unknown: { label: "Sem registro", tone: "neutral" }, opt_out: { label: "Descadastrado", tone: "bad" },
@@ -130,6 +134,8 @@ function RealShell({ title, list, ws, section, email, onSignOut, children, actio
 }) {
   const nav = ws ? NAV.filter((n) => (!n.write || ws.role !== "viewer") && (!n.admin || ws.role === "owner" || ws.role === "admin")) : [];
   const href = (id: string) => `#/conta/${ws?.id}${id ? `/${id}` : ""}`;
+  const [lang, setLang] = useState<Lang>(() => readLang());
+  const lbl = (x: string) => (lang === "en" ? NAV_EN[x] ?? x : x);
   return (
     <div className="min-h-dvh" style={{ ["--brand" as string]: BRAND }}>
       <div className="mx-auto flex max-w-[1480px]">
@@ -144,7 +150,7 @@ function RealShell({ title, list, ws, section, email, onSignOut, children, actio
                 const active = section === n.id;
                 return (
                   <a key={n.id} href={href(n.id)} aria-current={active ? "page" : undefined} className={cx("flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] transition-colors", active ? "bg-soft font-medium text-ink" : "text-ink/65 hover:bg-soft/70 hover:text-ink")}>
-                    <Icon name={n.icon} size={18} className={active ? "text-brand" : undefined} /> <span className="flex-1">{n.label}</span>
+                    <Icon name={n.icon} size={18} className={active ? "text-brand" : undefined} /> <span className="flex-1">{lbl(n.label)}</span>
                   </a>
                 );
               })}
@@ -156,9 +162,9 @@ function RealShell({ title, list, ws, section, email, onSignOut, children, actio
           <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-paper/90 px-4 backdrop-blur sm:h-16 sm:px-8 lg:border-0 lg:bg-paper/80 lg:px-10">
             <div className="flex min-w-0 items-center gap-2.5">
               {ws ? <a href={`#/workspace${ws ? `?org=${ws.id}` : ""}`} className="flex items-center gap-1 lg:hidden" aria-label="Voltar ao início da Forma" data-testid="back-workspace-mobile"><Icon name="arrowLeft" size={18} className="text-ink/60" /><WsAvatar name={ws.name} size={28} /></a> : <span className="lg:hidden"><Logo className="text-[22px]" /></span>}
-              <h1 className="truncate text-[17px] font-semibold tracking-[-0.01em] sm:text-[19px]">{title}</h1>
+              {ws && <Face a="revenue" size={30} className="hidden sm:block" />}<h1 className="truncate text-[17px] font-semibold tracking-[-0.01em] sm:text-[19px]">{title}</h1>
             </div>
-            <div className="flex items-center gap-2">{actions}<UserMenu email={email} onSignOut={onSignOut} /></div>
+            <div className="flex items-center gap-2">{actions}<LangPill lang={lang} set={(l) => { saveLang(l); setLang(l); }} className="hidden sm:flex" /><UserMenu email={email} onSignOut={onSignOut} /></div>
           </header>
           <main id="conteudo" className={cx("px-4 pt-5 sm:px-8 sm:pt-6 lg:px-10 lg:pb-16", ws ? "pb-28" : "pb-16")}>{ws && <RealPill className="mb-4 lg:hidden" />}{children}</main>
         </div>
@@ -169,7 +175,7 @@ function RealShell({ title, list, ws, section, email, onSignOut, children, actio
             <a href={`#/workspace${ws ? `?org=${ws.id}` : ""}`} data-testid="tab-workspace" className="flex flex-col items-center gap-0.5 py-1.5 text-[11px] text-ink/55"><Icon name="home" size={22} /> Início</a>
             {nav.map((n) => (
               <a key={n.id} href={href(n.id)} aria-current={section === n.id ? "page" : undefined} className={cx("flex flex-col items-center gap-0.5 py-1.5 text-[11px]", section === n.id ? "font-semibold text-brand" : "text-ink/55")}>
-                <Icon name={n.icon} size={22} /> {n.label}
+                <Icon name={n.icon} size={22} /> {lbl(n.label)}
               </a>
             ))}
           </div>
@@ -323,7 +329,7 @@ function StatCard({ icon, label, value, hint }: { icon: IconName; label: string;
 function ConsentCard({ customers }: { customers: Customer[] }) {
   const rows = (["opt_in", "unknown", "opt_out"] as const).map((k) => ({ k, n: customers.filter((c) => c.consent === k).length }));
   const total = Math.max(customers.length, 1);
-  const color = { opt_in: "#2e7d52", unknown: "#c9c6bb", opt_out: "#b4533f" };
+  const color = { opt_in: "#2E7D52", unknown: "#c9c6bb", opt_out: "#b4533f" };
   return (
     <div className="rounded-2xl border border-line bg-card px-4 py-4 sm:px-5">
       <h3 className="text-[14px] font-semibold">Autorização para WhatsApp</h3>

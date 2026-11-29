@@ -13,7 +13,7 @@ export function OrgLogo({ src, name, className }: { src?: string | null; name: s
 }
 
 export const PoweredBy = ({ className }: { className?: string }) => (
-  <span className={cx("whitespace-nowrap text-[11px] tracking-wide", className)}>powered by <span className="serif text-[13px] font-semibold not-italic">forma<span className="text-[#a9bd86]">.</span></span></span>
+  <span className={cx("whitespace-nowrap text-[11px] tracking-wide", className)}>powered by <span className="serif text-[13px] font-semibold not-italic">forma<span className="text-[#C3C9FF]">.</span></span></span>
 );
 
 const MAX_CHARS = 280_000;
@@ -54,13 +54,13 @@ export function LogoField({ name, logo, onSave, labels }: {
     <div data-testid="logo-field">
       <h2 className="text-[15px] font-semibold">{labels.title}</h2>
       <p className="mt-1 text-[13px] text-ink/55">{labels.hint}</p>
-      <div className="mt-4 flex h-16 items-center gap-3 rounded-2xl px-4" style={{ background: "#1f2c1b" }}>
-        <span className="serif text-[22px] text-white">forma<span className="text-[#a9bd86]">.</span></span>
+      <div className="mt-4 flex h-16 items-center gap-3 rounded-2xl px-4" style={{ background: "#0E1014" }}>
+        <span className="serif text-[22px] text-white">forma<span className="text-[#C3C9FF]">.</span></span>
         <span className="h-7 w-px bg-white/15" />
         {logo ? <OrgLogo src={logo} name={name} /> : <span className="text-[13px] text-white/60">{name}</span>}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <label className={cx("inline-flex cursor-pointer items-center rounded-xl border border-[#d9d6cb] bg-white px-4 py-2 text-[13.5px] font-medium hover:border-[#3b5a2a]", busy && "pointer-events-none opacity-50")}>
+        <label className={cx("inline-flex cursor-pointer items-center rounded-xl border border-[#d9d6cb] bg-white px-4 py-2 text-[13.5px] font-medium hover:border-[#3F4CF2]", busy && "pointer-events-none opacity-50")}>
           {logo ? labels.replace : labels.upload}
           <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} data-testid="logo-input" />
         </label>

@@ -80,8 +80,8 @@ export function Review({ openId }: { openId?: string }) {
       <div className="scroll-thin mt-5 flex gap-1 overflow-x-auto pb-1" role="tablist">
         {TABS.map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => { setTab(k); setSel(new Set()); }} data-testid={`tab-${k}`}
-            className={cx("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13.5px]", tab === k ? "bg-r-accent font-semibold text-[#142016]" : "border border-r-line text-r-muted hover:text-r-text")}>
-            {l()}<span className={cx("text-[12px]", tab === k ? "text-[#142016]/70" : "text-r-muted/70")}>{counts[k] ?? 0}</span>
+            className={cx("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13.5px]", tab === k ? "bg-r-accent font-semibold text-[#0B0C10]" : "border border-r-line text-r-muted hover:text-r-text")}>
+            {l()}<span className={cx("text-[12px]", tab === k ? "text-[#0B0C10]/70" : "text-r-muted/70")}>{counts[k] ?? 0}</span>
           </button>
         ))}
       </div>
@@ -94,7 +94,7 @@ export function Review({ openId }: { openId?: string }) {
           <option value="all">{tx("Todas as fontes", "All sources")}</option>{["google_vision", "mercadolivre", "manual_link", "manual_upload"].map((k) => <option key={k} value={k}>{sourceLabel(k)}</option>)}</select>
         <select className="h-9 rounded-xl border border-r-line bg-r-bg px-2 text-[13px]" value={sort} onChange={(e) => setSort(e.target.value as "priority" | "date")} aria-label={tx("Ordenar", "Sort")}>
           <option value="priority">{tx("Prioridade", "Priority")}</option><option value="date">{tx("Mais recentes", "Newest")}</option></select>
-        <label className="inline-flex h-9 items-center gap-2 text-[13px] text-r-muted"><input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} className="accent-[#b8cf91]" /> {tx("Agrupar por domínio", "Group by domain")}</label>
+        <label className="inline-flex h-9 items-center gap-2 text-[13px] text-r-muted"><input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} className="accent-[#C3C9FF]" /> {tx("Agrupar por domínio", "Group by domain")}</label>
       </div>
       {sel.size > 0 && canWrite(s.c) && <BulkBar ids={[...sel]} busy={a.busy} onDecide={decide} onClear={() => setSel(new Set())} />}
       {(a.err || a.msg) && <div className="mt-3"><Note tone={a.err ? "bad" : "good"}>{a.err || a.msg}</Note></div>}
@@ -112,7 +112,7 @@ export function Review({ openId }: { openId?: string }) {
                   head && <li key={`h-${r.f.domain}`} className="bg-r-bg/70 px-4 py-1.5 text-[12px] font-medium text-r-muted">{r.f.domain ?? tx("Sem domínio", "No domain")} · {n}</li>,
                   <li key={r.f.id} id={`row-${r.f.id}`} role="option" aria-selected={cur === r.f.id}
                     className={cx("flex items-center gap-3 px-3 py-2.5 sm:px-4", cur === r.f.id ? "bg-r-elev" : "hover:bg-r-elev/40")}>
-                    {canWrite(s.c) && <input type="checkbox" checked={sel.has(r.f.id)} onChange={() => setSel((p) => { const x = new Set(p); if (x.has(r.f.id)) x.delete(r.f.id); else x.add(r.f.id); return x; })} aria-label={tx("Selecionar", "Select")} className="h-4 w-4 shrink-0 accent-[#b8cf91]" />}
+                    {canWrite(s.c) && <input type="checkbox" checked={sel.has(r.f.id)} onChange={() => setSel((p) => { const x = new Set(p); if (x.has(r.f.id)) x.delete(r.f.id); else x.add(r.f.id); return x; })} aria-label={tx("Selecionar", "Select")} className="h-4 w-4 shrink-0 accent-[#C3C9FF]" />}
                     <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => { setCur(r.f.id); setMobilePanel(true); }} data-testid="queue-row">
                       <FindingImg f={r.f} className="h-14 w-14 shrink-0 rounded-lg" />
                       <span className="min-w-0 flex-1">

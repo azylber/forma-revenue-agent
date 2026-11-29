@@ -15,14 +15,14 @@ import { OrgLogo, PoweredBy } from "./logo";
 import { Face, personaOf } from "./personas";
 
 export interface PageCtx { snap: Snapshot; org: Org; t: T; lang: Lang; link: (p: string) => string; query: URLSearchParams }
-const FOREST = "#202d1c";
+const FOREST = "#0E1014";
 export { L };
 const iconOf = (a: CatalogAgent) => a.icon as IconName;
 
 /** Customer-facing name: Contract Intelligence is shown as "contracts." (ids, routes and data unchanged). */
 export const displayName = (a: CatalogAgent) => (a.id === "contract-intelligence" ? "Contracts" : a.name);
 export function Word({ a, className }: { a: CatalogAgent; className?: string }) {
-  return <span className={cx("serif", className)}>{displayName(a).split(" ")[0].toLowerCase()}<span className="text-[#8aa070]">.</span></span>;
+  return <span className={cx("serif", className)}>{displayName(a).split(" ")[0].toLowerCase()}<span className="text-[#8F98FF]">.</span></span>;
 }
 export const word = (a: CatalogAgent, cls?: string) => <Word a={a} className={cls} />;
 
@@ -96,15 +96,15 @@ function OrgPicker({ ctx, dark }: { ctx: PageCtx; dark?: boolean }) {
     <div className="relative min-w-0" ref={ref}>
       <button onClick={() => multi && setOpen((o) => !o)} aria-expanded={multi ? open : undefined} aria-label={L(ctx, "Trocar de empresa", "Switch company")} data-testid="org-picker"
         className={cx("flex w-full min-w-0 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left", dark ? "bg-white/[0.06] hover:bg-white/10" : "hover:bg-white/10", !multi && "cursor-default")}>
-        {<span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#f6f3e8] text-[12px] font-semibold text-[#202d1c]">{org.name.slice(0, 2).toUpperCase()}</span>}
+        {<span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#f6f3e8] text-[12px] font-semibold text-[#0E1014]">{org.name.slice(0, 2).toUpperCase()}</span>}
         <span className="min-w-0 flex-1"><span className="block text-[11px] text-white/55">{L(ctx, "Empresa", "Company")}</span><span className="block truncate text-[14px] font-medium text-white">{org.name}</span></span>
         {multi && <Icon name="chevronDown" size={15} className="shrink-0 text-white/60" />}
       </button>
       {open && (
-        <div className="anim-rise absolute left-0 top-14 z-50 w-64 rounded-2xl border border-[#e0e2d7] bg-white p-1.5 text-[#20251f] shadow-2xl">
+        <div className="anim-rise absolute left-0 top-14 z-50 w-64 rounded-2xl border border-[#e0e2d7] bg-white p-1.5 text-[#16181D] shadow-2xl">
           {snap.orgs.map((o) => (
             <a key={o.id} href={`#/workspace${qs(o.id)}`} onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13.5px] hover:bg-[#f2f1ea]">
-              {o.id === org.id ? <Icon name="check" size={15} className="text-[#3b5a2a]" /> : <span className="w-[15px]" />}<span className="truncate">{o.name}</span>
+              {o.id === org.id ? <Icon name="check" size={15} className="text-[#3F4CF2]" /> : <span className="w-[15px]" />}<span className="truncate">{o.name}</span>
             </a>
           ))}
         </div>
@@ -121,7 +121,7 @@ function Brand({ ctx, compact }: { ctx: PageCtx; compact?: boolean }) {
       {!compact && <PoweredBy className="text-white/60" />}
     </a>
   );
-  return <a href={link("")} className={cx("serif shrink-0 font-semibold tracking-[-0.03em]", compact ? "text-[24px]" : "px-2 text-[28px]")} aria-label="forma. Início">forma<span className="text-[#a9bb91]">.</span></a>;
+  return <a href={link("")} className={cx("serif shrink-0 font-semibold tracking-[-0.03em]", compact ? "text-[24px]" : "px-2 text-[28px]")} aria-label="forma. Início">forma<span className="text-[#C3C9FF]">.</span></a>;
 }
 
 /** Desktop sidebar + mobile header/bottom bar. Organization context travels in ?org= on every link. */
@@ -137,7 +137,7 @@ export function Shell({ ctx, section, top, children }: { ctx: PageCtx; section: 
   );
   const pending = snap.requests.filter((r) => r.orgId === org.id && r.status === "pending").length;
   return (
-    <div className="portal min-h-dvh bg-[#f6f4ee] text-[#20251f] lg:grid lg:grid-cols-[252px_minmax(0,1fr)]">
+    <div className="portal min-h-dvh bg-[#f6f4ee] text-[#16181D] lg:grid lg:grid-cols-[252px_minmax(0,1fr)]">
       <div className="hidden lg:block" style={{ background: FOREST }}>
         <aside className="sticky top-0 flex h-dvh flex-col overflow-y-auto px-3.5 pb-4 pt-5 text-white" aria-label="Workspace">
           <header><Brand ctx={ctx} /></header>
@@ -146,11 +146,11 @@ export function Shell({ ctx, section, top, children }: { ctx: PageCtx; section: 
             {item("", L(ctx, "Início", "Home"), "home")}
             {actives.length > 0 && (
               <ul className="mb-1 ml-5 border-l border-white/10 pl-2" data-testid="nav-actives">
-                {actives.map((a) => <li key={a.id}><a href={link(`open/${a.id}`)} className="flex h-9 items-center gap-2 rounded-lg px-2.5 text-[14px] text-white/75 hover:bg-white/[0.06] hover:text-white">{personaOf(a) ? <img src={personaOf(a)!.img} alt="" className="h-6 w-6 rounded-full object-cover" style={{ objectPosition: "50% 18%" }} /> : <span className="h-1.5 w-1.5 rounded-full bg-[#a9bb91]" />}<Word a={a} className="text-[15px]" />{personaOf(a) && <span className="text-[12px] text-white/50">{personaOf(a)!.name}</span>}</a></li>)}
+                {actives.map((a) => <li key={a.id}><a href={link(`open/${a.id}`)} className="flex h-9 items-center gap-2 rounded-lg px-2.5 text-[14px] text-white/75 hover:bg-white/[0.06] hover:text-white">{personaOf(a) ? <img src={personaOf(a)!.img} alt="" className="h-6 w-6 rounded-full object-cover" style={{ objectPosition: "50% 18%" }} /> : <span className="h-1.5 w-1.5 rounded-full bg-[#C3C9FF]" />}<Word a={a} className="text-[15px]" />{personaOf(a) && <span className="text-[12px] text-white/50">{personaOf(a)!.name}</span>}</a></li>)}
               </ul>
             )}
             {item("reports", L(ctx, "Resultados", "Results"), "chart")}
-            {item("subscription", L(ctx, "Minha assinatura", "My subscription"), "card", pending ? <span className="rounded-full bg-[#a9bb91]/20 px-1.5 text-[11.5px] text-[#cfe0b6]">{pending}</span> : undefined)}
+            {item("subscription", L(ctx, "Minha assinatura", "My subscription"), "card", pending ? <span className="rounded-full bg-[#C3C9FF]/20 px-1.5 text-[11.5px] text-[#cfe0b6]">{pending}</span> : undefined)}
             {item("settings", L(ctx, "Configurações", "Settings"), "settings")}
           </nav>
           <div className="mt-auto grid gap-0.5 border-t border-white/10 pt-3">
@@ -160,7 +160,7 @@ export function Shell({ ctx, section, top, children }: { ctx: PageCtx; section: 
         </aside>
       </div>
       <div className="min-w-0">
-        <header className="sticky top-0 z-40 pt-[env(safe-area-inset-top)] text-white lg:static lg:bg-transparent lg:pt-0 lg:text-[#20251f]" style={{ background: undefined }}>
+        <header className="sticky top-0 z-40 pt-[env(safe-area-inset-top)] text-white lg:static lg:bg-transparent lg:pt-0 lg:text-[#16181D]" style={{ background: undefined }}>
           <div className="flex h-14 items-center gap-2 px-3 lg:hidden" style={{ background: FOREST }}>
             <Brand ctx={ctx} compact />
             <div className="min-w-0 flex-1"><OrgPicker ctx={ctx} /></div>
@@ -173,7 +173,7 @@ export function Shell({ ctx, section, top, children }: { ctx: PageCtx; section: 
           <div className="mx-auto grid max-w-md grid-cols-3 px-2 pt-1.5">
             {([["", "home", L(ctx, "Início", "Home")], ["reports", "chart", L(ctx, "Resultados", "Results")], ["more", "menu", L(ctx, "Mais", "More")]] as [string, IconName, string][]).map(([id, ic, label]) => {
               const on = id === "more" ? ["subscription", "settings", "more"].includes(nav) : id === "" ? nav === "" || nav === "agents" : nav === id;
-              return <a key={id} href={link(id)} aria-current={on ? "page" : undefined} data-testid={`tab-${id || "home"}`} className={cx("flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11.5px]", on ? "font-semibold text-[#2f4a22]" : "text-[#747970]")}><Icon name={ic} size={22} /> {label}</a>;
+              return <a key={id} href={link(id)} aria-current={on ? "page" : undefined} data-testid={`tab-${id || "home"}`} className={cx("flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11.5px]", on ? "font-semibold text-[#2B35C2]" : "text-[#6B6B66]")}><Icon name={ic} size={22} /> {label}</a>;
             })}
           </div>
         </nav>
@@ -191,16 +191,16 @@ const RECENT: Record<string, [string, string]> = {
 };
 
 // ───────────── shared ─────────────
-const btnPrimary = "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#202d1c] px-5 text-[14.5px] font-medium text-white transition hover:bg-[#2c3d26]";
-const btnLine = "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-[#d6d8cc] bg-white px-5 text-[14.5px] font-medium hover:border-[#3b5a2a]";
+const btnPrimary = "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#0E1014] px-5 text-[14.5px] font-medium text-white transition hover:bg-[#2c3d26]";
+const btnLine = "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-[#d6d8cc] bg-white px-5 text-[14.5px] font-medium hover:border-[#3F4CF2]";
 const actives = (ctx: PageCtx) => activeAgents(ctx.snap, ctx.org.id).map((e) => ctx.snap.catalog.find((c) => c.id === e.agentId)).filter(Boolean) as CatalogAgent[];
-const Illustrative = ({ ctx }: { ctx: PageCtx }) => <p className="inline-block rounded-full bg-[#eef0e6] px-3 py-1 text-[12.5px] text-[#3b5a2a]">{L(ctx, "Demonstração ilustrativa · dados fictícios", "Illustrative demo · fictional data")}</p>;
+const Illustrative = ({ ctx }: { ctx: PageCtx }) => <p className="inline-block rounded-full bg-[#ECEEFF] px-3 py-1 text-[12.5px] text-[#3F4CF2]">{L(ctx, "Demonstração ilustrativa · dados fictícios", "Illustrative demo · fictional data")}</p>;
 
 // ───────────── Início ─────────────
 function Period({ ctx, days, set }: { ctx: PageCtx; days: number; set: (d: number) => void }) {
   return (
     <div role="group" aria-label={L(ctx, "Período", "Period")} className="inline-flex rounded-full border border-[#e0e2d7] bg-white p-1" data-testid="range">
-      {[7, 30, 90].map((d) => <button key={d} onClick={() => set(d)} aria-pressed={days === d} className={cx("min-h-[36px] rounded-full px-3.5 text-[13.5px]", days === d ? "bg-[#202d1c] font-medium text-white" : "text-[#5f645c]")}>{d} {L(ctx, "dias", "days")}</button>)}
+      {[7, 30, 90].map((d) => <button key={d} onClick={() => set(d)} aria-pressed={days === d} className={cx("min-h-[36px] rounded-full px-3.5 text-[13.5px]", days === d ? "bg-[#0E1014] font-medium text-white" : "text-[#5B5B57]")}>{d} {L(ctx, "dias", "days")}</button>)}
     </div>
   );
 }
@@ -218,7 +218,7 @@ export function Home({ ctx }: { ctx: PageCtx }) {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 basis-[300px] grow">
           <h1 className="serif text-[30px] leading-[1.05] sm:text-[38px]" data-testid="greeting">{L(ctx, `Olá, ${org.name}.`, `Hello, ${org.name}.`)}</h1>
-          <p className="mt-1 text-[15px] text-[#5f645c]">{L(ctx, "Veja o que seus agentes estão fazendo pelo seu negócio.", "See what your agents are doing for your business.")}</p>
+          <p className="mt-1 text-[15px] text-[#5B5B57]">{L(ctx, "Veja o que seus agentes estão fazendo pelo seu negócio.", "See what your agents are doing for your business.")}</p>
         </div>
         <Period ctx={ctx} days={days} set={setDays} />
       </header>
@@ -234,7 +234,7 @@ export function Home({ ctx }: { ctx: PageCtx }) {
       {others.length > 0 && (
         <section className="mt-8" aria-labelledby="mais-agentes" data-testid="locked-agents">
           <h2 id="mais-agentes" className="serif scroll-mt-20 text-[22px]">{L(ctx, "Mais agentes para o seu negócio", "More agents for your business")}</h2>
-          <p className="mt-1 text-[14px] text-[#5f645c]">{L(ctx, "Cada agente é contratado à parte. Toque para entender o que ele faz e como funciona.", "Each agent is contracted separately. Tap to see what it does.")}</p>
+          <p className="mt-1 text-[14px] text-[#5B5B57]">{L(ctx, "Cada agente é contratado à parte. Toque para entender o que ele faz e como funciona.", "Each agent is contracted separately. Tap to see what it does.")}</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{others.map((a) => <SolutionCard key={a.id} ctx={ctx} a={a} />)}</div>
         </section>
       )}
@@ -242,10 +242,10 @@ export function Home({ ctx }: { ctx: PageCtx }) {
       <div className="mt-8">
         <section className={cx(card, "p-5")} aria-labelledby="recent" data-testid="recent">
           <h2 id="recent" className="serif text-[19px]">{L(ctx, "Atividade recente", "Recent activity")}</h2>
-          {!imp?.recent?.length ? <p className="mt-2 text-[14px] text-[#5f645c]">{imp === undefined ? L(ctx, "Carregando…", "Loading…") : L(ctx, "Nenhuma atividade registrada ainda. Ela aparece aqui assim que seus agentes começarem a trabalhar.", "No activity recorded yet.")}</p>
+          {!imp?.recent?.length ? <p className="mt-2 text-[14px] text-[#5B5B57]">{imp === undefined ? L(ctx, "Carregando…", "Loading…") : L(ctx, "Nenhuma atividade registrada ainda. Ela aparece aqui assim que seus agentes começarem a trabalhar.", "No activity recorded yet.")}</p>
             : <ul className="mt-1 divide-y divide-[#ecebe3]">{imp.recent.slice(0, 3).map((r, i) => { const a = snap.catalog.find((c) => c.id === r.agent); const lab = RECENT[r.kind];
               const extra = r.kind.startsWith("campaign") && r.text ? `: ${r.text}` : r.kind === "menu_refreshed" ? ` · ${r.text} ${L(ctx, "produtos", "products")}` : r.kind === "whatsapp_order_click" && r.text ? ` · ${money(Number(r.text), org.currency, ctx.lang, 2)}` : "";
-              return <li key={i} className="flex flex-wrap items-baseline gap-x-2 py-2.5 text-[14px]"><span className="h-1.5 w-1.5 shrink-0 translate-y-[-2px] rounded-full bg-[#8aa070]" /><span className="min-w-0 flex-1">{lab ? L(ctx, lab[0], lab[1]) : r.kind}{extra}{a && <span className="text-[#5f645c]"> · <Word a={a} className="text-[14px]" /></span>}</span><span className="text-[12.5px] text-[#6b7068]">{dateTime(r.at, ctx.lang, org.timezone)}</span></li>; })}</ul>}
+              return <li key={i} className="flex flex-wrap items-baseline gap-x-2 py-2.5 text-[14px]"><span className="h-1.5 w-1.5 shrink-0 translate-y-[-2px] rounded-full bg-[#8F98FF]" /><span className="min-w-0 flex-1">{lab ? L(ctx, lab[0], lab[1]) : r.kind}{extra}{a && <span className="text-[#5B5B57]"> · <Word a={a} className="text-[14px]" /></span>}</span><span className="text-[12.5px] text-[#6B6B66]">{dateTime(r.at, ctx.lang, org.timezone)}</span></li>; })}</ul>}
         </section>
       </div>
     </div>
@@ -302,36 +302,36 @@ function ImpactCard({ ctx, a, ag, loading, wide, days }: { ctx: PageCtx; a: Cata
   return (
     <article className={cx(card, "flex flex-col gap-4 p-5", wide && "sm:grid sm:grid-cols-[260px_minmax(0,1fr)_auto] sm:items-center sm:gap-7")} data-testid={`agent-card-${a.id}`}>
       <div className="flex items-start gap-3 sm:flex-col sm:gap-2" >
-        {personaOf(a) ? <Face a={a} size={48} /> : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#e8eedb] text-[#3b5a2a]"><Icon name={iconOf(a)} size={19} /></span>}
-        <div className="min-w-0 flex-1">{personaOf(a) && <span className="block text-[13px] font-semibold" style={{ color: personaOf(a)!.color }} data-testid={`persona-${a.id}`}>{personaOf(a)!.name}</span>}<Word a={a} className="text-[25px] leading-none" /><p className="mt-1 text-[13px] text-[#5f645c]">{L(ctx, ...(BENEFIT[a.id] ?? ["", ""]))}</p></div>
-        <span className={cx("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-medium", st.tone === "ok" ? "bg-[#e8eedb] text-[#2f4a22]" : st.tone === "warn" ? "bg-[#f6ecd9] text-[#6e5012]" : "bg-[#f0efe8] text-[#4f544c]")}>
+        {personaOf(a) ? <Face a={a} size={48} /> : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#E6E8FF] text-[#3F4CF2]"><Icon name={iconOf(a)} size={19} /></span>}
+        <div className="min-w-0 flex-1">{personaOf(a) && <span className="block text-[13px] font-semibold" style={{ color: personaOf(a)!.color }} data-testid={`persona-${a.id}`}>{personaOf(a)!.name}</span>}<Word a={a} className="text-[25px] leading-none" /><p className="mt-1 text-[13px] text-[#5B5B57]">{L(ctx, ...(BENEFIT[a.id] ?? ["", ""]))}</p></div>
+        <span className={cx("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-medium", st.tone === "ok" ? "bg-[#E6E8FF] text-[#2B35C2]" : st.tone === "warn" ? "bg-[#f6ecd9] text-[#6e5012]" : "bg-[#f0efe8] text-[#4A4A47]")}>
           <span className={cx("h-1.5 w-1.5 rounded-full", st.tone === "ok" ? "bg-[#5f9a3a]" : st.tone === "warn" ? "bg-[#c7843b]" : "bg-[#8a8e85]")} />{st.label}</span>
       </div>
       <div className={cx("min-w-0", wide && "sm:border-l sm:border-[#ecebe3] sm:pl-7")}>
-        {loading ? <p className="text-[13px] text-[#5f645c]" role="status">{L(ctx, "Carregando…", "Loading…")}</p>
+        {loading ? <p className="text-[13px] text-[#5B5B57]" role="status">{L(ctx, "Carregando…", "Loading…")}</p>
           : showMetrics ? (
             <div className={cx("grid gap-4", wide && "sm:grid-cols-[1.3fr_1fr_1fr] sm:items-start")}>
               <div data-testid={`m-${primary.id}`}>
                 <div className="tnum text-[38px] font-medium leading-none tracking-[-0.02em]">{fmt(ctx, primary, primary.value!)}</div>
                 <div className="mt-1.5 text-[14.5px] font-medium leading-snug">{L(ctx, METRICS[primary.id]?.pt ?? primary.id, METRICS[primary.id]?.en ?? primary.id)}</div>
-                {v && <div className={cx("mt-1 text-[12.5px]", v.up ? "text-[#3f6b2e]" : "text-[#8a5a2b]")}>{v.text} <span className="text-[#6b7068]">{L(ctx, `vs. ${days} dias anteriores`, `vs. previous ${days} days`)}</span></div>}
+                {v && <div className={cx("mt-1 text-[12.5px]", v.up ? "text-[#3f6b2e]" : "text-[#8a5a2b]")}>{v.text} <span className="text-[#6B6B66]">{L(ctx, `vs. ${days} dias anteriores`, `vs. previous ${days} days`)}</span></div>}
               </div>
               {support.length > 0 && <div className={cx("grid grid-cols-2 gap-3 border-t border-[#ecebe3] pt-3", wide && "sm:contents")}>
                 {support.slice(0, 2).map((m) => <div key={m.id} data-testid={`m-${m.id}`} className={cx(wide && "sm:pt-1")}>
                   <div className="tnum text-[20px] font-medium leading-tight">{m.value == null ? "—" : fmt(ctx, m, m.value)}</div>
-                  <div className="text-[12.5px] leading-snug text-[#5f645c]">{L(ctx, METRICS[m.id]?.short ?? METRICS[m.id]?.pt ?? m.id, METRICS[m.id]?.en ?? m.id)}</div>
-                  {m.value == null && <div className="text-[11.5px] text-[#6b7068]">{REASON(ctx, m.reason)}</div>}
+                  <div className="text-[12.5px] leading-snug text-[#5B5B57]">{L(ctx, METRICS[m.id]?.short ?? METRICS[m.id]?.pt ?? m.id, METRICS[m.id]?.en ?? m.id)}</div>
+                  {m.value == null && <div className="text-[11.5px] text-[#6B6B66]">{REASON(ctx, m.reason)}</div>}
                 </div>)}
               </div>}
             </div>)
           : <>
-            {facts.length > 0 && <div className="mb-2 flex flex-wrap gap-x-6 gap-y-2">{facts.map(([v2, l]) => <div key={l}><b className="tnum block text-[22px] font-medium leading-tight">{v2}</b><span className="text-[12.5px] text-[#5f645c]">{l}</span></div>)}</div>}
-            {ag && <p className="text-[13.5px] text-[#4f544c]" data-testid={`empty-${a.id}`}>{emptyNote(ctx, a, ag)}</p>}
+            {facts.length > 0 && <div className="mb-2 flex flex-wrap gap-x-6 gap-y-2">{facts.map(([v2, l]) => <div key={l}><b className="tnum block text-[22px] font-medium leading-tight">{v2}</b><span className="text-[12.5px] text-[#5B5B57]">{l}</span></div>)}</div>}
+            {ag && <p className="text-[13.5px] text-[#4A4A47]" data-testid={`empty-${a.id}`}>{emptyNote(ctx, a, ag)}</p>}
           </>}
       </div>
       <div className={cx("flex flex-wrap items-center justify-between gap-2", !wide && "mt-auto")}>
-        {!wide && <span className="text-[12px] text-[#6b7068]">{ag?.last ? `${L(ctx, "Última atividade", "Last activity")}: ${dateTime(ag.last, ctx.lang, org.timezone)}` : ""}</span>}
-        <a href={action[0]} className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#202d1c] px-4 text-[13.5px] font-medium text-white" data-testid={`open-${a.id}`}>{action[1]} <Icon name="arrowRight" size={15} /></a>
+        {!wide && <span className="text-[12px] text-[#6B6B66]">{ag?.last ? `${L(ctx, "Última atividade", "Last activity")}: ${dateTime(ag.last, ctx.lang, org.timezone)}` : ""}</span>}
+        <a href={action[0]} className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#0E1014] px-4 text-[13.5px] font-medium text-white" data-testid={`open-${a.id}`}>{action[1]} <Icon name="arrowRight" size={15} /></a>
       </div>
     </article>
   );
@@ -355,15 +355,15 @@ function SolutionCard({ ctx, a }: { ctx: PageCtx; a: CatalogAgent }) {
   return (
     <a href={c.href} className={cx(card, "lift group flex min-h-[176px] flex-col gap-2.5 p-5")} data-testid={`card-${a.id}`} data-state={c.st}>
       <div className="flex items-center gap-3">
-        {personaOf(a) ? <Face a={a} size={48} dim={c.st === "coming_soon"} /> : <span className={cx("grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[#3b5a2a]", c.st === "coming_soon" ? "bg-[#f0efe8]" : "bg-[#e8eedb]")}><Icon name={iconOf(a)} size={19} /></span>}
+        {personaOf(a) ? <Face a={a} size={48} dim={c.st === "coming_soon"} /> : <span className={cx("grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[#3F4CF2]", c.st === "coming_soon" ? "bg-[#f0efe8]" : "bg-[#E6E8FF]")}><Icon name={iconOf(a)} size={19} /></span>}
         <span className="min-w-0">{personaOf(a) && <span className="block text-[13px] font-semibold" style={{ color: personaOf(a)!.color }}>{personaOf(a)!.name}</span>}<Word a={a} className="text-[25px] leading-none" /></span>
-        {c.st !== "active" && <span className="ml-auto grid h-8 w-8 place-items-center rounded-full bg-[#f0efe8] text-[#5f645c]" aria-label={L(ctx, "Não contratado", "Not contracted")} data-testid={`lock-${a.id}`}><Icon name="lock" size={15} /></span>}
+        {c.st !== "active" && <span className="ml-auto grid h-8 w-8 place-items-center rounded-full bg-[#f0efe8] text-[#5B5B57]" aria-label={L(ctx, "Não contratado", "Not contracted")} data-testid={`lock-${a.id}`}><Icon name="lock" size={15} /></span>}
       </div>
       <p className="text-[15px] font-medium leading-snug">{ctx.lang === "pt-BR" && d ? d.headline : agentCopy(a, ctx.lang).tagline}</p>
-      <p className="line-clamp-2 text-[13.5px] leading-snug text-[#5f645c]">{agentCopy(a, ctx.lang).description.split(". ")[0].replace(/\.$/, "")}.</p>
+      <p className="line-clamp-2 text-[13.5px] leading-snug text-[#5B5B57]">{agentCopy(a, ctx.lang).description.split(". ")[0].replace(/\.$/, "")}.</p>
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
-        <span className={cx("rounded-full px-2.5 py-1 text-[12px] font-medium", c.st === "active" ? "bg-[#e8eedb] text-[#2f4a22]" : c.st === "requested" ? "bg-[#f6ecd9] text-[#6e5012]" : c.st === "coming_soon" ? "bg-[#f0efe8] text-[#4f544c]" : "bg-[#eef0e6] text-[#3b5a2a]")}>{c.label}</span>
-        <span className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-[#2f4a22]">{c.cta} <Icon name="arrowRight" size={15} className="transition-transform group-hover:translate-x-0.5" /></span>
+        <span className={cx("rounded-full px-2.5 py-1 text-[12px] font-medium", c.st === "active" ? "bg-[#E6E8FF] text-[#2B35C2]" : c.st === "requested" ? "bg-[#f6ecd9] text-[#6e5012]" : c.st === "coming_soon" ? "bg-[#f0efe8] text-[#4A4A47]" : "bg-[#ECEEFF] text-[#3F4CF2]")}>{c.label}</span>
+        <span className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-[#2B35C2]">{c.cta} <Icon name="arrowRight" size={15} className="transition-transform group-hover:translate-x-0.5" /></span>
       </div>
     </a>
   );
@@ -374,31 +374,31 @@ function DemoVisual({ ctx, id }: { ctx: PageCtx; id: string }) {
   let body: ReactNode;
   if (id === "rights") body = (
     <div className="flex items-center gap-2 sm:gap-3">
-      <figure className={cx(box, "min-w-0 flex-1 !p-2.5 text-center sm:!p-4")}><svg viewBox="0 0 120 70" className="mx-auto h-16 w-full" aria-hidden="true"><path d="M14 52c6-14 22-24 44-26 14-1 24-8 34-14l12 4-4 22c10 2 14 8 12 14H14z" fill="#f2efe6" stroke="#b9b3a2" /><path d="M20 58h92" stroke="#cfc9b8" strokeWidth="4" strokeLinecap="round" /></svg><figcaption className="mt-1 text-[12px] text-[#5f645c]">{L(ctx, "Seu produto", "Your product")}</figcaption></figure>
-      <Icon name="arrowRight" size={18} className="shrink-0 text-[#747970]" />
+      <figure className={cx(box, "min-w-0 flex-1 !p-2.5 text-center sm:!p-4")}><svg viewBox="0 0 120 70" className="mx-auto h-16 w-full" aria-hidden="true"><path d="M14 52c6-14 22-24 44-26 14-1 24-8 34-14l12 4-4 22c10 2 14 8 12 14H14z" fill="#f2efe6" stroke="#b9b3a2" /><path d="M20 58h92" stroke="#cfc9b8" strokeWidth="4" strokeLinecap="round" /></svg><figcaption className="mt-1 text-[12px] text-[#5B5B57]">{L(ctx, "Seu produto", "Your product")}</figcaption></figure>
+      <Icon name="arrowRight" size={18} className="shrink-0 text-[#6B6B66]" />
       <figure className={cx(box, "min-w-0 flex-1 !p-2.5 text-center sm:!p-4")}><svg viewBox="0 0 120 70" className="mx-auto h-16 w-full" aria-hidden="true"><rect x="2" y="2" width="116" height="66" rx="8" fill="#f7efe2" /><path d="M14 52c6-14 22-24 44-26 14-1 24-8 34-14l12 4-4 22c10 2 14 8 12 14H14z" fill="#efe4cf" stroke="#b9a684" /><path d="M20 58h92" stroke="#cdb990" strokeWidth="4" strokeLinecap="round" /></svg><figcaption className="mt-1 inline-flex max-w-full items-center gap-1 rounded-full bg-[#f6ecd9] px-2 py-0.5 text-left text-[11px] leading-tight text-[#7a5a17]"><Icon name="alert" size={12} /> {L(ctx, "Possível correspondência", "Possible match")}</figcaption></figure>
     </div>);
   else if (id === "sales") body = (
     <div className="grid gap-2 text-[13px]">
-      <p className="ml-auto max-w-[75%] rounded-2xl rounded-br-md bg-[#2e7d52] px-3 py-2 text-white">{L(ctx, "quero 2 unidades do kit básico e 1 do premium", "2 basic kits and 1 premium, please")}</p>
-      <div className={cx(box, "!p-3")}><b className="block text-[13px]">{L(ctx, "Seu pedido · R$ 240,00", "Your order · R$ 240.00")}</b><span className="block text-[#5f645c]">{L(ctx, "2× Kit básico · 1× Kit premium", "2× Basic kit · 1× Premium kit")}</span><span className="mt-2 inline-flex rounded-full bg-[#1f7a4a] px-3 py-1 text-[12px] font-medium text-white">{L(ctx, "Enviar pedido no WhatsApp", "Send order on WhatsApp")}</span></div>
+      <p className="ml-auto max-w-[75%] rounded-2xl rounded-br-md bg-[#2E7D52] px-3 py-2 text-white">{L(ctx, "quero 2 unidades do kit básico e 1 do premium", "2 basic kits and 1 premium, please")}</p>
+      <div className={cx(box, "!p-3")}><b className="block text-[13px]">{L(ctx, "Seu pedido · R$ 240,00", "Your order · R$ 240.00")}</b><span className="block text-[#5B5B57]">{L(ctx, "2× Kit básico · 1× Kit premium", "2× Basic kit · 1× Premium kit")}</span><span className="mt-2 inline-flex rounded-full bg-[#1f7a4a] px-3 py-1 text-[12px] font-medium text-white">{L(ctx, "Enviar pedido no WhatsApp", "Send order on WhatsApp")}</span></div>
       <div className={cx(box, "!p-3")} aria-label={L(ctx, "Funil ilustrativo", "Illustrative funnel")}>
-        {([["Conversas", 100, "315"], ["Produtos adicionados", 60, "188"], ["Pedidos para WhatsApp", 27, "86"]] as const).map(([l, w, n]) => <div key={l} className="mt-1 first:mt-0"><div className="flex justify-between text-[12px]"><span>{l}</span><b className="font-medium">{n}</b></div><span className="mt-0.5 block h-1.5 rounded bg-[#ecebe3]"><span className="block h-1.5 rounded bg-[#8aa070]" style={{ width: `${w}%` }} /></span></div>)}
+        {([["Conversas", 100, "315"], ["Produtos adicionados", 60, "188"], ["Pedidos para WhatsApp", 27, "86"]] as const).map(([l, w, n]) => <div key={l} className="mt-1 first:mt-0"><div className="flex justify-between text-[12px]"><span>{l}</span><b className="font-medium">{n}</b></div><span className="mt-0.5 block h-1.5 rounded bg-[#ecebe3]"><span className="block h-1.5 rounded bg-[#8F98FF]" style={{ width: `${w}%` }} /></span></div>)}
       </div>
     </div>);
   else if (id === "revenue") body = (
     <div className="grid gap-2 text-[13px]">
-      <div className={cx(box, "!p-3")}><span className="text-[11.5px] text-[#747970]">{L(ctx, "Clientes sem comprar há 45+ dias", "Customers inactive 45+ days")}</span><p className="mt-1">{L(ctx, "Oi, Ana! Sentimos sua falta. Separamos uma condição especial para a sua próxima compra 🙂", "Hi Ana! We missed you. We saved a special offer for your next purchase 🙂")}</p></div>
+      <div className={cx(box, "!p-3")}><span className="text-[11.5px] text-[#6B6B66]">{L(ctx, "Clientes sem comprar há 45+ dias", "Customers inactive 45+ days")}</span><p className="mt-1">{L(ctx, "Oi, Ana! Sentimos sua falta. Separamos uma condição especial para a sua próxima compra 🙂", "Hi Ana! We missed you. We saved a special offer for your next purchase 🙂")}</p></div>
       <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#f6ecd9] px-3 py-1 text-[12px] text-[#7a5a17]"><Icon name="clock" size={13} /> {L(ctx, "Aguardando sua aprovação para enviar", "Awaiting your approval to send")}</span>
     </div>);
   else if (id === "contract-intelligence") body = (
-    <div className={cx(box, "text-[13px]")}><span className="text-[11.5px] text-[#747970]">§4.1 · {L(ctx, "Pagamento", "Payment")}</span><p className="mt-1">{L(ctx, "A Contratante pagará em até", "Payment due within")} <s className="text-[#a33a2c]">30</s> <b className="text-[#2f4a22]">60</b> {L(ctx, "dias.", "days.")}</p><span className="mt-2 inline-flex rounded-full bg-[#f6ecd9] px-2.5 py-0.5 text-[11.5px] text-[#7a5a17]">{L(ctx, "Atenção alta · você recebe 30 dias depois", "High attention · you get paid 30 days later")}</span></div>);
+    <div className={cx(box, "text-[13px]")}><span className="text-[11.5px] text-[#6B6B66]">§4.1 · {L(ctx, "Pagamento", "Payment")}</span><p className="mt-1">{L(ctx, "A Contratante pagará em até", "Payment due within")} <s className="text-[#a33a2c]">30</s> <b className="text-[#2B35C2]">60</b> {L(ctx, "dias.", "days.")}</p><span className="mt-2 inline-flex rounded-full bg-[#f6ecd9] px-2.5 py-0.5 text-[11.5px] text-[#7a5a17]">{L(ctx, "Atenção alta · você recebe 30 dias depois", "High attention · you get paid 30 days later")}</span></div>);
   else body = (
-    <div className="grid gap-2 text-[13px]"><p className="ml-auto max-w-[75%] rounded-2xl rounded-br-md bg-[#202d1c] px-3 py-2 text-white">{L(ctx, "Vocês atendem no sábado?", "Are you open on Saturday?")}</p><p className="max-w-[80%] rounded-2xl rounded-bl-md bg-white px-3 py-2 ring-1 ring-[#e0e2d7]">{L(ctx, "Sim, das 9h às 13h. Quer que eu passe para a equipe?", "Yes, 9am–1pm. Want me to pass you to the team?")}</p></div>);
+    <div className="grid gap-2 text-[13px]"><p className="ml-auto max-w-[75%] rounded-2xl rounded-br-md bg-[#0E1014] px-3 py-2 text-white">{L(ctx, "Vocês atendem no sábado?", "Are you open on Saturday?")}</p><p className="max-w-[80%] rounded-2xl rounded-bl-md bg-white px-3 py-2 ring-1 ring-[#e0e2d7]">{L(ctx, "Sim, das 9h às 13h. Quer que eu passe para a equipe?", "Yes, 9am–1pm. Want me to pass you to the team?")}</p></div>);
   return (
     <figure className="rounded-[22px] bg-[#f1efe7] p-4 sm:p-5" data-testid="demo-visual">
       {body}
-      <figcaption className="mt-3 text-[11.5px] text-[#747970]">{L(ctx, "Demonstração ilustrativa — exemplo fictício, não são dados reais.", "Illustrative demo — fictional example, not real data.")}</figcaption>
+      <figcaption className="mt-3 text-[11.5px] text-[#6B6B66]">{L(ctx, "Demonstração ilustrativa — exemplo fictício, não são dados reais.", "Illustrative demo — fictional example, not real data.")}</figcaption>
     </figure>
   );
 }
@@ -424,39 +424,39 @@ export function Discover({ ctx, id }: { ctx: PageCtx; id: string }) {
   const measures = (KEY[a.id] ?? []).map((k) => METRICS[k]).filter(Boolean);
   return (
     <article data-testid="discover" className="pb-20 lg:pb-0">
-      <a href={link("explore")} className="inline-flex min-h-[40px] items-center gap-1.5 text-[13.5px] text-[#747970] hover:text-[#20251f]"><Icon name="arrowLeft" size={15} /> {L(ctx, "Início", "Home")}</a>
+      <a href={link("explore")} className="inline-flex min-h-[40px] items-center gap-1.5 text-[13.5px] text-[#6B6B66] hover:text-[#16181D]"><Icon name="arrowLeft" size={15} /> {L(ctx, "Início", "Home")}</a>
       <section className="mt-2 grid items-center gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <div>
-          <div className="flex flex-wrap items-center gap-3">{personaOf(a) && <Face a={a} size={64} />}<span>{personaOf(a) && <span className="block text-[15px] font-semibold" style={{ color: personaOf(a)!.color }}>{personaOf(a)!.name}</span>}<Word a={a} className="text-[46px] leading-none sm:text-[56px]" /></span><span className="rounded-full bg-[#eef0e6] px-3 py-1 text-[12.5px] font-medium text-[#3b5a2a]">{c.label}</span></div>
+          <div className="flex flex-wrap items-center gap-3">{personaOf(a) && <Face a={a} size={64} />}<span>{personaOf(a) && <span className="block text-[15px] font-semibold" style={{ color: personaOf(a)!.color }}>{personaOf(a)!.name}</span>}<Word a={a} className="text-[46px] leading-none sm:text-[56px]" /></span><span className="rounded-full bg-[#ECEEFF] px-3 py-1 text-[12.5px] font-medium text-[#3F4CF2]">{c.label}</span></div>
           <h1 className="serif mt-3 text-[28px] leading-tight sm:text-[34px]">{d?.headline ?? copy.tagline}</h1>
-          <p className="mt-3 max-w-[560px] text-[15.5px] leading-relaxed text-[#5f645c]">{d?.problem ?? copy.description}</p>
+          <p className="mt-3 max-w-[560px] text-[15.5px] leading-relaxed text-[#5B5B57]">{d?.problem ?? copy.description}</p>
           <div className="mt-5 flex flex-wrap items-center gap-2" data-testid="activation">
             {c.st === "active" ? <a href={link(`open/${a.id}`)} className={btnPrimary} data-testid={`open-${a.id}`}>{L(ctx, "Abrir agente", "Open agent")}</a>
-              : req ? <span className="inline-flex items-center gap-2 rounded-2xl bg-[#e8eedb] px-4 py-2.5 text-[14px] text-[#2f4a22]" data-testid="request-status"><Icon name="check" size={16} />{req.kind === "interest" ? L(ctx, "Interesse registrado", "Interest registered") : L(ctx, "Solicitação enviada", "Request sent")}{req.createdAt && <span className="text-[#5f645c]"> · {dateTime(req.createdAt, ctx.lang, org.timezone).split(",")[0]} · {L(ctx, "em análise", "under review")}</span>}</span>
+              : req ? <span className="inline-flex items-center gap-2 rounded-2xl bg-[#E6E8FF] px-4 py-2.5 text-[14px] text-[#2B35C2]" data-testid="request-status"><Icon name="check" size={16} />{req.kind === "interest" ? L(ctx, "Interesse registrado", "Interest registered") : L(ctx, "Solicitação enviada", "Request sent")}{req.createdAt && <span className="text-[#5B5B57]"> · {dateTime(req.createdAt, ctx.lang, org.timezone).split(",")[0]} · {L(ctx, "em análise", "under review")}</span>}</span>
               : canRequest ? <button onClick={() => setOpen(true)} className={btnPrimary} data-testid="request-activation">{primary}</button>
-              : <span className="text-[14px] text-[#747970]">{L(ctx, "Peça ao administrador da empresa para solicitar.", "Ask your company administrator to request it.")}</span>}
+              : <span className="text-[14px] text-[#6B6B66]">{L(ctx, "Peça ao administrador da empresa para solicitar.", "Ask your company administrator to request it.")}</span>}
             {demo && <a href={demo} target={demo.startsWith("http") || demo.endsWith(".html") ? "_blank" : undefined} rel="noopener" onClick={() => actions.logCommercial(org.id, a.id, "demo_opened")} className={btnLine} data-testid="open-demo">{L(ctx, "Ver demonstração", "See demo")}</a>}
           </div>
         </div>
         <DemoVisual ctx={ctx} id={a.id} />
       </section>
 
-      {d && <ul className="mt-8 grid gap-4 sm:grid-cols-3" data-testid="benefits">{d.benefits.slice(0, 3).map(([ic, t]) => <li key={t} className="flex flex-col gap-2"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#e8eedb] text-[#3b5a2a]"><Icon name={ic} size={18} /></span><span className="text-[14.5px] font-medium leading-snug">{t}</span></li>)}</ul>}
+      {d && <ul className="mt-8 grid gap-4 sm:grid-cols-3" data-testid="benefits">{d.benefits.slice(0, 3).map(([ic, t]) => <li key={t} className="flex flex-col gap-2"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#E6E8FF] text-[#3F4CF2]"><Icon name={ic} size={18} /></span><span className="text-[14.5px] font-medium leading-snug">{t}</span></li>)}</ul>}
 
       <div className="mt-8 grid gap-5 lg:grid-cols-3">
         <section className={cx(card, "p-5")} data-testid="measures"><h2 className="serif text-[19px]">{L(ctx, "O que você vai medir", "What you'll measure")}</h2>
-          {measures.length ? <ul className="mt-3 grid gap-1.5 text-[14px]">{measures.map((x, i) => <li key={x.pt} className="flex gap-2"><Icon name="chart" size={15} className="mt-0.5 shrink-0 text-[#3b5a2a]" /><span className={cx(i === 0 && "font-semibold")}>{L(ctx, x.pt, x.en)}</span></li>)}</ul>
-            : <p className="mt-2 text-[14px] text-[#4f544c]">{L(ctx, "As métricas são definidas antes da ativação, só com o que a Forma consegue medir.", "Metrics are defined before activation.")}</p>}
-          <h3 className="mt-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#5f645c]">{L(ctx, "O que está incluído", "What's included")}</h3>
-          <ul className="mt-2 grid gap-1.5 text-[14px]">{copy.capabilities.slice(0, 6).map((x) => <li key={x} className="flex gap-2"><Icon name="check" size={15} className="mt-0.5 shrink-0 text-[#3b5a2a]" />{x}</li>)}</ul>
+          {measures.length ? <ul className="mt-3 grid gap-1.5 text-[14px]">{measures.map((x, i) => <li key={x.pt} className="flex gap-2"><Icon name="chart" size={15} className="mt-0.5 shrink-0 text-[#3F4CF2]" /><span className={cx(i === 0 && "font-semibold")}>{L(ctx, x.pt, x.en)}</span></li>)}</ul>
+            : <p className="mt-2 text-[14px] text-[#4A4A47]">{L(ctx, "As métricas são definidas antes da ativação, só com o que a Forma consegue medir.", "Metrics are defined before activation.")}</p>}
+          <h3 className="mt-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#5B5B57]">{L(ctx, "O que está incluído", "What's included")}</h3>
+          <ul className="mt-2 grid gap-1.5 text-[14px]">{copy.capabilities.slice(0, 6).map((x) => <li key={x} className="flex gap-2"><Icon name="check" size={15} className="mt-0.5 shrink-0 text-[#3F4CF2]" />{x}</li>)}</ul>
         </section>
         <section className={cx(card, "p-5")}><h2 className="serif text-[19px]">{L(ctx, "Para ativar", "To activate")}</h2>
-          <ul className="mt-3 grid gap-2 text-[14px]">{(d?.needs ?? []).map((x) => <li key={x} className="flex gap-2"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-[#3b5a2a]" />{x}</li>)}</ul>
-          {d && <><h3 className="mt-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#5f645c]">{L(ctx, "Bom saber", "Good to know")}</h3><ul className="mt-2 grid gap-1 text-[13px] text-[#4f544c]">{d.limits.map((x) => <li key={x}>• {x}</li>)}</ul></>}
+          <ul className="mt-3 grid gap-2 text-[14px]">{(d?.needs ?? []).map((x) => <li key={x} className="flex gap-2"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-[#3F4CF2]" />{x}</li>)}</ul>
+          {d && <><h3 className="mt-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#5B5B57]">{L(ctx, "Bom saber", "Good to know")}</h3><ul className="mt-2 grid gap-1 text-[13px] text-[#4A4A47]">{d.limits.map((x) => <li key={x}>• {x}</li>)}</ul></>}
         </section>
         <section className={cx(card, "p-5")} data-testid="pricing"><h2 className="serif text-[19px]">{L(ctx, "Investimento", "Pricing")}</h2>
-          {ent?.termsVisible && (ent.monthlyFee || ent.setupFee) ? <dl className="mt-3 grid gap-2 text-[14px]"><div className="flex justify-between"><dt className="text-[#747970]">{L(ctx, "Implantação", "Setup")}</dt><dd>{money(ent.setupFee, ent.currency, ctx.lang)}</dd></div><div className="flex justify-between"><dt className="text-[#747970]">{L(ctx, "Mensalidade", "Monthly")}</dt><dd>{money(ent.monthlyFee, ent.currency, ctx.lang)}</dd></div></dl>
-            : <p className="mt-2 text-[15px] font-medium">{L(ctx, "Investimento sob consulta", "Pricing on request")}<span className="mt-1 block text-[13px] font-normal text-[#747970]">{L(ctx, "Implantação, mensalidade e uso incluído são combinados com a equipe Forma. Nada é cobrado automaticamente.", "Agreed with the Forma team. Nothing is charged automatically.")}</span></p>}
+          {ent?.termsVisible && (ent.monthlyFee || ent.setupFee) ? <dl className="mt-3 grid gap-2 text-[14px]"><div className="flex justify-between"><dt className="text-[#6B6B66]">{L(ctx, "Implantação", "Setup")}</dt><dd>{money(ent.setupFee, ent.currency, ctx.lang)}</dd></div><div className="flex justify-between"><dt className="text-[#6B6B66]">{L(ctx, "Mensalidade", "Monthly")}</dt><dd>{money(ent.monthlyFee, ent.currency, ctx.lang)}</dd></div></dl>
+            : <p className="mt-2 text-[15px] font-medium">{L(ctx, "Investimento sob consulta", "Pricing on request")}<span className="mt-1 block text-[13px] font-normal text-[#6B6B66]">{L(ctx, "Implantação, mensalidade e uso incluído são combinados com a equipe Forma. Nada é cobrado automaticamente.", "Agreed with the Forma team. Nothing is charged automatically.")}</span></p>}
           {c.st !== "active" && !req && canRequest && <button onClick={() => setOpen(true)} className={cx(btnPrimary, "mt-4 w-full")}>{primary}</button>}
         </section>
       </div>
@@ -488,11 +488,11 @@ function RequestSheet({ ctx, a, soon, onClose }: { ctx: PageCtx; a: CatalogAgent
     <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/35 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="req-title" onClick={(e) => e.target === e.currentTarget && onClose()} data-testid="request-sheet">
       <div className="anim-sheet w-full max-w-md rounded-t-[26px] bg-[#fcfbf7] p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[26px] sm:p-6">
         <div className="flex items-start justify-between gap-3"><h2 id="req-title" className="serif text-[22px]">{title} · <Word a={a} className="text-[22px]" /></h2><button onClick={onClose} className="grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#f0efe8]" aria-label={L(ctx, "Fechar", "Close")}><Icon name="x" size={17} /></button></div>
-        <p className="mt-1 text-[13.5px] text-[#747970]">{soon ? L(ctx, "Ainda em desenvolvimento. Avisamos quando puder ser ativado.", "Still in development. We'll let you know.") : L(ctx, "A equipe Forma entra em contato para combinar a implantação.", "The Forma team will contact you to plan the setup.")}</p>
-        <label className="mt-4 block text-[13px] text-[#747970]" htmlFor="req-msg">{L(ctx, "Conte o que você precisa (opcional)", "Tell us what you need (optional)")}</label>
-        <textarea id="req-msg" ref={ref} value={msg} onChange={(e) => setMsg(e.target.value.slice(0, 1000))} rows={3} className="mt-1.5 w-full rounded-xl border border-[#d6d8cc] bg-white px-3 py-2.5 text-[14px] outline-none focus:border-[#3b5a2a]" />
+        <p className="mt-1 text-[13.5px] text-[#6B6B66]">{soon ? L(ctx, "Ainda em desenvolvimento. Avisamos quando puder ser ativado.", "Still in development. We'll let you know.") : L(ctx, "A equipe Forma entra em contato para combinar a implantação.", "The Forma team will contact you to plan the setup.")}</p>
+        <label className="mt-4 block text-[13px] text-[#6B6B66]" htmlFor="req-msg">{L(ctx, "Conte o que você precisa (opcional)", "Tell us what you need (optional)")}</label>
+        <textarea id="req-msg" ref={ref} value={msg} onChange={(e) => setMsg(e.target.value.slice(0, 1000))} rows={3} className="mt-1.5 w-full rounded-xl border border-[#d6d8cc] bg-white px-3 py-2.5 text-[14px] outline-none focus:border-[#3F4CF2]" />
         <button onClick={send} disabled={busy} className={cx(btnPrimary, "mt-3 w-full")} data-testid="confirm-request">{busy ? L(ctx, "Enviando…", "Sending…") : title}</button>
-        <p className="mt-2 text-center text-[12px] text-[#747970]">{L(ctx, "Nada é ativado nem cobrado automaticamente.", "Nothing is activated or charged automatically.")}</p>
+        <p className="mt-2 text-center text-[12px] text-[#6B6B66]">{L(ctx, "Nada é ativado nem cobrado automaticamente.", "Nothing is activated or charged automatically.")}</p>
         {err && <p className="mt-2 text-[13px] text-[#a33a2c]" role="alert">{err}</p>}
       </div>
     </div>
@@ -520,38 +520,38 @@ export function Subscription({ ctx }: { ctx: PageCtx }) {
   return (
     <div data-testid="subscription">
       <h1 className="serif text-[32px] leading-tight sm:text-[40px]">{L(ctx, "Minha assinatura", "My subscription")}</h1>
-      <div className="flex flex-wrap items-end justify-between gap-3"><p className="mt-1 text-[14.5px] text-[#5f645c]">{L(ctx, "Cada agente é contratado separadamente. Nada muda sem o seu acordo.", "Each agent is contracted separately.")}</p><a href={link("explore")} className={btnLine}>{L(ctx, "Conhecer outras soluções", "Explore other solutions")}</a></div>
+      <div className="flex flex-wrap items-end justify-between gap-3"><p className="mt-1 text-[14.5px] text-[#5B5B57]">{L(ctx, "Cada agente é contratado separadamente. Nada muda sem o seu acordo.", "Each agent is contracted separately.")}</p><a href={link("explore")} className={btnLine}>{L(ctx, "Conhecer outras soluções", "Explore other solutions")}</a></div>
       {admin && <div className="mt-5 grid gap-4 sm:grid-cols-2">
-        <section className={cx(card, "p-5")} data-testid="sub-total"><p className="text-[12.5px] text-[#747970]">{L(ctx, "Mensalidade total contratada", "Total monthly fee")}</p><p className="tnum mt-1 text-[26px] font-medium">{total != null ? money(total, priced[0].currency, ctx.lang) : <span className="text-[15px] font-normal text-[#747970]">{L(ctx, "Conforme contrato", "As per contract")}</span>}</p></section>
-        <section className={cx(card, "p-5")}><p className="text-[12.5px] text-[#747970]">{L(ctx, "Próxima cobrança", "Next charge")}</p><p className="mt-1 text-[17px] font-medium">{next ? `${new Date(next.dueDate! + "T12:00:00Z").toLocaleDateString(ctx.lang)} · ${money(next.amount, next.currency, ctx.lang, 2)}` : <span className="text-[15px] font-normal text-[#747970]">{L(ctx, "Não informada", "Not set")}</span>}</p></section>
+        <section className={cx(card, "p-5")} data-testid="sub-total"><p className="text-[12.5px] text-[#6B6B66]">{L(ctx, "Mensalidade total contratada", "Total monthly fee")}</p><p className="tnum mt-1 text-[26px] font-medium">{total != null ? money(total, priced[0].currency, ctx.lang) : <span className="text-[15px] font-normal text-[#6B6B66]">{L(ctx, "Conforme contrato", "As per contract")}</span>}</p></section>
+        <section className={cx(card, "p-5")}><p className="text-[12.5px] text-[#6B6B66]">{L(ctx, "Próxima cobrança", "Next charge")}</p><p className="mt-1 text-[17px] font-medium">{next ? `${new Date(next.dueDate! + "T12:00:00Z").toLocaleDateString(ctx.lang)} · ${money(next.amount, next.currency, ctx.lang, 2)}` : <span className="text-[15px] font-normal text-[#6B6B66]">{L(ctx, "Não informada", "Not set")}</span>}</p></section>
       </div>}
       <section className={cx(card, "mt-5 overflow-hidden")}>
         <h2 className="serif px-5 pt-5 text-[20px]">{L(ctx, "Agentes contratados", "Contracted agents")}</h2>
-        {!ents.length ? <p className="p-5 text-[14px] text-[#747970]">{L(ctx, "Nenhum agente contratado.", "No contracted agents.")}</p> : (
+        {!ents.length ? <p className="p-5 text-[14px] text-[#6B6B66]">{L(ctx, "Nenhum agente contratado.", "No contracted agents.")}</p> : (
           <ul className="mt-2 divide-y divide-[#ecebe3]">{ents.map((e) => { const a = name(e.agentId); const lim = Object.entries(e.limits ?? {}); return (
             <li key={e.agentId} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
               {a && <Word a={a} className="min-w-[110px] text-[21px]" />}
-              <span className={cx("rounded-full px-2.5 py-0.5 text-[12px]", e.status === "active" ? "bg-[#e8eedb] text-[#2f4a22]" : "bg-[#f0efe8] text-[#747970]")}>{e.status === "active" ? L(ctx, "Ativo", "Active") : L(ctx, "Pausado", "Paused")}</span>
-              <span className="min-w-0 flex-1 text-[12.5px] text-[#4f544c]">
+              <span className={cx("rounded-full px-2.5 py-0.5 text-[12px]", e.status === "active" ? "bg-[#E6E8FF] text-[#2B35C2]" : "bg-[#f0efe8] text-[#6B6B66]")}>{e.status === "active" ? L(ctx, "Ativo", "Active") : L(ctx, "Pausado", "Paused")}</span>
+              <span className="min-w-0 flex-1 text-[12.5px] text-[#4A4A47]">
                 {e.includedCapabilities?.length ? <span className="block">{e.includedCapabilities.join(" · ")}</span> : a ? <span className="block">{agentCopy(a, ctx.lang).capabilities.slice(0, 3).join(" · ")}</span> : null}
                 {admin && lim.length > 0 && <span className="block">{L(ctx, "Uso incluído", "Included usage")}: {lim.map(([k, v]) => `${v} ${limitLabel(k)}`).join(" · ")}</span>}
                 {admin && e.extraCapabilities?.length ? <span className="block">{L(ctx, "Capacidades adicionais", "Extra capabilities")}: {e.extraCapabilities.map((x) => x.name).join(" · ")}</span> : null}
                 {admin && e.overage && Object.keys(e.overage).length > 0 && <span className="block">{L(ctx, "Uso adicional conforme contrato", "Overage per contract")}: {Object.entries(e.overage).map(([k, v]) => `${money(v, e.currency, ctx.lang, 2)} por ${limitLabel(k).replace("/mês", "")}`).join(" · ")}</span>}
               </span>
-              <span className="ml-auto text-right text-[14px]">{admin && e.termsVisible && e.monthlyFee ? <>{money(e.monthlyFee, e.currency, ctx.lang)}<span className="text-[12px] text-[#747970]">/{L(ctx, "mês", "mo")}</span></> : <span className="text-[13px] text-[#747970]">{admin ? L(ctx, "Conforme contrato", "As per contract") : L(ctx, "Visível para administradores", "Visible to administrators")}</span>}</span>
+              <span className="ml-auto text-right text-[14px]">{admin && e.termsVisible && e.monthlyFee ? <>{money(e.monthlyFee, e.currency, ctx.lang)}<span className="text-[12px] text-[#6B6B66]">/{L(ctx, "mês", "mo")}</span></> : <span className="text-[13px] text-[#6B6B66]">{admin ? L(ctx, "Conforme contrato", "As per contract") : L(ctx, "Visível para administradores", "Visible to administrators")}</span>}</span>
             </li>); })}</ul>)}
-        <p className="border-t border-[#ecebe3] px-5 py-3 text-[12.5px] text-[#747970]">{L(ctx, "Uso incluído, limites e renovação seguem o seu contrato. Mudanças são feitas com a equipe Forma, nunca automaticamente.", "Included usage, limits and renewal follow your contract. Changes are made with the Forma team, never automatically.")}</p>
+        <p className="border-t border-[#ecebe3] px-5 py-3 text-[12.5px] text-[#6B6B66]">{L(ctx, "Uso incluído, limites e renovação seguem o seu contrato. Mudanças são feitas com a equipe Forma, nunca automaticamente.", "Included usage, limits and renewal follow your contract. Changes are made with the Forma team, never automatically.")}</p>
       </section>
       <section className={cx(card, "mt-5 p-5")} data-testid="requests">
         <h2 className="serif text-[20px]">{L(ctx, "Solicitações", "Requests")}</h2>
-        {!reqs.length ? <p className="mt-2 text-[14px] text-[#747970]">{L(ctx, "Nenhuma solicitação.", "No requests.")}</p>
-          : <ul className="mt-3 grid gap-2">{reqs.map((r) => { const a = name(r.agentId); return <li key={r.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#f3f2ec] px-4 py-3">{a && <Word a={a} className="text-[19px]" />}<span className="text-[13px] text-[#747970]">{r.kind === "interest" ? L(ctx, "Interesse", "Interest") : L(ctx, "Ativação", "Activation")}{r.createdAt ? ` · ${new Date(r.createdAt).toLocaleDateString(ctx.lang)}` : ""}</span><span className="ml-auto rounded-full bg-white px-2.5 py-0.5 text-[12px]">{statusLabel(r.status)}</span></li>; })}</ul>}
+        {!reqs.length ? <p className="mt-2 text-[14px] text-[#6B6B66]">{L(ctx, "Nenhuma solicitação.", "No requests.")}</p>
+          : <ul className="mt-3 grid gap-2">{reqs.map((r) => { const a = name(r.agentId); return <li key={r.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#f3f2ec] px-4 py-3">{a && <Word a={a} className="text-[19px]" />}<span className="text-[13px] text-[#6B6B66]">{r.kind === "interest" ? L(ctx, "Interesse", "Interest") : L(ctx, "Ativação", "Activation")}{r.createdAt ? ` · ${new Date(r.createdAt).toLocaleDateString(ctx.lang)}` : ""}</span><span className="ml-auto rounded-full bg-white px-2.5 py-0.5 text-[12px]">{statusLabel(r.status)}</span></li>; })}</ul>}
         <a href={link("explore")} className={cx(btnLine, "mt-4")}>{L(ctx, "Explorar soluções", "Explore solutions")}</a>
       </section>
       {admin && <section className={cx(card, "mt-5 p-5")} data-testid="payments">
         <h2 className="serif text-[20px]">{L(ctx, "Histórico de pagamentos", "Payment history")}</h2>
-        {!history.length ? <p className="mt-2 text-[14px] text-[#747970]">{L(ctx, "Nenhum lançamento registrado aqui. Faturas e boletos seguem enviados pela equipe Forma.", "No records here yet.")}</p>
-          : <ul className="mt-3 divide-y divide-[#ecebe3]">{history.map((b) => <li key={b.id} className="flex flex-wrap items-center gap-3 py-2.5 text-[14px]"><span className="w-[92px] text-[12.5px] text-[#747970]">{new Date(b.paidAt ?? b.dueDate ?? b.createdAt).toLocaleDateString(ctx.lang)}</span><span className="min-w-0 flex-1">{b.description}</span><span className="tnum">{money(b.amount, b.currency, ctx.lang, 2)}</span><span className="rounded-full bg-[#f0efe8] px-2.5 py-0.5 text-[12px]">{billLabel(b.status)}</span></li>)}</ul>}
+        {!history.length ? <p className="mt-2 text-[14px] text-[#6B6B66]">{L(ctx, "Nenhum lançamento registrado aqui. Faturas e boletos seguem enviados pela equipe Forma.", "No records here yet.")}</p>
+          : <ul className="mt-3 divide-y divide-[#ecebe3]">{history.map((b) => <li key={b.id} className="flex flex-wrap items-center gap-3 py-2.5 text-[14px]"><span className="w-[92px] text-[12.5px] text-[#6B6B66]">{new Date(b.paidAt ?? b.dueDate ?? b.createdAt).toLocaleDateString(ctx.lang)}</span><span className="min-w-0 flex-1">{b.description}</span><span className="tnum">{money(b.amount, b.currency, ctx.lang, 2)}</span><span className="rounded-full bg-[#f0efe8] px-2.5 py-0.5 text-[12px]">{billLabel(b.status)}</span></li>)}</ul>}
       </section>}
     </div>
   );
@@ -567,7 +567,7 @@ export function More({ ctx }: { ctx: PageCtx }) {
   return (
     <div data-testid="more">
       <h1 className="serif text-[32px] leading-tight">{L(ctx, "Mais", "More")}</h1>
-      <ul className={cx(card, "mt-5 divide-y divide-[#ecebe3] overflow-hidden")}>{rows.map(([href, ic, label]) => <li key={label}><a href={href} className="flex min-h-[54px] items-center gap-3 px-4 text-[15px] hover:bg-[#f3f2ec]"><Icon name={ic} size={19} className="text-[#3b5a2a]" /><span className="flex-1">{label}</span><Icon name="chevronRight" size={16} className="text-[#747970]" /></a></li>)}</ul>
+      <ul className={cx(card, "mt-5 divide-y divide-[#ecebe3] overflow-hidden")}>{rows.map(([href, ic, label]) => <li key={label}><a href={href} className="flex min-h-[54px] items-center gap-3 px-4 text-[15px] hover:bg-[#f3f2ec]"><Icon name={ic} size={19} className="text-[#3F4CF2]" /><span className="flex-1">{label}</span><Icon name="chevronRight" size={16} className="text-[#6B6B66]" /></a></li>)}</ul>
     </div>
   );
 }

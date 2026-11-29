@@ -34,7 +34,7 @@ export function History({ c }: { c: AgentCtx }) {
         <a href={ciBase(c.ws)} className={btnDark}><Icon name="plus" size={18} /> {tx("Nova análise", "New analysis")}</a>
       </div>
       <p className="mt-2 text-[15.5px] text-ink/60">{tx("Cada análise guarda o resultado original, a perspectiva e as perguntas feitas.", "Each analysis keeps its original result, perspective and questions.")}</p>
-      <label className="relative mt-6 block max-w-md"><span className="sr-only">{tx("Buscar por contrato", "Search by contract")}</span><Icon name="search" size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/45" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Buscar por nome do contrato", "Search by contract name")} className="h-12 w-full rounded-xl border border-[#dedbd0] bg-white pl-10 pr-3 text-[16px] outline-none focus:border-[#6f8a52]" data-testid="history-search" /></label>
+      <label className="relative mt-6 block max-w-md"><span className="sr-only">{tx("Buscar por contrato", "Search by contract")}</span><Icon name="search" size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/45" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Buscar por nome do contrato", "Search by contract name")} className="h-12 w-full rounded-xl border border-[#dedbd0] bg-white pl-10 pr-3 text-[16px] outline-none focus:border-[#5A66F0]" data-testid="history-search" /></label>
       {err && <div className="mt-4"><Alert>{err}</Alert></div>}
       {rows === null ? <p className="mt-10 text-center text-ink/55" role="status">{tx("Carregando…", "Loading…")}</p>
         : !rows.length ? <div className="mt-8 rounded-[22px] border border-dashed border-[#d9d6cb] px-6 py-14 text-center"><p className="serif text-[22px]">{tx("Nenhuma análise ainda.", "No analyses yet.")}</p><p className="mt-1 text-[14.5px] text-ink/60">{tx("Compare duas versões de um contrato para começar.", "Compare two versions of a contract to start.")}</p><a href={ciBase(c.ws)} className={cx(btnDark, "mt-5")}>{tx("Nova análise", "New analysis")}</a></div>
@@ -65,7 +65,7 @@ function HistoryRow({ c, r, title }: { c: AgentCtx; r: Cmp; title: (id: string) 
       <td className="px-4 py-3.5 text-ink/70">{status(r)}</td>
       <td className="px-4 py-3.5 text-ink/70">{sideInfo(r.side).label}</td>
       <td className="px-4 py-3.5 tabular-nums">{relevant(r)}</td>
-      <td className="px-4 py-3.5 text-right"><a href={href} className="inline-flex h-10 items-center gap-1 rounded-lg px-3 font-medium text-[#2f4a22] hover:bg-[#eef1e6]">{tx("Abrir", "Open")} <Icon name="chevronRight" size={16} /></a></td>
+      <td className="px-4 py-3.5 text-right"><a href={href} className="inline-flex h-10 items-center gap-1 rounded-lg px-3 font-medium text-[#2B35C2] hover:bg-[#eef1e6]">{tx("Abrir", "Open")} <Icon name="chevronRight" size={16} /></a></td>
     </tr>
   );
 }
@@ -135,9 +135,9 @@ export function Contracts({ c }: { c: AgentCtx }) {
               return (
                 <li key={ds[0].id} className="rounded-[22px] border border-[#e4e1d6] bg-white p-5" data-testid="contract">
                   <div className="flex flex-wrap items-start gap-3">
-                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#eef0e6] text-[#3b5a2a]"><Icon name={ds.length > 1 ? "layers" : "file"} size={20} /></span>
+                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#ECEEFF] text-[#3F4CF2]"><Icon name={ds.length > 1 ? "layers" : "file"} size={20} /></span>
                     <div className="min-w-0 flex-1"><b className="serif block text-[19px] font-semibold">{ds[0].title}</b><small className="text-[13px] text-ink/55">{ds.length > 1 ? tx(`${ds.length} versões`, `${ds.length} versions`) : tx("1 versão", "1 version")} · {as.length} {tx(as.length === 1 ? "análise" : "análises", as.length === 1 ? "analysis" : "analyses")}</small></div>
-                    {as[0] && <a href={`${ciBase(c.ws)}/analise/${as[0].id}`} className="inline-flex h-10 items-center gap-1 rounded-lg px-3 text-[14px] font-medium text-[#2f4a22] hover:bg-[#eef1e6]">{tx("Última análise", "Latest analysis")} <Icon name="chevronRight" size={16} /></a>}
+                    {as[0] && <a href={`${ciBase(c.ws)}/analise/${as[0].id}`} className="inline-flex h-10 items-center gap-1 rounded-lg px-3 text-[14px] font-medium text-[#2B35C2] hover:bg-[#eef1e6]">{tx("Última análise", "Latest analysis")} <Icon name="chevronRight" size={16} /></a>}
                   </div>
                   <ol className="mt-4 space-y-2 border-t border-[#ebe8df] pt-3">
                     {ds.map((d, i) => (
@@ -146,7 +146,7 @@ export function Contracts({ c }: { c: AgentCtx }) {
                           <span className="rounded-md bg-[#f0efe8] px-1.5 py-0.5 text-[12px] text-ink/60">v{i + 1}</span>
                           <span className="min-w-0 flex-1 truncate font-medium">{d.title}</span>
                           <span className="text-[12.5px] text-ink/55">{docLabel(d)} · {kb(d.bytes)} · {new Date(d.created_at).toLocaleDateString()}</span>
-                          {d.extraction_status === "done" ? <button type="button" className="h-9 rounded-lg px-2.5 text-[13.5px] font-medium text-[#2f4a22] hover:bg-[#eef1e6]" onClick={() => setOpen(open === d.id ? null : d.id)}>{open === d.id ? tx("Fechar", "Close") : tx("Ver texto", "View text")}</button>
+                          {d.extraction_status === "done" ? <button type="button" className="h-9 rounded-lg px-2.5 text-[13.5px] font-medium text-[#2B35C2] hover:bg-[#eef1e6]" onClick={() => setOpen(open === d.id ? null : d.id)}>{open === d.id ? tx("Fechar", "Close") : tx("Ver texto", "View text")}</button>
                             : <><span className="rounded-full bg-[#f8ecd5] px-2 py-0.5 text-[12px] text-[#86600f]">{d.extraction_status === "error" ? tx("Erro na leitura", "Reading failed") : tx("Leitura incompleta", "Not fully read")}</span>{canWrite(c) && <button type="button" disabled={!!job} className="h-9 rounded-lg border border-[#d9d6cb] px-2.5 text-[13.5px] font-medium disabled:opacity-50" onClick={() => resume(d)}>{tx("Continuar leitura", "Resume reading")}</button>}</>}
                         </div>
                         {d.extraction_error && <p className="mt-1 text-[12.5px] text-[#9a3a26]">{d.extraction_error}</p>}

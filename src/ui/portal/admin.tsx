@@ -13,7 +13,7 @@ import { LogoField } from "./logo";
 import { FunnelView, type FunnelRow } from "./site-funnel";
 import { Api, loadSession, saveSession, signOut } from "../../real/supabase";
 
-const FOREST = "#1f2c1b";
+const FOREST = "#0E1014";
 const CUR: Currency[] = ["BRL", "USD", "EUR", "GBP"];
 const L: Lang = "en";
 const fmtMoney = (byCur: Record<string, number>, digits = 0) => Object.keys(byCur).length ? Object.entries(byCur).map(([c, v]) => money(v, c as Currency, L, digits)).join(" + ") : money(0, "BRL", L, digits);
@@ -43,9 +43,9 @@ export function Control({ sub, query }: { sub: string[]; query: URLSearchParams 
     : <Overview ctx={ctx} />;
   const active = section === "new" ? "workspaces" : section;
   return (
-    <div className="portal min-h-dvh bg-[#f8f6f0] text-[#1b1d1a]">
+    <div className="portal min-h-dvh bg-[#f8f6f0] text-[#0E1014]">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[256px] flex-col overflow-y-auto px-5 pb-6 pt-8 text-white lg:flex" style={{ background: FOREST }} aria-label="Forma Control">
-        <a href={link("")} className="block px-2"><span className="serif block text-[34px] leading-none tracking-[-0.03em]">forma<span className="text-[#a9bd86]">.</span></span><span className="mt-1.5 block text-[15px] text-white/75">Control</span></a>
+        <a href={link("")} className="block px-2"><span className="serif block text-[34px] leading-none tracking-[-0.03em]">forma<span className="text-[#C3C9FF]">.</span></span><span className="mt-1.5 block text-[15px] text-white/75">Control</span></a>
         <nav className="mt-10 flex flex-col gap-1">
           {NAV.map(([id, label, ic]) => (
             <a key={id} href={link(id)} aria-current={active === id ? "page" : undefined} className={cx("flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[14.5px] transition-colors", active === id ? "bg-white/12 text-white" : "text-white/72 hover:bg-white/6 hover:text-white")}>
@@ -59,7 +59,7 @@ export function Control({ sub, query }: { sub: string[]; query: URLSearchParams 
       </aside>
       <div className="min-w-0 lg:pl-[256px]">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 px-4 text-white lg:hidden" style={{ background: FOREST }}>
-          <span className="serif text-[24px]">forma<span className="text-[#a9bd86]">.</span></span><span className="text-[13px] text-white/70">Control</span>
+          <span className="serif text-[24px]">forma<span className="text-[#C3C9FF]">.</span></span><span className="text-[13px] text-white/70">Control</span>
           <select className="ml-auto h-9 rounded-lg bg-white/10 px-2 text-[13px]" value={active} onChange={(e) => (location.hash = link(e.target.value))} aria-label="Section">{NAV.map(([id, label]) => <option key={id} value={id} className="text-ink">{label}</option>)}</select>
         </header>
         <main className="mx-auto max-w-[1240px] px-4 pb-28 pt-8 [overflow-wrap:break-word] [&_.grid>*]:min-w-0 sm:px-8 lg:px-10" key={`${section}-${id}-${tab}`}><div className="anim-rise">{page}</div></main>
@@ -78,7 +78,7 @@ function Unauthorized() {
         <p className="serif mt-5 text-[32px] leading-tight">Forma Control is for the Forma team.</p>
         <p className="mt-3 text-[15px] text-ink/60">Your account doesn't have access. If you're a customer, your workspace is here:</p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
-          <a href="#/workspace" className="inline-block rounded-full bg-[#24331f] px-5 py-2.5 text-[14px] text-white">Open my workspace</a>
+          <a href="#/workspace" className="inline-block rounded-full bg-[#1B1E25] px-5 py-2.5 text-[14px] text-white">Open my workspace</a>
           <button data-testid="switch-account" onClick={async () => { const s = loadSession(); if (s) await signOut(s); location.reload(); }} className="rounded-full border border-[#d9d6cb] px-5 py-2.5 text-[14px]">Sign in with another e-mail</button>
         </div></div>
     </div>
@@ -95,16 +95,16 @@ function Head({ eyebrow, title, sub, action }: { eyebrow?: string; title: string
   );
 }
 const Btn = ({ children, onClick, kind = "dark", type = "button", disabled, className, ...rest }: { children: ReactNode; onClick?: () => void; kind?: "dark" | "line" | "ghost" | "bad"; type?: "button" | "submit"; disabled?: boolean; className?: string; "data-testid"?: string }) => (
-  <button type={type} onClick={onClick} disabled={disabled} {...rest} className={cx("inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[14px] font-medium transition-colors disabled:opacity-40", kind === "dark" ? "bg-[#1f2c1b] text-white hover:bg-[#2b3b25]" : kind === "line" ? "border border-[#d9d6cb] bg-white hover:border-[#3b5a2a]" : kind === "bad" ? "text-[#a33a2c] hover:bg-[#f6e4e0]" : "text-ink/70 hover:bg-[#f0efe8]", className)}>{children}</button>
+  <button type={type} onClick={onClick} disabled={disabled} {...rest} className={cx("inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[14px] font-medium transition-colors disabled:opacity-40", kind === "dark" ? "bg-[#0E1014] text-white hover:bg-[#2b3b25]" : kind === "line" ? "border border-[#d9d6cb] bg-white hover:border-[#3F4CF2]" : kind === "bad" ? "text-[#a33a2c] hover:bg-[#f6e4e0]" : "text-ink/70 hover:bg-[#f0efe8]", className)}>{children}</button>
 );
 const Pill = ({ children, tone = "neutral" }: { children: ReactNode; tone?: "good" | "warn" | "bad" | "neutral" }) => (
-  <span className={cx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12.5px]", tone === "good" ? "bg-[#e8eedb] text-[#2f4a22]" : tone === "warn" ? "bg-[#f6eedc] text-[#7a5a17]" : tone === "bad" ? "bg-[#f6e4e0] text-[#a33a2c]" : "border border-[#dedbd0] text-ink/65")}>
+  <span className={cx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12.5px]", tone === "good" ? "bg-[#E6E8FF] text-[#2B35C2]" : tone === "warn" ? "bg-[#f6eedc] text-[#7a5a17]" : tone === "bad" ? "bg-[#f6e4e0] text-[#a33a2c]" : "border border-[#dedbd0] text-ink/65")}>
     {tone === "good" && <span className="h-1.5 w-1.5 rounded-full bg-[#5f9a3a]" />}{children}
   </span>
 );
 const statusTone = (s: string) => (s === "active" || s === "paid" ? "good" : s === "paused" || s === "invoiced" || s === "scheduled" ? "warn" : s === "suspended" || s === "overdue" ? "bad" : "neutral") as "good" | "warn" | "bad" | "neutral";
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
-const inputCls = "h-11 w-full rounded-xl border border-[#dedbd0] bg-white px-3.5 text-[14px] outline-none focus:border-[#3b5a2a]";
+const inputCls = "h-11 w-full rounded-xl border border-[#dedbd0] bg-white px-3.5 text-[14px] outline-none focus:border-[#3F4CF2]";
 function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return <label className="block"><span className="mb-1.5 block text-[13px] text-ink/65">{label}</span>{children}{hint && <span className="mt-1 block text-[12px] text-ink/45">{hint}</span>}</label>;
 }
@@ -114,7 +114,7 @@ function AgentChips({ ctx, orgId }: { ctx: AdminCtx; orgId: string }) {
   const shown = ents.slice(0, 3);
   return (
     <span className="flex items-center gap-1.5">
-      {shown.map((e) => { const a = ctx.snap.catalog.find((c) => c.id === e.agentId); return <span key={e.agentId} title={`${a?.name} · ${e.status}`} className={cx("grid h-8 w-8 place-items-center rounded-lg", e.status === "active" ? "bg-[#eef0e6] text-[#3b5a2a]" : "bg-[#f0efe8] text-ink/40")}><Icon name={(a?.icon ?? "sparkle") as IconName} size={16} /></span>; })}
+      {shown.map((e) => { const a = ctx.snap.catalog.find((c) => c.id === e.agentId); return <span key={e.agentId} title={`${a?.name} · ${e.status}`} className={cx("grid h-8 w-8 place-items-center rounded-lg", e.status === "active" ? "bg-[#ECEEFF] text-[#3F4CF2]" : "bg-[#f0efe8] text-ink/40")}><Icon name={(a?.icon ?? "sparkle") as IconName} size={16} /></span>; })}
       {ents.length > 3 && <span className="text-[13px] text-ink/55">+{ents.length - 3}</span>}
       {!ents.length && <span className="text-[13px] text-ink/40">—</span>}
     </span>
@@ -145,19 +145,19 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
     <div className="flex items-center gap-4 rounded-2xl border border-[#e4e1d6] bg-[#fcfbf7] px-5 py-4" data-testid={testid}>
       <span className="grid h-11 w-11 shrink-0 place-items-center text-ink/60"><Icon name={ic} size={24} /></span>
       <span className="min-w-0 flex-1"><span className="tnum block truncate text-[24px] font-semibold tracking-[-0.02em]">{value}</span><span className="block text-[13.5px] text-ink/60">{label}</span></span>
-      {note && <span className="shrink-0 self-start rounded-full bg-[#e8eedb] px-2 py-0.5 text-[11.5px] text-[#2f4a22]">{note}</span>}
+      {note && <span className="shrink-0 self-start rounded-full bg-[#E6E8FF] px-2 py-0.5 text-[11.5px] text-[#2B35C2]">{note}</span>}
     </div>
   );
   return (
     <>
       <div className="relative">
-        <Wave className="absolute -top-6 right-40 hidden h-[130px] w-[420px] text-[#8aa070] opacity-60 xl:block" />
+        <Wave className="absolute -top-6 right-40 hidden h-[130px] w-[420px] text-[#8F98FF] opacity-60 xl:block" />
         <Head eyebrow="Admin Portal" title="Manage your customers and agents." sub="Activate agents, control plans and monitor usage across all workspaces."
-          action={<a href={link("new")} className="relative inline-flex items-center gap-2 rounded-xl bg-[#1f2c1b] px-4 py-3 text-[14px] font-medium text-white" data-testid="add-workspace"><Icon name="plus" size={17} /> Add workspace</a>} />
+          action={<a href={link("new")} className="relative inline-flex items-center gap-2 rounded-xl bg-[#0E1014] px-4 py-3 text-[14px] font-medium text-white" data-testid="add-workspace"><Icon name="plus" size={17} /> Add workspace</a>} />
       </div>
       <div className="mt-6 flex justify-end">
         <div className="inline-flex rounded-xl border border-[#e4e1d6] bg-white p-1" role="group" aria-label="Date range">
-          {[30, 90, 365].map((d) => <button key={d} onClick={() => setRange(d)} aria-pressed={range === d} className={cx("rounded-lg px-3 py-1.5 text-[13px]", range === d ? "bg-[#e8eedb] font-medium text-[#2f4a22]" : "text-ink/60")}>{d === 365 ? "12 months" : `${d} days`}</button>)}
+          {[30, 90, 365].map((d) => <button key={d} onClick={() => setRange(d)} aria-pressed={range === d} className={cx("rounded-lg px-3 py-1.5 text-[13px]", range === d ? "bg-[#E6E8FF] font-medium text-[#2B35C2]" : "text-ink/60")}>{d === 365 ? "12 months" : `${d} days`}</button>)}
         </div>
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="admin-metrics">
@@ -186,7 +186,7 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
       )}
 
       <div className="mt-6 inline-flex gap-1 rounded-xl bg-[#f0efe8] p-1" role="tablist">
-        {(["workspaces", "agents", "usage", "billing", "sales funnel"] as const).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)} className={cx("rounded-lg px-4 py-2 text-[14px]", tab === x ? "bg-[#e3ead3] font-medium text-[#2f4a22]" : "text-ink/65")}>{cap(x)}</button>)}
+        {(["workspaces", "agents", "usage", "billing", "sales funnel"] as const).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)} className={cx("rounded-lg px-4 py-2 text-[14px]", tab === x ? "bg-[#E1E4FF] font-medium text-[#2B35C2]" : "text-ink/65")}>{cap(x)}</button>)}
       </div>
       <Card className="mt-3 overflow-x-auto">
         {tab === "sales funnel" ? <SiteAssistantFunnel days={range} /> : tab === "workspaces" ? <WorkspaceTable ctx={ctx} orgs={orgs} /> : tab === "agents" ? <AgentTable ctx={ctx} /> : tab === "usage" ? <UsageTable ctx={ctx} days={range} /> : <BillingTable ctx={ctx} records={snap.billing.slice(0, 12)} />}
@@ -216,7 +216,7 @@ function Prospects() {
     <>
       <Head eyebrow="Pipeline" title="Prospects" sub="Sign-ups and contact messages from agentsbyforma.com. Nothing here is a customer until a workspace is created." />
       <div className="mt-6 flex flex-wrap gap-1 rounded-xl bg-[#f0efe8] p-1" role="tablist" data-testid="prospect-filter">
-        {["open", ...P_STATUS, "all"].map((x) => <button key={x} role="tab" aria-selected={filter === x} onClick={() => setFilter(x)} className={cx("rounded-lg px-3.5 py-2 text-[13.5px]", filter === x ? "bg-[#e3ead3] font-medium text-[#2f4a22]" : "text-ink/65")}>{cap(x)}{P_STATUS.includes(x as typeof P_STATUS[number]) && rows ? ` · ${count(x)}` : ""}</button>)}
+        {["open", ...P_STATUS, "all"].map((x) => <button key={x} role="tab" aria-selected={filter === x} onClick={() => setFilter(x)} className={cx("rounded-lg px-3.5 py-2 text-[13.5px]", filter === x ? "bg-[#E1E4FF] font-medium text-[#2B35C2]" : "text-ink/65")}>{cap(x)}{P_STATUS.includes(x as typeof P_STATUS[number]) && rows ? ` · ${count(x)}` : ""}</button>)}
       </div>
       <Card className="mt-3 overflow-x-auto">
         {err ? <p className="p-5 text-[14px] text-ink/60">{err}</p> : !rows ? <p className="p-5 text-[14px] text-ink/55">Loading…</p> : !shown.length ? <p className="p-5 text-[14px] text-ink/55" data-testid="prospects-empty">No prospects here yet.</p> : (
@@ -289,7 +289,7 @@ function WorkspaceTable({ ctx, orgs }: { ctx: AdminCtx; orgs: Org[] }) {
       <tbody>
         {orgs.map((o) => { const c = costs(snap, { orgId: o.id }); return (
           <tr key={o.id} className="border-b border-[#ecebe3] last:border-0 hover:bg-[#f6f5ef]">
-            <td className="px-5 py-3"><a href={link(`workspaces/${o.id}`)} className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-full bg-[#eef0e6] text-[13px] font-semibold text-[#2f4a22]">{initials(o.name)}</span><span className="font-medium">{o.name}</span></a></td>
+            <td className="px-5 py-3"><a href={link(`workspaces/${o.id}`)} className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-full bg-[#ECEEFF] text-[13px] font-semibold text-[#2B35C2]">{initials(o.name)}</span><span className="font-medium">{o.name}</span></a></td>
             <td className="px-3"><Pill>{o.planName ?? "Custom"}</Pill></td>
             <td className="px-3"><AgentChips ctx={ctx} orgId={o.id} /></td>
             <td className="tnum px-3">{fmtMoney(mrrByCurrency(snap, [o.id]))}</td>
@@ -308,7 +308,7 @@ function AgentTable({ ctx }: { ctx: AdminCtx }) {
   return (
     <table className="w-full min-w-[640px] text-[14px]">
       <thead><tr className="border-b border-[#ecebe3] text-left text-[13px] text-ink/55"><th className="px-5 py-3.5 font-normal">Agent</th><th className="px-3 font-normal">Availability</th><th className="px-3 font-normal">Health</th><th className="px-3 font-normal">Workspaces</th><th className="px-3 font-normal">Version</th></tr></thead>
-      <tbody>{snap.catalog.map((a) => <tr key={a.id} className="border-b border-[#ecebe3] last:border-0"><td className="px-5 py-3"><span className="flex items-center gap-3"><Icon name={a.icon as IconName} size={17} className="text-[#3b5a2a]" />{a.name}</span></td><td className="px-3"><Pill tone={a.availability === "coming_soon" ? "neutral" : "good"}>{cap(a.availability)}</Pill></td><td className="px-3 text-ink/65">{cap(a.health)}</td><td className="tnum px-3">{Object.values(snap.entitlements).filter((es) => es.some((e) => e.agentId === a.id && e.status === "active")).length}</td><td className="px-3 text-ink/55">{a.version}</td></tr>)}</tbody>
+      <tbody>{snap.catalog.map((a) => <tr key={a.id} className="border-b border-[#ecebe3] last:border-0"><td className="px-5 py-3"><span className="flex items-center gap-3"><Icon name={a.icon as IconName} size={17} className="text-[#3F4CF2]" />{a.name}</span></td><td className="px-3"><Pill tone={a.availability === "coming_soon" ? "neutral" : "good"}>{cap(a.availability)}</Pill></td><td className="px-3 text-ink/65">{cap(a.health)}</td><td className="tnum px-3">{Object.values(snap.entitlements).filter((es) => es.some((e) => e.agentId === a.id && e.status === "active")).length}</td><td className="px-3 text-ink/55">{a.version}</td></tr>)}</tbody>
     </table>
   );
 }
@@ -358,7 +358,7 @@ function Workspaces({ ctx }: { ctx: AdminCtx }) {
   const orgs = snap.orgs.filter((o) => (!q || o.name.toLowerCase().includes(q.toLowerCase())) && (!st || (st === "attention" ? needsAttention(snap, o) : o.status === st)) && (!agent || activeAgents(snap, o.id).some((e) => e.agentId === agent)));
   return (
     <>
-      <Head title="Workspaces" sub={`${snap.orgs.length} customer workspaces`} action={<a href={link("new")} className="inline-flex items-center gap-2 rounded-xl bg-[#1f2c1b] px-4 py-3 text-[14px] font-medium text-white"><Icon name="plus" size={17} /> Add workspace</a>} />
+      <Head title="Workspaces" sub={`${snap.orgs.length} customer workspaces`} action={<a href={link("new")} className="inline-flex items-center gap-2 rounded-xl bg-[#0E1014] px-4 py-3 text-[14px] font-medium text-white"><Icon name="plus" size={17} /> Add workspace</a>} />
       <div className="mt-6 flex flex-wrap gap-2">
         <input className={inputCls + " max-w-xs"} placeholder="Search workspaces" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search workspaces" />
         <select className={inputCls + " w-auto"} value={st} onChange={(e) => setSt(e.target.value)} aria-label="Status"><option value="">All statuses</option><option value="active">Active</option><option value="paused">Paused</option><option value="suspended">Suspended</option><option value="attention">Needs attention</option></select>
@@ -386,7 +386,7 @@ function AddWorkspace({ ctx }: { ctx: AdminCtx }) {
       <a href={link("workspaces")} className="inline-flex items-center gap-1.5 text-[13.5px] text-ink/60 hover:text-ink"><Icon name="arrowLeft" size={15} /> Workspaces</a>
       <Head title="Add workspace" sub="Onboard a customer: no new deployment needed. Their workspace is generated from these settings." />
       <ol className="mt-6 flex flex-wrap gap-x-4 gap-y-2 text-[13px]" aria-label="Steps">
-        {STEPS.map((s, i) => <li key={s}><button onClick={() => i <= step && setStep(i)} className={cx("flex items-center gap-2", i === step ? "font-medium" : i < step ? "text-[#3b5a2a]" : "text-ink/40")}><span className={cx("grid h-6 w-6 place-items-center rounded-full border text-[11.5px]", i === step ? "border-[#1f2c1b] bg-[#1f2c1b] text-white" : i < step ? "border-[#b7c99a] bg-[#e8eedb]" : "border-[#dedbd0]")}>{i < step ? "✓" : i + 1}</span>{s}</button></li>)}
+        {STEPS.map((s, i) => <li key={s}><button onClick={() => i <= step && setStep(i)} className={cx("flex items-center gap-2", i === step ? "font-medium" : i < step ? "text-[#3F4CF2]" : "text-ink/40")}><span className={cx("grid h-6 w-6 place-items-center rounded-full border text-[11.5px]", i === step ? "border-[#0E1014] bg-[#0E1014] text-white" : i < step ? "border-[#b7c99a] bg-[#E6E8FF]" : "border-[#dedbd0]")}>{i < step ? "✓" : i + 1}</span>{s}</button></li>)}
       </ol>
       <Card className="mt-5 p-6 sm:p-8" >
         <div data-testid={`step-${step}`}>
@@ -404,7 +404,7 @@ function AddWorkspace({ ctx }: { ctx: AdminCtx }) {
           {step === 2 && <div className="max-w-md"><Field label="Customer administrator e-mail" hint="They get a secure invitation and become the workspace owner on first sign-in."><input type="email" className={inputCls} value={w.adminEmail} onChange={(e) => set("adminEmail", e.target.value)} data-testid="ws-email" /></Field></div>}
           {step === 3 && <div className="grid gap-3 sm:grid-cols-2" data-testid="agent-picker">
             {snap.catalog.map((a) => { const on = w.agents.some((x) => x.agentId === a.id); const disabled = a.availability === "coming_soon"; return (
-              <label key={a.id} className={cx("flex cursor-pointer items-start gap-3 rounded-2xl border p-4", on ? "border-[#3b5a2a] bg-[#eef3e4]" : "border-[#e4e1d6] bg-white", disabled && "cursor-not-allowed opacity-50")}>
+              <label key={a.id} className={cx("flex cursor-pointer items-start gap-3 rounded-2xl border p-4", on ? "border-[#3F4CF2] bg-[#eef3e4]" : "border-[#e4e1d6] bg-white", disabled && "cursor-not-allowed opacity-50")}>
                 <input type="checkbox" className="mt-1" checked={on} disabled={disabled} onChange={() => toggleAgent(a)} data-testid={`pick-${a.id}`} />
                 <span><AgentWord name={a.name} className="text-[22px]" /><span className="block text-[13px] text-ink/60">{a.tagline}</span><span className="mt-1 block text-[12px] text-ink/45">{disabled ? "Coming soon — cannot be activated yet" : cap(a.availability)}</span></span>
               </label>); })}
@@ -454,15 +454,15 @@ function WorkspaceDetail({ ctx, id, tab }: { ctx: AdminCtx; id: string; tab: str
       <a href={link("workspaces")} className="inline-flex items-center gap-1.5 text-[13.5px] text-ink/60 hover:text-ink"><Icon name="arrowLeft" size={15} /> Workspaces</a>
       <div className="mt-3 flex flex-wrap items-center gap-4">
         {org.logo ? <span className="grid h-14 min-w-14 place-items-center rounded-2xl border border-[#e4e1d6] bg-white px-2"><img src={org.logo} alt="" className="max-h-9 max-w-[140px] object-contain" /></span>
-          : <span className="grid h-14 w-14 place-items-center rounded-2xl bg-[#eef0e6] text-[18px] font-semibold text-[#2f4a22]">{initials(org.name)}</span>}
+          : <span className="grid h-14 w-14 place-items-center rounded-2xl bg-[#ECEEFF] text-[18px] font-semibold text-[#2B35C2]">{initials(org.name)}</span>}
         <div className="min-w-[200px] flex-1"><h1 className="serif text-[30px] leading-tight sm:text-[34px]" data-testid="ws-title">{org.name}</h1><p className="text-[14px] text-ink/60">{org.planName ?? "Custom"} · {org.industry ?? "—"} · {org.language} · {org.currency} · created {fmtDate(org.createdAt)}</p></div>
         <Pill tone={statusTone(org.status)}>{cap(org.status)}</Pill>
         {demo && <a href={`#/workspace?demo=1&org=${org.id}`} className="rounded-xl border border-[#d9d6cb] bg-white px-4 py-2.5 text-[14px]" data-testid="view-as-customer">View as customer</a>}
         {org.status === "active" ? <Btn kind="bad" onClick={() => run(() => actions.setWorkspaceStatus(org.id, "suspended"), "Workspace suspended")}>Suspend</Btn> : <Btn kind="line" onClick={() => run(() => actions.setWorkspaceStatus(org.id, "active"), "Workspace reactivated")}>Reactivate</Btn>}
       </div>
-      {(err || ok) && <p className={cx("mt-3 text-[13.5px]", err ? "text-[#a33a2c]" : "text-[#2f4a22]")} role="status">{err || ok}</p>}
+      {(err || ok) && <p className={cx("mt-3 text-[13.5px]", err ? "text-[#a33a2c]" : "text-[#2B35C2]")} role="status">{err || ok}</p>}
       <nav className="mt-6 flex gap-1 overflow-x-auto border-b border-[#e4e1d6]" aria-label="Workspace sections">
-        {TABS.map(([k, l]) => <a key={k} href={link(`workspaces/${org.id}/${k}`)} aria-current={tab === k ? "page" : undefined} className={cx("shrink-0 border-b-2 px-3 py-2.5 text-[14px]", tab === k ? "border-[#1f2c1b] font-medium" : "border-transparent text-ink/60 hover:text-ink")}>{l}</a>)}
+        {TABS.map(([k, l]) => <a key={k} href={link(`workspaces/${org.id}/${k}`)} aria-current={tab === k ? "page" : undefined} className={cx("shrink-0 border-b-2 px-3 py-2.5 text-[14px]", tab === k ? "border-[#0E1014] font-medium" : "border-transparent text-ink/60 hover:text-ink")}>{l}</a>)}
       </nav>
       <div className="mt-6">
         {tab === "users" ? <UsersTab ctx={ctx} org={org} />
@@ -528,7 +528,7 @@ function UsersTab({ ctx, org }: { ctx: AdminCtx; org: Org }) {
         <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_170px]"><input type="email" className={inputCls} placeholder="email@company.com" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="E-mail" />
           <select className={inputCls} value={role} onChange={(e) => setRole(e.target.value as typeof role)} aria-label="Role"><option value="owner">Customer owner</option><option value="admin">Customer administrator</option><option value="operator">Customer member (edit)</option><option value="viewer">Customer member (view)</option></select></div>
         <Btn className="mt-3" disabled={busy || !/\S+@\S+\.\S+/.test(email)} onClick={() => run(async () => { await actions.invite(org.id, email, role); setEmail(""); }, "Invitation sent")}>Send invitation</Btn>
-        {(err || ok) && <p className={cx("mt-3 text-[13.5px]", err ? "text-[#a33a2c]" : "text-[#2f4a22]")}>{err || ok}</p>}
+        {(err || ok) && <p className={cx("mt-3 text-[13.5px]", err ? "text-[#a33a2c]" : "text-[#2B35C2]")}>{err || ok}</p>}
         <p className="mt-4 text-[12.5px] text-ink/50">Roles: owner/administrator manage people and request agents; members use the active agents. Forma roles (super admin, operator) are set in Settings.</p>
       </Card>
     </div>
@@ -550,7 +550,7 @@ function AgentsTab({ ctx, org, busy, run }: { ctx: AdminCtx; org: Org; busy: boo
         const set = (status: EntStatus | null, label: string) => run(() => actions.setAgent(org.id, a.id, status, status === "active" ? p : undefined), label);
         return (
           <Card key={a.id} className="flex flex-wrap items-center gap-4 p-5" >
-            <span className="grid h-11 w-11 place-items-center rounded-2xl bg-[#eef0e6] text-[#3b5a2a]"><Icon name={a.icon as IconName} size={20} /></span>
+            <span className="grid h-11 w-11 place-items-center rounded-2xl bg-[#ECEEFF] text-[#3F4CF2]"><Icon name={a.icon as IconName} size={20} /></span>
             <span className="min-w-0 flex-1 basis-[180px]"><AgentWord name={a.name} className="text-[22px]" /><span className="block text-[12.5px] text-ink/55">{cap(a.availability)} · {cap(a.health)}{e && ` · since ${fmtDate(e.activatedAt)}`}</span></span>
             {e ? <Pill tone={statusTone(e.status)}>{cap(e.status)}</Pill> : <Pill>Not subscribed</Pill>}
             <span className="flex flex-wrap items-center gap-2">
@@ -592,7 +592,7 @@ function UsageTab({ ctx, org }: { ctx: AdminCtx; org: Org }) {
           <select className={inputCls} value={String(u.measured)} onChange={(e) => setU({ ...u, measured: e.target.value === "true" })} aria-label="Type"><option value="true">Measured</option><option value="false">Estimated / allocated</option></select>
           <Btn disabled={busy || u.cost <= 0} onClick={() => run(() => actions.addUsage(org.id, { ...u, at: new Date().toISOString() }), "Cost recorded")}>Add</Btn>
         </div>
-        {(err || ok) && <p className={cx("mt-3 text-[13.5px]", err ? "text-[#a33a2c]" : "text-[#2f4a22]")}>{err || ok}</p>}
+        {(err || ok) && <p className={cx("mt-3 text-[13.5px]", err ? "text-[#a33a2c]" : "text-[#2B35C2]")}>{err || ok}</p>}
       </Card>
     </div>
   );
@@ -615,7 +615,7 @@ function BillingTab({ ctx, org }: { ctx: AdminCtx; org: Org }) {
           <select className={inputCls} value={b.status} onChange={(e) => setB({ ...b, status: e.target.value as BillingRecord["status"] })} aria-label="Status">{["scheduled", "invoiced", "paid", "overdue", "void"].map((k) => <option key={k} value={k}>{cap(k)}</option>)}</select>
         </div>
         <Btn className="mt-3" disabled={busy || !b.description || b.amount <= 0} onClick={() => run(async () => { await actions.addBilling(org.id, { ...b, paidAt: b.status === "paid" ? new Date().toISOString() : undefined }); setB({ ...b, description: "", amount: 0 }); }, "Billing record added")}>Add record</Btn>
-        {(err || ok) && <p className={cx("mt-3 text-[13.5px]", err ? "text-[#a33a2c]" : "text-[#2f4a22]")}>{err || ok}</p>}
+        {(err || ok) && <p className={cx("mt-3 text-[13.5px]", err ? "text-[#a33a2c]" : "text-[#2B35C2]")}>{err || ok}</p>}
       </Card>
     </div>
   );
@@ -644,7 +644,7 @@ function ActivityList({ ctx, orgId, limit = 200, bare }: { ctx: AdminCtx; orgId?
       {!rows.length && <li className="py-6 text-center text-ink/55">No activity.</li>}</ul>
   );
   if (bare) return list;
-  return <Card className="p-5"><div className="mb-3 flex flex-wrap gap-1">{["", "workspace.", "agent.", "member.", "billing.", "usage.", "integration."].map((p) => <button key={p} onClick={() => setF(p)} aria-pressed={f === p} className={cx("rounded-full px-3 py-1 text-[12.5px]", f === p ? "bg-[#1f2c1b] text-white" : "bg-[#f0efe8]")}>{p ? cap(p.slice(0, -1)) : "All"}</button>)}</div>{list}</Card>;
+  return <Card className="p-5"><div className="mb-3 flex flex-wrap gap-1">{["", "workspace.", "agent.", "member.", "billing.", "usage.", "integration."].map((p) => <button key={p} onClick={() => setF(p)} aria-pressed={f === p} className={cx("rounded-full px-3 py-1 text-[12.5px]", f === p ? "bg-[#0E1014] text-white" : "bg-[#f0efe8]")}>{p ? cap(p.slice(0, -1)) : "All"}</button>)}</div>{list}</Card>;
 }
 
 // ───────────── global pages ─────────────
@@ -661,9 +661,9 @@ function Agents({ ctx }: { ctx: AdminCtx }) {
       <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {snap.catalog.map((a) => { const assigned = Object.entries(snap.entitlements).filter(([, es]) => es.some((e) => e.agentId === a.id && e.status === "active")).length; return (
           <Card key={a.id} className="flex flex-col p-5">
-            <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#e8eedb] text-[#3b5a2a]"><Icon name={a.icon as IconName} size={19} /></span><AgentWord name={a.name} className="text-[26px]" /><span className="ml-auto text-[12px] text-ink/45">v{a.version}</span></div>
+            <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#E6E8FF] text-[#3F4CF2]"><Icon name={a.icon as IconName} size={19} /></span><AgentWord name={a.name} className="text-[26px]" /><span className="ml-auto text-[12px] text-ink/45">v{a.version}</span></div>
             <p className="mt-2 text-[14px] text-ink/65">{a.tagline}</p>
-            <dl className="mt-4 grid grid-cols-3 gap-2 text-[12.5px]"><div><dt className="text-ink/50">Availability</dt><dd>{cap(a.availability)}</dd></div><div><dt className="text-ink/50">Health</dt><dd className={a.health === "operational" ? "text-[#2f4a22]" : a.health === "degraded" ? "text-[#7a5a17]" : "text-ink/60"}>{cap(a.health)}</dd></div><div><dt className="text-ink/50">Workspaces</dt><dd>{assigned}</dd></div></dl>
+            <dl className="mt-4 grid grid-cols-3 gap-2 text-[12.5px]"><div><dt className="text-ink/50">Availability</dt><dd>{cap(a.availability)}</dd></div><div><dt className="text-ink/50">Health</dt><dd className={a.health === "operational" ? "text-[#2B35C2]" : a.health === "degraded" ? "text-[#7a5a17]" : "text-ink/60"}>{cap(a.health)}</dd></div><div><dt className="text-ink/50">Workspaces</dt><dd>{assigned}</dd></div></dl>
             <p className="mt-3 text-[12.5px] text-ink/50">Needs: {a.requiredIntegrations.join(", ") || "—"}</p>
             {superAdmin && <Btn kind="line" className="mt-4 self-start" onClick={() => setEdit(a)}>Edit</Btn>}
           </Card>); })}
@@ -689,7 +689,7 @@ function Agents({ ctx }: { ctx: AdminCtx }) {
           </div>
         </div>
       )}
-      {ok && <p className="mt-4 text-[13.5px] text-[#2f4a22]" role="status">{ok}</p>}
+      {ok && <p className="mt-4 text-[13.5px] text-[#2B35C2]" role="status">{ok}</p>}
     </>
   );
 }
@@ -705,7 +705,7 @@ function Billing({ ctx }: { ctx: AdminCtx }) {
       <div className="mt-6 grid gap-3 sm:grid-cols-3">
         {[["Total MRR", fmtMoney(mrrByCurrency(snap))], ["Open invoices", fmtMoney(sum("invoiced"))], ["Overdue", fmtMoney(sum("overdue"))]].map(([k, v]) => <Card key={k} className="p-5"><p className="text-[13px] text-ink/55">{k}</p><p className="tnum mt-1 text-[24px] font-semibold">{v}</p></Card>)}
       </div>
-      <div className="mt-5 flex gap-1">{["", "scheduled", "invoiced", "paid", "overdue"].map((s) => <button key={s} onClick={() => setSt(s)} aria-pressed={st === s} className={cx("rounded-full px-3 py-1.5 text-[13px]", st === s ? "bg-[#1f2c1b] text-white" : "bg-[#f0efe8]")}>{s ? cap(s) : "All"}</button>)}</div>
+      <div className="mt-5 flex gap-1">{["", "scheduled", "invoiced", "paid", "overdue"].map((s) => <button key={s} onClick={() => setSt(s)} aria-pressed={st === s} className={cx("rounded-full px-3 py-1.5 text-[13px]", st === s ? "bg-[#0E1014] text-white" : "bg-[#f0efe8]")}>{s ? cap(s) : "All"}</button>)}</div>
       <Card className="mt-3 overflow-x-auto"><BillingTable ctx={ctx} records={records} /></Card>
       <p className="mt-3 text-[12.5px] text-ink/50">Add records from a workspace's Billing tab. Customer-paid API costs (e.g. WhatsApp billed by Meta to the customer) are tracked as “usage passthrough” or in Usage & Costs as paid by customer.</p>
     </>
@@ -730,7 +730,7 @@ function Usage({ ctx }: { ctx: AdminCtx }) {
   return (
     <>
       <Head title="Usage & Costs" sub="What each customer costs Forma to serve, and what they pay. Measured costs and allocations are kept apart." />
-      <div className="mt-6 flex justify-end"><div className="inline-flex rounded-xl border border-[#e4e1d6] bg-white p-1">{[7, 30, 90].map((d) => <button key={d} onClick={() => setDays(d)} aria-pressed={days === d} className={cx("rounded-lg px-3 py-1.5 text-[13px]", days === d ? "bg-[#e8eedb] font-medium text-[#2f4a22]" : "text-ink/60")}>{d} days</button>)}</div></div>
+      <div className="mt-6 flex justify-end"><div className="inline-flex rounded-xl border border-[#e4e1d6] bg-white p-1">{[7, 30, 90].map((d) => <button key={d} onClick={() => setDays(d)} aria-pressed={days === d} className={cx("rounded-lg px-3 py-1.5 text-[13px]", days === d ? "bg-[#E6E8FF] font-medium text-[#2B35C2]" : "text-ink/60")}>{d} days</button>)}</div></div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[["Forma cost · measured", fmtMoney(c.measured, 2)], ["Forma cost · estimated", fmtMoney(c.estimated, 2)], ["Paid directly by customers", fmtMoney(c.customerPaid, 2)], ["Estimated gross margin", grossMargin(snap, mrrByCurrency(snap), c.measured, c.estimated, days)]].map(([k, v]) => <Card key={k} className="p-5"><p className="text-[13px] text-ink/55">{k}</p><p className="tnum mt-1 text-[22px] font-semibold">{v}</p></Card>)}
       </div>

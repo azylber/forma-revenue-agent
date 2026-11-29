@@ -240,7 +240,7 @@ export function Badge({ tone = "muted", children, title }: { tone?: Tone; childr
   return <span title={title} className={cx("inline-flex max-w-full items-center gap-1 truncate rounded-full border px-2.5 py-0.5 text-[12px] font-medium leading-5", TONES[tone])}>{children}</span>;
 }
 export const btn = {
-  primary: "inline-flex shrink-0 whitespace-nowrap h-10 items-center justify-center gap-2 rounded-xl bg-r-accent px-4 text-[14px] font-semibold text-[#142016] transition hover:bg-[#c8dca4] disabled:cursor-not-allowed disabled:opacity-40",
+  primary: "inline-flex shrink-0 whitespace-nowrap h-10 items-center justify-center gap-2 rounded-xl bg-r-accent px-4 text-[14px] font-semibold text-[#0B0C10] transition hover:bg-[#c8dca4] disabled:cursor-not-allowed disabled:opacity-40",
   line: "inline-flex shrink-0 whitespace-nowrap h-10 items-center justify-center gap-2 rounded-xl border border-r-line bg-r-surface px-3.5 text-[14px] font-medium text-r-text transition hover:border-r-accent/60 hover:bg-r-elev disabled:cursor-not-allowed disabled:opacity-40",
   ghost: "inline-flex shrink-0 whitespace-nowrap h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13.5px] font-medium text-r-muted transition hover:bg-r-elev hover:text-r-text disabled:opacity-40",
   danger: "inline-flex shrink-0 whitespace-nowrap h-10 items-center justify-center gap-2 rounded-xl border border-[#e08b74]/50 bg-[#e08b74]/10 px-3.5 text-[14px] font-medium text-[#f0a38e] transition hover:bg-[#e08b74]/20 disabled:opacity-40",

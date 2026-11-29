@@ -104,9 +104,9 @@ export function How({ ctx, id }: { ctx: PageCtx; id: string }) {
   const d = METRICS[id];
   if (!d) return null;
   return (
-    <details className="group relative inline-block text-[12px] text-[#747970]">
-      <summary className="inline-flex cursor-pointer list-none items-center gap-1 hover:text-[#20251f]" aria-label={`${L(ctx, "Como medimos", "How we measure")}: ${L(ctx, d.pt, d.en)}`}><Icon name="info" size={13} /> {L(ctx, "Como medimos", "How we measure")}</summary>
-      <p className="mt-1 max-w-[300px] text-[12.5px] leading-snug text-[#5f645c]">{L(ctx, d.how, d.howEn)}</p>
+    <details className="group relative inline-block text-[12px] text-[#6B6B66]">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 hover:text-[#16181D]" aria-label={`${L(ctx, "Como medimos", "How we measure")}: ${L(ctx, d.pt, d.en)}`}><Icon name="info" size={13} /> {L(ctx, "Como medimos", "How we measure")}</summary>
+      <p className="mt-1 max-w-[300px] text-[12.5px] leading-snug text-[#5B5B57]">{L(ctx, d.how, d.howEn)}</p>
     </details>
   );
 }
@@ -117,13 +117,13 @@ export function Metric({ ctx, m, size = "md", agent }: { ctx: PageCtx; m: Impact
   const v = variation(ctx, m);
   return (
     <div className="min-w-0" data-testid={`m-${m.id}`}>
-      <div className={cx("tnum font-medium leading-tight tracking-[-0.02em]", size === "lg" ? "text-[28px] sm:text-[30px]" : "text-[24px]", m.value == null && "!text-[15px] !font-normal text-[#747970]")}>
+      <div className={cx("tnum font-medium leading-tight tracking-[-0.02em]", size === "lg" ? "text-[28px] sm:text-[30px]" : "text-[24px]", m.value == null && "!text-[15px] !font-normal text-[#6B6B66]")}>
         {m.value == null ? "—" : agent && !agent.ever ? <span className="text-[#9a9e95]">{fmt(ctx, m, m.value)}</span> : fmt(ctx, m, m.value)}
       </div>
       <div className="mt-0.5 text-[13px] leading-snug">{d ? L(ctx, d.pt, d.en) : m.id}</div>
-      {m.value == null ? <div className="text-[11.5px] text-[#747970]">{REASON(ctx, m.reason)}</div>
-        : v ? <div className={cx("text-[11.5px]", v.up ? "text-[#3f6b2e]" : "text-[#8a5a2b]")}>{v.text} <span className="text-[#747970]">{L(ctx, "vs. período anterior", "vs. previous period")}</span></div> : null}
-      {d?.note && m.value != null && <div className="text-[11.5px] text-[#747970]">{d.note}</div>}
+      {m.value == null ? <div className="text-[11.5px] text-[#6B6B66]">{REASON(ctx, m.reason)}</div>
+        : v ? <div className={cx("text-[11.5px]", v.up ? "text-[#3f6b2e]" : "text-[#8a5a2b]")}>{v.text} <span className="text-[#6B6B66]">{L(ctx, "vs. período anterior", "vs. previous period")}</span></div> : null}
+      {d?.note && m.value != null && <div className="text-[11.5px] text-[#6B6B66]">{d.note}</div>}
       <How ctx={ctx} id={m.id} />
     </div>
   );
@@ -170,23 +170,23 @@ export function Results({ ctx, word }: { ctx: PageCtx; word: (a: CatalogAgent, c
     <div data-testid="results-page">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="serif text-[30px] leading-tight sm:text-[38px]">{L(ctx, "Resultados", "Results")}</h1>
-          <p className="mt-1 text-[15px] text-[#5f645c]">{L(ctx, "O que cada agente entregou, medido pela Forma.", "What each agent delivered, measured by Forma.")}</p></div>
+          <p className="mt-1 text-[15px] text-[#5B5B57]">{L(ctx, "O que cada agente entregou, medido pela Forma.", "What each agent delivered, measured by Forma.")}</p></div>
         <div className="flex flex-wrap gap-2">
           <select value={pk} onChange={(e) => setPk(e.target.value)} className="h-11 rounded-full border border-[#e0e2d7] bg-white px-4 text-[14px]" aria-label={L(ctx, "Período", "Period")} data-testid="results-period">
             {periods.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
           </select>
-          <button onClick={download} className="inline-flex h-11 items-center gap-2 rounded-full bg-[#202d1c] px-4 text-[14px] font-medium text-white" data-testid="download-report"><Icon name="download" size={16} /> {L(ctx, `Baixar relatório de ${reportPeriod.label.split(" ")[0].toLowerCase()}`, `Download ${reportPeriod.label} report`)}</button>
+          <button onClick={download} className="inline-flex h-11 items-center gap-2 rounded-full bg-[#0E1014] px-4 text-[14px] font-medium text-white" data-testid="download-report"><Icon name="download" size={16} /> {L(ctx, `Baixar relatório de ${reportPeriod.label.split(" ")[0].toLowerCase()}`, `Download ${reportPeriod.label} report`)}</button>
         </div>
       </div>
-      {imp?.illustrative && <p className="mt-3 inline-block rounded-full bg-[#eef0e6] px-3 py-1 text-[12.5px] text-[#3b5a2a]">{L(ctx, "Demonstração ilustrativa · dados fictícios", "Illustrative demo · fictional data")}</p>}
+      {imp?.illustrative && <p className="mt-3 inline-block rounded-full bg-[#ECEEFF] px-3 py-1 text-[12.5px] text-[#3F4CF2]">{L(ctx, "Demonstração ilustrativa · dados fictícios", "Illustrative demo · fictional data")}</p>}
       {ids.length > 1 && (
         <div className="scroll-thin mt-4 flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label={L(ctx, "Filtrar por agente", "Filter by agent")}>
-          {["all", ...ids].map((id) => { const a = agentOf(id); return <button key={id} onClick={() => setOnly(id)} aria-pressed={only === id} className={cx("min-h-[40px] shrink-0 rounded-full px-4 text-[13.5px]", only === id ? "bg-[#202d1c] text-white" : "border border-[#e0e2d7] bg-white")}>{id === "all" ? L(ctx, "Todos", "All") : a ? word(a, "text-[15px]") : id}</button>; })}
+          {["all", ...ids].map((id) => { const a = agentOf(id); return <button key={id} onClick={() => setOnly(id)} aria-pressed={only === id} className={cx("min-h-[40px] shrink-0 rounded-full px-4 text-[13.5px]", only === id ? "bg-[#0E1014] text-white" : "border border-[#e0e2d7] bg-white")}>{id === "all" ? L(ctx, "Todos", "All") : a ? word(a, "text-[15px]") : id}</button>; })}
         </div>
       )}
-      {imp === undefined ? <p className="mt-6 text-[14px] text-[#5f645c]" role="status">{L(ctx, "Carregando…", "Loading…")}</p>
+      {imp === undefined ? <p className="mt-6 text-[14px] text-[#5B5B57]" role="status">{L(ctx, "Carregando…", "Loading…")}</p>
         : imp === null ? <p className="mt-6 text-[14px] text-[#a33a2c]">{L(ctx, "Não foi possível carregar os resultados agora.", "Couldn't load results right now.")}</p>
-        : !ids.length ? <p className={cx(card, "mt-6 p-6 text-[14.5px] text-[#5f645c]")}>{L(ctx, "Nenhum agente ativo no momento.", "No active agents.")}</p>
+        : !ids.length ? <p className={cx(card, "mt-6 p-6 text-[14.5px] text-[#5B5B57]")}>{L(ctx, "Nenhum agente ativo no momento.", "No active agents.")}</p>
         : shown.map((id) => {
           const a = agentOf(id); const ag = imp.agents[id];
           const keys = KEY[id] ?? [];
@@ -201,29 +201,29 @@ export function Results({ ctx, word }: { ctx: PageCtx; word: (a: CatalogAgent, c
               <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)_300px] lg:items-center">
                 <div>
                   {a && word(a, "text-[24px]")}
-                  {!ag.ever ? <p className="mt-3 text-[14px] text-[#4f544c]">{L(ctx, "Sem atividade registrada até agora.", "No activity recorded yet.")}</p> : primary.value == null ? <p className="mt-3 text-[14px] text-[#4f544c]">{REASON(ctx, primary.reason)}</p> : <>
+                  {!ag.ever ? <p className="mt-3 text-[14px] text-[#4A4A47]">{L(ctx, "Sem atividade registrada até agora.", "No activity recorded yet.")}</p> : primary.value == null ? <p className="mt-3 text-[14px] text-[#4A4A47]">{REASON(ctx, primary.reason)}</p> : <>
                     <div className="tnum mt-3 text-[38px] font-medium leading-none tracking-[-0.02em]">{fmt(ctx, primary, primary.value)}</div>
                     <div className="mt-1.5 text-[14.5px] font-medium">{d ? L(ctx, d.pt, d.en) : primary.id}</div>
-                    {v && <div className={cx("mt-1 text-[12.5px]", v.up ? "text-[#3f6b2e]" : "text-[#8a5a2b]")}>{v.text} <span className="text-[#6b7068]">{L(ctx, "vs. período anterior", "vs. previous period")}{primary.prev != null ? ` (${fmt(ctx, primary, primary.prev)})` : ""}</span></div>}
-                    {d?.note && <div className="mt-1 text-[12.5px] text-[#4f544c]">{d.note}</div>}
+                    {v && <div className={cx("mt-1 text-[12.5px]", v.up ? "text-[#3f6b2e]" : "text-[#8a5a2b]")}>{v.text} <span className="text-[#6B6B66]">{L(ctx, "vs. período anterior", "vs. previous period")}{primary.prev != null ? ` (${fmt(ctx, primary, primary.prev)})` : ""}</span></div>}
+                    {d?.note && <div className="mt-1 text-[12.5px] text-[#4A4A47]">{d.note}</div>}
                   </>}
                   <div className="mt-1"><How ctx={ctx} id={primary.id} /></div>
                 </div>
                 <div>
-                  <div className="text-[12px] text-[#5f645c]">{L(ctx, "Últimos 6 meses", "Last 6 months")}</div>
-                  {!trend ? <p className="mt-2 text-[13px] text-[#5f645c]">{L(ctx, "Carregando…", "Loading…")}</p>
+                  <div className="text-[12px] text-[#5B5B57]">{L(ctx, "Últimos 6 meses", "Last 6 months")}</div>
+                  {!trend ? <p className="mt-2 text-[13px] text-[#5B5B57]">{L(ctx, "Carregando…", "Loading…")}</p>
                     : <div role="img" aria-label={series.map((x) => `${x.label}: ${x.value ?? L(ctx, "sem dado", "no data")}`).join(", ")} className="mt-2 flex h-[110px] items-end gap-2.5">
-                      {series.map((x, i) => <div key={i} className="flex flex-1 flex-col items-center gap-1.5"><span className="tnum text-[11px] text-[#5f645c]">{x.value == null ? "—" : fmt(ctx, primary, x.value)}</span><span className={cx("w-full max-w-[40px] rounded-t-md", i === series.length - 1 ? "bg-[#3b5a2a]" : "bg-[#c9d5b4]")} style={{ height: `${x.value ? Math.max(3, (x.value / max) * 72) : 2}px` }} /><span className="text-[11.5px] text-[#5f645c]">{x.label}</span></div>)}
+                      {series.map((x, i) => <div key={i} className="flex flex-1 flex-col items-center gap-1.5"><span className="tnum text-[11px] text-[#5B5B57]">{x.value == null ? "—" : fmt(ctx, primary, x.value)}</span><span className={cx("w-full max-w-[40px] rounded-t-md", i === series.length - 1 ? "bg-[#3F4CF2]" : "bg-[#c9d5b4]")} style={{ height: `${x.value ? Math.max(3, (x.value / max) * 72) : 2}px` }} /><span className="text-[11.5px] text-[#5B5B57]">{x.label}</span></div>)}
                     </div>}
                 </div>
                 <dl className="grid gap-2.5 border-t border-[#ecebe3] pt-4 text-[14px] lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
-                  {support.map((m) => { const md = METRICS[m.id]; return <div key={m.id} className="flex items-baseline justify-between gap-3"><dt className="text-[#4f544c]">{md ? L(ctx, md.pt, md.en) : m.id}</dt><dd className="tnum whitespace-nowrap font-medium">{m.value == null ? <span className="text-[12px] font-normal text-[#5f645c]">{REASON(ctx, m.reason)}</span> : fmt(ctx, m, m.value)}</dd></div>; })}
+                  {support.map((m) => { const md = METRICS[m.id]; return <div key={m.id} className="flex items-baseline justify-between gap-3"><dt className="text-[#4A4A47]">{md ? L(ctx, md.pt, md.en) : m.id}</dt><dd className="tnum whitespace-nowrap font-medium">{m.value == null ? <span className="text-[12px] font-normal text-[#5B5B57]">{REASON(ctx, m.reason)}</span> : fmt(ctx, m, m.value)}</dd></div>; })}
                 </dl>
               </div>
             </section>
           );
         })}
-      <p className="mt-5 text-[12.5px] leading-relaxed text-[#5f645c]">{L(ctx, "A Forma mostra apenas o que consegue observar e registrar diretamente. Métricas diferentes nunca são somadas em um único valor, respostas e carrinhos não são chamados de vendas, e estimativas só aparecem com método documentado.", "Forma only shows what it observes directly.")}</p>
+      <p className="mt-5 text-[12.5px] leading-relaxed text-[#5B5B57]">{L(ctx, "A Forma mostra apenas o que consegue observar e registrar diretamente. Métricas diferentes nunca são somadas em um único valor, respostas e carrinhos não são chamados de vendas, e estimativas só aparecem com método documentado.", "Forma only shows what it observes directly.")}</p>
     </div>
   );
 }
@@ -245,7 +245,7 @@ export function reportHtml(ctx: PageCtx, imp: Impact, p: Period, agentOf: (id: s
     if (conv && prod != null && conv > 0) { const drop = Math.round((1 - prod / conv) * 100); if (drop >= 30) opp.push(L(ctx, `${drop}% das conversas terminam sem nenhum produto adicionado: vale revisar as sugestões do catálogo.`, `${drop}% of conversations end with no product added.`)); } }
   const summary = `<h2>${esc(L(ctx, "Resumo", "Summary"))}</h2><h3>${esc(L(ctx, "O que os agentes entregaram e como mudou", "What was delivered and how it changed"))}</h3><ul>${changed || `<li>${esc(L(ctx, "Sem atividade registrada no período.", "No activity recorded."))}</li>`}</ul><h3>${esc(L(ctx, "O que precisa de atenção", "What needs attention"))}</h3><ul>${attention || `<li>${esc(L(ctx, "Nada pendente.", "Nothing pending."))}</li>`}</ul><h3>${esc(L(ctx, "Oportunidades de melhoria", "Improvement opportunities"))}</h3><ul>${opp.map((x) => `<li>${esc(x)}</li>`).join("") || `<li>${esc(L(ctx, "Nenhuma identificada nos dados do período.", "None identified in the period's data."))}</li>`}</ul>`;
   return `<!doctype html><meta charset="utf-8"><title>${esc(ctx.org.name)} — ${esc(p.label)}</title>
-<style>body{font:15px/1.5 Georgia,serif;color:#20251f;max-width:820px;margin:40px auto;padding:0 24px}h1{font-size:34px;margin:0}h2{font-size:24px;margin:34px 0 4px}table{width:100%;border-collapse:collapse;margin:10px 0}th,td{padding:9px 6px;border-bottom:1px solid #e0e2d7;font:14px/1.4 system-ui,sans-serif;text-align:left;vertical-align:top}th{font-size:12px;color:#747970;text-transform:uppercase;letter-spacing:.05em}.n{text-align:right;white-space:nowrap}.p,.how{color:#747970}.how{font-size:12px;margin-top:2px}.sub{color:#5f645c;font:14px system-ui}h3{font:600 14px system-ui;margin:16px 0 4px}ul{font:14px/1.6 system-ui}.foot{margin-top:30px;color:#747970;font:12px/1.5 system-ui}</style>
+<style>body{font:15px/1.5 Georgia,serif;color:#16181D;max-width:820px;margin:40px auto;padding:0 24px}h1{font-size:34px;margin:0}h2{font-size:24px;margin:34px 0 4px}table{width:100%;border-collapse:collapse;margin:10px 0}th,td{padding:9px 6px;border-bottom:1px solid #e0e2d7;font:14px/1.4 system-ui,sans-serif;text-align:left;vertical-align:top}th{font-size:12px;color:#6B6B66;text-transform:uppercase;letter-spacing:.05em}.n{text-align:right;white-space:nowrap}.p,.how{color:#6B6B66}.how{font-size:12px;margin-top:2px}.sub{color:#5B5B57;font:14px system-ui}h3{font:600 14px system-ui;margin:16px 0 4px}ul{font:14px/1.6 system-ui}.foot{margin-top:30px;color:#6B6B66;font:12px/1.5 system-ui}</style>
 <p class="sub">forma. · ${esc(L(ctx, "Relatório de resultados", "Results report"))}${imp.illustrative ? ` · ${esc(L(ctx, "DEMONSTRAÇÃO — dados fictícios", "DEMO — fictional data"))}` : ""}</p><h1>${esc(ctx.org.name)}</h1><p class="sub">${esc(p.label)} · ${esc(new Date(imp.from).toLocaleDateString(ctx.lang))} – ${esc(new Date(imp.to).toLocaleDateString(ctx.lang))}</p>
 ${summary}${sections}
 <p class="foot">${esc(L(ctx, "Métricas registradas diretamente pela Forma. Respostas, cliques e carrinhos encaminhados ao WhatsApp não são vendas concluídas. Semelhança visual não prova violação. Análises de contrato não são aconselhamento jurídico. Nenhuma estimativa de retorno financeiro é incluída sem método documentado.", "Metrics recorded directly by Forma. Replies, clicks and carts forwarded to WhatsApp are not completed sales. No financial return is estimated without a documented method."))}</p>`;

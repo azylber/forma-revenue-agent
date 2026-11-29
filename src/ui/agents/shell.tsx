@@ -51,8 +51,8 @@ export function AgentShell({ agent, name, ws, tabs, tab, children }: {
   if (!session || !api) return <SignedOutAgent />;
   const back = `#/workspace?org=${ws}`;
   return (
-    <div className="portal min-h-dvh bg-[#f8f6f0] text-[#1b1d1a]">
-      <header className="sticky top-0 z-40 text-white" style={{ background: "#1f2c1b" }}>
+    <div className="portal min-h-dvh bg-[#f8f6f0] text-[#0E1014]">
+      <header className="sticky top-0 z-40 text-white" style={{ background: "#0E1014" }}>
         <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-3 px-4 sm:px-6">
           <a href={back} className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] text-white/75 hover:bg-white/8 hover:text-white"><Icon name="arrowLeft" size={15} /> Workspace</a>
           <span className="h-7 w-px bg-white/15" />
@@ -77,7 +77,7 @@ export function AgentShell({ agent, name, ws, tabs, tab, children }: {
             <div className="mx-auto max-w-lg py-16 text-center" data-testid="denied">
               <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[#f0efe8]"><Icon name="lock" size={24} /></span>
               <h1 className="serif mt-5 text-[30px]">{tx("Este agente não está ativo neste workspace.", "This agent isn't active in this workspace.")}</h1>
-              <a href={back} className="mt-6 inline-block rounded-full bg-[#24331f] px-5 py-2.5 text-[14px] text-white">{tx("Voltar ao Workspace", "Back to Workspace")}</a>
+              <a href={back} className="mt-6 inline-block rounded-full bg-[#1B1E25] px-5 py-2.5 text-[14px] text-white">{tx("Voltar ao Workspace", "Back to Workspace")}</a>
             </div>)
           : state === "error" ? <p className="py-16 text-center text-[#a33a2c]">{err}</p>
           : ctx && <div className="anim-rise" key={tab}>{children(ctx)}</div>}
@@ -89,12 +89,12 @@ export function AgentShell({ agent, name, ws, tabs, tab, children }: {
 // ───────────── small shared UI pieces ─────────────
 export const Card = ({ children, className }: { children: ReactNode; className?: string }) => <section className={cx("rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7]", className)}>{children}</section>;
 export const Btn = ({ children, onClick, kind = "dark", disabled, type = "button", className, ...rest }: { children: ReactNode; onClick?: () => void; kind?: "dark" | "line" | "ghost" | "bad"; disabled?: boolean; type?: "button" | "submit"; className?: string; "data-testid"?: string; title?: string }) => (
-  <button type={type} onClick={onClick} disabled={disabled} {...rest} className={cx("inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[14px] font-medium transition-colors disabled:opacity-40", kind === "dark" ? "bg-[#1f2c1b] text-white hover:bg-[#2b3b25]" : kind === "line" ? "border border-[#d9d6cb] bg-white hover:border-[#3b5a2a]" : kind === "bad" ? "text-[#a33a2c] hover:bg-[#f6e4e0]" : "text-ink/70 hover:bg-[#f0efe8]", className)}>{children}</button>
+  <button type={type} onClick={onClick} disabled={disabled} {...rest} className={cx("inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[14px] font-medium transition-colors disabled:opacity-40", kind === "dark" ? "bg-[#0E1014] text-white hover:bg-[#2b3b25]" : kind === "line" ? "border border-[#d9d6cb] bg-white hover:border-[#3F4CF2]" : kind === "bad" ? "text-[#a33a2c] hover:bg-[#f6e4e0]" : "text-ink/70 hover:bg-[#f0efe8]", className)}>{children}</button>
 );
 export const Pill = ({ children, tone = "neutral" }: { children: ReactNode; tone?: "good" | "warn" | "bad" | "neutral" }) => (
-  <span className={cx("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px]", tone === "good" ? "bg-[#e8eedb] text-[#2f4a22]" : tone === "warn" ? "bg-[#f6eedc] text-[#7a5a17]" : tone === "bad" ? "bg-[#f6e4e0] text-[#a33a2c]" : "border border-[#dedbd0] text-ink/65")}>{children}</span>
+  <span className={cx("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px]", tone === "good" ? "bg-[#E6E8FF] text-[#2B35C2]" : tone === "warn" ? "bg-[#f6eedc] text-[#7a5a17]" : tone === "bad" ? "bg-[#f6e4e0] text-[#a33a2c]" : "border border-[#dedbd0] text-ink/65")}>{children}</span>
 );
-export const input = "h-11 w-full rounded-xl border border-[#dedbd0] bg-white px-3.5 text-[14px] outline-none focus:border-[#3b5a2a]";
+export const input = "h-11 w-full rounded-xl border border-[#dedbd0] bg-white px-3.5 text-[14px] outline-none focus:border-[#3F4CF2]";
 export function Head({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
   return <div className="flex flex-wrap items-end gap-4"><div className="min-w-0 flex-1"><h1 className="serif text-[30px] leading-tight sm:text-[38px]">{title}</h1>{sub && <p className="mt-1 text-[14.5px] text-ink/60">{sub}</p>}</div>{action}</div>;
 }

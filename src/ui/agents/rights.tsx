@@ -38,7 +38,7 @@ export function RightsApp({ ws, tab = "", id }: { ws: string; tab?: string; id?:
             <div className="max-w-md text-center" data-testid="denied">
               <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-r-line bg-r-surface text-r-accent"><Icon name="lock" size={24} /></span>
               <h1 className="serif mt-5 text-[28px]">{tx("Este agente não está ativo neste workspace.", "This agent isn't active in this workspace.")}</h1>
-              <a href={`#/workspace?org=${ws}`} className="mt-6 inline-block rounded-xl bg-r-accent px-5 py-2.5 text-[14px] font-semibold text-[#142016]">{tx("Voltar ao workspace", "Back to workspace")}</a>
+              <a href={`#/workspace?org=${ws}`} className="mt-6 inline-block rounded-xl bg-r-accent px-5 py-2.5 text-[14px] font-semibold text-[#0B0C10]">{tx("Voltar ao workspace", "Back to workspace")}</a>
             </div>
           ) : <div className="max-w-md"><Note tone="bad">{err}</Note></div>}
       </div>

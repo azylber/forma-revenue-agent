@@ -32,14 +32,14 @@ const wide = () => typeof matchMedia !== "undefined" && matchMedia("(min-width: 
 
 // ───────────── layout ─────────────
 function Logo({ className }: { className?: string }) {
-  return <span className={cx("serif font-semibold tracking-[-0.035em] text-[#1b1d1a]", className)}>forma<span className="text-[#8aa070]">.</span></span>;
+  return <span className={cx("serif font-semibold tracking-[-0.035em] text-[#0E1014]", className)}>forma<span className="text-[#8F98FF]">.</span></span>;
 }
 
 function LangSwitch({ lang, setLang, t }: { lang: Lang; setLang: (l: Lang) => void; t: AuthT }) {
   const next: Lang = lang === "pt-BR" ? "en" : "pt-BR";
   return (
     <button type="button" onClick={() => setLang(next)} aria-label={`${t("lang.label")}: ${lang === "pt-BR" ? "Português" : "English"}`} data-testid="lang"
-      className="inline-flex h-11 items-center gap-2 rounded-full px-3 text-[14px] font-medium text-ink/75 transition-colors hover:bg-black/[0.04] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8aa070]">
+      className="inline-flex h-11 items-center gap-2 rounded-full px-3 text-[14px] font-medium text-ink/75 transition-colors hover:bg-black/[0.04] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F98FF]">
       <Icon name="globe" size={18} /> {lang === "pt-BR" ? "PT" : "EN"}
     </button>
   );
@@ -47,11 +47,11 @@ function LangSwitch({ lang, setLang, t }: { lang: Lang; setLang: (l: Lang) => vo
 
 export function AuthLayout({ children, lang, setLang, t }: { children: ReactNode; lang: Lang; setLang: (l: Lang) => void; t: AuthT }) {
   return (
-    <div className="portal relative min-h-dvh overflow-x-hidden bg-[#f6f4ee] text-[#1b1d1a] lg:grid lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]" data-testid="auth">
+    <div className="portal relative min-h-dvh overflow-x-hidden bg-[#f6f4ee] text-[#0E1014] lg:grid lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]" data-testid="auth">
       {/* Desktop artwork: flows behind both columns, never over the form */}
       <div className="pointer-events-none absolute inset-0 hidden overflow-hidden lg:block" aria-hidden="true">
-        <Wave className="absolute -top-[24%] -left-[14%] h-[60%] w-[96%] rotate-[172deg] text-[#9fb382] opacity-35" n={32} />
-        <Wave className="absolute -bottom-[14%] -left-[8%] h-[66%] w-[72%] -rotate-[10deg] text-[#8ea46d] opacity-80" n={40} />
+        <Wave className="absolute -top-[24%] -left-[14%] h-[60%] w-[96%] rotate-[172deg] text-[#A8AFFF] opacity-35" n={32} />
+        <Wave className="absolute -bottom-[14%] -left-[8%] h-[66%] w-[72%] -rotate-[10deg] text-[#8F98FF] opacity-80" n={40} />
       </div>
       {/* Desktop: brand column */}
       <aside className="relative hidden lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16" aria-hidden="true">
@@ -69,7 +69,7 @@ export function AuthLayout({ children, lang, setLang, t }: { children: ReactNode
           <LangSwitch lang={lang} setLang={setLang} t={t} />
         </header>
         <div className="pointer-events-none -mx-6 h-[96px] overflow-hidden sm:h-[124px] lg:hidden" aria-hidden="true" style={{ maskImage: "linear-gradient(to bottom, #000 55%, transparent)", WebkitMaskImage: "linear-gradient(to bottom, #000 55%, transparent)" }}>
-          <Wave className="-mt-[22px] h-[150px] w-[112%] -translate-x-[4%] text-[#8ea46d] opacity-80 sm:-mt-[30px] sm:h-[190px]" n={32} />
+          <Wave className="-mt-[22px] h-[150px] w-[112%] -translate-x-[4%] text-[#8F98FF] opacity-80 sm:-mt-[30px] sm:h-[190px]" n={32} />
         </div>
         <section className="w-full pt-2 sm:mx-auto sm:max-w-[460px] lg:rounded-[28px] lg:border lg:border-[#e7e4da] lg:bg-[#fbfaf7] lg:p-10 lg:pt-10 lg:shadow-[0_1px_0_rgb(255_255_255/.6)_inset]">
           {children}
@@ -90,7 +90,7 @@ function Heading({ title, sub, center = true, icon }: { title: string; sub?: Rea
 }
 
 function Alert({ children, tone = "bad" }: { children: ReactNode; tone?: "bad" | "ok" }) {
-  return <p role={tone === "bad" ? "alert" : "status"} className={cx("mt-5 rounded-2xl px-4 py-3 text-[14.5px] leading-snug", tone === "bad" ? "bg-[#f8e7e2] text-[#7a2e1f]" : "bg-[#eaf0dd] text-[#2f4a22]")} data-testid={tone === "bad" ? "auth-error" : "auth-ok"}>{children}</p>;
+  return <p role={tone === "bad" ? "alert" : "status"} className={cx("mt-5 rounded-2xl px-4 py-3 text-[14.5px] leading-snug", tone === "bad" ? "bg-[#f8e7e2] text-[#7a2e1f]" : "bg-[#eaf0dd] text-[#2B35C2]")} data-testid={tone === "bad" ? "auth-error" : "auth-ok"}>{children}</p>;
 }
 
 type FieldProps = { label: string; error?: string; aside?: ReactNode; hint?: ReactNode } & InputHTMLAttributes<HTMLInputElement>;
@@ -105,7 +105,7 @@ function Field({ label, error, aside, hint, id, className, ...rest }: FieldProps
       </div>
       <input id={fid} aria-invalid={error ? true : undefined} aria-describedby={error ? `${fid}-err` : undefined} {...rest}
         onFocus={(e) => { rest.onFocus?.(e); const el = e.currentTarget; if (!wide()) setTimeout(() => el.scrollIntoView({ block: "center", behavior: "smooth" }), 250); }}
-        className={cx("mt-2 h-[52px] w-full rounded-[14px] border bg-white px-4 text-[16px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink/35 focus:border-[#6f8a52] focus:ring-4 focus:ring-[#a9bd86]/30 read-only:bg-[#f3f1ea] read-only:text-ink/70",
+        className={cx("mt-2 h-[52px] w-full rounded-[14px] border bg-white px-4 text-[16px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink/35 focus:border-[#5A66F0] focus:ring-4 focus:ring-[#C3C9FF]/30 read-only:bg-[#f3f1ea] read-only:text-ink/70",
           error ? "border-[#c0573f]" : "border-[#d9d6cb]")} />
       {error && <p id={`${fid}-err`} className="mt-1.5 text-[13px] text-[#9a3a26]">{error}</p>}
       {hint}
@@ -126,10 +126,10 @@ function PasswordField({ t, ...props }: FieldProps & { t: AuthT }) {
       <div className="relative mt-2">
         <input {...props} id={fid} type={show ? "text" : "password"} aria-invalid={props.error ? true : undefined} aria-describedby={props.error ? `${fid}-err` : undefined}
           onFocus={(e) => { const el = e.currentTarget; if (!wide()) setTimeout(() => el.scrollIntoView({ block: "center", behavior: "smooth" }), 250); }}
-          className={cx("h-[52px] w-full rounded-[14px] border bg-white pl-4 pr-14 text-[16px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink/35 focus:border-[#6f8a52] focus:ring-4 focus:ring-[#a9bd86]/30",
+          className={cx("h-[52px] w-full rounded-[14px] border bg-white pl-4 pr-14 text-[16px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink/35 focus:border-[#5A66F0] focus:ring-4 focus:ring-[#C3C9FF]/30",
             props.error ? "border-[#c0573f]" : "border-[#d9d6cb]")} />
         <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? t("pw.hide") : t("pw.show")} aria-pressed={show} aria-controls={fid} data-testid={`${fid}-toggle`}
-          className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-xl text-ink/55 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8aa070]">
+          className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-xl text-ink/55 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F98FF]">
           <Icon name={show ? "eyeOff" : "eye"} size={20} />
         </button>
       </div>
@@ -146,7 +146,7 @@ function Rules({ pw, confirm, t }: { pw: string; confirm?: string; t: AuthT }) {
   return (
     <ul className="mt-2.5 grid gap-1 text-[13px]" aria-label={t("pw.rules")} data-testid="pw-rules">
       {items.map(([ok, label]) => (
-        <li key={label} className={cx("flex items-center gap-2", ok ? "text-[#3b5a2a]" : "text-ink/50")} data-ok={ok}>
+        <li key={label} className={cx("flex items-center gap-2", ok ? "text-[#3F4CF2]" : "text-ink/50")} data-ok={ok}>
           <span className={cx("grid h-4 w-4 place-items-center rounded-full", ok ? "bg-[#dfe8cc]" : "border border-[#d9d6cb]")}>{ok && <Icon name="check" size={11} />}</span>{label}
         </li>
       ))}
@@ -157,14 +157,14 @@ function Rules({ pw, confirm, t }: { pw: string; confirm?: string; t: AuthT }) {
 function Primary({ busy, children, t, ...rest }: { busy?: boolean; children: ReactNode; t: AuthT } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button {...rest} aria-busy={busy || undefined} data-testid="auth-submit"
-      className={cx("mt-6 flex h-[54px] w-full items-center justify-center gap-2.5 rounded-full text-[16px] font-medium text-white transition-[background-color,opacity,transform] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#a9bd86]/50 active:scale-[.99] disabled:cursor-not-allowed",
-        busy ? "bg-[#2c3d25]" : "bg-[#24331f] hover:bg-[#1b2817]")}>
+      className={cx("mt-6 flex h-[54px] w-full items-center justify-center gap-2.5 rounded-full text-[16px] font-medium text-white transition-[background-color,opacity,transform] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#C3C9FF]/50 active:scale-[.99] disabled:cursor-not-allowed",
+        busy ? "bg-[#2c3d25]" : "bg-[#1B1E25] hover:bg-[#1b2817]")}>
       {busy ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" aria-hidden="true" />{t("busy")}</> : <>{children} <Icon name="arrowRight" size={17} /></>}
     </button>
   );
 }
 
-const linkCls = "font-medium text-[#2f4a22] underline decoration-[#b7c99a] decoration-[1.5px] underline-offset-[5px] hover:decoration-[#2f4a22] focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8aa070]";
+const linkCls = "font-medium text-[#2B35C2] underline decoration-[#b7c99a] decoration-[1.5px] underline-offset-[5px] hover:decoration-[#2B35C2] focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F98FF]";
 function TextLink({ onClick, href, children, testid }: { onClick?: () => void; href?: string; children: ReactNode; testid?: string }) {
   return href
     ? <a href={href} className={linkCls} data-testid={testid}>{children}</a>
@@ -332,18 +332,18 @@ function Sent({ t, screen, go }: { t: AuthT; screen: Extract<Screen, { name: "se
     } catch (x) { const e = authError(x, t); setMsg({ tone: "bad", text: e.message }); setLeft(e.wait ?? 60); }
     finally { setBusy(false); }
   };
-  const envelope = <span className="mb-5 grid h-14 w-14 place-items-center rounded-2xl border border-[#e4e1d6] bg-white text-[#3b5a2a] lg:mx-auto"><Icon name="mail" size={26} /></span>;
+  const envelope = <span className="mb-5 grid h-14 w-14 place-items-center rounded-2xl border border-[#e4e1d6] bg-white text-[#3F4CF2] lg:mx-auto"><Icon name="mail" size={26} /></span>;
   return (
     <div data-testid="screen-sent" aria-live="polite">
       <Heading icon={envelope} title={t("sent.title")} sub={screen.kind === "signup" ? t("sent.signup", { email: screen.email }) : t("sent.recovery", { email: screen.email })} />
       <ol className="mt-6 grid gap-3 text-[15px] text-ink/75">
         {[t("sent.step1"), screen.kind === "signup" ? t("sent.step2Signup") : t("sent.step2Recovery"), t("sent.step3")].map((s, i) => (
-          <li key={i} className="flex gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#ecefe3] text-[12.5px] font-semibold text-[#2f4a22]">{i + 1}</span><span>{s}</span></li>
+          <li key={i} className="flex gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#ecefe3] text-[12.5px] font-semibold text-[#2B35C2]">{i + 1}</span><span>{s}</span></li>
         ))}
       </ol>
       {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
       <button type="button" onClick={resend} disabled={left > 0 || busy} data-testid="resend"
-        className="mt-6 flex h-[54px] w-full items-center justify-center rounded-full border border-[#cfd6c0] bg-white text-[16px] font-medium text-[#24331f] transition-colors hover:bg-[#f3f5ec] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#a9bd86]/50 disabled:cursor-not-allowed disabled:text-ink/40">
+        className="mt-6 flex h-[54px] w-full items-center justify-center rounded-full border border-[#cfd6c0] bg-white text-[16px] font-medium text-[#1B1E25] transition-colors hover:bg-[#f3f5ec] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#C3C9FF]/50 disabled:cursor-not-allowed disabled:text-ink/40">
         {busy ? t("busy") : left > 0 ? t("sent.resendIn", { s: left }) : t("sent.resend")}
       </button>
       <p className="mt-3 text-center text-[15px]"><TextLink onClick={() => go({ name: "login" })} testid="go-login">{t("back.login")}</TextLink></p>
@@ -414,7 +414,7 @@ export function InvitePage() {
     <AuthLayout lang={lang} setLang={setLang} t={t}>
       <div data-testid="screen-invite">
         {invites === null ? (
-          <div className="grid place-items-center py-16"><span className="h-6 w-6 animate-spin rounded-full border-2 border-ink/15 border-t-[#2f4a22]" role="status" aria-label={t("busy")} /></div>
+          <div className="grid place-items-center py-16"><span className="h-6 w-6 animate-spin rounded-full border-2 border-ink/15 border-t-[#2B35C2]" role="status" aria-label={t("busy")} /></div>
         ) : invites.length || failed ? (
           <>
             <Heading title={t("invite.title")} sub={<>{company ? <span data-testid="invite-company">{t("invite.company", { company })}</span> : t("invite.generic")} {t("invite.sub")}</>} />
@@ -445,9 +445,9 @@ export function PendingAccess({ email, staff }: { email?: string; staff?: boolea
         <Heading title={t("pending.title")} sub={staff ? t("pending.staff") : t("pending.sub")} />
         <p className="mt-5 flex items-center gap-2 rounded-2xl border border-[#e4e1d6] bg-white px-4 py-3 text-[14.5px] text-ink/70 lg:justify-center"><Icon name="user" size={17} /> <span className="min-w-0 break-all">{t("pending.signedAs", { email: email ?? "" })}</span></p>
         {staff
-          ? <a href="#/admin" className="mt-6 flex h-[54px] w-full items-center justify-center gap-2.5 rounded-full bg-[#24331f] text-[16px] font-medium text-white hover:bg-[#1b2817] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#a9bd86]/50">{t("pending.openControl")} <Icon name="arrowRight" size={17} /></a>
-          : <a href={CONTACT} className="mt-6 flex h-[54px] w-full items-center justify-center gap-2.5 rounded-full bg-[#24331f] text-[16px] font-medium text-white hover:bg-[#1b2817] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#a9bd86]/50" data-testid="pending-contact">{t("pending.contact")} <Icon name="arrowRight" size={17} /></a>}
-        <button type="button" onClick={out} data-testid="switch-account" className="mt-3 flex h-[54px] w-full items-center justify-center rounded-full border border-[#cfd6c0] bg-white text-[16px] font-medium text-[#24331f] hover:bg-[#f3f5ec] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#a9bd86]/50">{t("pending.other")}</button>
+          ? <a href="#/admin" className="mt-6 flex h-[54px] w-full items-center justify-center gap-2.5 rounded-full bg-[#1B1E25] text-[16px] font-medium text-white hover:bg-[#1b2817] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#C3C9FF]/50">{t("pending.openControl")} <Icon name="arrowRight" size={17} /></a>
+          : <a href={CONTACT} className="mt-6 flex h-[54px] w-full items-center justify-center gap-2.5 rounded-full bg-[#1B1E25] text-[16px] font-medium text-white hover:bg-[#1b2817] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#C3C9FF]/50" data-testid="pending-contact">{t("pending.contact")} <Icon name="arrowRight" size={17} /></a>}
+        <button type="button" onClick={out} data-testid="switch-account" className="mt-3 flex h-[54px] w-full items-center justify-center rounded-full border border-[#cfd6c0] bg-white text-[16px] font-medium text-[#1B1E25] hover:bg-[#f3f5ec] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#C3C9FF]/50">{t("pending.other")}</button>
         <Foot t={t} />
       </div>
     </AuthLayout>

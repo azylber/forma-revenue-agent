@@ -31,7 +31,7 @@ export function Cases() {
       <PageHead eyebrow={tx("Casos", "Cases")} title={tx("Investigações", "Investigations")} sub={tx("Reúna evidências, decida o próximo passo e registre tudo com data e autor.", "Gather evidence, decide the next step and record everything with date and author.")} />
       <div className="mt-5 flex flex-wrap gap-1" role="tablist">
         {[["active", tx("Ativos", "Active")], ["open", CASE_STATUS.open()], ["in_review", CASE_STATUS.in_review()], ["waiting", CASE_STATUS.waiting()], ["closed", CASE_STATUS.closed()], ["all", tx("Todos", "All")]].map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={status === k} onClick={() => setStatus(k)} className={cx("h-9 rounded-full px-3.5 text-[13.5px]", status === k ? "bg-r-accent font-semibold text-[#142016]" : "border border-r-line text-r-muted hover:text-r-text")}>{l}</button>
+          <button key={k} role="tab" aria-selected={status === k} onClick={() => setStatus(k)} className={cx("h-9 rounded-full px-3.5 text-[13.5px]", status === k ? "bg-r-accent font-semibold text-[#0B0C10]" : "border border-r-line text-r-muted hover:text-r-text")}>{l}</button>
         ))}
       </div>
       <div className="mt-4">

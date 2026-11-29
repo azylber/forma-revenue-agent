@@ -58,16 +58,16 @@ export function WorkspaceSiteAssistant({ ws, lang, href }: { ws: string; lang: L
     <section className="mt-5 rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-5 sm:p-6" aria-labelledby="site-assistant" data-testid="site-assistant">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#eef0e6] text-[#3b5a2a]"><Icon name="chat" size={19} /></span>
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#ECEEFF] text-[#3F4CF2]"><Icon name="chat" size={19} /></span>
           <div><h2 id="site-assistant" className="serif text-[22px] leading-tight">{lang === "pt" ? "Assistente do site" : "Site assistant"}</h2>
             <p className="text-[13px] text-ink/55">{data.site ? data.site.replace(/^https?:\/\/(www\.)?/, "") : ""}</p></div>
         </div>
         <div className="inline-flex rounded-xl border border-[#e4e1d6] bg-white p-1" role="group" aria-label={lang === "pt" ? "Período" : "Period"}>
-          {[7, 30, 90].map((d) => <button key={d} onClick={() => setDays(d)} aria-pressed={days === d} className={`rounded-lg px-3 py-1.5 text-[13px] ${days === d ? "bg-[#e8eedb] font-medium text-[#2f4a22]" : "text-ink/60"}`}>{d} {lang === "pt" ? "dias" : "days"}</button>)}
+          {[7, 30, 90].map((d) => <button key={d} onClick={() => setDays(d)} aria-pressed={days === d} className={`rounded-lg px-3 py-1.5 text-[13px] ${days === d ? "bg-[#E6E8FF] font-medium text-[#2B35C2]" : "text-ink/60"}`}>{d} {lang === "pt" ? "dias" : "days"}</button>)}
         </div>
       </div>
       <div className="mt-4"><FunnelView rows={data.rows} days={days} lang={lang} /></div>
-      {href && <a href={href} className="mt-4 inline-flex items-center gap-1.5 text-[14px] font-medium text-[#2f4a22] hover:underline">{lang === "pt" ? "Ver cardápio, pedidos e instalação" : "Menu, orders and installation"} <Icon name="arrowRight" size={15} /></a>}
+      {href && <a href={href} className="mt-4 inline-flex items-center gap-1.5 text-[14px] font-medium text-[#2B35C2] hover:underline">{lang === "pt" ? "Ver cardápio, pedidos e instalação" : "Menu, orders and installation"} <Icon name="arrowRight" size={15} /></a>}
     </section>
   );
 }
@@ -93,21 +93,21 @@ export function SiteAgentPage({ ws, lang, active, back }: { ws: string; lang: L;
     return (
       <div className="mx-auto max-w-lg py-16 text-center" data-testid="site-inactive">
         <h1 className="serif text-[30px] leading-tight">{pt ? "O assistente do site não está ativo neste workspace." : "The site assistant isn't active in this workspace."}</h1>
-        <a href={back} className="mt-6 inline-block rounded-full bg-[#24331f] px-5 py-2.5 text-[14px] text-white">{pt ? "Voltar" : "Back"}</a>
+        <a href={back} className="mt-6 inline-block rounded-full bg-[#1B1E25] px-5 py-2.5 text-[14px] text-white">{pt ? "Voltar" : "Back"}</a>
       </div>
     );
   }
   return (
     <div data-testid="site-agent">
       <a href={back} className="inline-flex items-center gap-1.5 text-[14px] text-ink/60 hover:text-ink"><Icon name="arrowLeft" size={16} /> {pt ? "Início" : "Home"}</a>
-      <h1 className="serif mt-3 text-[48px] leading-none sm:text-[64px]">site<span className="text-[#8aa070]">.</span></h1>
+      <h1 className="serif mt-3 text-[48px] leading-none sm:text-[64px]">site<span className="text-[#8F98FF]">.</span></h1>
       <p className="mt-2 text-[17px] text-ink/65">{pt ? "Tire dúvidas e venda direto no seu site." : "Answer questions and sell on your website."}{data?.site ? ` · ${data.site.replace(/^https?:\/\/(www\.)?/, "")}` : ""}</p>
       {data === undefined ? <p className="mt-8 text-ink/55" role="status">{pt ? "Carregando…" : "Loading…"}</p> : <>
         <section className="mt-8 rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="serif text-[24px]">{pt ? "Resultados" : "Results"}</h2>
             <div className="inline-flex rounded-xl border border-[#e4e1d6] bg-white p-1" role="group" aria-label={pt ? "Período" : "Period"}>
-              {[7, 30, 90].map((d) => <button key={d} onClick={() => setDays(d)} aria-pressed={days === d} className={`rounded-lg px-3 py-1.5 text-[13px] ${days === d ? "bg-[#e8eedb] font-medium text-[#2f4a22]" : "text-ink/60"}`}>{d} {pt ? "dias" : "days"}</button>)}
+              {[7, 30, 90].map((d) => <button key={d} onClick={() => setDays(d)} aria-pressed={days === d} className={`rounded-lg px-3 py-1.5 text-[13px] ${days === d ? "bg-[#E6E8FF] font-medium text-[#2B35C2]" : "text-ink/60"}`}>{d} {pt ? "dias" : "days"}</button>)}
             </div>
           </div>
           <div className="mt-4"><FunnelView rows={data.rows} days={days} lang={lang} /></div>
@@ -131,7 +131,7 @@ export function SiteAgentPage({ ws, lang, active, back }: { ws: string; lang: L;
           <h2 className="serif text-[22px]">{pt ? "Instalação no site" : "Install on your site"}</h2>
           <p className="mt-2 text-[14px] text-ink/65">{pt ? "Cole esta linha no rodapé de todas as páginas do site (na Loja Integrada, na área de códigos HTML)." : "Paste this line in the footer of every page of your site."}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <code className="min-w-0 flex-1 basis-[280px] break-all rounded-2xl bg-[#1f2c1b] px-4 py-3 font-mono text-[12.5px] text-[#e8eedb]">{SNIPPET}</code>
+            <code className="min-w-0 flex-1 basis-[280px] break-all rounded-2xl bg-[#0E1014] px-4 py-3 font-mono text-[12.5px] text-[#E6E8FF]">{SNIPPET}</code>
             <button onClick={() => { navigator.clipboard?.writeText(SNIPPET); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="rounded-full border border-[#d9d6cb] bg-white px-4 py-2 text-[13.5px]">{copied ? (pt ? "Copiado" : "Copied") : (pt ? "Copiar" : "Copy")}</button>
           </div>
           <p className="mt-3 text-[12.5px] text-ink/50">{pt ? "O chat não salva conversas nem pede dados pessoais. Dúvidas de saúde e alergia vão para a sua equipe." : "The chat doesn't save conversations or ask for personal data. Health and allergy questions go to your team."}</p>

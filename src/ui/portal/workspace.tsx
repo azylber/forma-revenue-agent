@@ -1,6 +1,7 @@
 // Forma Workspace — the customer portal (#/workspace). Visual reference: approved Workspace mockup.
 // Everything shown comes from the Snapshot: entitlements decide what is active, metrics are only shown when
 // backed by data, and the database rejects opening an agent that is not active (open_agent).
+import { LangPill } from "./lang-pill";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AGENT_DEMO, INTEGRATIONS } from "../../portal/catalog";
 import { agentCopy, integrationCopy, dateTime, money, num, translator, type T } from "../../portal/i18n";
@@ -15,7 +16,7 @@ import { Discover, Home as NewHome, More, Shell, Subscription, Word, word, type 
 import { Results } from "./impact-ui";
 import { SitePage } from "./site-page";
 
-const FOREST = "#1f2c1b";
+const FOREST = "#0E1014";
 const LANG_KEY = "forma-portal-lang";
 
 function useLang(org?: Org): [Lang, (l: Lang) => void] {
@@ -50,7 +51,7 @@ export function Workspace({ sub, query }: { sub: string[]; query: URLSearchParam
   const base = `#/workspace`;
   const link = (path: string) => `${base}${path ? `/${path}` : ""}${qs(query, org.id)}`;
   const ctx: PageCtx = { snap, org, t, lang, link, query };
-  const top = <><Bell ctx={ctx} /><UserMenu ctx={ctx} setLang={setLang} /></>;
+  const top = <><LangPill lang={lang} set={setLang} className="hidden sm:flex" /><Bell ctx={ctx} /><UserMenu ctx={ctx} setLang={setLang} /></>;
   return (
     <>
       <Shell ctx={ctx} section={section === "agents" && id && !snap.catalog.some((a) => a.id === id && cardState(snap, org.id, a) === "active") ? "explore" : section} top={top}>
@@ -90,18 +91,18 @@ function Bell({ ctx }: { ctx: PageCtx }) {
     <div className="relative" ref={ref}>
       <button onClick={() => setOpen((o) => !o)} className="relative grid h-10 w-10 place-items-center rounded-full hover:bg-white/8 lg:hover:bg-[#ecebe3]" aria-label={`${t("nav.notifications")}${unread ? ` (${unread})` : ""}`} aria-expanded={open}>
         <Icon name="bell" size={20} />
-        {unread > 0 && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-[#1f2c1b] bg-[#c9df8f] lg:border-[#f6f4ee] lg:bg-[#5f9a3a]" />}
+        {unread > 0 && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-[#0E1014] bg-[#c9df8f] lg:border-[#f6f4ee] lg:bg-[#5f9a3a]" />}
       </button>
       {open && (
-        <div className="anim-rise absolute right-0 top-12 z-50 w-[min(360px,calc(100vw-24px))] rounded-2xl border border-[#e4e1d6] bg-white p-2 text-[#1b1d1a] shadow-2xl" data-testid="notif-pop">
-          <div className="flex items-center justify-between px-2 py-1.5"><b className="text-[14px]">{t("notif.title")}</b>{unread > 0 && <button className="text-[12.5px] text-[#3b5a2a] hover:underline" onClick={() => actions.markRead(org.id)}>{t("notif.markAll")}</button>}</div>
+        <div className="anim-rise absolute right-0 top-12 z-50 w-[min(360px,calc(100vw-24px))] rounded-2xl border border-[#e4e1d6] bg-white p-2 text-[#0E1014] shadow-2xl" data-testid="notif-pop">
+          <div className="flex items-center justify-between px-2 py-1.5"><b className="text-[14px]">{t("notif.title")}</b>{unread > 0 && <button className="text-[12.5px] text-[#3F4CF2] hover:underline" onClick={() => actions.markRead(org.id)}>{t("notif.markAll")}</button>}</div>
           {list.length ? list.slice(0, 6).map((n) => (
             <a key={n.id} href={n.href ?? link("notifications")} onClick={() => { setOpen(false); if (!n.readAt) actions.markRead(org.id, [n.id]); }} className="flex gap-3 rounded-xl px-2 py-2.5 hover:bg-[#f4f3ed]">
               <span className={cx("mt-1.5 h-2 w-2 shrink-0 rounded-full", n.readAt ? "bg-transparent" : "bg-[#6f8f45]")} />
               <span className="min-w-0"><span className="block text-[13.5px] font-medium leading-snug">{n.title}</span>{n.body && <span className="block truncate text-[12.5px] text-ink/55">{n.body}</span>}<span className="block text-[11.5px] text-ink/40">{dateTime(n.createdAt, lang, org.timezone)}</span></span>
             </a>
           )) : <p className="px-2 py-6 text-center text-[13px] text-ink/55">{t("notif.empty")}</p>}
-          <a href={link("notifications")} onClick={() => setOpen(false)} className="mt-1 block rounded-lg px-2 py-2 text-center text-[13px] text-[#3b5a2a] hover:bg-[#f4f3ed]">{t("notif.title")} →</a>
+          <a href={link("notifications")} onClick={() => setOpen(false)} className="mt-1 block rounded-lg px-2 py-2 text-center text-[13px] text-[#3F4CF2] hover:bg-[#f4f3ed]">{t("notif.title")} →</a>
         </div>
       )}
     </div>
@@ -116,14 +117,14 @@ function UserMenu({ ctx, setLang }: { ctx: PageCtx; setLang: (l: Lang) => void }
   return (
     <div className="relative" ref={ref}>
       <button onClick={() => setOpen((o) => !o)} className="flex items-center gap-1.5 rounded-full py-1 pl-1 pr-2 hover:bg-white/8 lg:hover:bg-[#ecebe3]" aria-label="Account" aria-expanded={open}>
-        <span className="grid h-9 w-9 place-items-center rounded-full bg-[#f6f3e8] text-[13px] font-semibold text-[#1f2c1b]">{initials}</span>
-        <Icon name="chevronDown" size={15} className="hidden text-white/70 sm:block lg:text-[#747970]" />
+        <span className="grid h-9 w-9 place-items-center rounded-full bg-[#f6f3e8] text-[13px] font-semibold text-[#0E1014]">{initials}</span>
+        <Icon name="chevronDown" size={15} className="hidden text-white/70 sm:block lg:text-[#6B6B66]" />
       </button>
       {open && (
-        <div className="anim-rise absolute right-0 top-12 z-50 w-64 rounded-2xl border border-[#e4e1d6] bg-white p-1.5 text-[#1b1d1a] shadow-2xl">
+        <div className="anim-rise absolute right-0 top-12 z-50 w-64 rounded-2xl border border-[#e4e1d6] bg-white p-1.5 text-[#0E1014] shadow-2xl">
           <div className="px-3 py-2"><b className="block text-[13.5px]">{snap.me.name}</b><span className="block truncate text-[12px] text-ink/55">{snap.me.email}</span></div>
           <div className="flex gap-1 px-2 pb-2" role="group" aria-label="Language">
-            {(["en", "pt-BR"] as Lang[]).map((l) => <button key={l} onClick={() => setLang(l)} aria-pressed={lang === l} className={cx("flex-1 rounded-lg py-1.5 text-[12.5px]", lang === l ? "bg-[#24331f] text-white" : "bg-[#f2f1ea]")}>{l === "en" ? "English" : "Português"}</button>)}
+            {(["en", "pt-BR"] as Lang[]).map((l) => <button key={l} onClick={() => setLang(l)} aria-pressed={lang === l} className={cx("flex-1 rounded-lg py-1.5 text-[12.5px]", lang === l ? "bg-[#1B1E25] text-white" : "bg-[#f2f1ea]")}>{l === "en" ? "English" : "Português"}</button>)}
           </div>
           <a href={link("settings")} onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13.5px] hover:bg-[#f4f3ed]"><Icon name="settings" size={16} /> {lang === "pt-BR" ? "Configurações" : "Settings"}</a>
           {snap.me.staff && <a href="#/admin" className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13.5px] hover:bg-[#f4f3ed]"><Icon name="cpu" size={16} /> Forma Control</a>}
@@ -183,32 +184,32 @@ function AgentPage({ ctx, id }: { ctx: PageCtx; id: string }) {
     <article>
       <a href={link("")} className="inline-flex items-center gap-1.5 text-[13.5px] text-ink/60 hover:text-ink"><Icon name="arrowLeft" size={15} /> {t("nav.home")}</a>
       <div className={cx("relative mt-4 overflow-hidden rounded-[28px] p-6 sm:p-10", st === "active" ? "text-white" : "border border-[#e4e1d6] bg-[#fcfbf7]")} style={st === "active" ? { background: FOREST } : undefined}>
-        <AgentArt art={agent.art} className={cx("absolute -right-6 bottom-0 h-[220px] w-[420px] opacity-70", st === "active" ? "text-[#b5c98f]" : "text-[#8aa070]")} />
+        <AgentArt art={agent.art} className={cx("absolute -right-6 bottom-0 h-[220px] w-[420px] opacity-70", st === "active" ? "text-[#b5c98f]" : "text-[#8F98FF]")} />
         <div className="relative max-w-[620px]">
-          <span className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12.5px] font-medium", st === "active" ? "bg-[#eef3d9] text-[#2f4a22]" : "bg-[#f0efe8] text-ink/65")}>{st !== "active" && <Icon name="lock" size={13} />}{stateLabel(t, st)}</span>
+          <span className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12.5px] font-medium", st === "active" ? "bg-[#eef3d9] text-[#2B35C2]" : "bg-[#f0efe8] text-ink/65")}>{st !== "active" && <Icon name="lock" size={13} />}{stateLabel(t, st)}</span>
           <h1 className="mt-4"><AgentWord name={agent.name} className="text-[52px] leading-none sm:text-[72px]" /></h1>
           <p className={cx("mt-3 text-[18px]", st === "active" ? "text-white/80" : "text-ink/70")}>{agentCopy(agent, ctx.lang).tagline}</p>
           <p className={cx("mt-3 text-[15px] leading-relaxed", st === "active" ? "text-white/70" : "text-ink/60")}>{agentCopy(agent, ctx.lang).description}</p>
-          {st === "active" && <OpenButton ctx={ctx} agent={agent} className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#f7f5e8] px-6 py-3 text-[15px] font-medium text-[#1f2c1b]">{t("agent.open", { name: agent.name })} <Icon name="arrowRight" size={17} /></OpenButton>}
+          {st === "active" && <OpenButton ctx={ctx} agent={agent} className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#f7f5e8] px-6 py-3 text-[15px] font-medium text-[#0E1014]">{t("agent.open", { name: agent.name })} <Icon name="arrowRight" size={17} /></OpenButton>}
         </div>
       </div>
 
       <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section className="rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-6">
           <h2 className="serif text-[22px]">{t("overview.capabilities")}</h2>
-          <ul className="mt-4 space-y-2.5">{agentCopy(agent, ctx.lang).capabilities.map((c) => <li key={c} className="flex items-start gap-2.5 text-[14.5px]"><Icon name="check" size={17} className="mt-0.5 shrink-0 text-[#3b5a2a]" />{c}</li>)}</ul>
+          <ul className="mt-4 space-y-2.5">{agentCopy(agent, ctx.lang).capabilities.map((c) => <li key={c} className="flex items-start gap-2.5 text-[14.5px]"><Icon name="check" size={17} className="mt-0.5 shrink-0 text-[#3F4CF2]" />{c}</li>)}</ul>
           {agent.requiredIntegrations.length > 0 && <p className="mt-5 text-[13px] text-ink/55">{ctx.lang === "pt-BR" ? "Usa" : "Uses"}: {agent.requiredIntegrations.map((i) => { const x = INTEGRATIONS.find((y) => y.id === i); return x ? integrationCopy(x, ctx.lang).name : i; }).join(" · ")}</p>}
         </section>
         {st === "active" ? (
           <section className="rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-6">
             <h2 className="serif text-[22px]">{t("agent.update")}</h2>
             {metrics.length > 0 && <div className="mt-4 grid grid-cols-2 gap-5">{metrics.map((m) => <MetricBlock key={m.label} m={m} ctx={ctx} />)}</div>}
-            <ul className="mt-5 space-y-3">{updates.length ? updates.map((u) => <li key={u.id} className="text-[14px]"><b className="font-medium">{u.title}</b>{u.href && <a className="ml-2 text-[#3b5a2a] underline" href={u.href}>{ctx.lang === "pt-BR" ? "Revisar" : "Review"}</a>}<span className="block text-[12px] text-ink/45">{dateTime(u.createdAt, lang, org.timezone)}</span></li>) : <li className="text-[14px] text-ink/55">{t("agent.noUpdate")}</li>}</ul>
+            <ul className="mt-5 space-y-3">{updates.length ? updates.map((u) => <li key={u.id} className="text-[14px]"><b className="font-medium">{u.title}</b>{u.href && <a className="ml-2 text-[#3F4CF2] underline" href={u.href}>{ctx.lang === "pt-BR" ? "Revisar" : "Review"}</a>}<span className="block text-[12px] text-ink/45">{dateTime(u.createdAt, lang, org.timezone)}</span></li>) : <li className="text-[14px] text-ink/55">{t("agent.noUpdate")}</li>}</ul>
           </section>
         ) : (
           <section className="rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-6" data-testid="activation">
             {sent || st === "requested" ? (
-              <div><span className="grid h-11 w-11 place-items-center rounded-2xl bg-[#e8eedb] text-[#3b5a2a]"><Icon name="check" size={20} /></span><p className="serif mt-4 text-[22px]">{t("state.requested")}</p><p className="mt-2 text-[14.5px] text-ink/60">{t("overview.requestSent")}</p></div>
+              <div><span className="grid h-11 w-11 place-items-center rounded-2xl bg-[#E6E8FF] text-[#3F4CF2]"><Icon name="check" size={20} /></span><p className="serif mt-4 text-[22px]">{t("state.requested")}</p><p className="mt-2 text-[14.5px] text-ink/60">{t("overview.requestSent")}</p></div>
             ) : (
               <>
                 <h2 className="serif text-[22px]">{st === "coming_soon" ? t("state.coming_soon") : t("cta.request")}</h2>
@@ -216,8 +217,8 @@ function AgentPage({ ctx, id }: { ctx: PageCtx; id: string }) {
                 {canRequest ? (
                   <>
                     <label className="mt-4 block text-[13px] text-ink/60" htmlFor="req-msg">{t("overview.message")}</label>
-                    <textarea id="req-msg" value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} className="mt-1.5 w-full rounded-xl border border-[#dedbd0] bg-white px-3 py-2.5 text-[14px] outline-none focus:border-[#3b5a2a]" />
-                    <button onClick={request} className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#24331f] px-5 py-2.5 text-[14px] font-medium text-white" data-testid="request-activation">{st === "coming_soon" ? t("cta.early") : t("cta.request")} <Icon name="arrowRight" size={15} /></button>
+                    <textarea id="req-msg" value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} className="mt-1.5 w-full rounded-xl border border-[#dedbd0] bg-white px-3 py-2.5 text-[14px] outline-none focus:border-[#3F4CF2]" />
+                    <button onClick={request} className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#1B1E25] px-5 py-2.5 text-[14px] font-medium text-white" data-testid="request-activation">{st === "coming_soon" ? t("cta.early") : t("cta.request")} <Icon name="arrowRight" size={15} /></button>
                   </>
                 ) : <p className="mt-3 text-[14px] text-ink/60">{ctx.lang === "pt-BR" ? "Peça ao administrador do workspace para solicitar este agente." : "Ask your workspace administrator to request this agent."}</p>}
                 {err && <p className="mt-3 text-[13px] text-[#a33a2c]">{err}</p>}
@@ -228,9 +229,9 @@ function AgentPage({ ctx, id }: { ctx: PageCtx; id: string }) {
       </div>
       {st !== "active" && demo && (
         <section className="mt-5 flex flex-wrap items-center gap-4 rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-6">
-          <span className="grid h-11 w-11 place-items-center rounded-2xl bg-[#eef0e6] text-[#3b5a2a]"><Icon name="play" size={18} /></span>
+          <span className="grid h-11 w-11 place-items-center rounded-2xl bg-[#ECEEFF] text-[#3F4CF2]"><Icon name="play" size={18} /></span>
           <span className="min-w-0 flex-1"><b className="block text-[15px] font-medium">{t("overview.demo")}</b><span className="text-[13.5px] text-ink/55">{t("overview.demoNote")}</span></span>
-          <a href={demo} target={demo.startsWith("http") || demo.endsWith(".html") ? "_blank" : undefined} rel="noopener" className="rounded-full border border-[#d9d6cb] px-4 py-2 text-[13.5px] hover:border-[#3b5a2a]">Open demo ↗</a>
+          <a href={demo} target={demo.startsWith("http") || demo.endsWith(".html") ? "_blank" : undefined} rel="noopener" className="rounded-full border border-[#d9d6cb] px-4 py-2 text-[13.5px] hover:border-[#3F4CF2]">Open demo ↗</a>
         </section>
       )}
     </article>
@@ -257,7 +258,7 @@ function OpenAgent({ ctx, id }: { ctx: PageCtx; id: string }) {
       <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[#f0efe8] text-ink/60"><Icon name="lock" size={24} /></span>
       <h1 className="serif mt-5 text-[30px] leading-tight">{t("denied.title")}</h1>
       <p className="mt-3 text-[15px] text-ink/60">{t("denied.body")}</p>
-      <div className="mt-6 flex justify-center gap-2"><a href={link(`agents/${id}`)} className="rounded-full bg-[#24331f] px-5 py-2.5 text-[14px] text-white">{t("cta.learn")}</a><a href={link("")} className="rounded-full border border-[#d9d6cb] px-5 py-2.5 text-[14px]">{t("nav.home")}</a></div>
+      <div className="mt-6 flex justify-center gap-2"><a href={link(`agents/${id}`)} className="rounded-full bg-[#1B1E25] px-5 py-2.5 text-[14px] text-white">{t("cta.learn")}</a><a href={link("")} className="rounded-full border border-[#d9d6cb] px-5 py-2.5 text-[14px]">{t("nav.home")}</a></div>
     </div>
   );
 }
@@ -269,7 +270,7 @@ function Integrations({ ctx }: { ctx: PageCtx }) {
   const [sheet, setSheet] = useState<string | null>(null);
   const list = [...INTEGRATIONS].sort((a, b) => Number(b.agents.some((x) => active.has(x))) - Number(a.agents.some((x) => active.has(x))));
   const statusOf = (p: string): Integration => snap.integrations.find((i) => i.orgId === org.id && i.provider === p) ?? { orgId: org.id, provider: p, status: "not_configured" };
-  const tone: Record<Integration["status"], string> = { connected: "bg-[#e8eedb] text-[#2f4a22]", error: "bg-[#f6e4e0] text-[#a33a2c]", disconnected: "bg-[#f0efe8] text-ink/60", manual: "bg-[#f3ecdc] text-[#7a5a17]", not_configured: "bg-[#f0efe8] text-ink/55" };
+  const tone: Record<Integration["status"], string> = { connected: "bg-[#E6E8FF] text-[#2B35C2]", error: "bg-[#f6e4e0] text-[#a33a2c]", disconnected: "bg-[#f0efe8] text-ink/60", manual: "bg-[#f3ecdc] text-[#7a5a17]", not_configured: "bg-[#f0efe8] text-ink/55" };
   const label: Record<Integration["status"], "int.connected" | "int.error" | "int.disconnected" | "int.manual" | "int.not_configured"> = { connected: "int.connected", error: "int.error", disconnected: "int.disconnected", manual: "int.manual", not_configured: "int.not_configured" };
   const open = list.find((x) => x.id === sheet);
   return (
@@ -281,7 +282,7 @@ function Integrations({ ctx }: { ctx: PageCtx }) {
           const st = statusOf(x.id);
           return (
             <li key={x.id} className="flex flex-wrap items-center gap-4 rounded-2xl border border-[#e4e1d6] bg-[#fcfbf7] p-5">
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#eef0e6] text-[#3b5a2a]"><Icon name={x.icon as IconName} size={20} /></span>
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#ECEEFF] text-[#3F4CF2]"><Icon name={x.icon as IconName} size={20} /></span>
               <span className="min-w-0 flex-1 basis-[240px]">
                 <span className="flex flex-wrap items-center gap-2"><b className="text-[15px] font-medium">{integrationCopy(x, ctx.lang).name}</b><span className={cx("rounded-full px-2 py-0.5 text-[12px]", tone[st.status])}>{t(label[st.status])}</span>{snap.mode === "demo" && st.status !== "not_configured" && <span className="text-[11.5px] text-ink/40">{ctx.lang === "pt-BR" ? "simulado" : "simulated"}</span>}</span>
                 <span className="mt-0.5 block text-[13.5px] text-ink/60">{integrationCopy(x, ctx.lang).description}</span>
@@ -289,7 +290,7 @@ function Integrations({ ctx }: { ctx: PageCtx }) {
                 {st.lastError && <span className="mt-1 block text-[12.5px] text-[#a33a2c]">{st.lastError}</span>}
               </span>
               <span className="flex gap-2">
-                <button onClick={() => setSheet(x.id)} className="rounded-full border border-[#d9d6cb] bg-white px-4 py-2 text-[13px] hover:border-[#3b5a2a]">{st.status === "error" ? t("int.reconnect") : t("int.configure")}</button>
+                <button onClick={() => setSheet(x.id)} className="rounded-full border border-[#d9d6cb] bg-white px-4 py-2 text-[13px] hover:border-[#3F4CF2]">{st.status === "error" ? t("int.reconnect") : t("int.configure")}</button>
                 {(st.status === "connected" || st.status === "error") && <button onClick={() => setSheet(x.id)} className="rounded-full px-3 py-2 text-[13px] text-ink/60 hover:bg-[#f0efe8]">{t("int.disconnect")}</button>}
               </span>
             </li>
@@ -303,7 +304,7 @@ function Integrations({ ctx }: { ctx: PageCtx }) {
             <p className="mt-2 text-[14px] text-ink/65">{integrationCopy(open, ctx.lang).description}</p>
             <p className="mt-4 text-[14px]">{open.id === "whatsapp" ? "Connecting WhatsApp uses Meta's official Embedded Signup. The Forma team guides the setup with you; no passwords are shared." : open.id === "consumer" || open.id === "csv" ? "Export the customer list and sales report and upload them in the Revenue agent (Import). No system password is needed." : "This connection is configured with the Forma team for your workspace."}</p>
             <div className="mt-5 flex flex-wrap gap-2">
-              {(open.id === "consumer" || open.id === "csv") && activeAgents(snap, org.id).some((e) => e.agentId === "revenue") && <a href={ctx.link("open/revenue")} className="rounded-full bg-[#24331f] px-5 py-2.5 text-[14px] text-white">{ctx.lang === "pt-BR" ? "Abrir importação do Revenue" : "Open Revenue import"}</a>}
+              {(open.id === "consumer" || open.id === "csv") && activeAgents(snap, org.id).some((e) => e.agentId === "revenue") && <a href={ctx.link("open/revenue")} className="rounded-full bg-[#1B1E25] px-5 py-2.5 text-[14px] text-white">{ctx.lang === "pt-BR" ? "Abrir importação do Revenue" : "Open Revenue import"}</a>}
               <a href={`mailto:contato@agentsbyforma.com?subject=${encodeURIComponent(`${open.name} — ${org.name}`)}`} className="rounded-full border border-[#d9d6cb] px-5 py-2.5 text-[14px]">{ctx.lang === "pt-BR" ? "Pedir à Forma para configurar" : "Ask Forma to set it up"}</a>
               <button onClick={() => setSheet(null)} className="rounded-full px-4 py-2.5 text-[14px] text-ink/60">{ctx.lang === "pt-BR" ? "Fechar" : "Close"}</button>
             </div>
@@ -322,12 +323,12 @@ function NotificationsPage({ ctx }: { ctx: PageCtx }) {
   const ic: Record<string, IconName> = { approval: "clock", recommendation: "sparkle", task: "check", integration: "link", report: "chart", alert: "alert" };
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-3"><h1 className="serif text-[36px] leading-tight sm:text-[44px]">{t("notif.title")}</h1>{list.some((n) => !n.readAt) && <button onClick={() => actions.markRead(org.id)} className="text-[14px] text-[#2f4a22] hover:underline">{t("notif.markAll")}</button>}</div>
+      <div className="flex flex-wrap items-end justify-between gap-3"><h1 className="serif text-[36px] leading-tight sm:text-[44px]">{t("notif.title")}</h1>{list.some((n) => !n.readAt) && <button onClick={() => actions.markRead(org.id)} className="text-[14px] text-[#2B35C2] hover:underline">{t("notif.markAll")}</button>}</div>
       {list.length ? (
         <ul className="mt-6 divide-y divide-[#ecebe3] rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7]" data-testid="notifications">
           {list.map((n) => (
             <li key={n.id}><a href={n.href ?? "#"} onClick={() => !n.readAt && actions.markRead(org.id, [n.id])} className="flex items-start gap-4 px-5 py-4 hover:bg-[#f6f5ef]">
-              <span className={cx("grid h-10 w-10 shrink-0 place-items-center rounded-xl", n.kind === "alert" || n.kind === "integration" ? "bg-[#f6e4e0] text-[#a33a2c]" : "bg-[#eef0e6] text-[#3b5a2a]")}><Icon name={ic[n.kind] ?? "bell"} size={18} /></span>
+              <span className={cx("grid h-10 w-10 shrink-0 place-items-center rounded-xl", n.kind === "alert" || n.kind === "integration" ? "bg-[#f6e4e0] text-[#a33a2c]" : "bg-[#ECEEFF] text-[#3F4CF2]")}><Icon name={ic[n.kind] ?? "bell"} size={18} /></span>
               <span className="min-w-0 flex-1"><span className={cx("block text-[14.5px] leading-snug", !n.readAt && "font-semibold")}>{n.title}</span>{n.body && <span className="block text-[13.5px] text-ink/60">{n.body}</span>}<span className="text-[12px] text-ink/45">{dateTime(n.createdAt, lang, org.timezone)}</span></span>
               {!n.readAt && <span className="mt-2 h-2.5 w-2.5 rounded-full bg-[#6f8f45]" aria-label="unread" />}
             </a></li>
@@ -363,7 +364,7 @@ function SettingsPage({ ctx, setLang }: { ctx: PageCtx; setLang: (l: Lang) => vo
             <div className="flex justify-between gap-4"><dt className="text-ink/60">{ctx.lang === "pt-BR" ? "Empresa" : "Company"}</dt><dd>{org.name}</dd></div>
             <div className="flex justify-between gap-4"><dt className="text-ink/60">{ctx.lang === "pt-BR" ? "Fuso horário" : "Timezone"}</dt><dd>{org.timezone}</dd></div>
             <div className="flex justify-between gap-4"><dt className="text-ink/60">{ctx.lang === "pt-BR" ? "Moeda" : "Currency"}</dt><dd>{org.currency}</dd></div>
-            <div className="flex items-center justify-between gap-4"><dt className="text-ink/60">{ctx.lang === "pt-BR" ? "Idioma (você)" : "Language (you)"}</dt><dd className="flex gap-1">{(["en", "pt-BR"] as Lang[]).map((l) => <button key={l} onClick={() => setLang(l)} aria-pressed={lang === l} className={cx("rounded-full px-3 py-1 text-[13px]", lang === l ? "bg-[#24331f] text-white" : "bg-[#f0efe8]")}>{l === "en" ? "English" : "Português"}</button>)}</dd></div>
+            <div className="flex items-center justify-between gap-4"><dt className="text-ink/60">{ctx.lang === "pt-BR" ? "Idioma (você)" : "Language (you)"}</dt><dd className="flex gap-1">{(["en", "pt-BR"] as Lang[]).map((l) => <button key={l} onClick={() => setLang(l)} aria-pressed={lang === l} className={cx("rounded-full px-3 py-1 text-[13px]", lang === l ? "bg-[#1B1E25] text-white" : "bg-[#f0efe8]")}>{l === "en" ? "English" : "Português"}</button>)}</dd></div>
           </dl>
           <p className="mt-4 text-[12.5px] text-ink/50">{ctx.lang === "pt-BR" ? "Nome da empresa, fuso horário e moeda são gerenciados com a equipe Forma." : "Company name, timezone and currency are managed with the Forma team."}</p>
         </section>

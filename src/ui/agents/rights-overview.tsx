@@ -37,7 +37,7 @@ export function Overview() {
             {steps.map(([ok, title, sub, href], i) => (
               <li key={title}>
                 <a href={href} className={cx("flex items-start gap-3 rounded-xl border p-3.5 transition-colors", ok ? "border-r-line/60 bg-r-bg/40" : "border-r-line bg-r-elev/40 hover:border-r-accent/50")}>
-                  <span className={cx("grid h-7 w-7 shrink-0 place-items-center rounded-full border text-[13px] font-semibold", ok ? "border-r-accent bg-r-accent text-[#142016]" : "border-r-line text-r-muted")}>{ok ? <Icon name="check" size={15} /> : i + 1}</span>
+                  <span className={cx("grid h-7 w-7 shrink-0 place-items-center rounded-full border text-[13px] font-semibold", ok ? "border-r-accent bg-r-accent text-[#0B0C10]" : "border-r-line text-r-muted")}>{ok ? <Icon name="check" size={15} /> : i + 1}</span>
                   <span className="min-w-0"><b className={cx("block text-[14.5px] font-medium", ok && "text-r-muted line-through decoration-r-muted/50")}>{title}</b><span className="block text-[13px] text-r-muted">{sub}</span></span>
                 </a>
               </li>

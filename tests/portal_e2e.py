@@ -199,7 +199,8 @@ try:
         for page in ["workspaces", "agents", "billing", "usage", "integrations", "activity", "settings"]:
             go(pg, f"#/admin/{page}?demo=1", 500)
             check(f"Control /{page} renders", len(pg.inner_text("main")) > 80)
-        check("No external network calls in demo", not [u for u in net if not u.startswith(B) and not u.startswith("data:") and not u.startswith("blob:")])
+        FONTS = ("https://fonts.googleapis.com/", "https://fonts.gstatic.com/")  # brand typefaces, same as agentsbyforma.com
+        check("No external network calls in demo (fonts only)", not [u for u in net if not u.startswith(B) and not u.startswith("data:") and not u.startswith("blob:") and not u.startswith(FONTS)])
         check("No page errors", not errors)
         if errors: print(errors[:5])
 

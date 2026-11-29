@@ -48,7 +48,7 @@ export function Assets({ openId }: { openId?: string }) {
         <label className="relative min-w-[200px] flex-1"><span className="sr-only">{tx("Buscar ativos", "Search assets")}</span>
           <Icon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-r-muted" />
           <input className={cx(field, "pl-9")} placeholder={tx("Buscar por nome, marca, SKU ou categoria", "Search by name, brand, SKU or category")} value={q} onChange={(e) => setQ(e.target.value)} /></label>
-        <label className="inline-flex h-10 items-center gap-2 text-[13.5px] text-r-muted"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} className="accent-[#b8cf91]" /> {tx("Mostrar arquivados", "Show archived")}</label>
+        <label className="inline-flex h-10 items-center gap-2 text-[13.5px] text-r-muted"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} className="accent-[#C3C9FF]" /> {tx("Mostrar arquivados", "Show archived")}</label>
         <Seg label={tx("Visualização", "View")} value={view} onChange={setV} options={[["grid", tx("Grade", "Grid"), "grid"], ["table", tx("Tabela", "Table"), "list"]]} />
       </div>
       {sel.size > 0 && canWrite(s.c) && (
@@ -79,7 +79,7 @@ export function Assets({ openId }: { openId?: string }) {
                         <span className="mt-2.5 flex flex-wrap items-center gap-1.5"><Badge tone={st.tone}>{st.label}</Badge><span className="text-[12px] text-r-muted">{imgs.length} {tx("imagens", "images")} · {findingsOf.get(x.id) ?? 0} {tx("ocorrências", "findings")}</span></span>
                       </span>
                     </a>
-                    {canWrite(s.c) && <input type="checkbox" aria-label={tx(`Selecionar ${x.name}`, `Select ${x.name}`)} checked={sel.has(x.id)} onChange={() => toggle(x.id)} className="absolute left-3 top-3 h-5 w-5 accent-[#b8cf91]" />}
+                    {canWrite(s.c) && <input type="checkbox" aria-label={tx(`Selecionar ${x.name}`, `Select ${x.name}`)} checked={sel.has(x.id)} onChange={() => toggle(x.id)} className="absolute left-3 top-3 h-5 w-5 accent-[#C3C9FF]" />}
                   </li>
                 );
               })}
@@ -95,7 +95,7 @@ export function Assets({ openId }: { openId?: string }) {
                 <tbody className="divide-y divide-r-line">
                   {list.map((x) => { const imgs = imgsOf(x.id); const st = assetStatus(x, imgs); return (
                     <tr key={x.id} className="hover:bg-r-elev/40">
-                      {canWrite(s.c) && <td className="px-4 py-2.5"><input type="checkbox" aria-label={tx(`Selecionar ${x.name}`, `Select ${x.name}`)} checked={sel.has(x.id)} onChange={() => toggle(x.id)} className="h-4 w-4 accent-[#b8cf91]" /></td>}
+                      {canWrite(s.c) && <td className="px-4 py-2.5"><input type="checkbox" aria-label={tx(`Selecionar ${x.name}`, `Select ${x.name}`)} checked={sel.has(x.id)} onChange={() => toggle(x.id)} className="h-4 w-4 accent-[#C3C9FF]" /></td>}
                       <td className="px-3 py-2.5"><a href={`${base(s.c.ws)}/ativos/${x.id}`} className="flex items-center gap-3 font-medium hover:text-r-accent">
                         {imgs[0] ? <Img load={assetImage(s.c, imgs[0])} k={imgs[0].id} className="h-9 w-9 shrink-0 rounded-lg" /> : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-r-elev text-r-muted"><Icon name="image" size={15} /></span>}
                         <span className="truncate">{x.name}</span></a></td>
