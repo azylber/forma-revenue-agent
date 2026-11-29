@@ -16,8 +16,8 @@ import { authError, useAuthLang, type AuthT } from "./i18n";
 
 export const NOTICE_KEY = "forma-login-notice";
 export const NOTICE_LINK = "link";
-const SUPPORT = "mailto:contato@agentsbyforma.com?subject=Ajuda%20com%20o%20acesso%20%C3%A0%20Forma";
-const CONTACT = "https://agentsbyforma.com/#contact";
+const SUPPORT = "mailto:zylberberg.a@gmail.com?subject=Ajuda%20com%20o%20acesso%20%C3%A0%20Forma";
+const CONTACT = "https://agentsbyforma.com/contact";
 
 /** Reads (once) what a failed e-mail link left behind (old, used or expired link). */
 export function takeNotice(): string {

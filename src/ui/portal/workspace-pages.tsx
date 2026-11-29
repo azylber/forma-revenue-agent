@@ -154,7 +154,7 @@ export function Shell({ ctx, section, top, children }: { ctx: PageCtx; section: 
             {item("settings", L(ctx, "Configurações", "Settings"), "settings")}
           </nav>
           <div className="mt-auto grid gap-0.5 border-t border-white/10 pt-3">
-            <a href={`mailto:contato@agentsbyforma.com?subject=${encodeURIComponent(`Ajuda — ${org.name}`)}`} className="flex h-10 items-center gap-3 rounded-xl px-3 text-[14.5px] text-white/70 hover:bg-white/[0.06] hover:text-white"><Icon name="help" size={18} /> {L(ctx, "Ajuda", "Help")}</a>
+            <a href={`mailto:zylberberg.a@gmail.com?subject=${encodeURIComponent(`Ajuda — ${org.name}`)}`} className="flex h-10 items-center gap-3 rounded-xl px-3 text-[14.5px] text-white/70 hover:bg-white/[0.06] hover:text-white"><Icon name="help" size={18} /> {L(ctx, "Ajuda", "Help")}</a>
             {snap.mode === "demo" && <span className="mx-3 mt-1 rounded-full bg-white/10 px-2 py-1 text-center text-[11.5px] text-white/70">{L(ctx, "Dados fictícios de demonstração", "Fictional demo data")}</span>}
           </div>
         </aside>
@@ -562,7 +562,7 @@ export function More({ ctx }: { ctx: PageCtx }) {
   const { link, org } = ctx;
   const rows: [string, IconName, string][] = [
     [link("subscription"), "card", L(ctx, "Minha assinatura", "My subscription")], [link("integrations"), "link", L(ctx, "Integrações", "Integrations")], [link("settings"), "settings", L(ctx, "Configurações", "Settings")],
-    [`mailto:contato@agentsbyforma.com?subject=${encodeURIComponent(`Ajuda — ${org.name}`)}`, "help", L(ctx, "Ajuda", "Help")],
+    [`mailto:zylberberg.a@gmail.com?subject=${encodeURIComponent(`Ajuda — ${org.name}`)}`, "help", L(ctx, "Ajuda", "Help")],
   ];
   return (
     <div data-testid="more">

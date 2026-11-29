@@ -5,7 +5,7 @@
 // automation or message can be started from this area.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Lang } from "../../portal/types";
-import { LangPill, readLang, saveLang } from "../portal/lang-pill";
+import { LangPill, readLang, saveLang, T, IS_EN } from "../portal/lang-pill";
 import { Face } from "../portal/personas";
 import { parseCsv } from "../../domain/csv";
 import { autoMapColumns, buildImport, IMPORT_FIELDS, type ImportField, type ImportPreview } from "../../domain/import";
@@ -26,29 +26,34 @@ import { Badge, Button, Callout, cx, fmtBRL, fmtInt, inputCls } from "../ui";
 import { PoweredBy } from "../portal/logo";
 
 const BRAND = "#3F4CF2";
+const LC_EN: Record<string, string> = { sem_compra: "No purchases", novo: "New", ativo: "Active", em_risco: "At risk", inativo: "Inactive", perdido: "Lost" };
+const LC = (l: Lifecycle) => (IS_EN ? LC_EN[l] ?? LIFECYCLE_LABEL[l] : LIFECYCLE_LABEL[l]);
+const FL_EN: Record<string, string> = { nome: "Name", telefone: "Phone (WhatsApp)", consentimento: "Marketing consent", origem_consentimento: "Consent source", ultima_compra: "Last purchase date", total_compras: "Number of purchases", gasto_total: "Total spend (R$)", tags: "Tags", ignorar: "Ignore column", codigo: "Order code", data: "Order date", cliente: "Customer (name)", total: "Total", total_recebido: "Amount received", status: "Status", origem: "Source / channel", tipo: "Type (delivery, pickup…)" };
+const FL = (field: string, label: string) => (IS_EN ? FL_EN[field] ?? label : label);
+const greetingT = (d: Date) => { const g = greeting(d); return IS_EN ? ({ "Bom dia": "Good morning", "Boa tarde": "Good afternoon", "Boa noite": "Good evening" } as Record<string, string>)[g] ?? g : g; };
 const NAV_EN: Record<string, string> = { "Visão geral": "Overview", Clientes: "Customers", Importar: "Import", Equipe: "Team", "Início": "Home" };
-const ROLE_LABEL: Record<Workspace["role"], string> = { owner: "Proprietário", admin: "Administrador", operator: "Operador", viewer: "Leitura" };
+const ROLE_LABEL: Record<Workspace["role"], string> = { owner: T("Proprietário", "Owner"), admin: T("Administrador", "Admin"), operator: T("Operador", "Operator"), viewer: T("Leitura", "Viewer") };
 const CONSENT: Record<Customer["consent"], { label: string; tone: "good" | "neutral" | "bad" }> = {
-  opt_in: { label: "Autorizado", tone: "good" }, unknown: { label: "Sem registro", tone: "neutral" }, opt_out: { label: "Descadastrado", tone: "bad" },
+  opt_in: { label: T("Autorizado", "Opted in"), tone: "good" }, unknown: { label: T("Sem registro", "No record"), tone: "neutral" }, opt_out: { label: T("Descadastrado", "Opted out"), tone: "bad" },
 };
 
 const friendly = (e: unknown) => {
   const m = e instanceof Error ? e.message : String(e);
-  if (/only Forma staff/.test(m)) return "Só a equipe da Forma pode criar um espaço de cliente.";
-  if (/must sign in once/.test(m)) return "Essa pessoa precisa entrar uma vez com o e-mail dela antes de ser adicionada.";
-  if (/only an owner/.test(m)) return "Só um proprietário pode adicionar outro proprietário.";
-  if (/not allowed/.test(m)) return "Você não tem permissão para isso neste espaço.";
-  if (/rate limit|security purposes/i.test(m)) return "Muitos pedidos de link em pouco tempo. Espere alguns minutos e tente de novo.";
-  if (e instanceof ApiError && e.status === 401) return "Sua sessão expirou. Entre de novo.";
+  if (/only Forma staff/.test(m)) return T("Só a equipe da Forma pode criar um espaço de cliente.", "Only the Forma team can create a customer space.");
+  if (/must sign in once/.test(m)) return T("Essa pessoa precisa entrar uma vez com o e-mail dela antes de ser adicionada.", "This person must sign in once with their e-mail before being added.");
+  if (/only an owner/.test(m)) return T("Só um proprietário pode adicionar outro proprietário.", "Only an owner can add another owner.");
+  if (/not allowed/.test(m)) return T("Você não tem permissão para isso neste espaço.", "You don't have permission for this in this space.");
+  if (/rate limit|security purposes/i.test(m)) return T("Muitos pedidos de link em pouco tempo. Espere alguns minutos e tente de novo.", "Too many link requests in a short time. Wait a few minutes and try again.");
+  if (e instanceof ApiError && e.status === 401) return T("Sua sessão expirou. Entre de novo.", "Your session expired. Please sign in again.");
   return m;
 };
 
 export const maskPhone = (p: string) => p.replace(/^(\+\d{2})(\d{2})(\d+)(\d{4})$/, (_m, c, ddd, mid: string, end) => `${c} (${ddd}) ${"•".repeat(mid.length)}-${end}`);
 const fmtPhone = (p: string) => p.replace(/^(\+\d{2})(\d{2})(\d+)(\d{4})$/, "$1 ($2) $3-$4");
-const fmtDate = (iso?: string) => (iso ? new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString("pt-BR") : "—");
+const fmtDate = (iso?: string) => (iso ? new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString(T("pt-BR", "en-GB")) : "—");
 
 function Logo({ className }: { className?: string }) {
-  return <a href="#/conta" className={cx("text-[26px] font-extrabold tracking-[-0.06em]", className)} aria-label="forma. — início">forma<span className="text-sage">.</span></a>;
+  return <a href="#/conta" className={cx("text-[26px] font-extrabold tracking-[-0.06em]", className)} aria-label={T("forma. — início", "forma. — home")}>forma<span className="text-sage">.</span></a>;
 }
 
 function WsAvatar({ name, size = 32 }: { name: string; size?: number }) {
@@ -69,18 +74,18 @@ function useOutside(open: boolean, close: () => void) {
 
 function RealPill({ className }: { className?: string }) {
   return (
-    <span className={cx("inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-1 text-[12px] text-ink/70", className)} title="Dados reais da empresa. Envio de mensagens desligado.">
-      <Icon name="shield" size={13} className="text-brand" /> Dados reais · envio desligado
+    <span className={cx("inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-1 text-[12px] text-ink/70", className)} title={T("Dados reais da empresa. Envio de mensagens desligado.", "Real company data. Messaging is off.")}>
+      <Icon name="shield" size={13} className="text-brand" /> {T("Dados reais · envio desligado", "Real data · sending off")}
     </span>
   );
 }
 
 // ───────────── Shell ─────────────
 const NAV: { id: string; label: string; icon: IconName; write?: boolean; admin?: boolean }[] = [
-  { id: "", label: "Visão geral", icon: "chart" },
-  { id: "clientes", label: "Clientes", icon: "users" },
-  { id: "importar", label: "Importar", icon: "upload", write: true },
-  { id: "equipe", label: "Equipe", icon: "user", admin: true },
+  { id: "", label: T("Visão geral", "Overview"), icon: "chart" },
+  { id: "clientes", label: T("Clientes", "Customers"), icon: "users" },
+  { id: "importar", label: T("Importar", "Import"), icon: "upload", write: true },
+  { id: "equipe", label: T("Equipe", "Team"), icon: "user", admin: true },
 ];
 
 function Switcher({ list, current }: { list: Workspace[]; current?: Workspace }) {
@@ -88,11 +93,11 @@ function Switcher({ list, current }: { list: Workspace[]; current?: Workspace })
   const ref = useOutside(open, useCallback(() => setOpen(false), []));
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-2.5 rounded-xl border border-line bg-card px-2.5 py-2 text-left hover:border-ink/20" aria-label="Trocar de espaço" aria-expanded={open}>
+      <button onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-2.5 rounded-xl border border-line bg-card px-2.5 py-2 text-left hover:border-ink/20" aria-label={T("Trocar de espaço", "Switch space")} aria-expanded={open}>
         {current ? <WsAvatar name={current.name} /> : <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-soft text-ink/50"><Icon name="grid" size={16} /></span>}
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-semibold">{current?.name ?? "Seus espaços"}</span>
-          <span className="block truncate text-[11.5px] text-ink/50">{current ? ROLE_LABEL[current.role] : `${list.length} ${list.length === 1 ? "espaço" : "espaços"}`}</span>
+          <span className="block truncate text-[13px] font-semibold">{current?.name ?? T("Seus espaços", "Your spaces")}</span>
+          <span className="block truncate text-[11.5px] text-ink/50">{current ? ROLE_LABEL[current.role] : `${list.length} ${list.length === 1 ? T("espaço", "space") : T("espaços", "spaces")}`}</span>
         </span>
         <Icon name="chevronDown" size={15} className="text-ink/45" />
       </button>
@@ -103,8 +108,8 @@ function Switcher({ list, current }: { list: Workspace[]; current?: Workspace })
               {w.id === current?.id ? <Icon name="check" size={15} className="text-brand" /> : <span className="w-[15px]" />}<span className="truncate">{w.name}</span>
             </a>
           ))}
-          <a href="#/conta" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-[13px] text-ink/70 hover:bg-soft">Ver todos os espaços</a>
-          <a href="#/" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-[13px] text-ink/70 hover:bg-soft">Abrir a demonstração</a>
+          <a href="#/conta" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-[13px] text-ink/70 hover:bg-soft">{T("Ver todos os espaços", "See all spaces")}</a>
+          <a href="#/" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-[13px] text-ink/70 hover:bg-soft">{T("Abrir a demonstração", "Open the demo")}</a>
         </div>
       )}
     </div>
@@ -116,13 +121,13 @@ function UserMenu({ email, onSignOut }: { email?: string; onSignOut: () => void 
   const ref = useOutside(open, useCallback(() => setOpen(false), []));
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => setOpen((o) => !o)} className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-soft text-[12px] font-semibold text-ink/70 hover:bg-sage-soft" aria-label="Sua conta" aria-expanded={open}>
+      <button onClick={() => setOpen((o) => !o)} className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-soft text-[12px] font-semibold text-ink/70 hover:bg-sage-soft" aria-label={T("Sua conta", "Your account")} aria-expanded={open}>
         {(email ?? "?").slice(0, 2).toUpperCase()}
       </button>
       {open && (
         <div className="anim-rise absolute right-0 top-11 z-50 w-64 rounded-2xl border border-line bg-card p-1.5 shadow-2xl">
           <div className="truncate px-3 py-2 text-[12.5px] text-ink/55">{email}</div>
-          <button onClick={onSignOut} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] hover:bg-soft"><Icon name="logout" size={15} /> Sair</button>
+          <button onClick={onSignOut} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] hover:bg-soft"><Icon name="logout" size={15} /> {T("Sair", "Sign out")}</button>
         </div>
       )}
     </div>
@@ -141,11 +146,11 @@ function RealShell({ title, list, ws, section, email, onSignOut, children, actio
       <div className="mx-auto flex max-w-[1480px]">
         <aside className="sticky top-0 hidden h-dvh w-[248px] shrink-0 flex-col border-r border-line px-4 pb-5 pt-6 lg:flex">
           <Logo className="mb-3 px-2" />
-          <a href={`#/workspace${ws ? `?org=${ws.id}` : ""}`} data-testid="back-workspace" className="mb-4 flex items-center gap-1.5 px-2 text-[12.5px] text-ink/55 hover:text-ink">← Início da Forma</a>
+          <a href={`#/workspace${ws ? `?org=${ws.id}` : ""}`} data-testid="back-workspace" className="mb-4 flex items-center gap-1.5 px-2 text-[12.5px] text-ink/55 hover:text-ink">← {T("Início da Forma", "Forma home")}</a>
           {logo && ws && <div className="mb-3 flex flex-col items-start gap-1 px-2" data-testid="org-logo"><img src={logo} alt={`${ws.name} logo`} className="max-h-9 max-w-[180px] object-contain" /><PoweredBy className="text-ink/45" /></div>}
           <Switcher list={list} current={ws} />
           {ws && (
-            <nav className="mt-6 flex flex-col gap-0.5" aria-label="Navegação principal">
+            <nav className="mt-6 flex flex-col gap-0.5" aria-label={T("Navegação principal", "Main navigation")}>
               {nav.map((n) => {
                 const active = section === n.id;
                 return (
@@ -161,18 +166,18 @@ function RealShell({ title, list, ws, section, email, onSignOut, children, actio
         <div className="min-w-0 flex-1">
           <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-paper/90 px-4 backdrop-blur sm:h-16 sm:px-8 lg:border-0 lg:bg-paper/80 lg:px-10">
             <div className="flex min-w-0 items-center gap-2.5">
-              {ws ? <a href={`#/workspace${ws ? `?org=${ws.id}` : ""}`} className="flex items-center gap-1 lg:hidden" aria-label="Voltar ao início da Forma" data-testid="back-workspace-mobile"><Icon name="arrowLeft" size={18} className="text-ink/60" /><WsAvatar name={ws.name} size={28} /></a> : <span className="lg:hidden"><Logo className="text-[22px]" /></span>}
+              {ws ? <a href={`#/workspace${ws ? `?org=${ws.id}` : ""}`} className="flex items-center gap-1 lg:hidden" aria-label={T("Voltar ao início da Forma", "Back to Forma home")} data-testid="back-workspace-mobile"><Icon name="arrowLeft" size={18} className="text-ink/60" /><WsAvatar name={ws.name} size={28} /></a> : <span className="lg:hidden"><Logo className="text-[22px]" /></span>}
               {ws && <Face a="revenue" size={30} className="hidden sm:block" />}<h1 className="truncate text-[17px] font-semibold tracking-[-0.01em] sm:text-[19px]">{title}</h1>
             </div>
-            <div className="flex items-center gap-2">{actions}<LangPill lang={lang} set={(l) => { saveLang(l); setLang(l); }} className="hidden sm:flex" /><UserMenu email={email} onSignOut={onSignOut} /></div>
+            <div className="flex items-center gap-2">{actions}<LangPill lang={lang} set={(l) => { saveLang(l); setLang(l); location.reload(); }} className="hidden sm:flex" /><UserMenu email={email} onSignOut={onSignOut} /></div>
           </header>
           <main id="conteudo" className={cx("px-4 pt-5 sm:px-8 sm:pt-6 lg:px-10 lg:pb-16", ws ? "pb-28" : "pb-16")}>{ws && <RealPill className="mb-4 lg:hidden" />}{children}</main>
         </div>
       </div>
       {ws && (
-        <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 backdrop-blur lg:hidden" aria-label="Navegação">
+        <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 backdrop-blur lg:hidden" aria-label={T("Navegação", "Navigation")}>
           <div className="mx-auto grid max-w-md px-2 pt-1.5" style={{ gridTemplateColumns: `repeat(${nav.length + 1}, minmax(0, 1fr))` }}>
-            <a href={`#/workspace${ws ? `?org=${ws.id}` : ""}`} data-testid="tab-workspace" className="flex flex-col items-center gap-0.5 py-1.5 text-[11px] text-ink/55"><Icon name="home" size={22} /> Início</a>
+            <a href={`#/workspace${ws ? `?org=${ws.id}` : ""}`} data-testid="tab-workspace" className="flex flex-col items-center gap-0.5 py-1.5 text-[11px] text-ink/55"><Icon name="home" size={22} /> {T("Início", "Home")}</a>
             {nav.map((n) => (
               <a key={n.id} href={href(n.id)} aria-current={section === n.id ? "page" : undefined} className={cx("flex flex-col items-center gap-0.5 py-1.5 text-[11px]", section === n.id ? "font-semibold text-brand" : "text-ink/55")}>
                 <Icon name={n.icon} size={22} /> {lbl(n.label)}
@@ -201,15 +206,15 @@ export function RealAccount({ sub }: { sub: string[] }) {
   const out = useCallback(async () => { if (session) await signOut(session); setSession(null); setList(null); navigate("/conta"); }, [session]);
   if (!session || !api) return <AuthFlow notice={notice} />;
   const [wsId, tab = ""] = sub;
-  if (err) return <RealShell title="Conta" list={[]} email={session.email} onSignOut={out}><Callout tone="bad">{err}</Callout></RealShell>;
-  if (!list) return <RealShell title="Conta" list={[]} email={session.email} onSignOut={out}><Loading /></RealShell>;
+  if (err) return <RealShell title={T("Conta", "Account")} list={[]} email={session.email} onSignOut={out}><Callout tone="bad">{err}</Callout></RealShell>;
+  if (!list) return <RealShell title={T("Conta", "Account")} list={[]} email={session.email} onSignOut={out}><Loading /></RealShell>;
   if (!wsId) return <WorkspaceList api={api} list={list} staff={staff} email={session.email} onSignOut={out} onCreated={loadList} />;
   const ws = list.find((w) => w.id === wsId);
-  if (!ws) return <RealShell title="Conta" list={list} email={session.email} onSignOut={out}><Callout tone="bad">Este espaço não existe ou você não tem acesso a ele.</Callout></RealShell>;
+  if (!ws) return <RealShell title={T("Conta", "Account")} list={list} email={session.email} onSignOut={out}><Callout tone="bad">{T("Este espaço não existe ou você não tem acesso a ele.", "This space doesn't exist or you don't have access to it.")}</Callout></RealShell>;
   return <WorkspaceView key={ws.id} api={api} list={list} ws={ws} tab={tab} email={session.email} onSignOut={out} />;
 }
 
-function Loading({ text = "Carregando…" }: { text?: string }) {
+function Loading({ text = T("Carregando…", "Loading…") }: { text?: string }) {
   return <div className="flex items-center gap-3 py-10 text-[14px] text-ink/55" role="status"><span className="h-4 w-4 animate-spin rounded-full border-2 border-ink/15 border-t-brand" />{text}</div>;
 }
 
@@ -238,9 +243,9 @@ function WorkspaceList({ api, list, staff, email, onSignOut, onCreated }: { api:
     try { const id = await api.createWorkspace(name); onCreated(); navigate(`/conta/${id}`); } catch (e) { setErr(friendly(e)); } finally { setBusy(false); }
   };
   return (
-    <RealShell title="Seus espaços" list={list} email={email} onSignOut={onSignOut}>
-      <Hero eyebrow={<><Icon name="shield" size={14} /> Conta Forma</>} title={<>{greeting(new Date())}.<br />{list.length ? "Escolha um espaço para começar." : "Vamos configurar seu primeiro espaço."}</>}>
-        <p className="mt-2 text-[15px] text-ink/60">Cada empresa tem o seu espaço, com dados separados e acesso só de quem você autorizar.</p>
+    <RealShell title={T("Seus espaços", "Your spaces")} list={list} email={email} onSignOut={onSignOut}>
+      <Hero eyebrow={<><Icon name="shield" size={14} /> {T("Conta Forma", "Forma account")}</>} title={<>{greetingT(new Date())}.<br />{list.length ? T("Escolha um espaço para começar.", "Pick a space to start.") : T("Vamos configurar seu primeiro espaço.", "Let's set up your first space.")}</>}>
+        <p className="mt-2 text-[15px] text-ink/60">{T("Cada empresa tem o seu espaço, com dados separados e acesso só de quem você autorizar.", "Each company has its own space, with separate data and access only for people you authorize.")}</p>
       </Hero>
       <ul className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="workspaces">
         {list.map((w) => (
@@ -249,7 +254,7 @@ function WorkspaceList({ api, list, staff, email, onSignOut, onCreated }: { api:
               <WsAvatar name={w.name} size={44} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[15.5px] font-semibold">{w.name}</span>
-                <span className="mt-0.5 block text-[12.5px] text-ink/55">{ROLE_LABEL[w.role]} · envio {w.real_sending ? "ligado" : "desligado"}</span>
+                <span className="mt-0.5 block text-[12.5px] text-ink/55">{ROLE_LABEL[w.role]} · {T("envio", "sending")} {w.real_sending ? T("ligado", "on") : T("desligado", "off")}</span>
               </span>
               <Icon name="chevronRight" size={18} className="text-ink/35 transition-transform group-hover:translate-x-0.5" />
             </a>
@@ -258,23 +263,23 @@ function WorkspaceList({ api, list, staff, email, onSignOut, onCreated }: { api:
         {staff && (
           <li>
             <form className="flex h-full flex-col rounded-2xl border border-dashed border-ink/20 p-5" onSubmit={(e) => { e.preventDefault(); create(); }}>
-              <span className="flex items-center gap-2 text-[14px] font-semibold"><Icon name="plus" size={16} className="text-brand" /> Novo espaço de cliente</span>
-              <p className="mt-1 text-[12.5px] text-ink/55">Crie depois do acordo de tratamento de dados (LGPD) assinado.</p>
+              <span className="flex items-center gap-2 text-[14px] font-semibold"><Icon name="plus" size={16} className="text-brand" /> {T("Novo espaço de cliente", "New customer space")}</span>
+              <p className="mt-1 text-[12.5px] text-ink/55">{T("Crie depois do acordo de tratamento de dados (LGPD) assinado.", "Create it after the data processing agreement (LGPD) is signed.")}</p>
               <div className="mt-auto flex gap-2 pt-4">
-                <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome da empresa" aria-label="Nome da empresa" />
-                <Button type="submit" variant="primary" disabled={busy || name.trim().length < 2}>Criar</Button>
+                <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder={T("Nome da empresa", "Company name")} aria-label={T("Nome da empresa", "Company name")} />
+                <Button type="submit" variant="primary" disabled={busy || name.trim().length < 2}>{T("Criar", "Create")}</Button>
               </div>
             </form>
           </li>
         )}
       </ul>
-      {!list.length && !staff && <p className="mt-6 max-w-lg text-[14px] text-ink/60">Você ainda não faz parte de nenhum espaço. Peça para quem administra o espaço da sua empresa adicionar o seu e-mail ({email}).</p>}
+      {!list.length && !staff && <p className="mt-6 max-w-lg text-[14px] text-ink/60">{T("Você ainda não faz parte de nenhum espaço. Peça para quem administra o espaço da sua empresa adicionar o seu e-mail", "You are not part of any space yet. Ask whoever manages your company's space to add your e-mail")} ({email}).</p>}
       {err && <div className="mt-4 max-w-lg"><Callout tone="bad">{err}</Callout></div>}
     </RealShell>
   );
 }
 
-const TITLES: Record<string, string> = { "": "Visão geral", clientes: "Clientes", importar: "Importar planilha", equipe: "Equipe" };
+const TITLES: Record<string, string> = { "": T("Visão geral", "Overview"), clientes: T("Clientes", "Customers"), importar: T("Importar planilha", "Import spreadsheet"), equipe: T("Equipe", "Team") };
 
 function WorkspaceView({ api, list, ws, tab, email, onSignOut }: { api: Api; list: Workspace[]; ws: Workspace; tab: string; email?: string; onSignOut: () => void }) {
   const [customers, setCustomers] = useState<Customer[] | null>(null);
@@ -301,12 +306,12 @@ function WorkspaceView({ api, list, ws, tab, email, onSignOut }: { api: Api; lis
   const canAdmin = ws.role === "owner" || ws.role === "admin";
   const section = tab === "importar" && !canWrite ? "" : tab === "equipe" && !canAdmin ? "" : tab in TITLES ? tab : "";
   const toImport = () => navigate(`/conta/${ws.id}/importar`);
-  const actions = canWrite && section !== "importar" ? <span className="hidden sm:block"><Button variant="primary" size="sm" icon="upload" onClick={toImport}>Importar planilha</Button></span> : undefined;
+  const actions = canWrite && section !== "importar" ? <span className="hidden sm:block"><Button variant="primary" size="sm" icon="upload" onClick={toImport}>{T("Importar planilha", "Import spreadsheet")}</Button></span> : undefined;
   return (
     <RealShell title={TITLES[section]} list={list} ws={ws} section={section} email={email} onSignOut={onSignOut} actions={actions} logo={logo}>
-      {locked ? <Callout tone="bad">O agente Revenue não está ativo neste workspace. <a className="underline" href={`#/workspace`}>Voltar ao Forma Workspace</a></Callout>
+      {locked ? <Callout tone="bad">{T("O agente Revenue não está ativo neste workspace.", "The Revenue agent is not active in this workspace.")} <a className="underline" href={`#/workspace`}>{T("Voltar ao Forma Workspace", "Back to Forma Workspace")}</a></Callout>
         : err ? <Callout tone="bad">{err}</Callout>
-        : !customers ? <Loading text={`Carregando clientes… ${loaded ? fmtInt(loaded) : ""}`} />
+        : !customers ? <Loading text={`${T("Carregando clientes…", "Loading customers…")} ${loaded ? fmtInt(loaded) : ""}`} />
         : section === "clientes" ? <CustomerList customers={customers} orders={orders} onImport={canWrite ? toImport : undefined} />
         : section === "importar" ? <ImportHub api={api} wsId={ws.id} customers={customers} orders={orders} onDone={reload} />
         : section === "equipe" ? <Team api={api} ws={ws} />
@@ -332,8 +337,8 @@ function ConsentCard({ customers }: { customers: Customer[] }) {
   const color = { opt_in: "#2E7D52", unknown: "#c9c6bb", opt_out: "#b4533f" };
   return (
     <div className="rounded-2xl border border-line bg-card px-4 py-4 sm:px-5">
-      <h3 className="text-[14px] font-semibold">Autorização para WhatsApp</h3>
-      <p className="mt-0.5 text-[12px] text-ink/55">Campanhas de marketing só podem ir para quem autorizou.</p>
+      <h3 className="text-[14px] font-semibold">{T("Autorização para WhatsApp", "WhatsApp consent")}</h3>
+      <p className="mt-0.5 text-[12px] text-ink/55">{T("Campanhas de marketing só podem ir para quem autorizou.", "Marketing campaigns can only go to people who opted in.")}</p>
       <div className="mt-5 flex h-3 overflow-hidden rounded-full bg-soft" role="img" aria-label={rows.map((r) => `${CONSENT[r.k].label}: ${r.n}`).join(", ")}>
         {rows.map((r) => r.n > 0 && <span key={r.k} style={{ width: `${(r.n / total) * 100}%`, background: color[r.k] }} className="h-full border-r-2 border-card last:border-0" />)}
       </div>
@@ -354,18 +359,18 @@ function ConsentCard({ customers }: { customers: Customer[] }) {
 /** The three things that unlock revenue., each with what it gives — status from real data only. */
 function Setup({ customers, hasHistory, whatsapp, onImport, compact }: { customers: number; hasHistory: boolean; whatsapp: boolean | null; onImport?: () => void; compact?: boolean }) {
   const steps: { title: string; gives: string; state: "done" | "todo" | "optional" | "unknown"; action?: ReactNode }[] = [
-    { title: "Importe seus clientes", gives: "Sua base organizada em um só lugar, sem duplicados.", state: customers ? "done" : "todo",
-      action: !customers && onImport ? <Button size="sm" variant="primary" icon="upload" onClick={onImport}>Importar planilha</Button> : undefined },
-    { title: "Traga o histórico de compras", gives: "Mostra quem está sumindo e quem mais compra. Vale a data da última compra na planilha ou o relatório de pedidos.", state: hasHistory ? "done" : "optional",
-      action: customers && !hasHistory && onImport ? <Button size="sm" icon="upload" onClick={onImport}>Importar pedidos</Button> : undefined },
-    { title: "Conecte o WhatsApp oficial", gives: "Libera as campanhas para trazer clientes de volta. Cada envio só sai com a sua aprovação.", state: whatsapp == null ? "unknown" : whatsapp ? "done" : "todo",
-      action: whatsapp === false ? <a href="mailto:contato@agentsbyforma.com?subject=Conectar%20WhatsApp%20oficial" className="text-[13px] font-medium text-brand hover:underline">Pedir à Forma para conectar</a> : undefined },
+    { title: T("Importe seus clientes", "Import your customers"), gives: T("Sua base organizada em um só lugar, sem duplicados.", "Your base in one place, without duplicates."), state: customers ? "done" : "todo",
+      action: !customers && onImport ? <Button size="sm" variant="primary" icon="upload" onClick={onImport}>{T("Importar planilha", "Import spreadsheet")}</Button> : undefined },
+    { title: T("Traga o histórico de compras", "Bring in purchase history"), gives: T("Mostra quem está sumindo e quem mais compra. Vale a data da última compra na planilha ou o relatório de pedidos.", "Shows who is slipping away and who buys the most. The last purchase date in the sheet or the orders report both work."), state: hasHistory ? "done" : "optional",
+      action: customers && !hasHistory && onImport ? <Button size="sm" icon="upload" onClick={onImport}>{T("Importar pedidos", "Import orders")}</Button> : undefined },
+    { title: T("Conecte o WhatsApp oficial", "Connect the official WhatsApp"), gives: T("Libera as campanhas para trazer clientes de volta. Cada envio só sai com a sua aprovação.", "Unlocks win-back campaigns. Every send goes out only with your approval."), state: whatsapp == null ? "unknown" : whatsapp ? "done" : "todo",
+      action: whatsapp === false ? <a href="mailto:zylberberg.a@gmail.com?subject=Conectar%20WhatsApp%20oficial" className="text-[13px] font-medium text-brand hover:underline">{T("Pedir à Forma para conectar", "Ask Forma to connect")}</a> : undefined },
   ];
   if (compact && steps.every((x) => x.state === "done")) return null;
-  const badge = { done: ["Feito", "good"], todo: ["Pendente", "warn"], optional: ["Recomendado", "neutral"], unknown: ["—", "neutral"] } as const;
+  const badge = { done: [T("Feito", "Done"), "good"], todo: [T("Pendente", "Pending"), "warn"], optional: [T("Recomendado", "Recommended"), "neutral"], unknown: ["—", "neutral"] } as const;
   return (
     <section className={cx(compact ? "mt-6" : "mt-8")} aria-labelledby="setup" data-testid="revenue-setup">
-      <h2 id="setup" className="mb-3 text-[15px] font-semibold">{compact ? "Para aproveitar tudo" : "Como o revenue. funciona"}</h2>
+      <h2 id="setup" className="mb-3 text-[15px] font-semibold">{compact ? T("Para aproveitar tudo", "To get the most out of it") : T("Como o revenue. funciona", "How revenue. works")}</h2>
       <ol className="grid gap-3 lg:grid-cols-3">
         {steps.map((x, i) => (
           <li key={x.title} className={cx("flex flex-col gap-2 rounded-2xl border bg-card px-4 py-4 sm:px-5", x.state === "done" ? "border-line" : "border-line")}>
@@ -397,10 +402,10 @@ function PeopleList({ title, hint, rows, empty, onImport, testid }: { title: str
               <span className="min-w-0 flex-1 truncate font-medium">{r.name}</span>
               <span className="text-right"><span className="tnum block font-medium">{r.main}</span><span className="tnum block text-[12px] text-ink/50">{r.sub}</span></span>
             </li>))}</ul>
-          <a href={location.hash.replace(/\/(importar|equipe)?$/, "").replace(/(#\/conta\/[^/?]+).*/, "$1/clientes")} className="mt-2 inline-flex text-[13px] font-medium text-brand hover:underline">Ver todos os clientes</a>
+          <a href={location.hash.replace(/\/(importar|equipe)?$/, "").replace(/(#\/conta\/[^/?]+).*/, "$1/clientes")} className="mt-2 inline-flex text-[13px] font-medium text-brand hover:underline">{T("Ver todos os clientes", "See all customers")}</a>
         </>
       ) : (
-        <div className="mt-3 rounded-xl bg-soft px-3.5 py-3 text-[13px] text-ink/65">{empty}{onImport && <> <button onClick={onImport} className="font-medium text-brand hover:underline">Importar agora</button></>}</div>
+        <div className="mt-3 rounded-xl bg-soft px-3.5 py-3 text-[13px] text-ink/65">{empty}{onImport && <> <button onClick={onImport} className="font-medium text-brand hover:underline">{T("Importar agora", "Import now")}</button></>}</div>
       )}
     </section>
   );
@@ -422,46 +427,46 @@ function Overview({ ws, customers, orders, whatsapp, onImport }: { ws: Workspace
   const entries = [...stats.entries()].filter(([id]) => byId.has(id));
   const slipping = hasDates ? entries.filter(([, s]) => s.lifecycle === "em_risco" || s.lifecycle === "inativo")
     .sort(([, a], [, b]) => b.lifetimeSpend - a.lifetimeSpend || (b.daysSinceLastPurchase ?? 0) - (a.daysSinceLastPurchase ?? 0)).slice(0, 5)
-    .map(([id, s]) => ({ id, name: byId.get(id)!.name, main: `${fmtInt(s.daysSinceLastPurchase ?? 0)} dias`, sub: s.lifetimeSpend > 0 ? `${fmtBRL(s.lifetimeSpend, 0)} gastos` : "sem compra" })) : [];
+    .map(([id, s]) => ({ id, name: byId.get(id)!.name, main: `${fmtInt(s.daysSinceLastPurchase ?? 0)} ${T("dias", "days")}`, sub: s.lifetimeSpend > 0 ? `${fmtBRL(s.lifetimeSpend, 0)} ${T("gastos", "spent")}` : T("sem compra", "no purchase") })) : [];
   const top = hasSpend ? entries.filter(([, s]) => s.lifetimeSpend > 0).sort(([, a], [, b]) => b.lifetimeSpend - a.lifetimeSpend).slice(0, 5)
-    .map(([id, s]) => ({ id, name: byId.get(id)!.name, main: fmtBRL(s.lifetimeSpend, 0), sub: `${fmtInt(s.totalPurchases)} ${s.totalPurchases === 1 ? "compra" : "compras"}` })) : [];
+    .map(([id, s]) => ({ id, name: byId.get(id)!.name, main: fmtBRL(s.lifetimeSpend, 0), sub: `${fmtInt(s.totalPurchases)} ${s.totalPurchases === 1 ? T("compra", "purchase") : T("compras", "purchases")}` })) : [];
   return (
     <div>
-      <Hero eyebrow={<><span className="h-2 w-2 rounded-full bg-[#5f9a6a]" /> {ws.name} · modo análise</>}
-        title={customers.length ? <>{greeting(new Date())}.<br />Sua base em um olhar.</> : <>{greeting(new Date())}.<br />Vamos trazer seus clientes?</>}>
+      <Hero eyebrow={<><span className="h-2 w-2 rounded-full bg-[#5f9a6a]" /> {ws.name} · {T("modo análise", "analysis mode")}</>}
+        title={customers.length ? <>{greetingT(new Date())}.<br />{T("Sua base em um olhar.", "Your base at a glance.")}</> : <>{greetingT(new Date())}.<br />{T("Vamos trazer seus clientes?", "Shall we bring in your customers?")}</>}>
         <p className="mt-2 text-[15px] text-ink/60">
-          {customers.length ? <>{fmtInt(customers.length)} clientes na base, {fmtInt(atRisk)} esfriando ou inativos. O envio de mensagens está desligado até o WhatsApp oficial estar conectado.</>
-            : <>Importe a planilha de clientes do seu sistema de vendas. Se ela trouxer a data da última compra e o valor gasto, você já vê quem está sumindo e quem mais compra.</>}
+          {customers.length ? <>{fmtInt(customers.length)} {T("clientes na base,", "customers in your base,")} {fmtInt(atRisk)} {T("esfriando ou inativos. O envio de mensagens está desligado até o WhatsApp oficial estar conectado.", "cooling off or inactive. Messaging stays off until the official WhatsApp is connected.")}</>
+            : <>{T("Importe a planilha de clientes do seu sistema de vendas. Se ela trouxer a data da última compra e o valor gasto, você já vê quem está sumindo e quem mais compra.", "Import the customer spreadsheet from your sales system. If it includes the last purchase date and amount spent, you'll already see who is slipping away and who buys the most.")}</>}
         </p>
-        {onImport && !customers.length && <Button className="mt-6" variant="primary" icon="upload" onClick={onImport}>Importar planilha</Button>}
+        {onImport && !customers.length && <Button className="mt-6" variant="primary" icon="upload" onClick={onImport}>{T("Importar planilha", "Import spreadsheet")}</Button>}
       </Hero>
       {!customers.length && <Setup customers={0} hasHistory={false} whatsapp={whatsapp} onImport={onImport} />}
       {customers.length > 0 && (
         <>
           <Setup customers={customers.length} hasHistory={hasDates} whatsapp={whatsapp} onImport={onImport} compact />
-          <h2 className="mb-3 mt-10 text-[15px] font-semibold">Sua base em números</h2>
+          <h2 className="mb-3 mt-10 text-[15px] font-semibold">{T("Sua base em números", "Your base in numbers")}</h2>
           <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="real-stats">
-            <StatCard icon="users" label="Clientes na base" value={fmtInt(customers.length)} hint={`${fmtInt(buyers)} com compra registrada`} />
-            <StatCard icon="check" label="Autorizaram WhatsApp" value={fmtInt(optIn)} hint={`${Math.round((optIn / customers.length) * 100)}% da base`} />
-            <StatCard icon="clock" label="Esfriando ou inativos" value={fmtInt(atRisk)} hint="pela data da última compra" />
-            <StatCard icon="coins" label="Gasto registrado" value={fmtBRL(spend, 0)} hint="conforme a planilha" />
+            <StatCard icon="users" label={T("Clientes na base", "Customers in base")} value={fmtInt(customers.length)} hint={`${fmtInt(buyers)} ${T("com compra registrada", "with a recorded purchase")}`} />
+            <StatCard icon="check" label={T("Autorizaram WhatsApp", "Opted in to WhatsApp")} value={fmtInt(optIn)} hint={`${Math.round((optIn / customers.length) * 100)}% ${T("da base", "of base")}`} />
+            <StatCard icon="clock" label={T("Esfriando ou inativos", "Cooling off or inactive")} value={fmtInt(atRisk)} hint={T("pela data da última compra", "by last purchase date")} />
+            <StatCard icon="coins" label={T("Gasto registrado", "Recorded spend")} value={fmtBRL(spend, 0)} hint={T("conforme a planilha", "per the spreadsheet")} />
           </dl>
           <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
-            <PeopleList testid="slipping" title="Quem está sumindo" hint="De 31 a 120 dias sem comprar, começando por quem mais gastou." rows={slipping}
-              empty={hasDates ? "Ninguém entre 31 e 120 dias sem comprar agora." : "Para ver quem está sumindo, precisamos da data da última compra: importe o relatório de pedidos ou uma planilha com essa coluna."} onImport={hasDates ? undefined : onImport} />
-            <PeopleList testid="top-buyers" title="Quem mais compra" hint="Pelo valor gasto registrado." rows={top}
-              empty="Para ver quem mais compra, precisamos do valor gasto: importe o relatório de pedidos ou uma planilha com essa coluna." onImport={onImport} />
+            <PeopleList testid="slipping" title={T("Quem está sumindo", "Who is slipping away")} hint={T("De 31 a 120 dias sem comprar, começando por quem mais gastou.", "31 to 120 days without buying, starting with the biggest spenders.")} rows={slipping}
+              empty={hasDates ? T("Ninguém entre 31 e 120 dias sem comprar agora.", "Nobody between 31 and 120 days without buying right now.") : T("Para ver quem está sumindo, precisamos da data da última compra: importe o relatório de pedidos ou uma planilha com essa coluna.", "To see who is slipping away we need the last purchase date: import the orders report or a spreadsheet with that column.")} onImport={hasDates ? undefined : onImport} />
+            <PeopleList testid="top-buyers" title={T("Quem mais compra", "Top buyers")} hint={T("Pelo valor gasto registrado.", "By recorded spend.")} rows={top}
+              empty={T("Para ver quem mais compra, precisamos do valor gasto: importe o relatório de pedidos ou uma planilha com essa coluna.", "To see top buyers we need the amount spent: import the orders report or a spreadsheet with that column.")} onImport={onImport} />
             <HealthChart rows={health} />
             {hasMonths ? <MonthlyChart months={months} /> : <ConsentCard customers={customers} />}
             {hasMonths && <ConsentCard customers={customers} />}
             {!hasMonths && onImport && (
               <button onClick={onImport} className="flex items-center gap-4 rounded-2xl border border-dashed border-ink/20 px-5 py-5 text-left hover:border-brand/50 lg:col-span-2">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sage-soft text-brand"><Icon name="chart" size={19} /></span>
-                <span><span className="block text-[14px] font-semibold">Veja a receita mês a mês</span><span className="text-[13px] text-ink/60">Importe o relatório de pedidos (Consumer ou outro sistema) para separar clientes novos e recorrentes.</span></span>
+                <span><span className="block text-[14px] font-semibold">{T("Veja a receita mês a mês", "See revenue month by month")}</span><span className="text-[13px] text-ink/60">{T("Importe o relatório de pedidos (Consumer ou outro sistema) para separar clientes novos e recorrentes.", "Import the orders report (Consumer or another system) to split new and returning customers.")}</span></span>
               </button>
             )}
           </div>
-          {optIn === 0 && <div className="mt-4"><Callout tone="warn">Nenhum cliente com autorização registrada para receber WhatsApp. A análise funciona, mas campanhas de marketing só podem ir para quem autorizou.</Callout></div>}
+          {optIn === 0 && <div className="mt-4"><Callout tone="warn">{T("Nenhum cliente com autorização registrada para receber WhatsApp. A análise funciona, mas campanhas de marketing só podem ir para quem autorizou.", "No customer has a recorded WhatsApp opt-in. Analysis works, but marketing campaigns can only go to people who opted in.")}</Callout></div>}
         </>
       )}
     </div>
@@ -487,22 +492,22 @@ function CustomerList({ customers, orders, onImport }: { customers: Customer[]; 
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <input className={inputCls + " !h-11 !rounded-xl sm:!w-72"} placeholder="Buscar por nome ou telefone" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar clientes" />
-        <select className={inputCls + " !h-11 !w-auto !rounded-xl"} value={life} onChange={(e) => setLife(e.target.value as Lifecycle)} aria-label="Ciclo"><option value="">Todos os ciclos</option>{LIFECYCLES.map((l) => <option key={l} value={l}>{LIFECYCLE_LABEL[l]}</option>)}</select>
-        <select className={inputCls + " !h-11 !w-auto !rounded-xl"} value={consent} onChange={(e) => setConsent(e.target.value as Customer["consent"])} aria-label="Autorização"><option value="">Toda autorização</option>{(["opt_in", "unknown", "opt_out"] as const).map((k) => <option key={k} value={k}>{CONSENT[k].label}</option>)}</select>
-        <label className="flex items-center gap-2 px-1 text-[13px] text-ink/60"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Telefones completos</label>
-        <span className="tnum ml-auto text-[12.5px] text-ink/50">{fmtInt(list.length)} clientes{list.length > 200 ? " · mostrando 200" : ""}</span>
+        <input className={inputCls + " !h-11 !rounded-xl sm:!w-72"} placeholder={T("Buscar por nome ou telefone", "Search by name or phone")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={T("Buscar clientes", "Search customers")} />
+        <select className={inputCls + " !h-11 !w-auto !rounded-xl"} value={life} onChange={(e) => setLife(e.target.value as Lifecycle)} aria-label={T("Ciclo", "Lifecycle")}><option value="">{T("Todos os ciclos", "All lifecycles")}</option>{LIFECYCLES.map((l) => <option key={l} value={l}>{LC(l)}</option>)}</select>
+        <select className={inputCls + " !h-11 !w-auto !rounded-xl"} value={consent} onChange={(e) => setConsent(e.target.value as Customer["consent"])} aria-label={T("Autorização", "Consent")}><option value="">{T("Toda autorização", "All consent")}</option>{(["opt_in", "unknown", "opt_out"] as const).map((k) => <option key={k} value={k}>{CONSENT[k].label}</option>)}</select>
+        <label className="flex items-center gap-2 px-1 text-[13px] text-ink/60"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> {T("Telefones completos", "Full phone numbers")}</label>
+        <span className="tnum ml-auto text-[12.5px] text-ink/50">{fmtInt(list.length)} {T("clientes", "customers")}{list.length > 200 ? T(" · mostrando 200", " · showing 200") : ""}</span>
       </div>
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[720px] text-[13.5px]" data-testid="real-customers">
           <thead><tr className="border-b border-line text-left text-[12.5px] text-ink/50">
-            <th className="py-2.5 pr-3 font-normal">Cliente</th><th className="px-3 py-2.5 font-normal">Ciclo</th><th className="px-3 py-2.5 font-normal">Última compra</th><th className="px-3 py-2.5 text-right font-normal">Compras</th><th className="px-3 py-2.5 text-right font-normal">Gasto total</th><th className="py-2.5 pl-3 font-normal">WhatsApp</th>
+            <th className="py-2.5 pr-3 font-normal">{T("Cliente", "Customer")}</th><th className="px-3 py-2.5 font-normal">{T("Ciclo", "Lifecycle")}</th><th className="px-3 py-2.5 font-normal">{T("Última compra", "Last purchase")}</th><th className="px-3 py-2.5 text-right font-normal">{T("Compras", "Purchases")}</th><th className="px-3 py-2.5 text-right font-normal">{T("Gasto total", "Total spend")}</th><th className="py-2.5 pl-3 font-normal">WhatsApp</th>
           </tr></thead>
           <tbody>
             {list.slice(0, 200).map((c) => { const s = stats.get(c.id); return (
               <tr key={c.id} className="border-b border-line">
                 <td className="py-3 pr-3"><div className="font-medium">{c.name}</div><div className="tnum text-[12.5px] text-ink/50">{show ? fmtPhone(c.phone) : maskPhone(c.phone)}</div></td>
-                <td className="whitespace-nowrap px-3 py-3">{s ? LIFECYCLE_LABEL[s.lifecycle] : "—"}</td>
+                <td className="whitespace-nowrap px-3 py-3">{s ? LC(s.lifecycle) : "—"}</td>
                 <td className="tnum whitespace-nowrap px-3 py-3 text-ink/65">{fmtDate(s?.lastPurchase)}{s?.daysSinceLastPurchase !== undefined ? ` · ${s.daysSinceLastPurchase}d` : ""}</td>
                 <td className="tnum px-3 py-3 text-right">{s ? fmtInt(s.totalPurchases) : "—"}</td>
                 <td className="tnum whitespace-nowrap px-3 py-3 text-right">{s ? fmtBRL(s.lifetimeSpend, 0) : "—"}</td>
@@ -519,9 +524,9 @@ function Empty({ onImport }: { onImport?: () => void }) {
   return (
     <div className="flex flex-col items-center rounded-3xl border border-dashed border-ink/15 px-6 py-16 text-center">
       <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sage-soft text-brand"><Icon name="users" size={22} /></span>
-      <h2 className="mt-4 text-[17px] font-semibold">Nenhum cliente ainda</h2>
-      <p className="mt-1 max-w-sm text-[14px] text-ink/60">Importe a planilha exportada do sistema de vendas (Excel ou CSV).</p>
-      {onImport && <Button className="mt-5" variant="primary" icon="upload" onClick={onImport}>Importar planilha</Button>}
+      <h2 className="mt-4 text-[17px] font-semibold">{T("Nenhum cliente ainda", "No customers yet")}</h2>
+      <p className="mt-1 max-w-sm text-[14px] text-ink/60">{T("Importe a planilha exportada do sistema de vendas (Excel ou CSV).", "Import the spreadsheet exported from your sales system (Excel or CSV).")}</p>
+      {onImport && <Button className="mt-5" variant="primary" icon="upload" onClick={onImport}>{T("Importar planilha", "Import spreadsheet")}</Button>}
     </div>
   );
 }
@@ -529,8 +534,8 @@ function Empty({ onImport }: { onImport?: () => void }) {
 // ───────────── Import ─────────────
 function Steps({ step }: { step: number }) {
   return (
-    <ol className="mb-6 flex flex-wrap gap-x-4 gap-y-2 text-[12.5px]" aria-label="Etapas da importação">
-      {["Arquivo", "Colunas", "Validação", "Pronto"].map((l, i) => (
+    <ol className="mb-6 flex flex-wrap gap-x-4 gap-y-2 text-[12.5px]" aria-label={T("Etapas da importação", "Import steps")}>
+      {[T("Arquivo", "File"), T("Colunas", "Columns"), T("Validação", "Validation"), T("Pronto", "Done")].map((l, i) => (
         <li key={l} className={cx("flex items-center gap-1.5", step === i + 1 ? "font-medium text-ink" : step > i + 1 ? "text-brand" : "text-ink/40")}>
           <span className={cx("flex h-5 w-5 items-center justify-center rounded-full border text-[11px]", step === i + 1 ? "border-brand bg-brand text-white" : step > i + 1 ? "border-brand/40 bg-sage-soft" : "border-ink/15")}>{step > i + 1 ? "✓" : i + 1}</span>{l}
         </li>
@@ -550,21 +555,21 @@ function RealImport({ api, wsId, existing, onDone }: { api: Api; wsId: string; e
   const required = IMPORT_FIELDS.filter((f) => f.required).every((f) => mapping.includes(f.field));
   const step = result ? 4 : preview ? 3 : rows ? 2 : 1;
   const load = (r: string[][], name: string) => {
-    if (r.length < 2) return setErr("A planilha precisa de um cabeçalho e pelo menos uma linha.");
+    if (r.length < 2) return setErr(T("A planilha precisa de um cabeçalho e pelo menos uma linha.", "The spreadsheet needs a header and at least one row."));
     setErr(""); setRows(r); setFileName(name); setMapping(autoMapColumns(r[0])); setPreview(null); setResult(null);
   };
   const onFile = async (f: File) => {
     try {
       if (/\.xlsx$/i.test(f.name)) load(await readXlsx(await f.arrayBuffer()), f.name);
       else if (/\.(csv|txt)$/i.test(f.name)) load(parseCsv(await f.text()), f.name);
-      else setErr("Formato não suportado. Envie .csv ou .xlsx (Excel).");
-    } catch (e) { setErr(`Não consegui ler o arquivo: ${(e as Error).message}`); }
+      else setErr(T("Formato não suportado. Envie .csv ou .xlsx (Excel).", "Unsupported format. Upload .csv or .xlsx (Excel)."));
+    } catch (e) { setErr(`${T("Não consegui ler o arquivo", "Couldn't read the file")}: ${(e as Error).message}`); }
   };
   const run = async () => {
     if (!preview) return;
     setProgress(0); setErr("");
     try { const r = await api.importCustomers(wsId, [...preview.valid, ...preview.updates], setProgress); setResult(r); setRows(null); onDone(); }
-    catch (e) { setErr(`A importação parou: ${friendly(e)}. O que já foi enviado ficou salvo; importe o mesmo arquivo de novo, sem risco de duplicar.`); }
+    catch (e) { setErr(`${T("A importação parou", "The import stopped")}: ${friendly(e)}. ${T("O que já foi enviado ficou salvo; importe o mesmo arquivo de novo, sem risco de duplicar.", "What was already sent is saved; import the same file again, with no risk of duplicates.")}`); }
     finally { setProgress(null); }
   };
   const total = preview ? preview.valid.length + preview.updates.length : 0;
@@ -574,56 +579,56 @@ function RealImport({ api, wsId, existing, onDone }: { api: Api; wsId: string; e
         <Steps step={step} />
         {result ? (
           <div className="max-w-xl" data-testid="real-import-done">
-            <h2 className="display text-[24px]">Importação concluída</h2>
-            <dl className="mt-4 grid grid-cols-3 gap-3">{([["Novos", result.inserted], ["Atualizados", result.updated], ["Ignorados", result.skipped]] as [string, number][]).map(([k, v]) => <div key={k} className="rounded-2xl border border-line bg-card px-4 py-3"><dt className="text-[12px] text-ink/55">{k}</dt><dd className="tnum text-[24px] font-semibold">{fmtInt(v)}</dd></div>)}</dl>
-            <p className="mt-3 text-[13px] text-ink/60">Descadastros e autorizações que já existiam foram mantidos. Clientes sem autorização registrada entram para análise, mas não recebem marketing.</p>
-            <div className="mt-5 flex gap-2"><Button variant="primary" onClick={() => navigate(`/conta/${wsId}`)}>Ver a análise</Button><Button onClick={() => setResult(null)}>Importar outra</Button></div>
+            <h2 className="display text-[24px]">{T("Importação concluída", "Import complete")}</h2>
+            <dl className="mt-4 grid grid-cols-3 gap-3">{([[T("Novos", "New"), result.inserted], [T("Atualizados", "Updated"), result.updated], [T("Ignorados", "Skipped"), result.skipped]] as [string, number][]).map(([k, v]) => <div key={k} className="rounded-2xl border border-line bg-card px-4 py-3"><dt className="text-[12px] text-ink/55">{k}</dt><dd className="tnum text-[24px] font-semibold">{fmtInt(v)}</dd></div>)}</dl>
+            <p className="mt-3 text-[13px] text-ink/60">{T("Descadastros e autorizações que já existiam foram mantidos. Clientes sem autorização registrada entram para análise, mas não recebem marketing.", "Existing opt-outs and opt-ins were kept. Customers without a recorded opt-in are included for analysis but won't receive marketing.")}</p>
+            <div className="mt-5 flex gap-2"><Button variant="primary" onClick={() => navigate(`/conta/${wsId}`)}>{T("Ver a análise", "See the analysis")}</Button><Button onClick={() => setResult(null)}>{T("Importar outra", "Import another")}</Button></div>
           </div>
         ) : !rows ? (
           <>
           <label className="flex cursor-pointer flex-col items-center justify-center rounded-3xl border border-dashed border-ink/20 bg-card px-6 py-16 text-center transition-colors hover:border-brand/50"
             onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) onFile(f); }}>
             <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sage-soft text-brand"><Icon name="upload" size={22} /></span>
-            <span className="mt-4 text-[15.5px] font-medium">Arraste a planilha de clientes ou clique para escolher</span>
-            <span className="mt-1 text-[13px] text-ink/55">Excel (.xlsx) ou CSV · nome e telefone são obrigatórios</span>
+            <span className="mt-4 text-[15.5px] font-medium">{T("Arraste a planilha de clientes ou clique para escolher", "Drag the customer spreadsheet here or click to choose")}</span>
+            <span className="mt-1 text-[13px] text-ink/55">{T("Excel (.xlsx) ou CSV · nome e telefone são obrigatórios", "Excel (.xlsx) or CSV · name and phone are required")}</span>
             <input type="file" accept=".csv,.txt,.xlsx" className="sr-only" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
           </label>
           <div className="mt-5 flex items-start gap-3 px-1" data-testid="import-auto-note">
             <Icon name="sparkle" size={20} className="mt-0.5 shrink-0 text-brand" />
-            <div><p className="text-[15px] font-semibold">Organização automática</p><p className="mt-0.5 text-[13.5px] text-ink/60">Identificamos as informações, eliminamos duplicidades e atualizamos os cadastros existentes.</p></div>
+            <div><p className="text-[15px] font-semibold">{T("Organização automática", "Automatic organization")}</p><p className="mt-0.5 text-[13.5px] text-ink/60">{T("Identificamos as informações, eliminamos duplicidades e atualizamos os cadastros existentes.", "We identify the information, remove duplicates and update existing records.")}</p></div>
           </div>
           </>
         ) : !preview ? (
           <div>
-            <h2 className="text-[15px] font-semibold">Colunas de “{fileName}” <span className="font-normal text-ink/50">· {fmtInt(rows.length - 1)} linhas</span></h2>
-            <p className="mb-4 mt-1 text-[13px] text-ink/55">Reconhecemos as colunas automaticamente. Confira antes de validar.</p>
+            <h2 className="text-[15px] font-semibold">{T("Colunas de", "Columns of")} “{fileName}” <span className="font-normal text-ink/50">· {fmtInt(rows.length - 1)} {T("linhas", "rows")}</span></h2>
+            <p className="mb-4 mt-1 text-[13px] text-ink/55">{T("Reconhecemos as colunas automaticamente. Confira antes de validar.", "We recognized the columns automatically. Check them before validating.")}</p>
             <div className="grid gap-3 sm:grid-cols-2">
               {rows[0].map((h, i) => (
                 <div key={i} className="flex items-center gap-3 rounded-xl border border-line bg-card px-3 py-2.5">
-                  <div className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{h || `Coluna ${i + 1}`}</div>
-                  <select className={inputCls + " !h-9 !w-44"} value={mapping[i]} aria-label={`Campo para ${h}`} onChange={(e) => setMapping(mapping.map((m, j) => (j === i ? (e.target.value as ImportField) : m)))}>
-                    {IMPORT_FIELDS.map((f) => <option key={f.field} value={f.field} disabled={f.field !== "ignorar" && mapping.includes(f.field) && mapping[i] !== f.field}>{f.label}{f.required ? " *" : ""}</option>)}
+                  <div className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{h || `${T("Coluna", "Column")} ${i + 1}`}</div>
+                  <select className={inputCls + " !h-9 !w-44"} value={mapping[i]} aria-label={`${T("Campo para", "Field for")} ${h}`} onChange={(e) => setMapping(mapping.map((m, j) => (j === i ? (e.target.value as ImportField) : m)))}>
+                    {IMPORT_FIELDS.map((f) => <option key={f.field} value={f.field} disabled={f.field !== "ignorar" && mapping.includes(f.field) && mapping[i] !== f.field}>{FL(f.field, f.label)}{f.required ? " *" : ""}</option>)}
                   </select>
                 </div>
               ))}
             </div>
-            {!required && <div className="mt-3"><Callout tone="warn">Associe as colunas obrigatórias: nome e telefone.</Callout></div>}
-            <div className="mt-5 flex gap-2"><Button variant="primary" disabled={!required} onClick={() => setPreview(buildImport(rows, mapping, existing, { now: new Date() }))}>Validar dados</Button><Button variant="ghost" onClick={() => setRows(null)}>Escolher outro arquivo</Button></div>
+            {!required && <div className="mt-3"><Callout tone="warn">{T("Associe as colunas obrigatórias: nome e telefone.", "Map the required columns: name and phone.")}</Callout></div>}
+            <div className="mt-5 flex gap-2"><Button variant="primary" disabled={!required} onClick={() => setPreview(buildImport(rows, mapping, existing, { now: new Date() }))}>{T("Validar dados", "Validate data")}</Button><Button variant="ghost" onClick={() => setRows(null)}>{T("Escolher outro arquivo", "Choose another file")}</Button></div>
           </div>
         ) : (
           <div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {([["novos clientes", preview.valid.length, ""], ["já existentes (atualizar)", preview.updates.length, ""], ["duplicados na planilha", preview.duplicatesInFile, ""], ["linhas com erro", preview.issues.filter((i) => i.severity === "erro").length, "text-bad"]] as [string, number, string][]).map(([k, v, c]) => <div key={k} className="rounded-2xl border border-line bg-card px-4 py-3"><div className={cx("tnum text-[22px] font-semibold", c)}>{fmtInt(v)}</div><div className="text-[12px] text-ink/55">{k}</div></div>)}
+              {([[T("novos clientes", "new customers"), preview.valid.length, ""], [T("já existentes (atualizar)", "existing (update)"), preview.updates.length, ""], [T("duplicados na planilha", "duplicates in sheet"), preview.duplicatesInFile, ""], [T("linhas com erro", "rows with errors"), preview.issues.filter((i) => i.severity === "erro").length, "text-bad"]] as [string, number, string][]).map(([k, v, c]) => <div key={k} className="rounded-2xl border border-line bg-card px-4 py-3"><div className={cx("tnum text-[22px] font-semibold", c)}>{fmtInt(v)}</div><div className="text-[12px] text-ink/55">{k}</div></div>)}
             </div>
             {preview.issues.length > 0 && (
               <div className="mt-4 max-h-72 overflow-y-auto rounded-2xl border border-line bg-card text-[13px]">
-                {preview.issues.slice(0, 300).map((is, k) => <div key={k} className="flex items-center gap-3 border-b border-line px-3 py-2 last:border-0"><span className="tnum w-16 shrink-0 text-ink/50">linha {is.row}</span><Badge tone={is.severity === "erro" ? "bad" : "warn"}>{is.severity}</Badge><span>{is.message}</span></div>)}
+                {preview.issues.slice(0, 300).map((is, k) => <div key={k} className="flex items-center gap-3 border-b border-line px-3 py-2 last:border-0"><span className="tnum w-16 shrink-0 text-ink/50">{T("linha", "row")} {is.row}</span><Badge tone={is.severity === "erro" ? "bad" : "warn"}>{is.severity}</Badge><span>{is.message}</span></div>)}
               </div>
             )}
             {progress !== null && <div className="mt-5 h-2 overflow-hidden rounded-full bg-soft" role="progressbar" aria-valuenow={progress} aria-valuemax={total}><div className="h-full bg-brand transition-all" style={{ width: `${(progress / Math.max(total, 1)) * 100}%` }} /></div>}
             <div className="mt-5 flex flex-wrap items-center gap-2">
-              <Button variant="primary" disabled={progress !== null || !total} onClick={run}>{progress !== null ? `Enviando… ${fmtInt(progress)} de ${fmtInt(total)}` : `Importar ${fmtInt(total)} clientes`}</Button>
-              <Button variant="ghost" disabled={progress !== null} onClick={() => setPreview(null)}>Voltar às colunas</Button>
+              <Button variant="primary" disabled={progress !== null || !total} onClick={run}>{progress !== null ? `${T("Enviando…", "Sending…")} ${fmtInt(progress)} ${T("de", "of")} ${fmtInt(total)}` : `${T("Importar", "Import")} ${fmtInt(total)} ${T("clientes", "customers")}`}</Button>
+              <Button variant="ghost" disabled={progress !== null} onClick={() => setPreview(null)}>{T("Voltar às colunas", "Back to columns")}</Button>
             </div>
           </div>
         )}
@@ -631,11 +636,11 @@ function RealImport({ api, wsId, existing, onDone }: { api: Api; wsId: string; e
       </div>
       <aside className="space-y-3">
         <div className="rounded-2xl border border-line bg-card p-5">
-          <div className="flex items-center gap-2 text-[13px] font-semibold"><Icon name="shield" size={15} className="text-brand" /> Como protegemos os dados</div>
+          <div className="flex items-center gap-2 text-[13px] font-semibold"><Icon name="shield" size={15} className="text-brand" /> {T("Como protegemos os dados", "How we protect the data")}</div>
           <ul className="mt-3 space-y-2 text-[12.5px] text-ink/60">
-            <li>A planilha é lida no seu navegador. Só as colunas mapeadas vão para o banco; as marcadas como “Ignorar” não saem do seu computador.</li>
-            <li>Os dados ficam no espaço desta empresa e só quem você adicionar tem acesso.</li>
-            <li>Uma nova importação nunca desfaz um descadastro.</li>
+            <li>{T("A planilha é lida no seu navegador. Só as colunas mapeadas vão para o banco; as marcadas como “Ignorar” não saem do seu computador.", "The spreadsheet is read in your browser. Only mapped columns go to the database; those marked “Ignore” never leave your computer.")}</li>
+            <li>{T("Os dados ficam no espaço desta empresa e só quem você adicionar tem acesso.", "Data stays in this company's space and only people you add have access.")}</li>
+            <li>{T("Uma nova importação nunca desfaz um descadastro.", "A new import never undoes an opt-out.")}</li>
           </ul>
         </div>
       </aside>
@@ -647,8 +652,8 @@ function ImportHub({ api, wsId, customers, orders, onDone }: { api: Api; wsId: s
   const [kind, setKind] = useState<"clientes" | "pedidos">("clientes");
   return (
     <div>
-      <div className="mb-6 inline-flex rounded-xl border border-line bg-card p-1" role="tablist" aria-label="Tipo de planilha">
-        {([["clientes", "Cadastro de clientes", "users"], ["pedidos", "Relatório de pedidos", "list"]] as const).map(([id, label, icon]) => (
+      <div className="mb-6 inline-flex rounded-xl border border-line bg-card p-1" role="tablist" aria-label={T("Tipo de planilha", "Spreadsheet type")}>
+        {([["clientes", T("Cadastro de clientes", "Customer list"), "users"], ["pedidos", T("Relatório de pedidos", "Orders report"), "list"]] as const).map(([id, label, icon]) => (
           <button key={id} role="tab" aria-selected={kind === id} onClick={() => setKind(id)} className={cx("flex items-center gap-2 rounded-lg px-3.5 py-2 text-[13.5px]", kind === id ? "bg-soft font-medium text-ink" : "text-ink/60 hover:text-ink")}>
             <Icon name={icon} size={15} className={kind === id ? "text-brand" : undefined} /> {label}
           </button>
@@ -663,7 +668,7 @@ function ImportHub({ api, wsId, customers, orders, onDone }: { api: Api; wsId: s
 async function readSheet(f: File): Promise<string[][]> {
   if (/\.xlsx$/i.test(f.name)) return readXlsx(await f.arrayBuffer());
   if (/\.(csv|txt)$/i.test(f.name)) return parseCsv(await f.text());
-  throw new Error("Formato não suportado. Envie .csv ou .xlsx (Excel).");
+  throw new Error(T("Formato não suportado. Envie .csv ou .xlsx (Excel).", "Unsupported format. Upload .csv or .xlsx (Excel)."));
 }
 
 function RealOrdersImport({ api, wsId, customers, ordersCount, onDone }: { api: Api; wsId: string; customers: Customer[]; ordersCount: number; onDone: () => void }) {
@@ -679,19 +684,19 @@ function RealOrdersImport({ api, wsId, customers, ordersCount, onDone }: { api: 
   const onFile = async (f: File) => {
     try {
       const r = await readSheet(f);
-      if (r.length < 2) return setErr("A planilha precisa de um cabeçalho e pelo menos uma linha.");
+      if (r.length < 2) return setErr(T("A planilha precisa de um cabeçalho e pelo menos uma linha.", "The spreadsheet needs a header and at least one row."));
       setErr(""); setRows(r); setFileName(f.name); setMapping(autoMapOrderColumns(r[0])); setPreview(null); setResult(null);
-    } catch (e) { setErr(`Não consegui ler o arquivo: ${(e as Error).message}`); }
+    } catch (e) { setErr(`${T("Não consegui ler o arquivo", "Couldn't read the file")}: ${(e as Error).message}`); }
   };
   const run = async () => {
     if (!preview) return;
     setProgress(0); setErr("");
     try { const r = await api.importOrders(wsId, preview.rows, preview.cancelled, setProgress); setResult(r); setRows(null); onDone(); }
-    catch (e) { setErr(`A importação parou: ${friendly(e)}. O que já foi enviado ficou salvo; importe o mesmo arquivo de novo, sem risco de duplicar.`); }
+    catch (e) { setErr(`${T("A importação parou", "The import stopped")}: ${friendly(e)}. ${T("O que já foi enviado ficou salvo; importe o mesmo arquivo de novo, sem risco de duplicar.", "What was already sent is saved; import the same file again, with no risk of duplicates.")}`); }
     finally { setProgress(null); }
   };
   if (!customers.length) {
-    return <Callout tone="warn">Importe primeiro o cadastro de clientes (com nome e telefone). Os pedidos são ligados aos clientes pelo nome.</Callout>;
+    return <Callout tone="warn">{T("Importe primeiro o cadastro de clientes (com nome e telefone). Os pedidos são ligados aos clientes pelo nome.", "Import the customer list first (with name and phone). Orders are linked to customers by name.")}</Callout>;
   }
   const unmatchedOrders = preview ? preview.unmatched.reduce((n, u) => n + u.orders, 0) : 0;
   const ambiguousOrders = preview ? preview.ambiguous.reduce((n, u) => n + u.orders, 0) : 0;
@@ -701,60 +706,60 @@ function RealOrdersImport({ api, wsId, customers, ordersCount, onDone }: { api: 
         <Steps step={step} />
         {result ? (
           <div className="max-w-xl" data-testid="orders-import-done">
-            <h2 className="display text-[24px]">Pedidos importados</h2>
-            <dl className="mt-4 grid grid-cols-3 gap-3">{([["Novos", result.inserted], ["Atualizados", result.updated], ["Cancelados removidos", result.removed ?? 0]] as [string, number][]).map(([k, v]) => <div key={k} className="rounded-2xl border border-line bg-card px-4 py-3"><dt className="text-[12px] text-ink/55">{k}</dt><dd className="tnum text-[24px] font-semibold">{fmtInt(v)}</dd></div>)}</dl>
-            <p className="mt-3 text-[13px] text-ink/60">Importar o mesmo relatório de novo não duplica nada: cada pedido é identificado pelo código.</p>
-            <div className="mt-5 flex gap-2"><Button variant="primary" onClick={() => navigate(`/conta/${wsId}`)}>Ver a análise</Button><Button onClick={() => setResult(null)}>Importar outro</Button></div>
+            <h2 className="display text-[24px]">{T("Pedidos importados", "Orders imported")}</h2>
+            <dl className="mt-4 grid grid-cols-3 gap-3">{([[T("Novos", "New"), result.inserted], [T("Atualizados", "Updated"), result.updated], [T("Cancelados removidos", "Cancelled removed"), result.removed ?? 0]] as [string, number][]).map(([k, v]) => <div key={k} className="rounded-2xl border border-line bg-card px-4 py-3"><dt className="text-[12px] text-ink/55">{k}</dt><dd className="tnum text-[24px] font-semibold">{fmtInt(v)}</dd></div>)}</dl>
+            <p className="mt-3 text-[13px] text-ink/60">{T("Importar o mesmo relatório de novo não duplica nada: cada pedido é identificado pelo código.", "Importing the same report again never duplicates anything: each order is identified by its code.")}</p>
+            <div className="mt-5 flex gap-2"><Button variant="primary" onClick={() => navigate(`/conta/${wsId}`)}>{T("Ver a análise", "See the analysis")}</Button><Button onClick={() => setResult(null)}>{T("Importar outro", "Import another")}</Button></div>
           </div>
         ) : !rows ? (
           <>
           <label className="flex cursor-pointer flex-col items-center justify-center rounded-3xl border border-dashed border-ink/20 bg-card px-6 py-16 text-center transition-colors hover:border-brand/50"
             onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) onFile(f); }}>
             <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sage-soft text-brand"><Icon name="list" size={22} /></span>
-            <span className="mt-4 text-[15.5px] font-medium">Arraste o relatório de pedidos ou clique para escolher</span>
-            <span className="mt-1 text-[13px] text-ink/55">Excel (.xlsx) ou CSV · código, data, cliente e total são obrigatórios</span>
+            <span className="mt-4 text-[15.5px] font-medium">{T("Arraste o relatório de pedidos ou clique para escolher", "Drag the orders report here or click to choose")}</span>
+            <span className="mt-1 text-[13px] text-ink/55">{T("Excel (.xlsx) ou CSV · código, data, cliente e total são obrigatórios", "Excel (.xlsx) or CSV · code, date, customer and total are required")}</span>
             <input type="file" accept=".csv,.txt,.xlsx" className="sr-only" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
           </label>
           <div className="mt-5 flex items-start gap-3 px-1" data-testid="import-auto-note">
             <Icon name="sparkle" size={20} className="mt-0.5 shrink-0 text-brand" />
-            <div><p className="text-[15px] font-semibold">Organização automática</p><p className="mt-0.5 text-[13.5px] text-ink/60">Identificamos as informações, eliminamos duplicidades e atualizamos os cadastros existentes.</p></div>
+            <div><p className="text-[15px] font-semibold">{T("Organização automática", "Automatic organization")}</p><p className="mt-0.5 text-[13.5px] text-ink/60">{T("Identificamos as informações, eliminamos duplicidades e atualizamos os cadastros existentes.", "We identify the information, remove duplicates and update existing records.")}</p></div>
           </div>
           </>
         ) : !preview ? (
           <div>
-            <h2 className="text-[15px] font-semibold">Colunas de “{fileName}” <span className="font-normal text-ink/50">· {fmtInt(rows.length - 1)} linhas</span></h2>
-            <p className="mb-4 mt-1 text-[13px] text-ink/55">Reconhecemos as colunas do relatório do Consumer automaticamente. Confira antes de validar.</p>
+            <h2 className="text-[15px] font-semibold">{T("Colunas de", "Columns of")} “{fileName}” <span className="font-normal text-ink/50">· {fmtInt(rows.length - 1)} {T("linhas", "rows")}</span></h2>
+            <p className="mb-4 mt-1 text-[13px] text-ink/55">{T("Reconhecemos as colunas do relatório do Consumer automaticamente. Confira antes de validar.", "We recognized the Consumer report columns automatically. Check them before validating.")}</p>
             <div className="grid gap-3 sm:grid-cols-2">
               {rows[0].map((h, i) => (
                 <div key={i} className="flex items-center gap-3 rounded-xl border border-line bg-card px-3 py-2.5">
-                  <div className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{h || `Coluna ${i + 1}`}</div>
-                  <select className={inputCls + " !h-9 !w-44"} value={mapping[i]} aria-label={`Campo para ${h}`} onChange={(e) => setMapping(mapping.map((m, j) => (j === i ? (e.target.value as OrderField) : m)))}>
-                    {ORDER_FIELDS.map((f) => <option key={f.field} value={f.field} disabled={f.field !== "ignorar" && mapping.includes(f.field) && mapping[i] !== f.field}>{f.label}{f.required ? " *" : ""}</option>)}
+                  <div className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{h || `${T("Coluna", "Column")} ${i + 1}`}</div>
+                  <select className={inputCls + " !h-9 !w-44"} value={mapping[i]} aria-label={`${T("Campo para", "Field for")} ${h}`} onChange={(e) => setMapping(mapping.map((m, j) => (j === i ? (e.target.value as OrderField) : m)))}>
+                    {ORDER_FIELDS.map((f) => <option key={f.field} value={f.field} disabled={f.field !== "ignorar" && mapping.includes(f.field) && mapping[i] !== f.field}>{FL(f.field, f.label)}{f.required ? " *" : ""}</option>)}
                   </select>
                 </div>
               ))}
             </div>
-            {!required && <div className="mt-3"><Callout tone="warn">Associe as colunas obrigatórias: código, data, cliente e total.</Callout></div>}
-            <div className="mt-5 flex gap-2"><Button variant="primary" disabled={!required} onClick={() => setPreview(buildOrdersImport(rows, mapping, customers))}>Validar pedidos</Button><Button variant="ghost" onClick={() => setRows(null)}>Escolher outro arquivo</Button></div>
+            {!required && <div className="mt-3"><Callout tone="warn">{T("Associe as colunas obrigatórias: código, data, cliente e total.", "Map the required columns: code, date, customer and total.")}</Callout></div>}
+            <div className="mt-5 flex gap-2"><Button variant="primary" disabled={!required} onClick={() => setPreview(buildOrdersImport(rows, mapping, customers))}>{T("Validar pedidos", "Validate orders")}</Button><Button variant="ghost" onClick={() => setRows(null)}>{T("Escolher outro arquivo", "Choose another file")}</Button></div>
           </div>
         ) : (
           <div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="orders-preview">
-              {([["pedidos ligados a clientes", preview.rows.length, ""], ["clientes com pedidos", preview.matchedCustomers, ""], ["cancelados (ignorados)", preview.cancelled.length, ""], ["sem cliente no cadastro", unmatchedOrders + ambiguousOrders, unmatchedOrders + ambiguousOrders ? "text-[#9a6a12]" : ""]] as [string, number, string][]).map(([k, v, c]) => <div key={k} className="rounded-2xl border border-line bg-card px-4 py-3"><div className={cx("tnum text-[22px] font-semibold", c)}>{fmtInt(v)}</div><div className="text-[12px] text-ink/55">{k}</div></div>)}
+              {([[T("pedidos ligados a clientes", "orders linked to customers"), preview.rows.length, ""], [T("clientes com pedidos", "customers with orders"), preview.matchedCustomers, ""], [T("cancelados (ignorados)", "cancelled (ignored)"), preview.cancelled.length, ""], [T("sem cliente no cadastro", "no matching customer"), unmatchedOrders + ambiguousOrders, unmatchedOrders + ambiguousOrders ? "text-[#9a6a12]" : ""]] as [string, number, string][]).map(([k, v, c]) => <div key={k} className="rounded-2xl border border-line bg-card px-4 py-3"><div className={cx("tnum text-[22px] font-semibold", c)}>{fmtInt(v)}</div><div className="text-[12px] text-ink/55">{k}</div></div>)}
             </div>
-            <p className="mt-3 text-[13px] text-ink/60">{fmtBRL(preview.matchedRevenue, 0)} em pedidos ligados a clientes.{preview.duplicates ? ` ${fmtInt(preview.duplicates)} linhas repetidas na planilha foram ignoradas.` : ""}</p>
+            <p className="mt-3 text-[13px] text-ink/60">{fmtBRL(preview.matchedRevenue, 0)} {T("em pedidos ligados a clientes.", "in orders linked to customers.")}{preview.duplicates ? ` ${fmtInt(preview.duplicates)} ${T("linhas repetidas na planilha foram ignoradas.", "repeated rows in the sheet were ignored.")}` : ""}</p>
             {(preview.unmatched.length > 0 || preview.ambiguous.length > 0 || preview.invalid.length > 0) && (
               <div className="mt-4 max-h-72 overflow-y-auto rounded-2xl border border-line bg-card text-[13px]">
-                {preview.ambiguous.map((a) => <div key={"a" + a.name} className="flex items-center gap-3 border-b border-line px-3 py-2"><Badge tone="warn">nome repetido</Badge><span className="min-w-0 flex-1 truncate">{a.name}</span><span className="tnum text-ink/50">{fmtInt(a.orders)} pedidos</span></div>)}
-                {preview.unmatched.slice(0, 200).map((u) => <div key={"u" + u.name} className="flex items-center gap-3 border-b border-line px-3 py-2"><Badge tone="neutral">sem cadastro</Badge><span className="min-w-0 flex-1 truncate">{u.name}</span><span className="tnum text-ink/50">{fmtInt(u.orders)} pedidos · {fmtBRL(u.total, 0)}</span></div>)}
-                {preview.invalid.slice(0, 100).map((v) => <div key={"i" + v.row} className="flex items-center gap-3 border-b border-line px-3 py-2 last:border-0"><Badge tone="bad">erro</Badge><span className="tnum w-16 text-ink/50">linha {v.row}</span><span>{v.message}</span></div>)}
+                {preview.ambiguous.map((a) => <div key={"a" + a.name} className="flex items-center gap-3 border-b border-line px-3 py-2"><Badge tone="warn">{T("nome repetido", "duplicate name")}</Badge><span className="min-w-0 flex-1 truncate">{a.name}</span><span className="tnum text-ink/50">{fmtInt(a.orders)} {T("pedidos", "orders")}</span></div>)}
+                {preview.unmatched.slice(0, 200).map((u) => <div key={"u" + u.name} className="flex items-center gap-3 border-b border-line px-3 py-2"><Badge tone="neutral">{T("sem cadastro", "not in list")}</Badge><span className="min-w-0 flex-1 truncate">{u.name}</span><span className="tnum text-ink/50">{fmtInt(u.orders)} {T("pedidos", "orders")} · {fmtBRL(u.total, 0)}</span></div>)}
+                {preview.invalid.slice(0, 100).map((v) => <div key={"i" + v.row} className="flex items-center gap-3 border-b border-line px-3 py-2 last:border-0"><Badge tone="bad">{T("erro", "error")}</Badge><span className="tnum w-16 text-ink/50">{T("linha", "row")} {v.row}</span><span>{v.message}</span></div>)}
               </div>
             )}
-            {(unmatchedOrders + ambiguousOrders) > 0 && <p className="mt-2 text-[12.5px] text-ink/55">Pedidos sem cliente no cadastro (ou com nome repetido) ficam de fora para não ligar a compra à pessoa errada. Atualize o cadastro de clientes e importe este relatório de novo.</p>}
+            {(unmatchedOrders + ambiguousOrders) > 0 && <p className="mt-2 text-[12.5px] text-ink/55">{T("Pedidos sem cliente no cadastro (ou com nome repetido) ficam de fora para não ligar a compra à pessoa errada. Atualize o cadastro de clientes e importe este relatório de novo.", "Orders without a matching customer (or with a duplicate name) are left out so a purchase isn't linked to the wrong person. Update the customer list and import this report again.")}</p>}
             {progress !== null && <div className="mt-5 h-2 overflow-hidden rounded-full bg-soft" role="progressbar" aria-valuenow={progress} aria-valuemax={preview.rows.length}><div className="h-full bg-brand transition-all" style={{ width: `${(progress / Math.max(preview.rows.length, 1)) * 100}%` }} /></div>}
             <div className="mt-5 flex flex-wrap items-center gap-2">
-              <Button variant="primary" disabled={progress !== null || (!preview.rows.length && !preview.cancelled.length)} onClick={run}>{progress !== null ? `Enviando… ${fmtInt(progress)} de ${fmtInt(preview.rows.length)}` : `Importar ${fmtInt(preview.rows.length)} pedidos`}</Button>
-              <Button variant="ghost" disabled={progress !== null} onClick={() => setPreview(null)}>Voltar às colunas</Button>
+              <Button variant="primary" disabled={progress !== null || (!preview.rows.length && !preview.cancelled.length)} onClick={run}>{progress !== null ? `${T("Enviando…", "Sending…")} ${fmtInt(progress)} ${T("de", "of")} ${fmtInt(preview.rows.length)}` : `${T("Importar", "Import")} ${fmtInt(preview.rows.length)} ${T("pedidos", "orders")}`}</Button>
+              <Button variant="ghost" disabled={progress !== null} onClick={() => setPreview(null)}>{T("Voltar às colunas", "Back to columns")}</Button>
             </div>
           </div>
         )}
@@ -762,14 +767,14 @@ function RealOrdersImport({ api, wsId, customers, ordersCount, onDone }: { api: 
       </div>
       <aside className="space-y-3">
         <div className="rounded-2xl border border-line bg-card p-5">
-          <div className="flex items-center gap-2 text-[13px] font-semibold"><Icon name="info" size={15} className="text-brand" /> Como os pedidos entram</div>
+          <div className="flex items-center gap-2 text-[13px] font-semibold"><Icon name="info" size={15} className="text-brand" /> {T("Como os pedidos entram", "How orders come in")}</div>
           <ul className="mt-3 space-y-2 text-[12.5px] text-ink/60">
-            <li>Cada pedido é ligado ao cliente pelo nome. Nomes repetidos ou sem cadastro ficam de fora.</li>
-            <li>Pedidos cancelados não contam. Se um pedido já importado for cancelado, ele sai na próxima importação.</li>
-            <li>Usamos o “Total Recebido” quando existe; senão, o “Total”.</li>
-            <li>Pode importar o mesmo relatório quantas vezes quiser: o código do pedido evita duplicidade.</li>
+            <li>{T("Cada pedido é ligado ao cliente pelo nome. Nomes repetidos ou sem cadastro ficam de fora.", "Each order is linked to the customer by name. Duplicate or unknown names are left out.")}</li>
+            <li>{T("Pedidos cancelados não contam. Se um pedido já importado for cancelado, ele sai na próxima importação.", "Cancelled orders don't count. If an imported order is later cancelled, it's removed on the next import.")}</li>
+            <li>{T("Usamos o “Total Recebido” quando existe; senão, o “Total”.", "We use “Total Recebido” (amount received) when present; otherwise “Total”.")}</li>
+            <li>{T("Pode importar o mesmo relatório quantas vezes quiser: o código do pedido evita duplicidade.", "You can import the same report as many times as you like: the order code prevents duplicates.")}</li>
           </ul>
-          <p className="mt-3 text-[12px] text-ink/45">{fmtInt(ordersCount)} pedidos neste espaço hoje.</p>
+          <p className="mt-3 text-[12px] text-ink/45">{fmtInt(ordersCount)} {T("pedidos neste espaço hoje.", "orders in this space today.")}</p>
         </div>
       </aside>
     </div>
@@ -783,18 +788,18 @@ function Team({ api, ws }: { api: Api; ws: Workspace }) {
   const [msg, setMsg] = useState<{ tone: "good" | "bad"; text: string } | null>(null);
   const add = async () => {
     setMsg(null);
-    try { await api.addMember(ws.id, email, role); setMsg({ tone: "good", text: `${email} agora tem acesso como ${ROLE_LABEL[role].toLowerCase()}.` }); setEmail(""); }
+    try { await api.addMember(ws.id, email, role); setMsg({ tone: "good", text: `${email} ${T("agora tem acesso como", "now has access as")} ${ROLE_LABEL[role].toLowerCase()}.` }); setEmail(""); }
     catch (e) { setMsg({ tone: "bad", text: friendly(e) }); }
   };
-  const roles: [Workspace["role"], string][] = [["admin", "Vê tudo, importa e adiciona pessoas."], ["operator", "Vê e importa clientes."], ["viewer", "Só visualiza."], ...(ws.role === "owner" ? [["owner", "Controle total do espaço."] as [Workspace["role"], string]] : [])];
+  const roles: [Workspace["role"], string][] = [["admin", T("Vê tudo, importa e adiciona pessoas.", "Sees everything, imports and adds people.")], ["operator", T("Vê e importa clientes.", "Sees and imports customers.")], ["viewer", T("Só visualiza.", "View only.")], ...(ws.role === "owner" ? [["owner", T("Controle total do espaço.", "Full control of the space.")] as [Workspace["role"], string]] : [])];
   return (
     <form className="max-w-2xl" onSubmit={(e) => { e.preventDefault(); add(); }}>
       <div className="rounded-3xl border border-line bg-card p-5 sm:p-7">
-        <h2 className="text-[17px] font-semibold">Adicionar pessoa</h2>
-        <p className="mt-1 text-[13.5px] text-ink/60">A pessoa entra uma vez em app.agentsbyforma.com/#/conta com o e-mail dela. Depois, adicione aqui.</p>
+        <h2 className="text-[17px] font-semibold">{T("Adicionar pessoa", "Add a person")}</h2>
+        <p className="mt-1 text-[13.5px] text-ink/60">{T("A pessoa entra uma vez em app.agentsbyforma.com/#/conta com o e-mail dela. Depois, adicione aqui.", "The person signs in once at app.agentsbyforma.com/#/conta with their e-mail. Then add them here.")}</p>
         <input className={inputCls + " mt-5 !h-11 !rounded-xl"} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@empresa.com.br" aria-label="E-mail" />
         <fieldset className="mt-4 grid gap-2 sm:grid-cols-2">
-          <legend className="sr-only">Papel</legend>
+          <legend className="sr-only">{T("Papel", "Role")}</legend>
           {roles.map(([r, hint]) => (
             <label key={r} className={cx("flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 text-[13px]", role === r ? "border-brand/50 bg-sage-soft" : "border-line hover:border-ink/20")}>
               <input type="radio" name="role" className="mt-0.5" checked={role === r} onChange={() => setRole(r)} />
@@ -802,7 +807,7 @@ function Team({ api, ws }: { api: Api; ws: Workspace }) {
             </label>
           ))}
         </fieldset>
-        <Button type="submit" variant="primary" className="mt-5" disabled={!/\S+@\S+\.\S+/.test(email)}>Adicionar</Button>
+        <Button type="submit" variant="primary" className="mt-5" disabled={!/\S+@\S+\.\S+/.test(email)}>{T("Adicionar", "Add")}</Button>
         {msg && <div className="mt-4"><Callout tone={msg.tone}>{msg.text}</Callout></div>}
       </div>
     </form>

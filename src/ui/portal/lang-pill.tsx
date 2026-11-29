@@ -19,3 +19,7 @@ export function LangPill({ lang, set, dark, className }: { lang: Lang; set: (l: 
     </div>
   );
 }
+
+/** Pages that read the language once at load (the revenue account area): T(pt, en). Switching reloads the page. */
+export const IS_EN = readLang() === "en";
+export const T = (pt: string, en: string) => (IS_EN ? en : pt);

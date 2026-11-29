@@ -2,6 +2,7 @@
 // Palette validated with the dataviz validator against the card surface (#fdfcf9):
 // RETURNING #2E7D52 and FIRST #d29b3c pass lightness, chroma, CVD and normal-vision checks;
 // FIRST is under 3:1 contrast, so every chart carries visible values, a legend and a table view.
+import { T, IS_EN } from "./portal/lang-pill";
 import { useMemo, useState, type ReactNode } from "react";
 import { baseHealth, HEALTH_LABEL, monthlyRevenueSplit, type HealthRow, type MonthSplit } from "../domain/insights";
 import type { Opportunity } from "../domain/opportunities";
@@ -22,7 +23,7 @@ function Card({ title, sub, children, table }: { title: string; sub: string; chi
       <p className="mt-0.5 text-[12px] text-ink/55">{sub}</p>
       <div className="mt-4">{children}</div>
       <details className="mt-3 text-[12px] text-ink/60">
-        <summary className="cursor-pointer select-none text-ink/50 hover:text-ink">Ver em tabela</summary>
+        <summary className="cursor-pointer select-none text-ink/50 hover:text-ink">{T("Ver em tabela", "View as table")}</summary>
         <div className="mt-2 overflow-x-auto">{table}</div>
       </details>
     </div>
@@ -33,6 +34,9 @@ const th = "py-1 pr-3 text-left font-medium text-ink/55";
 const td = "tnum py-1 pr-3 text-ink/80";
 
 /** Horizontal bars, one per lifecycle state. Identity comes from the row label, so one hue is enough. */
+const HL_EN: Record<string, { label: string; hint: string }> = { novo: { label: "New", hint: "1st purchase in the last 30 days" }, ativo: { label: "Active", hint: "bought in the last 30 days" }, em_risco: { label: "Cooling off", hint: "31 to 60 days without buying" }, inativo: { label: "Inactive", hint: "61 to 120 days without buying" }, perdido: { label: "Lost", hint: "more than 120 days without buying" } };
+const HL = (k: keyof typeof HEALTH_LABEL) => (IS_EN ? HL_EN[k] : HEALTH_LABEL[k]);
+
 export function HealthChart({ rows }: { rows: HealthRow[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(...rows.map((r) => r.count), 1);
@@ -40,11 +44,11 @@ export function HealthChart({ rows }: { rows: HealthRow[] }) {
   const atRisk = rows.filter((r) => r.key === "em_risco" || r.key === "inativo").reduce((n, r) => n + r.count, 0);
   return (
     <Card
-      title="Saúde da base"
-      sub={total ? `${fmtInt(total)} clientes que já compraram · ${fmtInt(atRisk)} (${fmtPct(atRisk / total, 0)}) esfriando ou inativos` : "Sem compras registradas ainda"}
+      title={T("Saúde da base", "Base health")}
+      sub={total ? `${fmtInt(total)} ${T("clientes que já compraram", "customers who have bought")} · ${fmtInt(atRisk)} (${fmtPct(atRisk / total, 0)}) ${T("esfriando ou inativos", "cooling off or inactive")}` : T("Sem compras registradas ainda", "No purchases recorded yet")}
       table={
-        <table className="w-full"><thead><tr><th className={th}>Situação</th><th className={th}>Clientes</th><th className={th}>% da base</th><th className={th}>Já gastaram</th></tr></thead>
-          <tbody>{rows.map((r) => <tr key={r.key}><td className="py-1 pr-3">{HEALTH_LABEL[r.key].label}</td><td className={td}>{fmtInt(r.count)}</td><td className={td}>{fmtPct(r.share, 0)}</td><td className={td}>{fmtBRL(r.spend, 0)}</td></tr>)}</tbody></table>
+        <table className="w-full"><thead><tr><th className={th}>{T("Situação", "Status")}</th><th className={th}>{T("Clientes", "Customers")}</th><th className={th}>{T("% da base", "% of base")}</th><th className={th}>{T("Já gastaram", "Spent so far")}</th></tr></thead>
+          <tbody>{rows.map((r) => <tr key={r.key}><td className="py-1 pr-3">{HL(r.key).label}</td><td className={td}>{fmtInt(r.count)}</td><td className={td}>{fmtPct(r.share, 0)}</td><td className={td}>{fmtBRL(r.spend, 0)}</td></tr>)}</tbody></table>
       }
     >
       <ul className="space-y-2" onMouseLeave={() => setHover(null)}>
@@ -56,9 +60,9 @@ export function HealthChart({ rows }: { rows: HealthRow[] }) {
               onMouseEnter={() => setHover(i)}
               onFocus={() => setHover(i)}
               onBlur={() => setHover(null)}
-              aria-label={`${HEALTH_LABEL[r.key].label}: ${fmtInt(r.count)} clientes, ${fmtPct(r.share, 0)} da base, ${HEALTH_LABEL[r.key].hint}`}
+              aria-label={`${HL(r.key).label}: ${fmtInt(r.count)} ${T("clientes", "customers")}, ${fmtPct(r.share, 0)} ${T("da base", "of base")}, ${HL(r.key).hint}`}
             >
-              <span className={cx(hover === i ? "text-ink" : "text-ink/65")}>{HEALTH_LABEL[r.key].label}</span>
+              <span className={cx(hover === i ? "text-ink" : "text-ink/65")}>{HL(r.key).label}</span>
               <span className="h-[14px] w-full">
                 <span className="anim-fill block h-full rounded-r-[4px]" style={{ width: `${Math.max(r.count ? 1.5 : 0, (r.count / max) * 100)}%`, background: SINGLE, opacity: hover === null || hover === i ? 1 : 0.45, animationDelay: `${i * 50}ms` }} />
               </span>
@@ -66,8 +70,8 @@ export function HealthChart({ rows }: { rows: HealthRow[] }) {
             </button>
             {hover === i && (
               <div role="tooltip" className="pointer-events-none absolute left-[96px] top-full z-10 mt-1 rounded-lg border border-line bg-paper px-3 py-2 text-[12px] shadow-sm">
-                <div className="font-medium">{HEALTH_LABEL[r.key].label} · {fmtInt(r.count)} clientes</div>
-                <div className="text-ink/60">{HEALTH_LABEL[r.key].hint}</div>
+                <div className="font-medium">{HL(r.key).label} · {fmtInt(r.count)} {T("clientes", "customers")}</div>
+                <div className="text-ink/60">{HL(r.key).hint}</div>
                 <div className="tnum text-ink/60">Já gastaram {fmtBRL(r.spend, 0)}</div>
               </div>
             )}
@@ -89,16 +93,16 @@ export function MonthlyChart({ months }: { months: MonthSplit[] }) {
   const a = months[active];
   return (
     <Card
-      title="Receita por mês"
+      title={T("Receita por mês", "Revenue by month")}
       sub={`${fmtPct(share, 0)} da receita dos meses fechados veio de clientes que voltaram a comprar`}
       table={
-        <table className="w-full"><thead><tr><th className={th}>Mês</th><th className={th}>Recorrentes</th><th className={th}>1ª compra</th><th className={th}>Total</th></tr></thead>
+        <table className="w-full"><thead><tr><th className={th}>{T("Mês", "Month")}</th><th className={th}>{T("Recorrentes", "Returning")}</th><th className={th}>{T("1ª compra", "1st purchase")}</th><th className={th}>Total</th></tr></thead>
           <tbody>{months.map((m) => <tr key={m.key}><td className="py-1 pr-3">{m.label}{m.partial ? " (parcial)" : ""}</td><td className={td}>{fmtBRL(m.returning, 0)}</td><td className={td}>{fmtBRL(m.first, 0)}</td><td className={td}>{fmtBRL(m.total, 0)}</td></tr>)}</tbody></table>
       }
     >
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-ink/65">
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: RETURNING }} />Clientes recorrentes <b className="tnum font-medium text-ink">{fmtBRL(a.returning, 0)}</b></span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: FIRST }} />Primeira compra <b className="tnum font-medium text-ink">{fmtBRL(a.first, 0)}</b></span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: RETURNING }} />{T("Clientes recorrentes", "Returning customers")} <b className="tnum font-medium text-ink">{fmtBRL(a.returning, 0)}</b></span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: FIRST }} />{T("Primeira compra", "First purchase")} <b className="tnum font-medium text-ink">{fmtBRL(a.first, 0)}</b></span>
         <span className="text-ink/45">{a.label}{a.partial ? " · mês em andamento" : ""}</span>
       </div>
       <div className="relative" style={{ height: h + 22 }} onMouseLeave={() => setHover(null)}>
@@ -126,7 +130,7 @@ export function MonthlyChart({ months }: { months: MonthSplit[] }) {
           {months.map((m, i) => <span key={m.key} className={cx("tnum flex-1 text-center text-[10.5px]", i === active ? "text-ink" : "text-ink/45")}>{m.label}</span>)}
         </div>
       </div>
-      {months.at(-1)?.partial && <p className="mt-1 text-[11px] text-ink/45">Barra listrada: mês em andamento.</p>}
+      {months.at(-1)?.partial && <p className="mt-1 text-[11px] text-ink/45">{T("Barra listrada: mês em andamento.", "Striped bar: month in progress.")}</p>}
     </Card>
   );
 }

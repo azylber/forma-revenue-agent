@@ -166,7 +166,7 @@ export function SitePage({ ctx, word }: { ctx: PageCtx; word: ReactNode }) {
             <section className="flex flex-wrap items-center gap-3 rounded-[22px] border border-dashed border-[#d6d8cc] p-5">
               <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#4e6b38]">{L(ctx, "Capacidades do sales.", "sales. capabilities")}</span>
               <span className="min-w-0 flex-1 text-[14px]"><b className="font-semibold">{L(ctx, "Captação e qualificação de contatos", "Lead capture and qualification")}</b> — {L(ctx, "para quem vende por orçamento em vez de carrinho. Em desenvolvimento, ainda não disponível.", "for quote-based businesses. In development.")}</span>
-              <a href={`mailto:contato@agentsbyforma.com?subject=${encodeURIComponent(`Interesse: captação de contatos — ${org.name}`)}`} className="min-h-[44px] content-center text-[14px] font-semibold text-[#2B35C2]">{L(ctx, "Registrar interesse", "Register interest")} →</a>
+              <a href={`mailto:zylberberg.a@gmail.com?subject=${encodeURIComponent(`Interesse: captação de contatos — ${org.name}`)}`} className="min-h-[44px] content-center text-[14px] font-semibold text-[#2B35C2]">{L(ctx, "Registrar interesse", "Register interest")} →</a>
             </section>
           </>}
         </div>}
