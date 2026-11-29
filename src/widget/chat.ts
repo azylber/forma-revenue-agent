@@ -111,6 +111,8 @@ const ICON_CHAT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const SUGGESTIONS = ["Fazer um pedido", "Monte meu cardápio", "Pacotes com desconto", "Opções veganas", "Vocês entregam em Niterói?", "Como esquentar?"];
 // Shown once the customer has something in the order, so the chat never ends in a dead end: keep shopping, try again, or start over.
 const NEXT = ["Adicionar mais pratos", "Pacotes com desconto", "Monte meu cardápio", "Começar de novo"];
+// After any answer with an empty order, so there is always a way forward.
+const AFTER = ["Fazer um pedido", "Pacotes com desconto", "Monte meu cardápio", "Começar de novo"];
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -189,7 +191,7 @@ function mount() {
     sheet.classList.toggle("show", on); log.style.display = on ? "none" : ""; chips.style.display = "none"; form.style.display = on ? "none" : "";
     if (on) { renderSheet(); if (cart.length) track("order_built", cart); }
     refresh();
-    if (!on) { if (cart.length) setChips(NEXT); scroll(); }
+    if (!on) { setChips(cart.length ? NEXT : AFTER); scroll(); }
   };
   const renderSheet = () => {
     sheet.replaceChildren();
@@ -319,9 +321,12 @@ function mount() {
 
   const ask = (q: string) => {
     const text = q.trim(); if (!text) return;
-    addMe(text); input.value = ""; chips.style.display = "none"; track("first_message");
+    addMe(text); input.value = ""; track("first_message");
     const t = el("div", "msg bot"); t.innerHTML = `<span class="typing" aria-label="digitando"><i></i><i></i><i></i></span>`; log.append(t); scroll();
     setTimeout(() => {
+      try { reply(); } finally { if (!sheet.classList.contains("show")) setChips(itemCount(cart) ? NEXT : AFTER); }
+    }, 450);
+    const reply = () => {
       t.remove();
       const nq = norm(text);
       if (/\b(ver|meu|fechar|finalizar|revisar) (o )?(pedido|carrinho)\b|^(carrinho|finalizar)$/.test(nq)) { showSheet(true); return; }
@@ -331,7 +336,6 @@ function mount() {
         if (lines.length) track("item_added");
         refresh();
         addBot({ kind: "product", text: `Adicionei: ${lines.map((l) => `${l.qty}x ${l.product.name}`).join("; ")}. Subtotal: ${brl(subtotal(cart))}. Quer mais alguma coisa? Quando terminar, toque em “Ver pedido”.` });
-        setChips(NEXT);
         return;
       }
       if (/\b(mont(e|a|ar) (meu|o|um) cardapio|cardapio (personalizado|da semana|pra semana|para a semana)|plano de refeic|montar (minha|a) semana)/.test(nq)) { startPlanner(); return; }
@@ -341,9 +345,8 @@ function mount() {
       }
       const a = answer(text);
       addBot(a, text);
-      if (itemCount(cart)) setChips(NEXT);
       if (a.kind === "health") choose("Se quiser, monto uma seleção da semana com refeições mais leves ou com mais proteína, a partir do cardápio.", "Sugestão", [{ label: "Monte meu cardápio", on: startPlanner }]);
-    }, 450);
+    };
   };
 
   const GREETING = "Olá! Vamos montar seu pedido? Diga os pratos (ex.: “quero 2 sopas detox”), peça sugestões ou toque em “Monte meu cardápio”. Também respondo sobre entrega, pagamento e como esquentar.";

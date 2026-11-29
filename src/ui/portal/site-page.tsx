@@ -145,16 +145,24 @@ export function SitePage({ ctx, word }: { ctx: PageCtx; word: ReactNode }) {
               </dl>
               <p className="mt-4 text-[12.5px] text-[#5f645c]">{L(ctx, "Para mudar o número, o texto do botão ou as respostas, fale com a equipe Forma.", "To change these, talk to the Forma team.")}</p>
             </section>
+            {/* Installing is Forma's job: customers only see whether the assistant is live; the snippet and steps are for Forma staff. */}
+            {ctx.snap.me.staff ? (
             <section className={cx(card, "p-5 sm:p-6")} data-testid="site-install">
-              <h2 className="serif text-[20px]">{L(ctx, "Instalação", "Installation")}</h2>
-              <p className={cx("mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1 text-[13px]", installed ? "bg-[#e8eedb] text-[#2f4a22]" : "bg-[#f6ecd9] text-[#6e5012]")}><Icon name={installed ? "check" : "alert"} size={14} />{installed ? `${L(ctx, "Detectado no site", "Detected on the site")} · ${dateTime((d.last_seen ?? d.last_event)!, ctx.lang, tz)}` : L(ctx, "Ainda não detectado", "Not detected yet")}</p>
-              <ol className="mt-4 grid gap-2 text-[14px]"><li>1. {L(ctx, "No painel da sua loja, abra a área de códigos personalizados (rodapé ou “HTML extra”).", "Open the custom code area in your store admin.")}</li><li>2. {L(ctx, "Cole a linha abaixo e salve.", "Paste the line below and save.")}</li><li>3. {L(ctx, "Abra o site: o botão “Fazer pedido” aparece no canto da tela.", "The “Fazer pedido” button appears.")}</li></ol>
-              <div className="mt-4 flex flex-wrap items-center gap-2">
-                <code className="min-w-0 flex-1 basis-[280px] break-all rounded-2xl bg-[#202d1c] px-4 py-3 font-mono text-[12.5px] text-[#e8eedb]">{SNIPPET}</code>
-                <button onClick={() => { navigator.clipboard?.writeText(SNIPPET); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="min-h-[44px] rounded-full border border-[#d6d8cc] bg-white px-4 text-[13.5px]">{copied ? L(ctx, "Copiado", "Copied") : L(ctx, "Copiar", "Copy")}</button>
-              </div>
-              <p className="mt-3 text-[12.5px] text-[#5f645c]">{L(ctx, "O assistente não usa cookies e não coleta dados pessoais: registra só etapas anônimas.", "No cookies, no personal data: only anonymous steps.")}</p>
-            </section>
+                <h2 className="serif text-[20px]">{L(ctx, "Instalação", "Installation")}</h2>
+                <p className={cx("mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1 text-[13px]", installed ? "bg-[#e8eedb] text-[#2f4a22]" : "bg-[#f6ecd9] text-[#6e5012]")}><Icon name={installed ? "check" : "alert"} size={14} />{installed ? `${L(ctx, "Detectado no site", "Detected on the site")} · ${dateTime((d.last_seen ?? d.last_event)!, ctx.lang, tz)}` : L(ctx, "Ainda não detectado", "Not detected yet")}</p>
+                <ol className="mt-4 grid gap-2 text-[14px]"><li>1. {L(ctx, "No painel da sua loja, abra a área de códigos personalizados (rodapé ou “HTML extra”).", "Open the custom code area in your store admin.")}</li><li>2. {L(ctx, "Cole a linha abaixo e salve.", "Paste the line below and save.")}</li><li>3. {L(ctx, "Abra o site: o botão “Fazer pedido” aparece no canto da tela.", "The “Fazer pedido” button appears.")}</li></ol>
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <code className="min-w-0 flex-1 basis-[280px] break-all rounded-2xl bg-[#202d1c] px-4 py-3 font-mono text-[12.5px] text-[#e8eedb]">{SNIPPET}</code>
+                  <button onClick={() => { navigator.clipboard?.writeText(SNIPPET); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="min-h-[44px] rounded-full border border-[#d6d8cc] bg-white px-4 text-[13.5px]">{copied ? L(ctx, "Copiado", "Copied") : L(ctx, "Copiar", "Copy")}</button>
+                </div>
+                <p className="mt-3 text-[12.5px] text-[#5f645c]">{L(ctx, "O assistente não usa cookies e não coleta dados pessoais: registra só etapas anônimas.", "No cookies, no personal data: only anonymous steps.")}</p>
+              </section>
+            ) : !installed ? (
+              <section className={cx(card, "p-5 sm:p-6")} data-testid="site-install-customer">
+                <h2 className="serif text-[20px]">{L(ctx, "Instalação", "Installation")}</h2>
+                <p className="mt-2 text-[14px] text-[#4f544c]">{L(ctx, "A equipe Forma instala o assistente no seu site com você. Assim que ele aparecer no site, este painel passa a mostrar os resultados.", "The Forma team installs the assistant on your site with you. Once it is live, this page shows the results.")}</p>
+              </section>
+            ) : null}
             <section className="flex flex-wrap items-center gap-3 rounded-[22px] border border-dashed border-[#d6d8cc] p-5">
               <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#4e6b38]">{L(ctx, "Capacidades do sales.", "sales. capabilities")}</span>
               <span className="min-w-0 flex-1 text-[14px]"><b className="font-semibold">{L(ctx, "Captação e qualificação de contatos", "Lead capture and qualification")}</b> — {L(ctx, "para quem vende por orçamento em vez de carrinho. Em desenvolvimento, ainda não disponível.", "for quote-based businesses. In development.")}</span>

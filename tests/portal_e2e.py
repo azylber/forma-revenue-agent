@@ -82,7 +82,7 @@ try:
         check("sales. tabs", all(pg.locator(f"[data-testid=site-tab-{k}]").count() == 1 for k in ["overview", "orders", "catalog", "config"]))
         pg.click("[data-testid=site-tab-orders]"); check("Prepared orders are anonymous and not sales", "not completed sales" in pg.inner_text("[data-testid=site-orders]").lower())
         pg.click("[data-testid=site-tab-catalog]"); check("Catalog shows next sync", "Next sync" in pg.inner_text("[data-testid=site-menu]"))
-        pg.click("[data-testid=site-tab-config]"); check("Installation lives in settings", "chat-widget.js" in pg.inner_text("[data-testid=site-install]"))
+        pg.click("[data-testid=site-tab-config]"); check("Customers don't see the install snippet (Forma installs it)", "chat-widget.js" not in pg.inner_text("[data-testid=site-page]"))
         go(pg, "#/workspace/site?demo=1&org=demo-leve", 900)
         check("Old site. link opens the sales. page", pg.locator("[data-testid=site-page]").count() == 1)
         pg.screenshot(path=f"{SHOTS}/site-desktop.png", full_page=True)
