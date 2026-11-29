@@ -44,7 +44,7 @@ export function FunnelView({ rows, days, lang }: { rows: FunnelRow[]; days: numb
 }
 
 /** Customer workspace card. Renders nothing when this workspace has no site assistant (or in the demo). */
-export function WorkspaceSiteAssistant({ ws, lang }: { ws: string; lang: L }) {
+export function WorkspaceSiteAssistant({ ws, lang, href }: { ws: string; lang: L; href?: string }) {
   const [days, setDays] = useState(30);
   const [data, setData] = useState<{ client: string; site: string | null; rows: FunnelRow[] } | null>(null);
   useEffect(() => {
@@ -67,6 +67,76 @@ export function WorkspaceSiteAssistant({ ws, lang }: { ws: string; lang: L }) {
         </div>
       </div>
       <div className="mt-4"><FunnelView rows={data.rows} days={days} lang={lang} /></div>
+      {href && <a href={href} className="mt-4 inline-flex items-center gap-1.5 text-[14px] font-medium text-[#2f4a22] hover:underline">{lang === "pt" ? "Ver cardápio, pedidos e instalação" : "Menu, orders and installation"} <Icon name="arrowRight" size={15} /></a>}
     </section>
+  );
+}
+
+interface SiteInfo { client: string; site: string | null; whatsapp: string | null; rows: FunnelRow[];
+  menu: { fetched_at: string | null; checked_at: string | null; status: string; products: number; problems: string[] } | null }
+const SNIPPET = '<script src="https://app.agentsbyforma.com/chat-widget.js" defer></script>';
+const fmtPhone = (n: string) => (n.length === 13 && n.startsWith("55") ? `(${n.slice(2, 4)}) ${n.slice(4, 9)}-${n.slice(9)}` : n);
+
+/** The "Site" agent page inside the customer's workspace (#/workspace/site). */
+export function SiteAgentPage({ ws, lang, active, back }: { ws: string; lang: L; active: boolean; back: string }) {
+  const pt = lang === "pt";
+  const [days, setDays] = useState(30);
+  const [data, setData] = useState<SiteInfo | null | undefined>(undefined);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    const sess = loadSession();
+    if (!sess) { setData(null); return; }
+    new Api(sess, saveSession).rpc<SiteInfo | null>("workspace_site_assistant", { p_ws: ws, p_days: days }).then(setData).catch(() => setData(null));
+  }, [ws, days]);
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(pt ? "pt-BR" : "en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }) : "—");
+  if (!active || data === null) {
+    return (
+      <div className="mx-auto max-w-lg py-16 text-center" data-testid="site-inactive">
+        <h1 className="serif text-[30px] leading-tight">{pt ? "O assistente do site não está ativo neste workspace." : "The site assistant isn't active in this workspace."}</h1>
+        <a href={back} className="mt-6 inline-block rounded-full bg-[#24331f] px-5 py-2.5 text-[14px] text-white">{pt ? "Voltar" : "Back"}</a>
+      </div>
+    );
+  }
+  return (
+    <div data-testid="site-agent">
+      <a href={back} className="inline-flex items-center gap-1.5 text-[14px] text-ink/60 hover:text-ink"><Icon name="arrowLeft" size={16} /> {pt ? "Início" : "Home"}</a>
+      <h1 className="serif mt-3 text-[48px] leading-none sm:text-[64px]">site<span className="text-[#8aa070]">.</span></h1>
+      <p className="mt-2 text-[17px] text-ink/65">{pt ? "Tire dúvidas e venda direto no seu site." : "Answer questions and sell on your website."}{data?.site ? ` · ${data.site.replace(/^https?:\/\/(www\.)?/, "")}` : ""}</p>
+      {data === undefined ? <p className="mt-8 text-ink/55" role="status">{pt ? "Carregando…" : "Loading…"}</p> : <>
+        <section className="mt-8 rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="serif text-[24px]">{pt ? "Resultados" : "Results"}</h2>
+            <div className="inline-flex rounded-xl border border-[#e4e1d6] bg-white p-1" role="group" aria-label={pt ? "Período" : "Period"}>
+              {[7, 30, 90].map((d) => <button key={d} onClick={() => setDays(d)} aria-pressed={days === d} className={`rounded-lg px-3 py-1.5 text-[13px] ${days === d ? "bg-[#e8eedb] font-medium text-[#2f4a22]" : "text-ink/60"}`}>{d} {pt ? "dias" : "days"}</button>)}
+            </div>
+          </div>
+          <div className="mt-4"><FunnelView rows={data.rows} days={days} lang={lang} /></div>
+        </section>
+        <div className="mt-5 grid gap-5 lg:grid-cols-2">
+          <section className="rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-5 sm:p-6" data-testid="site-menu">
+            <h2 className="serif text-[22px]">{pt ? "Cardápio" : "Menu"}</h2>
+            {data.menu?.fetched_at ? <>
+              <p className="mt-2 text-[14.5px]">{pt ? `${data.menu.products} itens, lidos do seu site em ${when(data.menu.fetched_at)}.` : `${data.menu.products} items, read from your site on ${when(data.menu.fetched_at)}.`}</p>
+              <p className="mt-1 text-[13px] text-ink/55">{pt ? "Atualiza sozinho todo dia às 6h. Preços, pratos e marcações (vegano, sem glúten…) vêm do que está publicado no site." : "Refreshes itself every day at 6am. Prices, dishes and labels (vegan, gluten-free…) come from what your site publishes."}</p>
+              {data.menu.status === "held" && <p className="mt-3 rounded-2xl bg-[#fbf5e8] px-4 py-3 text-[13.5px] text-[#7a5a17]" role="status">{pt ? `A última leitura (${when(data.menu.checked_at)}) não foi publicada porque algo pareceu errado no site. O chat continua com o cardápio anterior.` : `The last read (${when(data.menu.checked_at)}) wasn't published because something looked wrong on the site. The chat keeps the previous menu.`}</p>}
+            </> : <p className="mt-2 text-[14px] text-ink/60">{pt ? "Ainda não lido do site." : "Not read from the site yet."}</p>}
+          </section>
+          <section className="rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-5 sm:p-6">
+            <h2 className="serif text-[22px]">{pt ? "Pedidos" : "Orders"}</h2>
+            <p className="mt-2 text-[14.5px]">{pt ? "Os pedidos chegam no WhatsApp" : "Orders arrive on WhatsApp"} <b className="whitespace-nowrap">{data.whatsapp ? fmtPhone(data.whatsapp) : "—"}</b>.</p>
+            <p className="mt-1 text-[13px] text-ink/55">{pt ? "O cliente monta o pedido no chat e envia a mensagem pronta pelo WhatsApp dele. Sua equipe confirma entrega e pagamento. Nada é enviado sem o cliente apertar enviar." : "The customer builds the order in the chat and sends the ready message from their own WhatsApp. Your team confirms delivery and payment."}</p>
+          </section>
+        </div>
+        <section className="mt-5 rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-5 sm:p-6">
+          <h2 className="serif text-[22px]">{pt ? "Instalação no site" : "Install on your site"}</h2>
+          <p className="mt-2 text-[14px] text-ink/65">{pt ? "Cole esta linha no rodapé de todas as páginas do site (na Loja Integrada, na área de códigos HTML)." : "Paste this line in the footer of every page of your site."}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <code className="min-w-0 flex-1 basis-[280px] break-all rounded-2xl bg-[#1f2c1b] px-4 py-3 font-mono text-[12.5px] text-[#e8eedb]">{SNIPPET}</code>
+            <button onClick={() => { navigator.clipboard?.writeText(SNIPPET); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="rounded-full border border-[#d9d6cb] bg-white px-4 py-2 text-[13.5px]">{copied ? (pt ? "Copiado" : "Copied") : (pt ? "Copiar" : "Copy")}</button>
+          </div>
+          <p className="mt-3 text-[12.5px] text-ink/50">{pt ? "O chat não salva conversas nem pede dados pessoais. Dúvidas de saúde e alergia vão para a sua equipe." : "The chat doesn't save conversations or ask for personal data. Health and allergy questions go to your team."}</p>
+        </section>
+      </>}
+    </div>
   );
 }

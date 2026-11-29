@@ -3,11 +3,11 @@
 // backed by data, and the database rejects opening an agent that is not active (open_agent).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AGENT_DEMO, INTEGRATIONS } from "../../portal/catalog";
-import { date, dateTime, greetingKey, money, monthLabel, num, translator, type T } from "../../portal/i18n";
+import { agentCopy, date, integrationCopy, dateTime, greetingKey, money, monthLabel, num, translator, type T } from "../../portal/i18n";
 import { activeAgents, cardState, rankCatalog, rankUpdates, roleIn, type AgentMetric, type CatalogAgent, type CardState, type ImpactReport, type Integration, type Lang, type Org, type Snapshot } from "../../portal/types";
 import { Icon, type IconName } from "../icons";
 import { cx } from "../ui";
-import { WorkspaceSiteAssistant } from "./site-funnel";
+import { SiteAgentPage, WorkspaceSiteAssistant } from "./site-funnel";
 import { AgentArt, AgentWord, Wave } from "./art";
 import { DemoBar, usePortal } from "./context";
 import { PendingAccess } from "../auth/auth";
@@ -61,6 +61,7 @@ export function Workspace({ sub, query }: { sub: string[]; query: URLSearchParam
             : section === "integrations" ? <Integrations ctx={ctx} />
             : section === "notifications" ? <NotificationsPage ctx={ctx} />
             : section === "settings" ? <SettingsPage ctx={ctx} setLang={setLang} />
+            : section === "site" ? <SiteAgentPage ws={org.id} lang={lang === "en" ? "en" : "pt"} active={activeAgents(snap, org.id).some((e) => e.agentId === "site")} back={link("")} />
             : <Home ctx={ctx} />}
         </div>
       </main>
@@ -256,15 +257,15 @@ function Home({ ctx }: { ctx: PageCtx }) {
           {others.map((a) => <CompactAgent key={a.id} ctx={ctx} agent={a} />)}
         </section>
       )}
-      {!ctx.query.has("demo") && <WorkspaceSiteAssistant ws={org.id} lang={ctx.lang === "en" ? "en" : "pt"} />}
+      {!ctx.query.has("demo") && <WorkspaceSiteAssistant ws={org.id} lang={ctx.lang === "en" ? "en" : "pt"} href={link("site")} />}
       {updates.length > 1 && (
         <section className="mt-5 rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-5" aria-label="More updates">
           <ul className="divide-y divide-[#ecebe3]">
             {updates.slice(1, 4).map((u) => { const a = snap.catalog.find((c) => c.id === u.agentId)!; return (
               <li key={u.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#eef0e6] text-[#3b5a2a]"><Icon name={icon(a)} size={17} /></span>
-                <span className="min-w-0 flex-1"><span className="block text-[14px] font-medium leading-snug">{u.title}</span><span className="text-[12.5px] text-ink/55">{a.name}{u.needsDecision ? " · needs your decision" : ""}</span></span>
-                {u.href && <a href={u.href} className="shrink-0 text-[13px] font-medium text-[#3b5a2a] hover:underline">Review →</a>}
+                <span className="min-w-0 flex-1"><span className="block text-[14px] font-medium leading-snug">{u.title}</span><span className="text-[12.5px] text-ink/55">{a.name}{u.needsDecision ? (ctx.lang === "pt-BR" ? " · precisa da sua decisão" : " · needs your decision") : ""}</span></span>
+                {u.href && <a href={u.href} className="shrink-0 text-[13px] font-medium text-[#3b5a2a] hover:underline">{ctx.lang === "pt-BR" ? "Revisar" : "Review"} →</a>}
               </li>); })}
           </ul>
         </section>
@@ -306,7 +307,7 @@ function FeaturedAgent({ ctx, agent }: { ctx: PageCtx; agent: CatalogAgent }) {
         <span className="hidden h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/10 sm:grid"><Icon name={icon(agent)} size={24} /></span>
         <div className="min-w-0 flex-1">
           <AgentWord name={agent.name} className="block text-[44px] leading-[0.95] sm:text-[56px]" />
-          <p className="mt-1.5 text-[16px] text-white/80">{agent.tagline}</p>
+          <p className="mt-1.5 text-[16px] text-white/80">{agentCopy(agent, ctx.lang).tagline}</p>
           <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#eef3d9] px-3 py-1 text-[13px] font-medium text-[#2f4a22] sm:hidden"><span className="h-2 w-2 rounded-full bg-[#5f9a3a]" />{t("state.active")}</span>
         </div>
         <span className="hidden shrink-0 items-center gap-1.5 sm:flex rounded-full bg-[#eef3d9] px-3 py-1 text-[13px] font-medium text-[#2f4a22]"><span className="h-2 w-2 rounded-full bg-[#5f9a3a]" />{t("state.active")}</span>
@@ -318,7 +319,7 @@ function FeaturedAgent({ ctx, agent }: { ctx: PageCtx; agent: CatalogAgent }) {
           </div>
         )}
         <OpenButton ctx={ctx} agent={agent} className="flex items-center justify-center gap-2 rounded-full bg-[#f7f5e8] px-6 py-3.5 text-[15px] font-medium text-[#1f2c1b] transition-transform hover:-translate-y-0.5">
-          {t("agent.open", { name: `${agent.name} Agent` })} <Icon name="arrowRight" size={17} />
+          {t("agent.open", { name: ctx.lang === "pt-BR" ? `agente ${agent.name}` : `${agent.name} Agent` })} <Icon name="arrowRight" size={17} />
         </OpenButton>
       </div>
     </article>
@@ -380,7 +381,7 @@ function CatalogCard({ ctx, agent }: { ctx: PageCtx; agent: CatalogAgent }) {
         <AgentWord name={agent.name} className={cx("text-[28px] leading-none sm:text-[30px]", !open && "text-ink/55")} />
         {!open && <span className="ml-auto grid h-8 w-8 place-items-center rounded-lg border border-[#e4e1d6] text-ink/50" aria-label={stateLabel(t, st)}><Icon name="lock" size={15} /></span>}
       </div>
-      <p className={cx("relative mt-3 max-w-[62%] text-[15px] leading-snug", open ? "text-ink/70" : "text-ink/45")}>{agent.tagline}</p>
+      <p className={cx("relative mt-3 max-w-[62%] text-[15px] leading-snug", open ? "text-ink/70" : "text-ink/45")}>{agentCopy(agent, ctx.lang).tagline}</p>
       <div className="relative mt-auto flex items-center gap-3 pt-6">
         {open ? <span className="flex items-center gap-2 text-[14px] font-semibold text-[#2f4a22]">{t("agent.open", { name: agent.name })} <Icon name="arrowRight" size={15} className="transition-transform group-hover:translate-x-0.5" /></span>
           : <span className="rounded-full bg-[#f0efe8] px-2.5 py-1 text-[12px] text-ink/55">{stateLabel(t, st)}</span>}
@@ -439,8 +440,8 @@ function AgentPage({ ctx, id }: { ctx: PageCtx; id: string }) {
         <div className="relative max-w-[620px]">
           <span className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12.5px] font-medium", st === "active" ? "bg-[#eef3d9] text-[#2f4a22]" : "bg-[#f0efe8] text-ink/65")}>{st !== "active" && <Icon name="lock" size={13} />}{stateLabel(t, st)}</span>
           <h1 className="mt-4"><AgentWord name={agent.name} className="text-[52px] leading-none sm:text-[72px]" /></h1>
-          <p className={cx("mt-3 text-[18px]", st === "active" ? "text-white/80" : "text-ink/70")}>{agent.tagline}</p>
-          <p className={cx("mt-3 text-[15px] leading-relaxed", st === "active" ? "text-white/70" : "text-ink/60")}>{agent.description}</p>
+          <p className={cx("mt-3 text-[18px]", st === "active" ? "text-white/80" : "text-ink/70")}>{agentCopy(agent, ctx.lang).tagline}</p>
+          <p className={cx("mt-3 text-[15px] leading-relaxed", st === "active" ? "text-white/70" : "text-ink/60")}>{agentCopy(agent, ctx.lang).description}</p>
           {st === "active" && <OpenButton ctx={ctx} agent={agent} className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#f7f5e8] px-6 py-3 text-[15px] font-medium text-[#1f2c1b]">{t("agent.open", { name: agent.name })} <Icon name="arrowRight" size={17} /></OpenButton>}
         </div>
       </div>
@@ -448,14 +449,14 @@ function AgentPage({ ctx, id }: { ctx: PageCtx; id: string }) {
       <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section className="rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-6">
           <h2 className="serif text-[22px]">{t("overview.capabilities")}</h2>
-          <ul className="mt-4 space-y-2.5">{agent.capabilities.map((c) => <li key={c} className="flex items-start gap-2.5 text-[14.5px]"><Icon name="check" size={17} className="mt-0.5 shrink-0 text-[#3b5a2a]" />{c}</li>)}</ul>
-          {agent.requiredIntegrations.length > 0 && <p className="mt-5 text-[13px] text-ink/55">Uses: {agent.requiredIntegrations.map((i) => INTEGRATIONS.find((x) => x.id === i)?.name ?? i).join(" · ")}</p>}
+          <ul className="mt-4 space-y-2.5">{agentCopy(agent, ctx.lang).capabilities.map((c) => <li key={c} className="flex items-start gap-2.5 text-[14.5px]"><Icon name="check" size={17} className="mt-0.5 shrink-0 text-[#3b5a2a]" />{c}</li>)}</ul>
+          {agent.requiredIntegrations.length > 0 && <p className="mt-5 text-[13px] text-ink/55">{ctx.lang === "pt-BR" ? "Usa" : "Uses"}: {agent.requiredIntegrations.map((i) => { const x = INTEGRATIONS.find((y) => y.id === i); return x ? integrationCopy(x, ctx.lang).name : i; }).join(" · ")}</p>}
         </section>
         {st === "active" ? (
           <section className="rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-6">
             <h2 className="serif text-[22px]">{t("agent.update")}</h2>
             {metrics.length > 0 && <div className="mt-4 grid grid-cols-2 gap-5">{metrics.map((m) => <MetricBlock key={m.label} m={m} ctx={ctx} />)}</div>}
-            <ul className="mt-5 space-y-3">{updates.length ? updates.map((u) => <li key={u.id} className="text-[14px]"><b className="font-medium">{u.title}</b>{u.href && <a className="ml-2 text-[#3b5a2a] underline" href={u.href}>Review</a>}<span className="block text-[12px] text-ink/45">{dateTime(u.createdAt, lang, org.timezone)}</span></li>) : <li className="text-[14px] text-ink/55">{t("agent.noUpdate")}</li>}</ul>
+            <ul className="mt-5 space-y-3">{updates.length ? updates.map((u) => <li key={u.id} className="text-[14px]"><b className="font-medium">{u.title}</b>{u.href && <a className="ml-2 text-[#3b5a2a] underline" href={u.href}>{ctx.lang === "pt-BR" ? "Revisar" : "Review"}</a>}<span className="block text-[12px] text-ink/45">{dateTime(u.createdAt, lang, org.timezone)}</span></li>) : <li className="text-[14px] text-ink/55">{t("agent.noUpdate")}</li>}</ul>
           </section>
         ) : (
           <section className="rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-6" data-testid="activation">
@@ -471,7 +472,7 @@ function AgentPage({ ctx, id }: { ctx: PageCtx; id: string }) {
                     <textarea id="req-msg" value={msg} onChange={(e) => setMsg(e.target.value)} rows={3} className="mt-1.5 w-full rounded-xl border border-[#dedbd0] bg-white px-3 py-2.5 text-[14px] outline-none focus:border-[#3b5a2a]" />
                     <button onClick={request} className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#24331f] px-5 py-2.5 text-[14px] font-medium text-white" data-testid="request-activation">{st === "coming_soon" ? t("cta.early") : t("cta.request")} <Icon name="arrowRight" size={15} /></button>
                   </>
-                ) : <p className="mt-3 text-[14px] text-ink/60">Ask your workspace administrator to request this agent.</p>}
+                ) : <p className="mt-3 text-[14px] text-ink/60">{ctx.lang === "pt-BR" ? "Peça ao administrador do workspace para solicitar este agente." : "Ask your workspace administrator to request this agent."}</p>}
                 {err && <p className="mt-3 text-[13px] text-[#a33a2c]">{err}</p>}
               </>
             )}
@@ -503,7 +504,7 @@ function OpenAgent({ ctx, id }: { ctx: PageCtx; id: string }) {
     }).catch(() => alive && setDenied(true));
     return () => { alive = false; };
   }, [actions, org.id, id]);
-  if (!denied) return <div className="py-20 text-center text-ink/55" role="status">Opening…</div>;
+  if (!denied) return <div className="py-20 text-center text-ink/55" role="status">{ctx.lang === "pt-BR" ? "Abrindo…" : "Opening…"}</div>;
   return (
     <div className="mx-auto max-w-lg py-16 text-center" data-testid="denied">
       <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[#f0efe8] text-ink/60"><Icon name="lock" size={24} /></span>
@@ -615,8 +616,8 @@ function Integrations({ ctx }: { ctx: PageCtx }) {
             <li key={x.id} className="flex flex-wrap items-center gap-4 rounded-2xl border border-[#e4e1d6] bg-[#fcfbf7] p-5">
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#eef0e6] text-[#3b5a2a]"><Icon name={x.icon as IconName} size={20} /></span>
               <span className="min-w-0 flex-1 basis-[240px]">
-                <span className="flex flex-wrap items-center gap-2"><b className="text-[15px] font-medium">{x.name}</b><span className={cx("rounded-full px-2 py-0.5 text-[12px]", tone[st.status])}>{t(label[st.status])}</span>{snap.mode === "demo" && st.status !== "not_configured" && <span className="text-[11.5px] text-ink/40">simulated</span>}</span>
-                <span className="mt-0.5 block text-[13.5px] text-ink/60">{x.description}</span>
+                <span className="flex flex-wrap items-center gap-2"><b className="text-[15px] font-medium">{integrationCopy(x, ctx.lang).name}</b><span className={cx("rounded-full px-2 py-0.5 text-[12px]", tone[st.status])}>{t(label[st.status])}</span>{snap.mode === "demo" && st.status !== "not_configured" && <span className="text-[11.5px] text-ink/40">{ctx.lang === "pt-BR" ? "simulado" : "simulated"}</span>}</span>
+                <span className="mt-0.5 block text-[13.5px] text-ink/60">{integrationCopy(x, ctx.lang).description}</span>
                 <span className="mt-1 block text-[12.5px] text-ink/45">{t("int.lastSync")}: {st.lastSyncAt ? dateTime(st.lastSyncAt, lang, org.timezone) : t("int.never")}{st.detail ? ` · ${st.detail}` : ""}</span>
                 {st.lastError && <span className="mt-1 block text-[12.5px] text-[#a33a2c]">{st.lastError}</span>}
               </span>
@@ -631,13 +632,13 @@ function Integrations({ ctx }: { ctx: PageCtx }) {
       {open && (
         <div className="fixed inset-0 z-[80] grid place-items-end bg-black/25 sm:place-items-center" role="dialog" aria-modal="true" aria-label={open.name} onClick={() => setSheet(null)}>
           <div className="anim-sheet w-full max-w-md rounded-t-3xl bg-[#fcfbf7] p-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-            <h2 className="serif text-[24px]">{open.name}</h2>
-            <p className="mt-2 text-[14px] text-ink/65">{open.description}</p>
+            <h2 className="serif text-[24px]">{integrationCopy(open, ctx.lang).name}</h2>
+            <p className="mt-2 text-[14px] text-ink/65">{integrationCopy(open, ctx.lang).description}</p>
             <p className="mt-4 text-[14px]">{open.id === "whatsapp" ? "Connecting WhatsApp uses Meta's official Embedded Signup. The Forma team guides the setup with you; no passwords are shared." : open.id === "consumer" || open.id === "csv" ? "Export the customer list and sales report and upload them in the Revenue agent (Import). No system password is needed." : "This connection is configured with the Forma team for your workspace."}</p>
             <div className="mt-5 flex flex-wrap gap-2">
-              {(open.id === "consumer" || open.id === "csv") && activeAgents(snap, org.id).some((e) => e.agentId === "revenue") && <a href={ctx.link("open/revenue")} className="rounded-full bg-[#24331f] px-5 py-2.5 text-[14px] text-white">Open Revenue import</a>}
-              <a href={`mailto:contato@agentsbyforma.com?subject=${encodeURIComponent(`${open.name} — ${org.name}`)}`} className="rounded-full border border-[#d9d6cb] px-5 py-2.5 text-[14px]">Ask Forma to set it up</a>
-              <button onClick={() => setSheet(null)} className="rounded-full px-4 py-2.5 text-[14px] text-ink/60">Close</button>
+              {(open.id === "consumer" || open.id === "csv") && activeAgents(snap, org.id).some((e) => e.agentId === "revenue") && <a href={ctx.link("open/revenue")} className="rounded-full bg-[#24331f] px-5 py-2.5 text-[14px] text-white">{ctx.lang === "pt-BR" ? "Abrir importação do Revenue" : "Open Revenue import"}</a>}
+              <a href={`mailto:contato@agentsbyforma.com?subject=${encodeURIComponent(`${open.name} — ${org.name}`)}`} className="rounded-full border border-[#d9d6cb] px-5 py-2.5 text-[14px]">{ctx.lang === "pt-BR" ? "Pedir à Forma para configurar" : "Ask Forma to set it up"}</a>
+              <button onClick={() => setSheet(null)} className="rounded-full px-4 py-2.5 text-[14px] text-ink/60">{ctx.lang === "pt-BR" ? "Fechar" : "Close"}</button>
             </div>
           </div>
         </div>
@@ -680,7 +681,7 @@ function SettingsPage({ ctx, setLang }: { ctx: PageCtx; setLang: (l: Lang) => vo
   void t;
   return (
     <>
-      <h1 className="serif text-[36px] leading-tight sm:text-[44px]">Workspace settings</h1>
+      <h1 className="serif text-[36px] leading-tight sm:text-[44px]">{ctx.lang === "pt-BR" ? "Configurações do workspace" : "Workspace settings"}</h1>
       {canBrand && (
         <section className="mt-6 rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-6">
           <LogoField name={org.name} logo={org.logo} onSave={(d) => actions.setLogo(org.id, d)}
@@ -690,17 +691,17 @@ function SettingsPage({ ctx, setLang }: { ctx: PageCtx; setLang: (l: Lang) => vo
       )}
       <div className="mt-6 grid gap-5 lg:grid-cols-2">
         <section className="rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-6">
-          <h2 className="serif text-[22px]">Preferences</h2>
+          <h2 className="serif text-[22px]">{ctx.lang === "pt-BR" ? "Preferências" : "Preferences"}</h2>
           <dl className="mt-4 space-y-3 text-[14px]">
-            <div className="flex justify-between gap-4"><dt className="text-ink/60">Company</dt><dd>{org.name}</dd></div>
-            <div className="flex justify-between gap-4"><dt className="text-ink/60">Timezone</dt><dd>{org.timezone}</dd></div>
-            <div className="flex justify-between gap-4"><dt className="text-ink/60">Currency</dt><dd>{org.currency}</dd></div>
-            <div className="flex items-center justify-between gap-4"><dt className="text-ink/60">Language (you)</dt><dd className="flex gap-1">{(["en", "pt-BR"] as Lang[]).map((l) => <button key={l} onClick={() => setLang(l)} aria-pressed={lang === l} className={cx("rounded-full px-3 py-1 text-[13px]", lang === l ? "bg-[#24331f] text-white" : "bg-[#f0efe8]")}>{l === "en" ? "English" : "Português"}</button>)}</dd></div>
+            <div className="flex justify-between gap-4"><dt className="text-ink/60">{ctx.lang === "pt-BR" ? "Empresa" : "Company"}</dt><dd>{org.name}</dd></div>
+            <div className="flex justify-between gap-4"><dt className="text-ink/60">{ctx.lang === "pt-BR" ? "Fuso horário" : "Timezone"}</dt><dd>{org.timezone}</dd></div>
+            <div className="flex justify-between gap-4"><dt className="text-ink/60">{ctx.lang === "pt-BR" ? "Moeda" : "Currency"}</dt><dd>{org.currency}</dd></div>
+            <div className="flex items-center justify-between gap-4"><dt className="text-ink/60">{ctx.lang === "pt-BR" ? "Idioma (você)" : "Language (you)"}</dt><dd className="flex gap-1">{(["en", "pt-BR"] as Lang[]).map((l) => <button key={l} onClick={() => setLang(l)} aria-pressed={lang === l} className={cx("rounded-full px-3 py-1 text-[13px]", lang === l ? "bg-[#24331f] text-white" : "bg-[#f0efe8]")}>{l === "en" ? "English" : "Português"}</button>)}</dd></div>
           </dl>
-          <p className="mt-4 text-[12.5px] text-ink/50">Company name, timezone and currency are managed with the Forma team.</p>
+          <p className="mt-4 text-[12.5px] text-ink/50">{ctx.lang === "pt-BR" ? "Nome da empresa, fuso horário e moeda são gerenciados com a equipe Forma." : "Company name, timezone and currency are managed with the Forma team."}</p>
         </section>
         <section className="rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-6">
-          <h2 className="serif text-[22px]">People</h2>
+          <h2 className="serif text-[22px]">{ctx.lang === "pt-BR" ? "Pessoas" : "People"}</h2>
           {members.length ? <ul className="mt-4 divide-y divide-[#ecebe3]">{members.map((m) => <li key={m.email} className="flex items-center justify-between py-2.5 text-[14px]"><span>{m.email}</span><span className="text-ink/55">{m.role}</span></li>)}</ul>
             : <p className="mt-4 text-[14px] text-ink/60">Your role: {roleIn(snap.me, org.id)}. Ask the Forma team to invite more people.</p>}
         </section>

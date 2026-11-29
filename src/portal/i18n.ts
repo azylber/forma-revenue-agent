@@ -70,3 +70,39 @@ export function greetingKey(now: Date, timeZone: string): "greet.morning" | "gre
   const h = Number(new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", hourCycle: "h23" }).format(now));
   return h >= 5 && h < 12 ? "greet.morning" : h >= 12 && h < 18 ? "greet.afternoon" : "greet.evening";
 }
+
+// Catalog copy in Portuguese. The catalog stores English; customers reading in Portuguese never see a mix.
+const AGENT_PT: Record<string, { tagline: string; description: string; capabilities?: Record<string, string> }> = {
+  revenue: { tagline: "Seu agente de crescimento.", description: "Encontra clientes inativos e de alto valor, prepara campanhas de WhatsApp para sua aprovação e mede os resultados.",
+    capabilities: { "Customer base analysis": "Análise da base de clientes", "Campaign preparation": "Preparação de campanhas", "Approval before every send": "Aprovação antes de cada envio", "Approval workflow": "Fluxo de aprovação", "Consent and opt-out handling": "Consentimento e descadastro" } },
+  site: { tagline: "Tire dúvidas e venda direto no seu site.", description: "Um chat no seu site que responde com o que você publica (cardápio, entrega, pagamento), monta o pedido com o cliente e entrega tudo pronto no seu WhatsApp. O cardápio é atualizado todo dia a partir do site.",
+    capabilities: { "Answers from your site": "Respostas com base no seu site", "Order building": "Montagem do pedido", "Order sent to your WhatsApp": "Pedido enviado ao seu WhatsApp", "Daily menu refresh": "Cardápio atualizado todo dia", "Funnel numbers": "Números do funil" } },
+  support: { tagline: "Atendimento que nunca dorme.", description: "Responde às perguntas mais comuns dos clientes a qualquer hora e passa para a sua equipe quando é preciso uma pessoa.",
+    capabilities: { "Site and WhatsApp answers": "Respostas no site e no WhatsApp", "Knowledge base": "Base de conhecimento", "Human handoff": "Passagem para a equipe" } },
+  sales: { tagline: "Transforme conversas em clientes.", description: "Capta e qualifica contatos vindos das conversas e os transforma em oportunidades de venda claras.",
+    capabilities: { "Lead capture": "Captação de contatos", Qualification: "Qualificação", "Follow-ups": "Acompanhamento" } },
+  knowledge: { tagline: "O conhecimento da sua empresa, à mão.", description: "Responde perguntas a partir dos documentos da sua empresa, sempre com a fonte de cada resposta.",
+    capabilities: { "Document search": "Busca em documentos", "Answers with sources": "Respostas com fonte" } },
+  operations: { tagline: "Automatize rotinas e reduza o trabalho manual.", description: "Transforma documentos como notas fiscais em tarefas organizadas e aprovadas, com uma pessoa no controle.",
+    capabilities: { "Document extraction": "Extração de documentos", "Approval steps": "Etapas de aprovação" } },
+  rights: { tagline: "Proteja sua marca e seus produtos na internet.", description: "Encontra possíveis violações, investiga anúncios suspeitos e prepara notificações com aprovação humana.",
+    capabilities: { "Protected assets": "Ativos protegidos", "PDQ image matching": "Comparação de imagens (PDQ)", "Image matching": "Comparação de imagens", "Visual embeddings (when configured)": "Comparação visual avançada (quando configurada)", "Mercado Livre and Google Vision discovery": "Descoberta via Mercado Livre e Google Vision", Investigations: "Investigações", "AI enforcement drafts for human approval": "Rascunhos de notificação com IA para aprovação humana", "Enforcement drafts": "Rascunhos de notificação" } },
+  "contract-intelligence": { tagline: "Analise contratos, alterações e editais.", description: "Compara versões de contratos de forma determinística, explica o que mudou e revisa requisitos de editais.",
+    capabilities: { "PDF and scanned PDF extraction": "Leitura de PDF, inclusive escaneado", "Deterministic contract comparison": "Comparação determinística de contratos", "AI explanations with page citations": "Explicações com IA citando as páginas", "Questions with sources": "Perguntas com fonte", "Contract comparison": "Comparação de contratos", "Tender review": "Revisão de editais", Reports: "Relatórios" } },
+};
+export function agentCopy(a: { id: string; tagline: string; description: string; capabilities: string[] }, lang: Lang) {
+  const pt = lang === "pt-BR" ? AGENT_PT[a.id] : undefined;
+  return { tagline: pt?.tagline ?? a.tagline, description: pt?.description ?? a.description, capabilities: a.capabilities.map((c) => pt?.capabilities?.[c] ?? c) };
+}
+
+const INTEGRATION_PT: Record<string, string> = {
+  whatsapp: "API oficial da Meta para mensagens, status de entrega e respostas.",
+  consumer: "Exportações de clientes e vendas. Nenhuma API pública é presumida: os dados chegam por importação de arquivo até existir uma integração oficial.",
+  csv: "Listas de clientes e relatórios de vendas de qualquer sistema.",
+  crm: "Contatos e negócios do seu CRM.",
+  pos: "Vendas do seu sistema de ponto de venda.",
+  email: "Relatórios mensais e notificações por e-mail.",
+};
+const INTEGRATION_NAME_PT: Record<string, string> = { csv: "Importação de Excel e CSV", email: "Provedor de e-mail", pos: "PDV" };
+export const integrationCopy = (x: { id: string; name: string; description: string }, lang: Lang) =>
+  lang === "pt-BR" ? { name: INTEGRATION_NAME_PT[x.id] ?? x.name, description: INTEGRATION_PT[x.id] ?? x.description } : { name: x.name, description: x.description };

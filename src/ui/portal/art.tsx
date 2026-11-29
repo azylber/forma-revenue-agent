@@ -70,8 +70,15 @@ function Contract({ className }: { className?: string }) {
   );
 }
 
+function SiteArt({ className }: { className?: string }) {
+  return <Svg vb="0 0 300 180" className={className}>
+    {Array.from({ length: 9 }, (_, i) => <rect key={i} x={f(70 + i * 9)} y={f(30 + i * 6)} width={f(170 - i * 12)} height={f(112 - i * 9)} rx={f(16 - i)} strokeOpacity={f(0.18 + 0.07 * i)} vectorEffect="non-scaling-stroke" />)}
+    <path d="M150 128h44l14 12v-12" strokeOpacity={0.7} vectorEffect="non-scaling-stroke" />
+  </Svg>;
+}
+
 export function AgentArt({ art, className }: { art: string; className?: string }) {
-  const C = { wave: Wave, support: Support, sales: Sales, knowledge: Knowledge, operations: Operations, rights: Rights, contract: Contract }[art] ?? Wave;
+  const C = { wave: Wave, support: Support, sales: Sales, knowledge: Knowledge, operations: Operations, rights: Rights, contract: Contract, site: SiteArt }[art] ?? Wave;
   return <C className={className} />;
 }
 

@@ -203,7 +203,7 @@ select t_err($$select admin_workspaces()$$, 'customers cannot list all workspace
 select t_err($$select admin_set_agent('aaaaaaaa-0000-0000-0000-000000000001', 'support', 'active')$$, 'customers cannot change entitlements');
 select t_err($$select open_agent('aaaaaaaa-0000-0000-0000-000000000001', 'rights')$$, 'opening a non-subscribed agent is rejected by the database');
 select t_ok((select open_agent('aaaaaaaa-0000-0000-0000-000000000001', 'revenue')) = '#/conta/aaaaaaaa-0000-0000-0000-000000000001', 'opening the subscribed agent returns its app');
-select t_ok((select count(*) from agent_catalog) = 7, 'signed-in users can read the agent catalog');
+select t_ok((select count(*) from agent_catalog) = 8, 'signed-in users can read the agent catalog');
 select t_ok((select portal_workspace('aaaaaaaa-0000-0000-0000-000000000001') ->> 'name') = 'Leve à Mesa', 'portal shows own workspace');
 select t_err($$select portal_workspace('bbbbbbbb-0000-0000-0000-000000000002')$$, 'portal of another tenant is rejected');
 select t_ok((select request_activation('aaaaaaaa-0000-0000-0000-000000000001', 'support', 'Queremos atendimento no site')) is not null, 'customer admin requests activation');
@@ -387,5 +387,11 @@ select t_ok((select jsonb_array_length(workspace_site_assistant('aaaaaaaa-0000-0
 select t_as('22222222-0000-0000-0000-00000000000a');
 select t_err($$select workspace_site_assistant('aaaaaaaa-0000-0000-0000-000000000001', 30)$$, 'another customer cannot see the funnel');
 select t_ok(workspace_site_assistant('bbbbbbbb-0000-0000-0000-000000000002', 30) is null, 'a workspace without a site assistant gets nothing');
+reset role;
+insert into organization_agents (workspace_id, agent_id, status) values ('aaaaaaaa-0000-0000-0000-000000000001', 'site', 'active');
+set role authenticated;
+select t_as('11111111-0000-0000-0000-00000000000a');
+select t_ok((select open_agent('aaaaaaaa-0000-0000-0000-000000000001', 'site')) = '#/workspace/site?org=aaaaaaaa-0000-0000-0000-000000000001', 'the Site agent opens its page in the workspace');
+select t_ok((workspace_site_assistant('aaaaaaaa-0000-0000-0000-000000000001', 30) ? 'menu'), 'site page includes the menu status');
 reset role;
 select 'ALL RLS TESTS PASSED' as result;
