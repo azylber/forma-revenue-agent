@@ -18,7 +18,10 @@ test("widget: menu filters by tag, category and price", () => {
   assert.ok(s.products!.every((p) => p.category === "cremes_sopas" && p.tags.includes("sem_gluten")));
   const c = answer("pratos até R$ 30");
   assert.ok(c.products!.every((p) => p.price <= 30));
-  assert.match(answer("quais os pacotes?").text, /10%/);
+  const pk = answer("quais os pacotes?");
+  assert.ok(pk.products!.length > 0 && pk.products!.every((p) => p.category === "pacotes"), "packages come with “+ Adicionar”");
+  assert.match(pk.text, /Adicionar/);
+  assert.ok(answer("Pacotes com desconto").products!.every((p) => p.category === "pacotes"));
 });
 
 test("widget: a named dish returns its price", () => {

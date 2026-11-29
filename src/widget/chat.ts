@@ -109,6 +109,8 @@ input { flex: 1; min-width: 0; height: 42px; border: 1px solid rgba(27,29,26,.16
 
 const ICON_CHAT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4.5 4v-4h-2.5z"/></svg>`;
 const SUGGESTIONS = ["Fazer um pedido", "Monte meu cardápio", "Pacotes com desconto", "Opções veganas", "Vocês entregam em Niterói?", "Como esquentar?"];
+// Shown once the customer has something in the order, so the chat never ends in a dead end: keep shopping, try again, or start over.
+const NEXT = ["Adicionar mais pratos", "Pacotes com desconto", "Monte meu cardápio", "Começar de novo"];
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -160,6 +162,16 @@ function mount() {
   let cart: Cart = [];
   let cep = "";
   const painters: (() => void)[] = [];
+  let restart = () => {};
+  const setChips = (list: string[]) => {
+    chips.replaceChildren();
+    for (const s of list) {
+      const c = el("button", "chip", s); c.type = "button";
+      c.addEventListener("click", () => (s === "Começar de novo" ? restart() : ask(s === "Adicionar mais pratos" ? "Fazer um pedido" : s)));
+      chips.append(c);
+    }
+    chips.style.display = "";
+  };
   const scroll = () => { log.scrollTop = log.scrollHeight; };
   const refresh = () => {
     painters.forEach((f) => f());
@@ -177,7 +189,7 @@ function mount() {
     sheet.classList.toggle("show", on); log.style.display = on ? "none" : ""; chips.style.display = "none"; form.style.display = on ? "none" : "";
     if (on) { renderSheet(); if (cart.length) track("order_built", cart); }
     refresh();
-    if (!on) scroll();
+    if (!on) { if (cart.length) setChips(NEXT); scroll(); }
   };
   const renderSheet = () => {
     sheet.replaceChildren();
@@ -212,6 +224,7 @@ function mount() {
     }
     const back = el("button", "ghost", "← Continuar escolhendo"); back.type = "button"; back.addEventListener("click", () => showSheet(false));
     sheet.append(back);
+    if (cart.length) { const clear = el("button", "ghost", "Esvaziar pedido"); clear.type = "button"; clear.addEventListener("click", () => { cart = []; refresh(); }); sheet.append(clear); }
   };
   const addMe = (t: string) => { log.append(el("div", "msg me", t)); scroll(); };
   const addBot = (a: Answer, question?: string) => {
@@ -226,7 +239,7 @@ function mount() {
         const btn = el("button", "add"); btn.type = "button";
         const paint = () => { const n = cart.find((l) => l.product.name === p.name)?.qty ?? 0; btn.textContent = n ? `✓ ${n} no pedido` : "+ Adicionar"; btn.classList.toggle("in", n > 0); btn.setAttribute("aria-label", n ? `${n} ${p.name} no pedido. Adicionar mais um` : `Adicionar ${p.name} ao pedido`); };
         paint(); painters.push(paint);
-        btn.addEventListener("click", () => { cart = addItem(cart, p); track("item_added"); refresh(); });
+        btn.addEventListener("click", () => { cart = addItem(cart, p); track("item_added"); refresh(); setChips(NEXT); });
         li.append(info, btn);
         ul.append(li);
       }
@@ -318,6 +331,7 @@ function mount() {
         if (lines.length) track("item_added");
         refresh();
         addBot({ kind: "product", text: `Adicionei: ${lines.map((l) => `${l.qty}x ${l.product.name}`).join("; ")}. Subtotal: ${brl(subtotal(cart))}. Quer mais alguma coisa? Quando terminar, toque em “Ver pedido”.` });
+        setChips(NEXT);
         return;
       }
       if (/\b(mont(e|a|ar) (meu|o|um) cardapio|cardapio (personalizado|da semana|pra semana|para a semana)|plano de refeic|montar (minha|a) semana)/.test(nq)) { startPlanner(); return; }
@@ -327,12 +341,21 @@ function mount() {
       }
       const a = answer(text);
       addBot(a, text);
+      if (itemCount(cart)) setChips(NEXT);
       if (a.kind === "health") choose("Se quiser, monto uma seleção da semana com refeições mais leves ou com mais proteína, a partir do cardápio.", "Sugestão", [{ label: "Monte meu cardápio", on: startPlanner }]);
     }, 450);
   };
 
-  for (const s of SUGGESTIONS) { const c = el("button", "chip", s); c.type = "button"; c.addEventListener("click", () => ask(s)); chips.append(c); }
-  addBot({ kind: "greeting", text: "Olá! Vamos montar seu pedido? Diga os pratos (ex.: “quero 2 sopas detox”), peça sugestões ou toque em “Monte meu cardápio”. Também respondo sobre entrega, pagamento e como esquentar." });
+  const GREETING = "Olá! Vamos montar seu pedido? Diga os pratos (ex.: “quero 2 sopas detox”), peça sugestões ou toque em “Monte meu cardápio”. Também respondo sobre entrega, pagamento e como esquentar.";
+  // Start over: clears the conversation, keeps the order (it can be emptied in “Ver pedido”).
+  restart = () => {
+    log.replaceChildren(); painters.length = 0;
+    const n = itemCount(cart);
+    addBot({ kind: "greeting", text: n ? `Vamos recomeçar. Seu pedido com ${n} ${n === 1 ? "item" : "itens"} continua guardado em “Ver pedido”. Diga os pratos, peça sugestões ou toque em “Monte meu cardápio”.` : GREETING });
+    setChips(SUGGESTIONS); refresh();
+  };
+  setChips(SUGGESTIONS);
+  addBot({ kind: "greeting", text: GREETING });
 
   const setOpen = (open: boolean) => {
     panel.classList.toggle("open", open); fab.classList.toggle("hidden", open); fab.setAttribute("aria-expanded", String(open));

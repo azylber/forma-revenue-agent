@@ -53,6 +53,13 @@ function matchProduct(q: string): Product | undefined {
 const describe = (p: Product) =>
   `${p.name}${p.weight ? ` (${p.weight})` : ""}: ${brl(p.price)}${p.was ? ` (de ${brl(p.was)})` : ""}${p.tags.length ? ` · ${p.tags.filter((t) => !(t === "vegetariano" && p.tags.includes("vegano"))).map((t) => TAG_LABEL[t]).join(", ")}` : ""}`;
 
+/** Packages are products like any other: list them with “+ Adicionar” so the customer can buy without leaving the chat. */
+function packs(faq: { answer: string; link?: Answer["link"] }): Answer {
+  const list = PRODUCTS.filter((p) => p.category === "pacotes");
+  if (!list.length) return { kind: "faq", text: faq.answer, link: faq.link };
+  return { kind: "products", products: list.slice(0, 6), text: `Os pacotes têm 10 pratos com desconto. Toque em “+ Adicionar” para colocar no pedido. Para trocar algum prato do pacote, fale com a equipe no WhatsApp.`, link: faq.link };
+}
+
 export function answer(input: string): Answer {
   const q = norm(input);
   if (!q) return { kind: "unknown", text: "Pode me perguntar sobre o cardápio, entrega, pagamento ou como guardar e esquentar as refeições." };
@@ -99,7 +106,7 @@ export function answer(input: string): Answer {
   const topFaq = faqScores[0]?.score ? faqScores[0].f : undefined;
 
   if (wantsMenu && !(topFaq && topFaq.id !== "pacotes" && !tags.length && !cat && limit === undefined)) {
-    if (cat === "pacotes" && topFaq?.id === "pacotes") return { kind: "faq", text: topFaq.answer, link: topFaq.link };
+    if (cat === "pacotes" && topFaq?.id === "pacotes") return packs(topFaq);
     let list = PRODUCTS.filter((p) => (cat ? p.category === cat : p.category !== "pacotes") && tags.every((t) => p.tags.includes(t)) && (limit === undefined || p.price <= limit));
     if (cheap || limit !== undefined) list = list.sort((a, b) => a.price - b.price);
     if (!list.length)
@@ -113,6 +120,7 @@ export function answer(input: string): Answer {
     };
   }
 
+  if (topFaq?.id === "pacotes") return packs(topFaq);
   if (topFaq) return { kind: "faq", text: topFaq.answer, link: topFaq.link, handoff: topFaq.id === "trocas" };
 
   return { kind: "unknown", handoff: true, text: "Não tenho essa informação aqui. A equipe da Leve à Mesa responde pelo WhatsApp, de segunda a sexta, das 9h às 22h." };
