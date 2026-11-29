@@ -10,6 +10,7 @@ import { Icon, type IconName } from "../icons";
 import { cx } from "../ui";
 import { Wave } from "../portal/art";
 import { OrgLogo } from "../portal/logo";
+import { AgentHero } from "../portal/personas";
 import { SignedOutAgent, useAgentAccess, type AgentCtx } from "./shell";
 import {
   Alert, Bar, btnDark, btnGhost, canWrite, checkFile, ciBase, docLabel, Dots, EXPLAIN_KEY, Eyebrow, FOCUS, kb, loadPages, pdfPageCount, readDocument,
@@ -196,12 +197,7 @@ function NewAnalysis({ c }: { c: AgentCtx }) {
   const toggleFocus = (id: string) => setFocus((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id]));
   return (
     <div className="relative mx-auto max-w-[920px] overflow-x-clip px-5 pb-24 pt-8 sm:px-8 lg:pt-12" data-testid="ci-new">
-      <Wave className="pointer-events-none absolute -right-4 top-0 h-[110px] w-[280px] text-[#A8AFFF] opacity-55 sm:h-[170px] sm:w-[520px]" n={24} />
-      <div className="relative">
-        <Eyebrow>Contract Intelligence</Eyebrow>
-        <h1 className="serif mt-3 text-[34px] leading-[1.04] sm:text-[50px]">{tx("Revise seus contratos com confiança.", "Review your contracts with confidence.")}</h1>
-        <p className="mt-3 text-[16.5px] text-ink/60">{tx("Identifique alterações, riscos e obrigações antes de assinar.", "Spot changes, risks and obligations before you sign.")}</p>
-      </div>
+      <AgentHero id="contract-intelligence" en={lang() === "en"} status={tx("Ativo", "Active")} sub={tx("Identifique alterações, riscos e obrigações antes de assinar.", "Spot changes, risks and obligations before you sign.")} />
       {!c.providers.ai && <div className="mt-6"><Alert tone="warn">{tx("IA não configurada neste ambiente: a comparação de arquivos TXT funciona; leitura de PDF, resumo e perguntas ficam indisponíveis.", "AI isn't configured here: comparing TXT files works; PDF reading, summary and questions are unavailable.")}</Alert></div>}
 
       <h2 className="mt-9 text-[15.5px] font-semibold">{tx("O que você deseja fazer?", "What would you like to do?")}</h2>

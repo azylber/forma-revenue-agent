@@ -1,5 +1,6 @@
 // Visão geral — real counts only (each links to the filtered view), onboarding checklist, recent scans.
-import { tx } from "../../agents/client";
+import { lang, tx } from "../../agents/client";
+import { AgentHero } from "../portal/personas";
 import { Icon, type IconName } from "../icons";
 import { cx } from "../ui";
 import { Badge, base, btn, CLS, Empty, FindingImg, fmtDate, LEVEL, PageHead, Panel, sourceLabel, useEnriched, useStore, type Run } from "./rights-shared";
@@ -24,8 +25,9 @@ export function Overview() {
   const top = [...pending].sort((x, y) => rank(y.prio.level) - rank(x.prio.level)).slice(0, 5);
   return (
     <div className="mx-auto max-w-6xl" data-testid="overview">
-      <PageHead title={tx("Proteja sua marca.", "Protect your brand.")} sub={tx("Acompanhe onde seus produtos e imagens aparecem na internet.", "Track where your products and images appear online.")}
-        action={<a href={`${b}/descobrir`} className={btn.primary} data-testid="new-scan"><Icon name="scan" size={17} /> {tx("Nova varredura", "New scan")}</a>} />
+      <AgentHero id="rights" dark en={lang() === "en"} status={tx("Ativo", "Active")} sub={tx("Acompanhe onde seus produtos e imagens aparecem na internet.", "Track where your products and images appear online.")}>
+        <a href={`${b}/descobrir`} className={btn.primary} data-testid="new-scan"><Icon name="scan" size={17} /> {tx("Nova varredura", "New scan")}</a>
+      </AgentHero>
 
       {s.loaded && done < steps.length && (
         <Panel className="mt-7 p-5 sm:p-6" data-testid="onboarding">

@@ -2,6 +2,7 @@
 // built around what Forma observes directly — orders prepared for WhatsApp, the value of those carts (priced by
 // Forma from the recorded catalog) and the forwarding rate. Nothing here claims a completed sale. The deterministic
 // ordering engine is untouched.
+import { AgentHero } from "./personas";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { dateTime, money, num } from "../../portal/i18n";
 import type { SiteDashboard } from "../../portal/types";
@@ -60,15 +61,11 @@ export function SitePage({ ctx, word }: { ctx: PageCtx; word: ReactNode }) {
   return (
     <div data-testid="site-page">
       <a href={link("")} className="inline-flex min-h-[40px] items-center gap-1.5 text-[13.5px] text-[#5B5B57] hover:text-[#16181D]"><Icon name="arrowLeft" size={15} /> {L(ctx, "Início", "Home")}</a>
-      <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-3"><h1>{word}</h1>{status && <span className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12.5px] font-medium", status.tone === "ok" ? "bg-[#E6E8FF] text-[#2B35C2]" : status.tone === "warn" ? "bg-[#f6ecd9] text-[#6e5012]" : "bg-[#f0efe8] text-[#4A4A47]")}><span className={cx("h-1.5 w-1.5 rounded-full", status.tone === "ok" ? "bg-[#5f9a3a]" : status.tone === "warn" ? "bg-[#c7843b]" : "bg-[#8a8e85]")} />{status.label}</span>}</div>
-          <p className="mt-1 text-[15px] text-[#5B5B57]">{L(ctx, "Seu assistente comercial.", "Your sales assistant.")}</p>
-        </div>
-        <div role="group" aria-label={L(ctx, "Período", "Period")} className="inline-flex rounded-full border border-[#e0e2d7] bg-white p-1">
+      <div className="mt-2"><AgentHero id="sales" en={ctx.lang === "en"} status={status?.label} sub={L(ctx, "Seu assistente comercial no site.", "Your sales assistant on your website.")}>
+          <div role="group" aria-label={L(ctx, "Período", "Period")} className="inline-flex rounded-full border border-[#e0e2d7] bg-white p-1">
           {[7, 30, 90].map((x) => <button key={x} onClick={() => setDays(x)} aria-pressed={days === x} className={cx("min-h-[36px] rounded-full px-3.5 text-[13.5px]", days === x ? "bg-[#0E1014] font-medium text-white" : "text-[#5B5B57]")}>{x} {L(ctx, "dias", "days")}</button>)}
         </div>
-      </div>
+      </AgentHero></div>
       {d?.illustrative && <p className="mt-3 inline-block rounded-full bg-[#ECEEFF] px-3 py-1 text-[12.5px] text-[#3F4CF2]">{L(ctx, "Demonstração ilustrativa · dados fictícios", "Illustrative demo · fictional data")}</p>}
       <div className="scroll-thin mt-4 flex gap-5 overflow-x-auto border-b border-[#e0e2d7]" role="tablist">
         {tabs.map(([k, label]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} data-testid={`site-tab-${k}`} className={cx("min-h-[46px] shrink-0 border-b-2 text-[14.5px]", tab === k ? "border-[#0E1014] font-medium" : "border-transparent text-[#5B5B57]")}>{label}</button>)}

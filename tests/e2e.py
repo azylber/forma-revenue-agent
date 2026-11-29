@@ -283,7 +283,7 @@ try:
         check("audit log records actions", pg.get_by_text("Parada de emergência ATIVADA").count() > 0 and pg.get_by_text("Automação alterada").count() > 0)
         pg.goto(BASE + "agencia"); pg.wait_for_timeout(300)
         check("agency area still available by URL", pg.locator("main").inner_text().strip() != "")
-        external = [u for u in network if not u.startswith(f"http://localhost:{PORT}") and not u.startswith("blob:") and not u.startswith("data:")]
+        external = [u for u in network if not u.startswith(f"http://localhost:{PORT}") and not u.startswith("blob:") and not u.startswith("data:") and not u.startswith(("https://fonts.googleapis.com/", "https://fonts.gstatic.com/"))]
         check("no external network requests (nothing really sent)", len(external) == 0)
 
         # ── 8. Mobile

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Lang } from "../../portal/types";
 import { LangPill, readLang, saveLang, T, IS_EN } from "../portal/lang-pill";
-import { Face } from "../portal/personas";
+import { AgentHero, Face } from "../portal/personas";
 import { parseCsv } from "../../domain/csv";
 import { autoMapColumns, buildImport, IMPORT_FIELDS, type ImportField, type ImportPreview } from "../../domain/import";
 import { baseHealth, monthlyRevenueSplit } from "../../domain/insights";
@@ -432,14 +432,12 @@ function Overview({ ws, customers, orders, whatsapp, onImport }: { ws: Workspace
     .map(([id, s]) => ({ id, name: byId.get(id)!.name, main: fmtBRL(s.lifetimeSpend, 0), sub: `${fmtInt(s.totalPurchases)} ${s.totalPurchases === 1 ? T("compra", "purchase") : T("compras", "purchases")}` })) : [];
   return (
     <div>
-      <Hero eyebrow={<><span className="h-2 w-2 rounded-full bg-[#5f9a6a]" /> {ws.name} · {T("modo análise", "analysis mode")}</>}
-        title={customers.length ? <>{greetingT(new Date())}.<br />{T("Sua base em um olhar.", "Your base at a glance.")}</> : <>{greetingT(new Date())}.<br />{T("Vamos trazer seus clientes?", "Shall we bring in your customers?")}</>}>
-        <p className="mt-2 text-[15px] text-ink/60">
+      <AgentHero id="revenue" en={IS_EN} status={T("modo análise", "analysis mode")} sub={<><b className="font-medium text-ink">{greetingT(new Date())}.</b>{" "}
           {customers.length ? <>{fmtInt(customers.length)} {T("clientes na base,", "customers in your base,")} {fmtInt(atRisk)} {T("esfriando ou inativos. O envio de mensagens está desligado até o WhatsApp oficial estar conectado.", "cooling off or inactive. Messaging stays off until the official WhatsApp is connected.")}</>
             : <>{T("Importe a planilha de clientes do seu sistema de vendas. Se ela trouxer a data da última compra e o valor gasto, você já vê quem está sumindo e quem mais compra.", "Import the customer spreadsheet from your sales system. If it includes the last purchase date and amount spent, you'll already see who is slipping away and who buys the most.")}</>}
-        </p>
-        {onImport && !customers.length && <Button className="mt-6" variant="primary" icon="upload" onClick={onImport}>{T("Importar planilha", "Import spreadsheet")}</Button>}
-      </Hero>
+        </>}>
+        {onImport && !customers.length && <Button variant="primary" icon="upload" onClick={onImport}>{T("Importar planilha", "Import spreadsheet")}</Button>}
+      </AgentHero>
       {!customers.length && <Setup customers={0} hasHistory={false} whatsapp={whatsapp} onImport={onImport} />}
       {customers.length > 0 && (
         <>
