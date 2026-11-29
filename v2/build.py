@@ -21,6 +21,8 @@ PAGES = {  # component -> (url path, output file, description)
     "Ivo": ("/agents/ivo", "agents/ivo.html", "Ivo (rights.) procura cópias das suas fotos e prepara notificações com o seu ok."),
     "Clara": ("/agents/clara", "agents/clara.html", "Clara (contracts.) compara contratos e aponta o que mudou."),
     "Nina": ("/agents/nina", "agents/nina.html", "Nina (support.) — em breve."),
+    "Ella": ("/agents/ella", "agents/ella.html", "Ella (knowledge.) — em breve."),
+    "Adrian": ("/agents/adrian", "agents/adrian.html", "Adrian (operations.) — em breve."),
     "Produto": ("/product", "product.html", "Como a Forma funciona: agentes, aprovações e histórico de tudo."),
     "Integracoes": ("/integrations", "integrations.html", "Integrações da Forma."),
     "Precos": ("/pricing", "pricing.html", "Pague por agente, não por pacote."),
@@ -38,7 +40,8 @@ BLOBS = {
     "/_blob/5dc0cbfec7aba9c414095c0f93d15c35": "agent-nina.webp",
 }
 IMG_SRC = {"hero-woman.webp": "hero-woman.webp", "agent-vera.webp": "agent-vera2.webp", "agent-leo.webp": "agent-leo2.webp",
-           "agent-clara.webp": "agent-clara2.webp", "agent-ivo.webp": "agent-ivo2.webp", "agent-nina.webp": "agent-nina2.webp"}
+           "agent-clara.webp": "agent-clara2.webp", "agent-ivo.webp": "agent-ivo2.webp", "agent-nina.webp": "agent-nina2.webp",
+           "agent-ella.webp": "agent-ella.webp", "agent-adrian.webp": "agent-adrian.webp"}
 ASSET_DIR = "/home/claude/design-sample/assets"
 
 
