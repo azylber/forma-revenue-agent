@@ -12,6 +12,7 @@ import { cx } from "../ui";
 import { usePortal } from "./context";
 import { card, fmt, KEY, L, METRICS, REASON, rolling, useImpact, variation } from "./impact-ui";
 import { OrgLogo, PoweredBy } from "./logo";
+import { Face, personaOf } from "./personas";
 
 export interface PageCtx { snap: Snapshot; org: Org; t: T; lang: Lang; link: (p: string) => string; query: URLSearchParams }
 const FOREST = "#202d1c";
@@ -35,9 +36,9 @@ const DISCOVERY: Record<string, Discovery> = {
     limits: ["Pedidos associados a uma campanha não provam que ela os causou.", "Nada é enviado sem a sua aprovação."], hint: "Traz de volta quem parou de comprar, com campanhas no WhatsApp aprovadas por você. Você vai medir quantos clientes responderam." },
   sales: { headline: "Transforme conversas em oportunidades de venda.", problem: "Visitantes desistem quando não acham a resposta ou precisam esperar alguém no WhatsApp para montar o pedido.",
     benefits: [["chat", "Atende e recomenda produtos no seu site"], ["bag", "Monta o pedido e calcula o valor"], ["send", "Entrega o pedido pronto no seu WhatsApp"]],
-    steps: ["Indicamos o endereço do seu site e o WhatsApp que recebe pedidos.", "O chat lê o cardápio e as informações publicadas.", "Você instala uma linha de código no site.", "O cliente tira dúvidas e monta o pedido.", "O pedido chega pronto no seu WhatsApp."],
-    needs: ["Site com cardápio ou catálogo publicado", "Um número de WhatsApp para receber pedidos"], outcomes: ["Conversas no site", "Pedidos encaminhados ao WhatsApp"],
-    limits: ["Abrir o pedido no WhatsApp não confirma a venda.", "Dúvidas de saúde e alergia vão para a sua equipe."], hint: "Atende quem chega no seu site e entrega o pedido pronto no WhatsApp. Você vai medir pedidos preparados e o valor dos carrinhos." },
+    steps: ["Indicamos o endereço do seu site e o WhatsApp que recebe pedidos.", "O chat lê o catálogo e as informações publicadas.", "Você instala uma linha de código no site.", "O cliente tira dúvidas e monta o pedido.", "O pedido chega pronto no seu WhatsApp."],
+    needs: ["Site com produtos ou serviços publicados", "Um número de WhatsApp para receber pedidos"], outcomes: ["Conversas no site", "Pedidos encaminhados ao WhatsApp"],
+    limits: ["Abrir o pedido no WhatsApp não confirma a venda.", "Dúvidas que ele não sabe responder vão para a sua equipe."], hint: "Atende quem chega no seu site e entrega o pedido pronto no WhatsApp. Você vai medir pedidos preparados e o valor dos carrinhos." },
   support: { headline: "Atenda seus clientes com rapidez, a qualquer hora.", problem: "As mesmas perguntas chegam todos os dias e ocupam a equipe, principalmente fora do horário.",
     benefits: [["chat", "Responde perguntas frequentes"], ["clock", "Funciona fora do horário"], ["users", "Passa para a equipe quando precisa de uma pessoa"]],
     steps: ["Reunimos as respostas que sua empresa já usa.", "Configuramos os canais.", "O agente responde e encaminha o que não sabe."], needs: ["Perguntas e respostas mais comuns", "Canal de atendimento"],
@@ -145,7 +146,7 @@ export function Shell({ ctx, section, top, children }: { ctx: PageCtx; section: 
             {item("", L(ctx, "Início", "Home"), "home")}
             {actives.length > 0 && (
               <ul className="mb-1 ml-5 border-l border-white/10 pl-2" data-testid="nav-actives">
-                {actives.map((a) => <li key={a.id}><a href={link(`open/${a.id}`)} className="flex h-9 items-center gap-2 rounded-lg px-2.5 text-[14px] text-white/75 hover:bg-white/[0.06] hover:text-white"><span className="h-1.5 w-1.5 rounded-full bg-[#a9bb91]" /><Word a={a} className="text-[15px]" /></a></li>)}
+                {actives.map((a) => <li key={a.id}><a href={link(`open/${a.id}`)} className="flex h-9 items-center gap-2 rounded-lg px-2.5 text-[14px] text-white/75 hover:bg-white/[0.06] hover:text-white">{personaOf(a) ? <img src={personaOf(a)!.img} alt="" className="h-6 w-6 rounded-full object-cover" style={{ objectPosition: "50% 18%" }} /> : <span className="h-1.5 w-1.5 rounded-full bg-[#a9bb91]" />}<Word a={a} className="text-[15px]" />{personaOf(a) && <span className="text-[12px] text-white/50">{personaOf(a)!.name}</span>}</a></li>)}
               </ul>
             )}
             {item("reports", L(ctx, "Resultados", "Results"), "chart")}
@@ -301,8 +302,8 @@ function ImpactCard({ ctx, a, ag, loading, wide, days }: { ctx: PageCtx; a: Cata
   return (
     <article className={cx(card, "flex flex-col gap-4 p-5", wide && "sm:grid sm:grid-cols-[260px_minmax(0,1fr)_auto] sm:items-center sm:gap-7")} data-testid={`agent-card-${a.id}`}>
       <div className="flex items-start gap-3 sm:flex-col sm:gap-2" >
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#e8eedb] text-[#3b5a2a]"><Icon name={iconOf(a)} size={19} /></span>
-        <div className="min-w-0 flex-1"><Word a={a} className="text-[25px] leading-none" /><p className="mt-1 text-[13px] text-[#5f645c]">{L(ctx, ...(BENEFIT[a.id] ?? ["", ""]))}</p></div>
+        {personaOf(a) ? <Face a={a} size={48} /> : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#e8eedb] text-[#3b5a2a]"><Icon name={iconOf(a)} size={19} /></span>}
+        <div className="min-w-0 flex-1">{personaOf(a) && <span className="block text-[13px] font-semibold" style={{ color: personaOf(a)!.color }} data-testid={`persona-${a.id}`}>{personaOf(a)!.name}</span>}<Word a={a} className="text-[25px] leading-none" /><p className="mt-1 text-[13px] text-[#5f645c]">{L(ctx, ...(BENEFIT[a.id] ?? ["", ""]))}</p></div>
         <span className={cx("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-medium", st.tone === "ok" ? "bg-[#e8eedb] text-[#2f4a22]" : st.tone === "warn" ? "bg-[#f6ecd9] text-[#6e5012]" : "bg-[#f0efe8] text-[#4f544c]")}>
           <span className={cx("h-1.5 w-1.5 rounded-full", st.tone === "ok" ? "bg-[#5f9a3a]" : st.tone === "warn" ? "bg-[#c7843b]" : "bg-[#8a8e85]")} />{st.label}</span>
       </div>
@@ -354,8 +355,8 @@ function SolutionCard({ ctx, a }: { ctx: PageCtx; a: CatalogAgent }) {
   return (
     <a href={c.href} className={cx(card, "lift group flex min-h-[176px] flex-col gap-2.5 p-5")} data-testid={`card-${a.id}`} data-state={c.st}>
       <div className="flex items-center gap-3">
-        <span className={cx("grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[#3b5a2a]", c.st === "coming_soon" ? "bg-[#f0efe8]" : "bg-[#e8eedb]")}><Icon name={iconOf(a)} size={19} /></span>
-        <Word a={a} className="text-[25px] leading-none" />
+        {personaOf(a) ? <Face a={a} size={48} dim={c.st === "coming_soon"} /> : <span className={cx("grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[#3b5a2a]", c.st === "coming_soon" ? "bg-[#f0efe8]" : "bg-[#e8eedb]")}><Icon name={iconOf(a)} size={19} /></span>}
+        <span className="min-w-0">{personaOf(a) && <span className="block text-[13px] font-semibold" style={{ color: personaOf(a)!.color }}>{personaOf(a)!.name}</span>}<Word a={a} className="text-[25px] leading-none" /></span>
         {c.st !== "active" && <span className="ml-auto grid h-8 w-8 place-items-center rounded-full bg-[#f0efe8] text-[#5f645c]" aria-label={L(ctx, "Não contratado", "Not contracted")} data-testid={`lock-${a.id}`}><Icon name="lock" size={15} /></span>}
       </div>
       <p className="text-[15px] font-medium leading-snug">{ctx.lang === "pt-BR" && d ? d.headline : agentCopy(a, ctx.lang).tagline}</p>
@@ -379,21 +380,21 @@ function DemoVisual({ ctx, id }: { ctx: PageCtx; id: string }) {
     </div>);
   else if (id === "sales") body = (
     <div className="grid gap-2 text-[13px]">
-      <p className="ml-auto max-w-[75%] rounded-2xl rounded-br-md bg-[#2e7d52] px-3 py-2 text-white">{L(ctx, "quero 2 strogonoff e uma sopa", "2 stroganoff and a soup please")}</p>
-      <div className={cx(box, "!p-3")}><b className="block text-[13px]">{L(ctx, "Seu pedido · R$ 96,00", "Your order · R$ 96.00")}</b><span className="block text-[#5f645c]">2× Strogonoff · 1× Sopa</span><span className="mt-2 inline-flex rounded-full bg-[#1f7a4a] px-3 py-1 text-[12px] font-medium text-white">{L(ctx, "Enviar pedido no WhatsApp", "Send order on WhatsApp")}</span></div>
+      <p className="ml-auto max-w-[75%] rounded-2xl rounded-br-md bg-[#2e7d52] px-3 py-2 text-white">{L(ctx, "quero 2 unidades do kit básico e 1 do premium", "2 basic kits and 1 premium, please")}</p>
+      <div className={cx(box, "!p-3")}><b className="block text-[13px]">{L(ctx, "Seu pedido · R$ 240,00", "Your order · R$ 240.00")}</b><span className="block text-[#5f645c]">{L(ctx, "2× Kit básico · 1× Kit premium", "2× Basic kit · 1× Premium kit")}</span><span className="mt-2 inline-flex rounded-full bg-[#1f7a4a] px-3 py-1 text-[12px] font-medium text-white">{L(ctx, "Enviar pedido no WhatsApp", "Send order on WhatsApp")}</span></div>
       <div className={cx(box, "!p-3")} aria-label={L(ctx, "Funil ilustrativo", "Illustrative funnel")}>
         {([["Conversas", 100, "315"], ["Produtos adicionados", 60, "188"], ["Pedidos para WhatsApp", 27, "86"]] as const).map(([l, w, n]) => <div key={l} className="mt-1 first:mt-0"><div className="flex justify-between text-[12px]"><span>{l}</span><b className="font-medium">{n}</b></div><span className="mt-0.5 block h-1.5 rounded bg-[#ecebe3]"><span className="block h-1.5 rounded bg-[#8aa070]" style={{ width: `${w}%` }} /></span></div>)}
       </div>
     </div>);
   else if (id === "revenue") body = (
     <div className="grid gap-2 text-[13px]">
-      <div className={cx(box, "!p-3")}><span className="text-[11.5px] text-[#747970]">{L(ctx, "Clientes sem comprar há 45+ dias", "Customers inactive 45+ days")}</span><p className="mt-1">{L(ctx, "Oi, Ana! Sentimos sua falta. Esta semana tem o seu prato favorito de volta 🙂", "Hi Ana! We missed you. Your favourite dish is back this week 🙂")}</p></div>
+      <div className={cx(box, "!p-3")}><span className="text-[11.5px] text-[#747970]">{L(ctx, "Clientes sem comprar há 45+ dias", "Customers inactive 45+ days")}</span><p className="mt-1">{L(ctx, "Oi, Ana! Sentimos sua falta. Separamos uma condição especial para a sua próxima compra 🙂", "Hi Ana! We missed you. We saved a special offer for your next purchase 🙂")}</p></div>
       <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#f6ecd9] px-3 py-1 text-[12px] text-[#7a5a17]"><Icon name="clock" size={13} /> {L(ctx, "Aguardando sua aprovação para enviar", "Awaiting your approval to send")}</span>
     </div>);
   else if (id === "contract-intelligence") body = (
     <div className={cx(box, "text-[13px]")}><span className="text-[11.5px] text-[#747970]">§4.1 · {L(ctx, "Pagamento", "Payment")}</span><p className="mt-1">{L(ctx, "A Contratante pagará em até", "Payment due within")} <s className="text-[#a33a2c]">30</s> <b className="text-[#2f4a22]">60</b> {L(ctx, "dias.", "days.")}</p><span className="mt-2 inline-flex rounded-full bg-[#f6ecd9] px-2.5 py-0.5 text-[11.5px] text-[#7a5a17]">{L(ctx, "Atenção alta · você recebe 30 dias depois", "High attention · you get paid 30 days later")}</span></div>);
   else body = (
-    <div className="grid gap-2 text-[13px]"><p className="ml-auto max-w-[75%] rounded-2xl rounded-br-md bg-[#202d1c] px-3 py-2 text-white">{L(ctx, "Vocês entregam no sábado?", "Do you deliver on Saturday?")}</p><p className="max-w-[80%] rounded-2xl rounded-bl-md bg-white px-3 py-2 ring-1 ring-[#e0e2d7]">{L(ctx, "Sim, das 9h às 13h. Quer que eu passe para a equipe?", "Yes, 9am–1pm. Want me to pass you to the team?")}</p></div>);
+    <div className="grid gap-2 text-[13px]"><p className="ml-auto max-w-[75%] rounded-2xl rounded-br-md bg-[#202d1c] px-3 py-2 text-white">{L(ctx, "Vocês atendem no sábado?", "Are you open on Saturday?")}</p><p className="max-w-[80%] rounded-2xl rounded-bl-md bg-white px-3 py-2 ring-1 ring-[#e0e2d7]">{L(ctx, "Sim, das 9h às 13h. Quer que eu passe para a equipe?", "Yes, 9am–1pm. Want me to pass you to the team?")}</p></div>);
   return (
     <figure className="rounded-[22px] bg-[#f1efe7] p-4 sm:p-5" data-testid="demo-visual">
       {body}
@@ -426,7 +427,7 @@ export function Discover({ ctx, id }: { ctx: PageCtx; id: string }) {
       <a href={link("explore")} className="inline-flex min-h-[40px] items-center gap-1.5 text-[13.5px] text-[#747970] hover:text-[#20251f]"><Icon name="arrowLeft" size={15} /> {L(ctx, "Início", "Home")}</a>
       <section className="mt-2 grid items-center gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <div>
-          <div className="flex flex-wrap items-center gap-3"><Word a={a} className="text-[46px] leading-none sm:text-[56px]" /><span className="rounded-full bg-[#eef0e6] px-3 py-1 text-[12.5px] font-medium text-[#3b5a2a]">{c.label}</span></div>
+          <div className="flex flex-wrap items-center gap-3">{personaOf(a) && <Face a={a} size={64} />}<span>{personaOf(a) && <span className="block text-[15px] font-semibold" style={{ color: personaOf(a)!.color }}>{personaOf(a)!.name}</span>}<Word a={a} className="text-[46px] leading-none sm:text-[56px]" /></span><span className="rounded-full bg-[#eef0e6] px-3 py-1 text-[12.5px] font-medium text-[#3b5a2a]">{c.label}</span></div>
           <h1 className="serif mt-3 text-[28px] leading-tight sm:text-[34px]">{d?.headline ?? copy.tagline}</h1>
           <p className="mt-3 max-w-[560px] text-[15.5px] leading-relaxed text-[#5f645c]">{d?.problem ?? copy.description}</p>
           <div className="mt-5 flex flex-wrap items-center gap-2" data-testid="activation">

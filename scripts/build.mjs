@@ -1,7 +1,7 @@
 // Offline build: esbuild bundles the React app, Tailwind v4 compiles CSS from scanned class candidates.
 import { build } from "esbuild";
 import { compile } from "tailwindcss";
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, copyFileSync, rmSync } from "node:fs";
+import { cpSync, readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, copyFileSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { createRequire } from "node:module";
 
@@ -55,5 +55,5 @@ const compiler = await compile(readFileSync(join(root, "src/ui/styles.css"), "ut
 });
 writeFileSync(join(out, "app.css"), compiler.build([...candidates]));
 copyFileSync(join(root, "public/index.html"), join(out, "index.html"));
-for (const f of readdirSync(join(root, "public"))) if (f !== "index.html") copyFileSync(join(root, "public", f), join(out, f));
+for (const f of readdirSync(join(root, "public"))) if (f !== "index.html") cpSync(join(root, "public", f), join(out, f), { recursive: true });
 console.log(`built ${prod ? "production" : "dev"} bundle in dist/`);
