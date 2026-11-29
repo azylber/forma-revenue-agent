@@ -306,6 +306,10 @@ function ImpactCard({ ctx, a, ag, loading, wide, days }: { ctx: PageCtx; a: Cata
         <div className="min-w-0 flex-1">{personaOf(a) && <span className="block text-[13px] font-semibold" style={{ color: personaOf(a)!.color }} data-testid={`persona-${a.id}`}>{personaOf(a)!.name}</span>}<Word a={a} className="text-[25px] leading-none" /><p className="mt-1 text-[13px] text-[#5B5B57]">{L(ctx, ...(BENEFIT[a.id] ?? ["", ""]))}</p></div>
         <span className={cx("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-medium", st.tone === "ok" ? "bg-[#E6E8FF] text-[#2B35C2]" : st.tone === "warn" ? "bg-[#f6ecd9] text-[#6e5012]" : "bg-[#f0efe8] text-[#4A4A47]")}>
           <span className={cx("h-1.5 w-1.5 rounded-full", st.tone === "ok" ? "bg-[#5f9a3a]" : st.tone === "warn" ? "bg-[#c7843b]" : "bg-[#8a8e85]")} />{st.label}</span>
+        <div className="basis-full" data-testid={`blurb-${a.id}`}>
+          <p className="text-[15px] font-medium leading-snug">{ctx.lang === "pt-BR" && DISCOVERY[a.id] ? DISCOVERY[a.id].headline : agentCopy(a, ctx.lang).tagline}</p>
+          <p className="mt-1 line-clamp-2 text-[13.5px] leading-snug text-[#5B5B57]">{agentCopy(a, ctx.lang).description.split(". ")[0].replace(/\.$/, "")}.</p>
+        </div>
       </div>
       <div className={cx("min-w-0", wide && "sm:border-l sm:border-[#ecebe3] sm:pl-7")}>
         {loading ? <p className="text-[13px] text-[#5B5B57]" role="status">{L(ctx, "Carregando…", "Loading…")}</p>
