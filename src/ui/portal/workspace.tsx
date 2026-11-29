@@ -65,7 +65,7 @@ export function Workspace({ sub, query }: { sub: string[]; query: URLSearchParam
             : section === "integrations" ? <Integrations ctx={ctx} />
             : section === "notifications" ? <NotificationsPage ctx={ctx} />
             : section === "settings" ? <SettingsPage ctx={ctx} setLang={setLang} />
-            : section === "site" ? (activeAgents(snap, org.id).some((e) => e.agentId === "site") ? <SitePage ctx={ctx} word={<Word a={snap.catalog.find((a) => a.id === "site")!} className="text-[46px] leading-none" />} /> : <Discover ctx={ctx} id="site" />)
+            : section === "sales" || section === "site" ? (snap.catalog.some((a) => a.id === "sales") && (snap.entitlements[org.id] ?? []).some((e) => e.agentId === "sales" && e.status === "active") ? <SitePage ctx={ctx} word={<Word a={snap.catalog.find((a) => a.id === "sales")!} className="text-[44px] leading-none" />} /> : <Discover ctx={ctx} id="sales" />)
             : <NewHome ctx={ctx} />}
         </div>
       </Shell>

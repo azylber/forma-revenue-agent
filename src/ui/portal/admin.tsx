@@ -131,7 +131,7 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
   const { snap, link } = ctx;
   const { actions } = usePortal();
   const [range, setRange] = useState(30);
-  const [tab, setTab] = useState<"workspaces" | "agents" | "usage" | "billing" | "site assistant">("workspaces");
+  const [tab, setTab] = useState<"workspaces" | "agents" | "usage" | "billing" | "sales funnel">("workspaces");
   const since = new Date(Date.now() - range * 86_400_000).toISOString();
   const orgs = snap.orgs;
   const activeCount = orgs.reduce((n, o) => n + activeAgents(snap, o.id).length, 0);
@@ -166,7 +166,9 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
         {metric("cpu", fmtMoney(c.measured, 0), `AI & infrastructure cost (${range === 365 ? "12m" : `${range}d`})`, Object.keys(c.estimated).length ? `+${fmtMoney(c.estimated, 0)} est.` : undefined)}
         {metric("coins", grossMargin(snap, mrr, c.measured, c.estimated, range), fxRate() ? "Estimated gross margin" : "Gross margin — set USD→BRL rate in Settings")}
         {metric("alert", String(attention.length), "Workspaces requiring attention")}
+        {metric("inbox", String(pending.length), "Pending activation requests")}
       </div>
+      <p className="mt-2 text-[12.5px] text-ink/55">Gross margin = (contracted monthly fees − measured attributable API and infrastructure costs) ÷ fees. Excludes staff, taxes and implementation. Customers without measured cost count as unknown, not zero. Risk signals are recorded facts, not cancellation predictions.</p>
 
       {pending.length > 0 && (
         <Card className="mt-6 p-5" >
@@ -183,10 +185,10 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
       )}
 
       <div className="mt-6 inline-flex gap-1 rounded-xl bg-[#f0efe8] p-1" role="tablist">
-        {(["workspaces", "agents", "usage", "billing", "site assistant"] as const).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)} className={cx("rounded-lg px-4 py-2 text-[14px]", tab === x ? "bg-[#e3ead3] font-medium text-[#2f4a22]" : "text-ink/65")}>{cap(x)}</button>)}
+        {(["workspaces", "agents", "usage", "billing", "sales funnel"] as const).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)} className={cx("rounded-lg px-4 py-2 text-[14px]", tab === x ? "bg-[#e3ead3] font-medium text-[#2f4a22]" : "text-ink/65")}>{cap(x)}</button>)}
       </div>
       <Card className="mt-3 overflow-x-auto">
-        {tab === "site assistant" ? <SiteAssistantFunnel days={range} /> : tab === "workspaces" ? <WorkspaceTable ctx={ctx} orgs={orgs} /> : tab === "agents" ? <AgentTable ctx={ctx} /> : tab === "usage" ? <UsageTable ctx={ctx} days={range} /> : <BillingTable ctx={ctx} records={snap.billing.slice(0, 12)} />}
+        {tab === "sales funnel" ? <SiteAssistantFunnel days={range} /> : tab === "workspaces" ? <WorkspaceTable ctx={ctx} orgs={orgs} /> : tab === "agents" ? <AgentTable ctx={ctx} /> : tab === "usage" ? <UsageTable ctx={ctx} days={range} /> : <BillingTable ctx={ctx} records={snap.billing.slice(0, 12)} />}
       </Card>
     </>
   );

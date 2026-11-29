@@ -15,8 +15,9 @@ beforeEach(() => mem.clear());
 
 test("demo customers have the agreed agents", () => {
   const s = demoSeed();
-  assert.deepEqual(activeAgents(s, "demo-leve").map((e) => e.agentId), ["revenue", "site"]);
-  assert.deepEqual(activeAgents(s, "demo-cafe").map((e) => e.agentId).sort(), ["revenue", "support"]);
+  assert.deepEqual(activeAgents(s, "demo-leve").map((e) => e.agentId), ["revenue", "sales"]);
+  assert.deepEqual(activeAgents(s, "demo-cafe").map((e) => e.agentId).sort(), ["sales"]);
+  assert.ok(!s.catalog.some((a) => a.id === "site"), "site. is part of sales., not a separate agent");
   assert.ok(activeAgents(s, "demo-viva").length >= 3);
 });
 
@@ -40,7 +41,7 @@ test("customers cannot call admin actions", async () => {
 test("open_agent is rejected unless the entitlement is active", async () => {
   const d = new DemoPortal({ kind: "customer", orgId: "demo-leve" });
   assert.ok(await d.openAgent("demo-leve", "revenue"));
-  await assert.rejects(() => d.openAgent("demo-leve", "sales"));
+  await assert.rejects(() => d.openAgent("demo-leve", "rights"));
   await assert.rejects(() => d.openAgent("demo-cafe", "revenue"), "other org");
   d.setViewer({ kind: "staff" });
   await d.setAgent("demo-leve", "revenue", "suspended");
@@ -50,7 +51,7 @@ test("open_agent is rejected unless the entitlement is active", async () => {
 
 test("coming-soon agents can't be activated, and new registry agents start not operational", async () => {
   const d = new DemoPortal({ kind: "staff" });
-  await assert.rejects(() => d.setAgent("demo-leve", "sales", "active"));
+  await assert.rejects(() => d.setAgent("demo-leve", "operations", "active"));
   await d.setCatalog({ ...CATALOG[0], id: "pricing", name: "Pricing", availability: "available", health: "operational" });
   const a = d.state.catalog.find((c) => c.id === "pricing")!;
   assert.equal(a.health, "not_operational");
@@ -62,9 +63,10 @@ test("card states and catalog ranking", () => {
   const byId = (id: string) => s.catalog.find((a) => a.id === id)!;
   assert.equal(cardState(s, "demo-leve", byId("revenue")), "active");
   assert.equal(cardState(s, "demo-leve", byId("support")), "requested");
-  assert.equal(cardState(s, "demo-leve", byId("sales")), "coming_soon");
+  assert.equal(cardState(s, "demo-leve", byId("sales")), "active");
+  assert.equal(cardState(s, "demo-leve", byId("operations")), "coming_soon");
   const ranked = rankCatalog(s, org).map((a) => a.id);
-  assert.ok(ranked.indexOf("support") < ranked.indexOf("contract-intelligence"), "available-now before coming soon");
+  assert.ok(ranked.indexOf("rights") < ranked.indexOf("operations"), "available-now before coming soon");
   const ups = rankUpdates(s, "demo-viva");
   assert.ok(ups[0].needsDecision, "decisions first");
 });

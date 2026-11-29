@@ -73,21 +73,21 @@ export function greetingKey(now: Date, timeZone: string): "greet.morning" | "gre
 
 // Catalog copy in Portuguese. The catalog stores English; customers reading in Portuguese never see a mix.
 const AGENT_PT: Record<string, { tagline: string; description: string; capabilities?: Record<string, string> }> = {
-  revenue: { tagline: "Seu agente de crescimento.", description: "Encontra clientes inativos e de alto valor, prepara campanhas de WhatsApp para sua aprovação e mede os resultados.",
+  revenue: { tagline: "Recupere clientes e estimule novas compras.", description: "Encontra clientes inativos e de alto valor, prepara campanhas de WhatsApp para sua aprovação e mede os resultados.",
     capabilities: { "Customer base analysis": "Análise da base de clientes", "Campaign preparation": "Preparação de campanhas", "Approval before every send": "Aprovação antes de cada envio", "Approval workflow": "Fluxo de aprovação", "Consent and opt-out handling": "Consentimento e descadastro" } },
   site: { tagline: "Tire dúvidas e venda direto no seu site.", description: "Um chat no seu site que responde com o que você publica (cardápio, entrega, pagamento), monta o pedido com o cliente e entrega tudo pronto no seu WhatsApp. O cardápio é atualizado todo dia a partir do site.",
     capabilities: { "Answers from your site": "Respostas com base no seu site", "Order building": "Montagem do pedido", "Order sent to your WhatsApp": "Pedido enviado ao seu WhatsApp", "Daily menu refresh": "Cardápio atualizado todo dia", "Funnel numbers": "Números do funil" } },
-  support: { tagline: "Atendimento que nunca dorme.", description: "Responde às perguntas mais comuns dos clientes a qualquer hora e passa para a sua equipe quando é preciso uma pessoa.",
+  support: { tagline: "Atenda seus clientes com rapidez, a qualquer hora.", description: "Responde às perguntas mais comuns dos clientes a qualquer hora e passa para a sua equipe quando é preciso uma pessoa.",
     capabilities: { "Site and WhatsApp answers": "Respostas no site e no WhatsApp", "Knowledge base": "Base de conhecimento", "Human handoff": "Passagem para a equipe" } },
-  sales: { tagline: "Transforme conversas em clientes.", description: "Capta e qualifica contatos vindos das conversas e os transforma em oportunidades de venda claras.",
-    capabilities: { "Lead capture": "Captação de contatos", Qualification: "Qualificação", "Follow-ups": "Acompanhamento" } },
-  knowledge: { tagline: "O conhecimento da sua empresa, à mão.", description: "Responde perguntas a partir dos documentos da sua empresa, sempre com a fonte de cada resposta.",
+  sales: { tagline: "Transforme conversas em oportunidades de venda.", description: "Um assistente comercial no seu site: responde com o que você publica, recomenda produtos, monta o pedido com o cliente e entrega tudo pronto no seu WhatsApp. O catálogo é atualizado todo dia a partir do site.",
+    capabilities: { "Website sales assistant": "Assistente comercial no site", "Product and menu sync": "Catálogo e cardápio sincronizados", "Product recommendations": "Recomendação de produtos", "Cart and price calculation": "Carrinho e cálculo de preços", "Order handed to WhatsApp": "Pedido entregue no WhatsApp", "Anonymous conversion funnel": "Funil de conversão anônimo" } },
+  knowledge: { tagline: "O conhecimento da sua empresa, sempre à mão.", description: "Responde perguntas a partir dos documentos da sua empresa, sempre com a fonte de cada resposta.",
     capabilities: { "Document search": "Busca em documentos", "Answers with sources": "Respostas com fonte" } },
-  operations: { tagline: "Automatize rotinas e reduza o trabalho manual.", description: "Transforma documentos como notas fiscais em tarefas organizadas e aprovadas, com uma pessoa no controle.",
+  operations: { tagline: "Menos trabalho manual. Mais tempo para o seu negócio.", description: "Transforma documentos como notas fiscais em tarefas organizadas e aprovadas, com uma pessoa no controle.",
     capabilities: { "Document extraction": "Extração de documentos", "Approval steps": "Etapas de aprovação" } },
-  rights: { tagline: "Proteja sua marca e seus produtos na internet.", description: "Encontra possíveis violações, investiga anúncios suspeitos e prepara notificações com aprovação humana.",
+  rights: { tagline: "Proteja sua marca na internet.", description: "Encontra possíveis violações, investiga anúncios suspeitos e prepara notificações com aprovação humana.",
     capabilities: { "Protected assets": "Ativos protegidos", "PDQ image matching": "Comparação de imagens (PDQ)", "Image matching": "Comparação de imagens", "Visual embeddings (when configured)": "Comparação visual avançada (quando configurada)", "Mercado Livre and Google Vision discovery": "Descoberta via Mercado Livre e Google Vision", Investigations: "Investigações", "AI enforcement drafts for human approval": "Rascunhos de notificação com IA para aprovação humana", "Enforcement drafts": "Rascunhos de notificação" } },
-  "contract-intelligence": { tagline: "Analise contratos, alterações e editais.", description: "Compara versões de contratos de forma determinística, explica o que mudou e revisa requisitos de editais.",
+  "contract-intelligence": { tagline: "Revise contratos com mais confiança.", description: "Compara versões de contratos de forma determinística, explica o que mudou e revisa requisitos de editais.",
     capabilities: { "PDF and scanned PDF extraction": "Leitura de PDF, inclusive escaneado", "Deterministic contract comparison": "Comparação determinística de contratos", "AI explanations with page citations": "Explicações com IA citando as páginas", "Questions with sources": "Perguntas com fonte", "Contract comparison": "Comparação de contratos", "Tender review": "Revisão de editais", Reports: "Relatórios" } },
 };
 export function agentCopy(a: { id: string; tagline: string; description: string; capabilities: string[] }, lang: Lang) {

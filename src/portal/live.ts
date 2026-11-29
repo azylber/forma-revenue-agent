@@ -50,7 +50,7 @@ export class LivePortal implements PortalActions {
       capabilities: (r.capabilities as string[]) ?? [], requiredIntegrations: (r.required_integrations as string[]) ?? [], industries: (r.industries as string[]) ?? [], version: String(r.version), sort: n(r.sort),
     })) : CATALOG;
     const staff = staffRows[0]?.role;
-    const snap: Snapshot = staff ? await this.loadStaff(catalog, staff) : await this.loadCustomer(catalog);
+    const snap: Snapshot = staff ? await this.loadStaff(catalog, staff) : await this.loadCustomer(catalog.filter((c) => c.availability !== "retired"));
     this.state = snap;
     this.subs.forEach((f) => f());
     return snap;
@@ -65,7 +65,12 @@ export class LivePortal implements PortalActions {
     const requests: ActivationRequest[] = [];
     for (const d of details) {
       // Fees and limits come only for owners/admins (the database decides); others see none.
-      entitlements[String(d.id)] = ((d.agents as Row[]) ?? []).map((a) => ({ agentId: String(a.agent_id), status: a.status as EntStatus, setupFee: n(a.setup_fee), monthlyFee: n(a.monthly_fee), currency: (s(a.currency) ?? s(d.currency) ?? "BRL") as Currency, activatedAt: String(a.activated_at), ...(a.limits ? { limits: a.limits as Record<string, number> } : {}), ...("monthly_fee" in a ? { termsVisible: true } : {}) }));
+      entitlements[String(d.id)] = ((d.agents as Row[]) ?? []).map((a) => ({ agentId: String(a.agent_id), status: a.status as EntStatus, setupFee: n(a.setup_fee), monthlyFee: n(a.monthly_fee), currency: (s(a.currency) ?? s(d.currency) ?? "BRL") as Currency, activatedAt: String(a.activated_at), ...(a.limits ? { limits: a.limits as Record<string, number> } : {}), ...("monthly_fee" in a ? { termsVisible: true } : {}),
+        ...(a.cancelled_at ? { cancelledAt: String(a.cancelled_at) } : {}), ...(Array.isArray(a.included_capabilities) ? { includedCapabilities: a.included_capabilities as string[] } : {}),
+        ...(Array.isArray(a.extra_capabilities) ? { extraCapabilities: a.extra_capabilities as { id: string; name: string; monthly_fee?: number }[] } : {}),
+        ...(a.overage && typeof a.overage === "object" ? { overage: a.overage as Record<string, number> } : {}), ...(a.price_negotiated ? { priceNegotiated: true } : {}) }))
+        // site. is now a capability of sales.: its legacy row isn't shown as a separate agent.
+        .filter((e) => catalog.find((c) => c.id === e.agentId)?.availability !== "retired");
       const reqRows = (d.requests as Row[] | undefined);
       if (reqRows) for (const q of reqRows) requests.push({ id: String(q.id), orgId: String(d.id), agentId: String(q.agent_id), status: q.status as ActivationRequest["status"], kind: (s(q.kind) as ActivationRequest["kind"]) ?? "activation", message: s(q.message), createdAt: String(q.created_at) });
       else for (const id of (d.pending_requests as string[]) ?? []) requests.push({ id: `${d.id}-${id}`, orgId: String(d.id), agentId: id, status: "pending", createdAt: "" });

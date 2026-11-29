@@ -2,7 +2,7 @@
 // Mirrors supabase/migrations/20261128000001_portal.sql. The demo source and the Supabase source both
 // produce a Snapshot; the UI never knows which one it is reading, except to label simulated data.
 
-export type Availability = "available" | "early_access" | "coming_soon";
+export type Availability = "available" | "early_access" | "coming_soon" | "retired";
 export type Health = "operational" | "degraded" | "not_operational";
 export type EntStatus = "active" | "paused" | "suspended";
 export type Role = "owner" | "admin" | "operator" | "viewer";
@@ -15,7 +15,7 @@ export interface CatalogAgent {
   availability: Availability; health: Health; appUrl?: string; capabilities: string[]; requiredIntegrations: string[];
   industries: string[]; version: string; sort: number;
 }
-export interface Entitlement { agentId: string; status: EntStatus; setupFee: number; monthlyFee: number; currency: Currency; activatedAt: string; config?: Record<string, unknown>; limits?: Record<string, number>; termsVisible?: boolean }
+export interface Entitlement { agentId: string; status: EntStatus; setupFee: number; monthlyFee: number; currency: Currency; activatedAt: string; config?: Record<string, unknown>; limits?: Record<string, number>; termsVisible?: boolean; cancelledAt?: string; includedCapabilities?: string[]; extraCapabilities?: { id: string; name: string; monthly_fee?: number }[]; overage?: Record<string, number>; priceNegotiated?: boolean }
 export interface Org {
   id: string; name: string; industry?: string; language: Lang; timezone: string; currency: Currency;
   status: "active" | "paused" | "suspended"; planName?: string; legalName?: string; createdAt: string; memberCount?: number; logo?: string;
@@ -108,6 +108,7 @@ export function cardState(s: Snapshot, orgId: string, a: CatalogAgent): CardStat
   if (ent) return "paused";
   if (s.requests.some((r) => r.orgId === orgId && r.agentId === a.id && r.status === "pending")) return "requested";
   if (a.availability === "available") return "locked";
+  if (a.availability === "retired") return "coming_soon";
   return a.availability;
 }
 

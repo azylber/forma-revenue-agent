@@ -13,7 +13,7 @@ const day = (n: number, now = new Date()) => new Date(now.getTime() - n * 86_400
 const month = (back: number, now = new Date()) => { const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)); return d.toISOString().slice(0, 7); };
 
 export function demoSeed(now = new Date()): Snapshot {
-  const catalog: CatalogAgent[] = CATALOG.map((a) => (a.id === "support" || a.id === "knowledge" ? { ...a, availability: "early_access", health: "operational" } : a));
+  const catalog: CatalogAgent[] = CATALOG.filter((a) => a.availability !== "retired");
   const orgs: Org[] = [
     { id: "demo-leve", name: "Leve à Mesa", industry: "food", language: "pt-BR", timezone: "America/Sao_Paulo", currency: "BRL", status: "active", planName: "Growth", createdAt: day(120, now) },
     { id: "demo-cafe", name: "Café Praiano", industry: "food", language: "pt-BR", timezone: "America/Sao_Paulo", currency: "BRL", status: "active", planName: "Starter", createdAt: day(60, now) },
@@ -65,9 +65,9 @@ export function demoSeed(now = new Date()): Snapshot {
     me: { id: "demo-staff", email: "ana@forma.example", name: "Ana (Forma)", staff: "admin", memberships: [] },
     catalog, orgs,
     entitlements: {
-      "demo-leve": [ent("revenue", 2490, 3500, 118), ent("site", 690, 1500, 20)],
-      "demo-cafe": [ent("revenue", 590, 1200, 58), ent("support", 200, 600, 40)],
-      "demo-viva": [ent("revenue", 1290, 2000, 29), ent("support", 790, 2000, 29), ent("knowledge", 410, 2000, 20)],
+      "demo-leve": [ent("revenue", 1290, 2500, 118), ent("sales", 890, 1500, 26)],
+      "demo-cafe": [ent("sales", 590, 1200, 40)],
+      "demo-viva": [ent("revenue", 1290, 2000, 29), ent("rights", 1490, 3000, 29), ent("contract-intelligence", 990, 2000, 20)],
     },
     notifications: [
       { id: "n1", orgId: "demo-leve", kind: "approval", title: "Reactivation campaign awaits approval", body: "248 customers · ready to send Monday 10:00", href: "#/campanhas", createdAt: day(0.2, now) },
@@ -263,31 +263,31 @@ export class DemoPortal implements PortalActions {
     if (active.has("revenue")) {
       const awaiting = s.updates.filter((u) => u.orgId === orgId && u.agentId === "revenue" && u.needsDecision).length;
       agents.revenue = { ever: true, last: ago(5), state: { customers: 2140, awaiting, whatsapp: true }, metrics: [
-        m("customers_reached", "activity", 412, 380), m("messages_sent", "activity", 436, 401), m("campaigns_started", "activity", 3, 2),
+        m("customers_replied", "outcome", 42, 37), m("customers_reached", "activity", 1240, 1150), m("messages_sent", "activity", 436, 401), m("campaigns_started", "activity", 3, 2),
         m("messages_delivered", "outcome", 421, 390), m("messages_read", "outcome", 318, 270), m("replies", "outcome", 57, 44),
-        m("reply_rate", "outcome", 13.5, 11.3, "percent"), m("tracked_clicks", "outcome", null, null, "count", { reason: "not_instrumented" }), m("click_rate", "outcome", null, null, "percent", { reason: "not_instrumented" })] };
+        m("reply_rate", "outcome", 8.4, 7.6, "percent"), m("tracked_clicks", "outcome", null, null, "count", { reason: "not_instrumented" }), m("click_rate", "outcome", null, null, "percent", { reason: "not_instrumented" })] };
       if (awaiting) attention.push({ agent: "revenue", id: "campaigns_awaiting", value: awaiting, href: "#/campanhas" });
       recent.push({ at: ago(5), agent: "revenue", kind: "campaign_aguardando_aprovacao", text: "Reativação de inativos" }, { at: ago(80), agent: "revenue", kind: "campaign_concluida", text: "Cardápio de verão" });
     }
-    if (active.has("site")) {
-      agents.site = { ever: true, last: ago(3), state: { menu_status: "ok", menu_items: 47, menu_at: ago(6), last_seen: ago(1) }, metrics: [
-        m("sessions_opened", "activity", 840, 760), m("conversations_started", "activity", 520, 470), m("sessions_with_products", "activity", 310, 268),
-        m("orders_built", "outcome", 180, 151), m("whatsapp_clicks", "outcome", 142, 118), m("cart_value", "outcome", Math.round(12780 * f), Math.round(10920 * f), "money", { unvalued: 0 }),
+    if (active.has("sales")) {
+      agents.sales = { ever: true, last: ago(3), state: { menu_status: "ok", menu_items: 47, menu_at: ago(6), last_seen: ago(1) }, metrics: [
+        m("sessions_opened", "activity", 512, 470), m("conversations_started", "activity", 315, 288), m("sessions_with_products", "activity", 188, 170),
+        m("orders_prepared", "outcome", 86, 72), m("orders_built", "outcome", 121, 104), m("cart_value", "outcome", Math.round(7840 * f), Math.round(6610 * f), "money", { unvalued: 0 }),
         m("conversation_to_whatsapp", "outcome", 27.3, 25.1, "percent")] };
-      recent.push({ at: ago(6), agent: "site", kind: "menu_refreshed", text: "47" }, { at: ago(3), agent: "site", kind: "whatsapp_order_click", text: "96" });
+      recent.push({ at: ago(6), agent: "sales", kind: "menu_refreshed", text: "47" }, { at: ago(3), agent: "sales", kind: "whatsapp_order_click", text: "96" });
     }
-    for (const id of ["support", "sales", "knowledge", "operations"]) if (active.has(id)) agents[id] = { ever: false, last: null, metrics: [m("not_operational", "activity", null, null, "count", { reason: "not_instrumented" })] };
-    if (active.has("rights")) agents.rights = { ever: true, last: ago(20), state: { awaiting: 12 }, metrics: [m("assets_monitored", "activity", 24, 24, "count", { state: true }), m("searches", "activity", 18, 9), m("matches_found", "activity", 96, 40), m("matches_reviewed", "activity", 84, 31), m("investigations", "outcome", 5, 2), m("notices_prepared", "outcome", 3, 1)] };
-    if (active.has("contract-intelligence")) agents["contract-intelligence"] = { ever: true, last: ago(30), metrics: [m("documents_analyzed", "activity", 14, 9), m("comparisons", "activity", 7, 4), m("changes_identified", "outcome", 63, 35), m("clauses_flagged", "outcome", 11, 6), m("obligations_extracted", "outcome", null, null, "count", { reason: "not_instrumented" })] };
+    for (const id of ["support", "knowledge", "operations"]) if (active.has(id)) agents[id] = { ever: false, last: null, metrics: [m("not_operational", "activity", null, null, "count", { reason: "not_instrumented" })] };
+    if (active.has("rights")) agents.rights = { ever: true, last: ago(20), state: { awaiting: 12 }, metrics: [m("findings_validated", "outcome", 5, 2), m("assets_monitored", "activity", 24, 24, "count", { state: true }), m("searches", "activity", 18, 9), m("matches_found", "activity", 96, 40), m("matches_reviewed", "activity", 84, 31), m("investigations", "outcome", 5, 2), m("notices_prepared", "outcome", 3, 1)] };
+    if (active.has("contract-intelligence")) agents["contract-intelligence"] = { ever: true, last: ago(30), metrics: [m("relevant_changes", "outcome", 11, 6), m("documents_analyzed", "activity", 14, 9), m("comparisons", "activity", 7, 4), m("changes_identified", "outcome", 63, 35), m("obligations_identified", "outcome", null, null, "count", { reason: "not_instrumented" }), m("deadlines_extracted", "outcome", null, null, "count", { reason: "not_instrumented" })] };
     return { from, to, agents, attention, recent: recent.sort((a, b) => b.at.localeCompare(a.at)), illustrative: true };
   }
   async siteDashboard(orgId: string, from: string, to: string): Promise<SiteDashboard | null> {
     const imp = await this.impact(orgId, from, to);
-    if (!imp.agents.site) return null;
+    if (!imp.agents.sales) return null;
     const ago = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
-    const v = (id: string) => imp.agents.site.metrics.find((x) => x.id === id)?.value ?? 0;
-    return { client: "demo", site: "https://www.exemplo.com.br", whatsapp: "5511999990000", last_seen: ago(1), last_event: ago(3), metrics: imp.agents.site.metrics,
-      funnel: { opened: v("sessions_opened"), interacted: v("conversations_started"), products: v("sessions_with_products"), built: v("orders_built"), whatsapp: v("whatsapp_clicks") },
+    const v = (id: string) => imp.agents.sales.metrics.find((x) => x.id === id)?.value ?? 0;
+    return { client: "demo", site: "https://www.exemplo.com.br", whatsapp: "5511999990000", last_seen: ago(1), last_event: ago(3), metrics: imp.agents.sales.metrics,
+      funnel: { opened: v("sessions_opened"), interacted: v("conversations_started"), products: v("sessions_with_products"), built: v("orders_built"), whatsapp: v("orders_prepared") },
       orders: [{ at: ago(3), value: 96, items: [{ id: "a", name: "Strogonoff de frango", qty: 2, price: 32 }, { id: "b", name: "Sopa detox", qty: 1, price: 32 }] },
         { at: ago(9), value: 291.6, items: [{ id: "c", name: "Pacote Leve Clássicos (10 pratos)", qty: 1, price: 291.6 }] }],
       menu: { status: "ok", fetched_at: ago(6), checked_at: ago(6), products: 47, problems: [], changes: [] }, illustrative: true };
@@ -297,7 +297,7 @@ export class DemoPortal implements PortalActions {
     const ok = (this.state.entitlements[orgId] ?? []).some((e) => e.agentId === agentId && e.status === "active");
     if (!ok || (this.viewer.kind === "customer" && this.viewer.orgId !== orgId)) throw new Error("agent not enabled for this workspace");
     // Demo: Revenue opens the Revenue demo; other agents open their public demos.
-    return agentId === "revenue" ? "#/" : agentId === "site" ? `#/workspace/site?demo=1&org=${orgId}` : this.state.catalog.find((c) => c.id === agentId)?.appUrl ?? `#/workspace/agents/${agentId}`;
+    return agentId === "revenue" ? "#/" : agentId === "sales" ? `#/workspace/sales?demo=1&org=${orgId}` : this.state.catalog.find((c) => c.id === agentId)?.appUrl ?? `#/workspace/agents/${agentId}`;
   }
   async markRead(orgId: string, ids?: string[]) {
     const s = this.state;
