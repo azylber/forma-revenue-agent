@@ -262,6 +262,11 @@ function agentStatus(ctx: PageCtx, a: CatalogAgent, ag?: AgentImpact): { label: 
     if (st.menu_status === "held") return { label: L(ctx, "Atenção: catálogo", "Attention: catalog"), tone: "warn" };
     return { label: L(ctx, "Em operação", "Operating"), tone: "ok" };
   }
+  if (a.id === "revenue") {
+    // Real state, not the contract: no customers yet = not set up; no official WhatsApp = analysis only, nothing is sent.
+    if (!Number(st.customers ?? 0)) return { label: L(ctx, "Aguardando configuração", "Awaiting setup"), tone: "muted" };
+    if (!st.whatsapp) return { label: L(ctx, "Só análise · WhatsApp não conectado", "Analysis only · WhatsApp not connected"), tone: "muted" };
+  }
   if (a.health === "degraded") return { label: L(ctx, "Instável", "Degraded"), tone: "warn" };
   return { label: L(ctx, "Em operação", "Operating"), tone: "ok" };
 }

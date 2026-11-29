@@ -278,6 +278,12 @@ function WorkspaceView({ api, list, ws, tab, email, onSignOut }: { api: Api; lis
   const [locked, setLocked] = useState(false);
   const [logo, setLogo] = useState<string | null>(null);
   useEffect(() => { api.rpc<string | null>("workspace_logo", { p_ws: ws.id }).then(setLogo).catch(() => setLogo(null)); }, [api, ws.id]);
+  const [whatsapp, setWhatsapp] = useState<boolean | null>(null);
+  useEffect(() => {
+    const to = new Date(); const from = new Date(to.getTime() - 30 * 86_400_000);
+    api.rpc<{ agents?: { revenue?: { state?: { whatsapp?: boolean } } } }>("workspace_impact", { p_ws: ws.id, p_from: from.toISOString(), p_to: to.toISOString() })
+      .then((r) => setWhatsapp(Boolean(r?.agents?.revenue?.state?.whatsapp))).catch(() => setWhatsapp(null));
+  }, [api, ws.id]);
   const reload = useCallback(() => {
     setErr("");
     // Entitlement check (UX). The database enforces the same rule on every Revenue table via agent_enabled().
@@ -298,7 +304,7 @@ function WorkspaceView({ api, list, ws, tab, email, onSignOut }: { api: Api; lis
         : section === "clientes" ? <CustomerList customers={customers} orders={orders} onImport={canWrite ? toImport : undefined} />
         : section === "importar" ? <ImportHub api={api} wsId={ws.id} customers={customers} orders={orders} onDone={reload} />
         : section === "equipe" ? <Team api={api} ws={ws} />
-        : <Overview ws={ws} customers={customers} orders={orders} onImport={canWrite ? toImport : undefined} />}
+        : <Overview ws={ws} customers={customers} orders={orders} whatsapp={whatsapp} onImport={canWrite ? toImport : undefined} />}
     </RealShell>
   );
 }
@@ -339,7 +345,62 @@ function ConsentCard({ customers }: { customers: Customer[] }) {
   );
 }
 
-function Overview({ ws, customers, orders, onImport }: { ws: Workspace; customers: Customer[]; orders: Order[]; onImport?: () => void }) {
+/** The three things that unlock revenue., each with what it gives — status from real data only. */
+function Setup({ customers, hasHistory, whatsapp, onImport, compact }: { customers: number; hasHistory: boolean; whatsapp: boolean | null; onImport?: () => void; compact?: boolean }) {
+  const steps: { title: string; gives: string; state: "done" | "todo" | "optional" | "unknown"; action?: ReactNode }[] = [
+    { title: "Importe seus clientes", gives: "Sua base organizada em um só lugar, sem duplicados.", state: customers ? "done" : "todo",
+      action: !customers && onImport ? <Button size="sm" variant="primary" icon="upload" onClick={onImport}>Importar planilha</Button> : undefined },
+    { title: "Traga o histórico de compras", gives: "Mostra quem está sumindo e quem mais compra. Vale a data da última compra na planilha ou o relatório de pedidos.", state: hasHistory ? "done" : "optional",
+      action: customers && !hasHistory && onImport ? <Button size="sm" icon="upload" onClick={onImport}>Importar pedidos</Button> : undefined },
+    { title: "Conecte o WhatsApp oficial", gives: "Libera as campanhas para trazer clientes de volta. Cada envio só sai com a sua aprovação.", state: whatsapp == null ? "unknown" : whatsapp ? "done" : "todo",
+      action: whatsapp === false ? <a href="mailto:contato@agentsbyforma.com?subject=Conectar%20WhatsApp%20oficial" className="text-[13px] font-medium text-brand hover:underline">Pedir à Forma para conectar</a> : undefined },
+  ];
+  if (compact && steps.every((x) => x.state === "done")) return null;
+  const badge = { done: ["Feito", "good"], todo: ["Pendente", "warn"], optional: ["Recomendado", "neutral"], unknown: ["—", "neutral"] } as const;
+  return (
+    <section className={cx(compact ? "mt-6" : "mt-8")} aria-labelledby="setup" data-testid="revenue-setup">
+      <h2 id="setup" className="mb-3 text-[15px] font-semibold">{compact ? "Para aproveitar tudo" : "Como o revenue. funciona"}</h2>
+      <ol className="grid gap-3 lg:grid-cols-3">
+        {steps.map((x, i) => (
+          <li key={x.title} className={cx("flex flex-col gap-2 rounded-2xl border bg-card px-4 py-4 sm:px-5", x.state === "done" ? "border-line" : "border-line")}>
+            <div className="flex items-center gap-2.5">
+              <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12.5px] font-semibold", x.state === "done" ? "bg-sage-soft text-brand" : "bg-soft text-ink/60")}>{x.state === "done" ? "✓" : i + 1}</span>
+              <span className="flex-1 text-[14.5px] font-semibold">{x.title}</span>
+              {x.state !== "unknown" && <Badge tone={badge[x.state][1]}>{badge[x.state][0]}</Badge>}
+            </div>
+            <p className="text-[13px] text-ink/60">{x.gives}</p>
+            {x.action && <div className="mt-auto pt-1">{x.action}</div>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** Named lists for "who is slipping away" and "who buys the most". Shown only when the data exists. */
+function PeopleList({ title, hint, rows, empty, onImport, testid }: { title: string; hint: string; rows: { id: string; name: string; main: string; sub: string }[]; empty: string; onImport?: () => void; testid: string }) {
+  return (
+    <section className="rounded-2xl border border-line bg-card px-4 py-4 sm:px-5" data-testid={testid}>
+      <h3 className="text-[14px] font-semibold">{title}</h3>
+      <p className="mt-0.5 text-[12px] text-ink/55">{hint}</p>
+      {rows.length ? (
+        <>
+          <ul className="mt-3 divide-y divide-line">{rows.map((r) => (
+            <li key={r.id} className="flex items-center gap-3 py-2.5 text-[13.5px]">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-soft text-[11.5px] font-semibold text-ink/65">{initials(r.name)}</span>
+              <span className="min-w-0 flex-1 truncate font-medium">{r.name}</span>
+              <span className="text-right"><span className="tnum block font-medium">{r.main}</span><span className="tnum block text-[12px] text-ink/50">{r.sub}</span></span>
+            </li>))}</ul>
+          <a href={location.hash.replace(/\/(importar|equipe)?$/, "").replace(/(#\/conta\/[^/?]+).*/, "$1/clientes")} className="mt-2 inline-flex text-[13px] font-medium text-brand hover:underline">Ver todos os clientes</a>
+        </>
+      ) : (
+        <div className="mt-3 rounded-xl bg-soft px-3.5 py-3 text-[13px] text-ink/65">{empty}{onImport && <> <button onClick={onImport} className="font-medium text-brand hover:underline">Importar agora</button></>}</div>
+      )}
+    </section>
+  );
+}
+
+function Overview({ ws, customers, orders, whatsapp, onImport }: { ws: Workspace; customers: Customer[]; orders: Order[]; whatsapp: boolean | null; onImport?: () => void }) {
   const stats = useMemo(() => computeStats(customers, orders, [], new Date()), [customers, orders]);
   const health = useMemo(() => baseHealth(stats.values()), [stats]);
   const months = useMemo(() => monthlyRevenueSplit(orders, new Date(), 6), [orders]);
@@ -349,18 +410,29 @@ function Overview({ ws, customers, orders, onImport }: { ws: Workspace; customer
   const spend = values.reduce((n, s) => n + s.lifetimeSpend, 0);
   const atRisk = values.filter((s) => s.lifecycle === "em_risco" || s.lifecycle === "inativo").length;
   const buyers = values.filter((s) => s.totalPurchases > 0).length;
+  const byId = new Map(customers.map((c) => [c.id, c]));
+  const hasDates = values.some((s) => s.lastPurchase);
+  const hasSpend = values.some((s) => s.lifetimeSpend > 0);
+  const entries = [...stats.entries()].filter(([id]) => byId.has(id));
+  const slipping = hasDates ? entries.filter(([, s]) => s.lifecycle === "em_risco" || s.lifecycle === "inativo")
+    .sort(([, a], [, b]) => b.lifetimeSpend - a.lifetimeSpend || (b.daysSinceLastPurchase ?? 0) - (a.daysSinceLastPurchase ?? 0)).slice(0, 5)
+    .map(([id, s]) => ({ id, name: byId.get(id)!.name, main: `${fmtInt(s.daysSinceLastPurchase ?? 0)} dias`, sub: s.lifetimeSpend > 0 ? `${fmtBRL(s.lifetimeSpend, 0)} gastos` : "sem compra" })) : [];
+  const top = hasSpend ? entries.filter(([, s]) => s.lifetimeSpend > 0).sort(([, a], [, b]) => b.lifetimeSpend - a.lifetimeSpend).slice(0, 5)
+    .map(([id, s]) => ({ id, name: byId.get(id)!.name, main: fmtBRL(s.lifetimeSpend, 0), sub: `${fmtInt(s.totalPurchases)} ${s.totalPurchases === 1 ? "compra" : "compras"}` })) : [];
   return (
     <div>
       <Hero eyebrow={<><span className="h-2 w-2 rounded-full bg-[#5f9a6a]" /> {ws.name} · modo análise</>}
         title={customers.length ? <>{greeting(new Date())}.<br />Sua base em um olhar.</> : <>{greeting(new Date())}.<br />Vamos trazer seus clientes?</>}>
         <p className="mt-2 text-[15px] text-ink/60">
           {customers.length ? <>{fmtInt(customers.length)} clientes na base, {fmtInt(atRisk)} esfriando ou inativos. O envio de mensagens está desligado até o WhatsApp oficial estar conectado.</>
-            : <>Importe a planilha de clientes exportada do sistema de vendas. Em poucos segundos você vê quem está sumindo e quem mais compra.</>}
+            : <>Importe a planilha de clientes do seu sistema de vendas. Se ela trouxer a data da última compra e o valor gasto, você já vê quem está sumindo e quem mais compra.</>}
         </p>
         {onImport && !customers.length && <Button className="mt-6" variant="primary" icon="upload" onClick={onImport}>Importar planilha</Button>}
       </Hero>
+      {!customers.length && <Setup customers={0} hasHistory={false} whatsapp={whatsapp} onImport={onImport} />}
       {customers.length > 0 && (
         <>
+          <Setup customers={customers.length} hasHistory={hasDates} whatsapp={whatsapp} onImport={onImport} compact />
           <h2 className="mb-3 mt-10 text-[15px] font-semibold">Sua base em números</h2>
           <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="real-stats">
             <StatCard icon="users" label="Clientes na base" value={fmtInt(customers.length)} hint={`${fmtInt(buyers)} com compra registrada`} />
@@ -369,6 +441,10 @@ function Overview({ ws, customers, orders, onImport }: { ws: Workspace; customer
             <StatCard icon="coins" label="Gasto registrado" value={fmtBRL(spend, 0)} hint="conforme a planilha" />
           </dl>
           <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <PeopleList testid="slipping" title="Quem está sumindo" hint="De 31 a 120 dias sem comprar, começando por quem mais gastou." rows={slipping}
+              empty={hasDates ? "Ninguém entre 31 e 120 dias sem comprar agora." : "Para ver quem está sumindo, precisamos da data da última compra: importe o relatório de pedidos ou uma planilha com essa coluna."} onImport={hasDates ? undefined : onImport} />
+            <PeopleList testid="top-buyers" title="Quem mais compra" hint="Pelo valor gasto registrado." rows={top}
+              empty="Para ver quem mais compra, precisamos do valor gasto: importe o relatório de pedidos ou uma planilha com essa coluna." onImport={onImport} />
             <HealthChart rows={health} />
             {hasMonths ? <MonthlyChart months={months} /> : <ConsentCard customers={customers} />}
             {hasMonths && <ConsentCard customers={customers} />}
