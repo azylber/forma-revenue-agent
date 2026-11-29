@@ -29,6 +29,8 @@ a{color:inherit;text-decoration:none}a:hover{opacity:.85}
 .wire{stroke-dasharray:3 6;animation:dash 1s linear infinite}.pop{animation:pop .35s ease-out both}
 .packet{position:absolute;left:0;top:0;offset-path:path('M0 130 C 140 130 200 4 330 4');animation:travel 2.6s cubic-bezier(.5,0,.3,1) infinite}
 .sway{transform-origin:top center;animation:sway 4.5s ease-in-out infinite}.spin{animation:orbit 40s linear infinite}.unspin{animation:orbit 40s linear infinite reverse}
+.spin2{animation:orbit 70s linear infinite reverse}.unspin2{animation:orbit 70s linear infinite}
+@media (max-width:640px){.orbwrap{transform:scale(.6);transform-origin:center;height:380px!important;margin:-20px 0}}
 @keyframes scan{0%,100%{opacity:.55}50%{opacity:1}}.scan{animation:scan 2.4s ease-in-out infinite}
 .heroimg{background:#2a2520 url(/_blob/a2d7850fd50356c9b1b19f99d013f293) 30% 50%/cover no-repeat}
 @media (max-width:1180px){.wirebox{display:none}}
@@ -192,9 +194,15 @@ a{color:inherit;text-decoration:none}a:hover{opacity:.85}
       <ul style="list-style:none;margin:24px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;max-width:460px">
         <sc-for list="{{intList}}" as="i" hint-placeholder-count="5"><li data-cursor="{{i.name}}" style="display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.12);color:#fff"><span class="mono" style="flex:none;width:86px;font-size:10.5px;letter-spacing:.1em;opacity:.8">{{i.cat}}</span><span style="flex:1"><b style="display:block;font-weight:600">{{i.name}}</b><span style="font-size:13px;opacity:.85">{{i.desc}}</span></span></li></sc-for>
       </ul>
+      <div style="margin-top:18px;max-width:460px"><div class="mono" style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.75)">{{roadmapLbl}}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"><sc-for list="{{brands}}" as="b" hint-placeholder-count="12"><span style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px 5px 5px;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font-size:12.5px"><span class="mono" style="{{b.chip}}">{{b.code}}</span>{{b.name}}</span></sc-for></div>
+        <a href="Integracoes.dc.html" style="display:inline-flex;margin-top:18px;color:#fff;font-weight:500;border-bottom:1px solid rgba(255,255,255,.5)">{{seeAllInt}} →</a></div>
     </div>
-    <div aria-hidden="true" style="flex:1 1 460px;position:relative;height:460px;display:grid;place-items:center">
-      <div class="spin" style="position:absolute;width:420px;height:420px;border-radius:50%;border:1px dashed rgba(255,255,255,.35)">
+    <div aria-hidden="true" class="orbwrap" style="flex:1 1 560px;position:relative;height:600px;display:grid;place-items:center">
+      <div class="spin2" style="position:absolute;width:580px;height:580px;border-radius:50%;border:1px dashed rgba(255,255,255,.2)">
+        <sc-for list="{{brands}}" as="b" hint-placeholder-count="12"><span class="unspin2" style="{{b.style}}">{{b.code}}</span></sc-for>
+      </div>
+      <div class="spin" style="position:absolute;width:380px;height:380px;border-radius:50%;border:1px dashed rgba(255,255,255,.35)">
         <sc-for list="{{tools}}" as="t" hint-placeholder-count="5"><span class="unspin" style="{{t.style}}">{{t.label}}</span></sc-for>
       </div>
       <div style="width:120px;height:120px;border-radius:30px;background:#F1EEE7;color:#0E1014;display:grid;place-items:center;font-size:24px;font-weight:600;box-shadow:0 20px 60px rgba(0,0,0,.25)">forma.</div>
@@ -428,8 +436,13 @@ class Component extends DCLogic {
           img: ['/_blob/a3a2f77aa2cffacba084f36208e07f33', '/_blob/69fc3f678d9f8db62d0d73267ea6183a', '/_blob/73fb15cdd416faad93be8c640fcfa1e9', '/_blob/19075be5eca19806eae055c431cf64aa', '/_blob/5dc0cbfec7aba9c414095c0f93d15c35'][i], hasImg: true, noImg: false,
           alt: tr('Retrato de ' + persona + ', agente ' + name + '.', 'Portrait of ' + persona + ', the ' + name + '. agent', 'Retrato de ' + persona + ', agente ' + name + '.'),
           swayStyle: 'animation-delay:-' + (i * 0.9) + 's' })),
+      roadmapLbl: tr('Sob pedido — construímos conforme a demanda', 'On request — built as customers ask', 'A pedido — las construimos según la demanda'),
+      seeAllInt: tr('Ver todas as integrações', 'See all integrations', 'Ver todas las integraciones'),
+      brands: [['SL', 'Slack', '#4A154B'], ['GM', 'Gmail', '#EA4335'], ['HU', 'HubSpot', '#FF7A59'], ['SA', 'Salesforce', '#00A1E0'], ['ZE', 'Zendesk', '#03363D'], ['IN', 'Intercom', '#1F8DED'], ['ST', 'Stripe', '#635BFF'], ['QU', 'QuickBooks', '#2CA01C'], ['NO', 'Notion', '#111111'], ['GD', 'Google Drive', '#1FA463'], ['LN', 'Linear', '#5E6AD2'], ['CA', 'Google Calendar', '#4285F4']].map(([code, name, bg], i, arr) => { const a = (i / arr.length) * 2 * Math.PI + 0.26; return { code, name,
+        chip: 'display:grid;place-items:center;width:22px;height:22px;border-radius:7px;font-size:9.5px;color:#fff;background:' + bg,
+        style: 'position:absolute;left:' + (290 + 290 * Math.cos(a)) + 'px;top:' + (290 + 290 * Math.sin(a)) + 'px;margin:-24px 0 0 -24px;width:48px;height:48px;display:grid;place-items:center;border-radius:14px;color:#fff;font-family:Sometype Mono,monospace;font-size:13px;font-weight:500;box-shadow:0 10px 26px rgba(0,0,0,.22);background:' + bg }; }),
       tools: tools.map((label, i) => { const a = (i / tools.length) * 2 * Math.PI - Math.PI / 2; return { label,
-        style: 'position:absolute;left:' + (210 + 210 * Math.cos(a)) + 'px;top:' + (210 + 210 * Math.sin(a)) + 'px;margin:-20px 0 0 -70px;width:140px;min-height:40px;display:grid;place-items:center;border-radius:12px;background:#fff;color:#0E1014;font-size:13px;font-weight:500;box-shadow:0 10px 30px rgba(0,0,0,.18)' }; }),
+        style: 'position:absolute;left:' + (190 + 190 * Math.cos(a)) + 'px;top:' + (190 + 190 * Math.sin(a)) + 'px;margin:-20px 0 0 -70px;width:140px;min-height:40px;display:grid;place-items:center;border-radius:12px;background:#fff;color:#0E1014;font-size:13px;font-weight:500;box-shadow:0 10px 30px rgba(0,0,0,.18)' }; }),
       pending: String(asks.filter((q) => q.open).length),
       asks, rules: [rule('a', tr('Pedir aprovação antes de enviar campanhas', 'Ask before sending campaigns', 'Pedir aprobación antes de enviar campañas'), true), rule('b', tr('Pedir aprovação antes de notificar terceiros', 'Ask before notifying third parties', 'Pedir aprobación antes de notificar a terceros'), true), rule('c', tr('Avisar no WhatsApp quando houver pedido', 'Ping me on WhatsApp for new orders', 'Avisarme por WhatsApp cuando haya pedido'))],
       report: [[tr('Clientes que responderam', 'Customers who replied', 'Clientes que respondieron'), '42'], [tr('Pedidos preparados para o WhatsApp', 'Orders prepared for WhatsApp', 'Pedidos preparados para WhatsApp'), '86'], [tr('Correspondências validadas', 'Matches validated', 'Coincidencias validadas'), '5'], [tr('Mudanças relevantes em contratos', 'Relevant contract changes', 'Cambios relevantes en contratos'), '3'], [tr('Horas economizadas', 'Hours saved', 'Horas ahorradas'), tr('não disponível', 'not available', 'no disponible')]].map(([k, v]) => ({ k, v })),
