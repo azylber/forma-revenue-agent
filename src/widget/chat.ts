@@ -125,7 +125,7 @@ function mount() {
   const panel = el("div", "panel"); panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", "Assistente da Leve à Mesa");
   const head = el("div", "head");
   head.append(el("div", "avatar", "L"));
-  const title = el("div"); title.append(el("b", undefined, "Assistente Leve à Mesa"), el("small", undefined, "Monte seu pedido e envie no WhatsApp"));
+  const title = el("div"); title.append(el("b", undefined, "Assistente Leve à Mesa"), el("small", undefined, "Tire suas dúvidas e monte seu pedido"));
   const close = el("button", "x", "×"); close.type = "button"; close.setAttribute("aria-label", "Fechar");
   head.append(title, close);
 

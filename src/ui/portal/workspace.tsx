@@ -7,6 +7,7 @@ import { date, dateTime, greetingKey, money, monthLabel, num, translator, type T
 import { activeAgents, cardState, rankCatalog, rankUpdates, roleIn, type AgentMetric, type CatalogAgent, type CardState, type ImpactReport, type Integration, type Lang, type Org, type Snapshot } from "../../portal/types";
 import { Icon, type IconName } from "../icons";
 import { cx } from "../ui";
+import { WorkspaceSiteAssistant } from "./site-funnel";
 import { AgentArt, AgentWord, Wave } from "./art";
 import { DemoBar, usePortal } from "./context";
 import { PendingAccess } from "../auth/auth";
@@ -255,6 +256,7 @@ function Home({ ctx }: { ctx: PageCtx }) {
           {others.map((a) => <CompactAgent key={a.id} ctx={ctx} agent={a} />)}
         </section>
       )}
+      {!ctx.query.has("demo") && <WorkspaceSiteAssistant ws={org.id} lang={ctx.lang === "en" ? "en" : "pt"} />}
       {updates.length > 1 && (
         <section className="mt-5 rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-5" aria-label="More updates">
           <ul className="divide-y divide-[#ecebe3]">

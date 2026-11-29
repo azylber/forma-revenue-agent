@@ -30,3 +30,28 @@ begin
 end $$;
 revoke execute on function widget_stats(text, int) from anon, public;
 grant execute on function widget_stats(text, int) to authenticated;
+
+-- Which customer workspace owns each site assistant (set by Forma staff). Members of that workspace see its funnel.
+create table if not exists widget_clients (
+  client text primary key check (client ~ '^[a-z0-9-]{2,40}$'),
+  workspace_id uuid not null references workspaces(id) on delete cascade,
+  site text
+);
+alter table widget_clients enable row level security;
+revoke all on widget_clients from anon, authenticated;
+
+-- Funnel for a workspace's site assistant. null when the workspace has none.
+create or replace function workspace_site_assistant(p_ws uuid, p_days int default 30) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare c widget_clients;
+begin
+  if not (is_member(p_ws) or is_agency_staff()) then raise exception 'not allowed'; end if;
+  select * into c from widget_clients where workspace_id = p_ws limit 1;
+  if c.client is null then return null; end if;
+  return jsonb_build_object('client', c.client, 'site', c.site, 'rows', coalesce((
+    select jsonb_agg(jsonb_build_object('day', d.day, 'event', d.event, 'n', d.n, 'value', d.value) order by d.day)
+    from widget_events_daily d
+    where d.client = c.client and d.day > (now() at time zone 'America/Sao_Paulo')::date - greatest(1, least(p_days, 400))), '[]'::jsonb));
+end $$;
+revoke execute on function workspace_site_assistant(uuid, int) from anon, public;
+grant execute on function workspace_site_assistant(uuid, int) to authenticated;

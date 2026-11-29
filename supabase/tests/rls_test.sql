@@ -380,4 +380,12 @@ select t_err($$select * from widget_catalogs$$, 'menu table is closed to users')
 select t_as('99999999-0000-0000-0000-000000000001');
 select t_ok((select sum(n) from widget_stats('leveamesa', 30)) = 3, 'Forma staff reads the funnel');
 reset role;
+insert into widget_clients values ('leveamesa', 'aaaaaaaa-0000-0000-0000-000000000001', 'https://www.leveamesa.com.br');
+set role authenticated;
+select t_as('11111111-0000-0000-0000-00000000000c');
+select t_ok((select jsonb_array_length(workspace_site_assistant('aaaaaaaa-0000-0000-0000-000000000001', 30) -> 'rows')) = 2, 'members of the owning workspace see its site funnel');
+select t_as('22222222-0000-0000-0000-00000000000a');
+select t_err($$select workspace_site_assistant('aaaaaaaa-0000-0000-0000-000000000001', 30)$$, 'another customer cannot see the funnel');
+select t_ok(workspace_site_assistant('bbbbbbbb-0000-0000-0000-000000000002', 30) is null, 'a workspace without a site assistant gets nothing');
+reset role;
 select 'ALL RLS TESTS PASSED' as result;

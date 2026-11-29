@@ -10,6 +10,7 @@ import { cx } from "../ui";
 import { AgentWord, Wave } from "./art";
 import { DemoBar, usePortal } from "./context";
 import { LogoField } from "./logo";
+import { FunnelView, type FunnelRow } from "./site-funnel";
 import { Api, loadSession, saveSession, signOut } from "../../real/supabase";
 
 const FOREST = "#1f2c1b";
@@ -243,41 +244,17 @@ function AgentTable({ ctx }: { ctx: AdminCtx }) {
   );
 }
 
-// Leve à Mesa site assistant: anonymous funnel counters (once per page visit). Orders "opened in WhatsApp" are
-// clicks on the send button — the customer may still not send the message, so they are not confirmed sales.
-const FUNNEL: [string, string][] = [["chat_open", "Opened the chat"], ["first_message", "Sent a message"], ["item_added", "Added a dish"], ["cart_viewed", "Viewed the order"], ["order_whatsapp", "Opened the order in WhatsApp"]];
 function SiteAssistantFunnel({ days }: { days: number }) {
-  const [rows, setRows] = useState<{ day: string; event: string; n: number; value: number }[] | null>(null);
+  const [rows, setRows] = useState<FunnelRow[] | null>(null);
   const [err, setErr] = useState("");
   useEffect(() => {
     const sess = loadSession();
     if (!sess) { setErr("Sign in to see live data (not available in the demo)."); return; }
-    new Api(sess, saveSession).rpc<{ day: string; event: string; n: number; value: number }[]>("widget_stats", { p_client: "leveamesa", p_days: days })
-      .then(setRows).catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+    new Api(sess, saveSession).rpc<FunnelRow[]>("widget_stats", { p_client: "leveamesa", p_days: days }).then(setRows).catch((e) => setErr(e instanceof Error ? e.message : String(e)));
   }, [days]);
-  if (err) return <p className="p-6 text-[14px] text-ink/60">{err}</p>;
-  if (!rows) return <p className="p-6 text-[14px] text-ink/55">Loading…</p>;
-  const sum = (e: string) => rows.filter((r) => r.event === e).reduce((t, r) => t + Number(r.n), 0);
-  const value = rows.filter((r) => r.event === "order_whatsapp").reduce((t, r) => t + Number(r.value), 0);
-  const opens = sum("chat_open");
-  const pct = (n: number) => (opens ? `${Math.round((n / opens) * 100)}% of chats` : "—");
   return (
-    <div className="p-5" data-testid="site-funnel">
-      <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-[15px] font-semibold">Leve à Mesa · site assistant</h2><span className="text-[12.5px] text-ink/50">Last {days === 365 ? "12 months" : `${days} days`} · counted once per page visit · no personal data</span></div>
-      {!rows.length ? <p className="mt-4 text-[14px] text-ink/60">No activity recorded yet. Counting starts when the assistant is live on leveamesa.com.br.</p> : <>
-        <ol className="mt-4 grid gap-2">
-          {FUNNEL.map(([k, l]) => { const n = sum(k); return (
-            <li key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl bg-[#f3f2ec] px-4 py-3">
-              <span className="min-w-0"><b className="block text-[14px] font-medium">{l}</b><span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-white"><span className="block h-full rounded-full bg-[#5d7a45]" style={{ width: opens ? `${Math.min(100, (n / opens) * 100)}%` : "0%" }} /></span></span>
-              <span className="tnum text-right"><b className="block text-[18px]">{n}</b><span className="text-[12px] text-ink/50">{k === "chat_open" ? "visits" : pct(n)}</span></span>
-            </li>); })}
-        </ol>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3 text-[14px]">
-          <div className="rounded-2xl border border-[#e4e1d6] p-4"><span className="text-ink/55">Value of orders opened in WhatsApp</span><b className="tnum mt-1 block text-[18px]">{money(value, "BRL", L, 2)}</b><span className="text-[12px] text-ink/45">Cart subtotals at the click — not confirmed sales</span></div>
-          <div className="rounded-2xl border border-[#e4e1d6] p-4"><span className="text-ink/55">Questions sent to the team</span><b className="tnum mt-1 block text-[18px]">{sum("question_whatsapp")}</b></div>
-          <div className="rounded-2xl border border-[#e4e1d6] p-4"><span className="text-ink/55">Used “Monte meu cardápio”</span><b className="tnum mt-1 block text-[18px]">{sum("planner_used")}</b></div>
-        </div>
-      </>}
+    <div className="p-5"><h2 className="text-[15px] font-semibold">Leve à Mesa · site assistant</h2>
+      {err ? <p className="mt-3 text-[14px] text-ink/60">{err}</p> : !rows ? <p className="mt-3 text-[14px] text-ink/55">Loading…</p> : <div className="mt-2"><FunnelView rows={rows} days={days} lang="en" /></div>}
     </div>
   );
 }
