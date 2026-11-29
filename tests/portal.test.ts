@@ -15,7 +15,7 @@ beforeEach(() => mem.clear());
 
 test("demo customers have the agreed agents", () => {
   const s = demoSeed();
-  assert.deepEqual(activeAgents(s, "demo-leve").map((e) => e.agentId), ["revenue"]);
+  assert.deepEqual(activeAgents(s, "demo-leve").map((e) => e.agentId), ["revenue", "site"]);
   assert.deepEqual(activeAgents(s, "demo-cafe").map((e) => e.agentId).sort(), ["revenue", "support"]);
   assert.ok(activeAgents(s, "demo-viva").length >= 3);
 });

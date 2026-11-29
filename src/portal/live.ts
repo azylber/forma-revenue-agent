@@ -2,7 +2,7 @@
 // (RLS + checks inside each function); this file only shapes data for the UI.
 // Staff (agency_staff) get Forma Control data; customers get only their own workspaces.
 import { CATALOG } from "./catalog";
-import type { ActivationRequest, AgentMetric, Overview, AgentUpdate, AuditEntry, BillingRecord, CatalogAgent, Currency, EntStatus, ImpactReport, Integration, Invite, NewWorkspace, Notification, Org, PortalActions, Role, Snapshot, StaffRole, UsageEvent } from "./types";
+import type { ActivationRequest, AgentMetric, Impact, Overview, SiteDashboard, AgentUpdate, AuditEntry, BillingRecord, CatalogAgent, Currency, EntStatus, ImpactReport, Integration, Invite, NewWorkspace, Notification, Org, PortalActions, Role, Snapshot, StaffRole, UsageEvent } from "./types";
 import { Api, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "../real/supabase";
 
 type Row = Record<string, unknown>;
@@ -151,6 +151,8 @@ export class LivePortal implements PortalActions {
   async requestActivation(orgId: string, agentId: string, message?: string) { await this.api.rpc("request_activation", { p_ws: orgId, p_agent: agentId, p_message: message ?? null }); await this.load(); }
   async openAgent(orgId: string, agentId: string) { return this.api.rpc<string>("open_agent", { p_ws: orgId, p_agent: agentId }); }
   async overview(orgId: string, days: number) { return this.api.rpc<Overview>("workspace_overview", { p_ws: orgId, p_days: days }); }
+  async impact(orgId: string, from: string, to: string) { return this.api.rpc<Impact>("workspace_impact", { p_ws: orgId, p_from: from, p_to: to }); }
+  async siteDashboard(orgId: string, from: string, to: string) { return this.api.rpc<SiteDashboard | null>("site_dashboard", { p_ws: orgId, p_from: from, p_to: to }); }
   async logCommercial(orgId: string, agentId: string | null, event: "agent_viewed" | "demo_opened" | "bundle_viewed") { await this.api.rpc("log_commercial_event", { p_ws: orgId, p_agent: agentId, p_event: event }).catch(() => undefined); }
   async markRead(orgId: string, ids?: string[]) { await this.api.rpc("mark_notifications_read", { p_ws: orgId, p_ids: ids ?? null }); await this.load(); }
   async addBilling(orgId: string, r: Omit<BillingRecord, "id" | "orgId" | "createdAt">) {

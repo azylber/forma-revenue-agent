@@ -3,16 +3,17 @@
 // backed by data, and the database rejects opening an agent that is not active (open_agent).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AGENT_DEMO, INTEGRATIONS } from "../../portal/catalog";
-import { agentCopy, date, integrationCopy, dateTime, money, monthLabel, num, translator, type T } from "../../portal/i18n";
-import { activeAgents, cardState, rankUpdates, roleIn, type AgentMetric, type CatalogAgent, type CardState, type ImpactReport, type Integration, type Lang, type Org } from "../../portal/types";
+import { agentCopy, integrationCopy, dateTime, money, num, translator, type T } from "../../portal/i18n";
+import { activeAgents, cardState, rankUpdates, roleIn, type AgentMetric, type CatalogAgent, type CardState, type Integration, type Lang, type Org } from "../../portal/types";
 import { Icon, type IconName } from "../icons";
 import { cx } from "../ui";
-import { SiteAgentPage } from "./site-funnel";
-import { AgentArt, AgentWord, Wave } from "./art";
+import { AgentArt, AgentWord } from "./art";
 import { DemoBar, usePortal } from "./context";
 import { PendingAccess } from "../auth/auth";
 import { LogoField } from "./logo";
-import { Discover, Explore, Home as NewHome, More, MyAgents, Shell, Subscription, type PageCtx } from "./workspace-pages";
+import { AgentsHub, Discover, Home as NewHome, More, Shell, Subscription, Word, word, type PageCtx } from "./workspace-pages";
+import { Results } from "./impact-ui";
+import { SitePage } from "./site-page";
 
 const FOREST = "#1f2c1b";
 const LANG_KEY = "forma-portal-lang";
@@ -55,16 +56,16 @@ export function Workspace({ sub, query }: { sub: string[]; query: URLSearchParam
       <Shell ctx={ctx} section={section === "agents" && id && !snap.catalog.some((a) => a.id === id && cardState(snap, org.id, a) === "active") ? "explore" : section} top={top}>
         <div className="anim-rise" key={`${section}-${id}-${org.id}`}>
           {section === "agents" && id ? (snap.catalog.some((a) => a.id === id && cardState(snap, org.id, a) === "active") ? <AgentPage ctx={ctx} id={id} /> : <Discover ctx={ctx} id={id} />)
-            : section === "agents" ? <MyAgents ctx={ctx} />
-            : section === "explore" ? <Explore ctx={ctx} />
+            : section === "agents" ? <AgentsHub ctx={ctx} tab="mine" />
+            : section === "explore" ? <AgentsHub ctx={ctx} tab="explore" />
             : section === "subscription" ? <Subscription ctx={ctx} />
             : section === "more" ? <More ctx={ctx} />
             : section === "open" && id ? <OpenAgent ctx={ctx} id={id} />
-            : section === "reports" ? <Reports ctx={ctx} />
+            : section === "reports" ? <Results ctx={ctx} word={word} />
             : section === "integrations" ? <Integrations ctx={ctx} />
             : section === "notifications" ? <NotificationsPage ctx={ctx} />
             : section === "settings" ? <SettingsPage ctx={ctx} setLang={setLang} />
-            : section === "site" ? <SiteAgentPage ws={org.id} lang={lang === "en" ? "en" : "pt"} active={activeAgents(snap, org.id).some((e) => e.agentId === "site")} back={link("")} />
+            : section === "site" ? (activeAgents(snap, org.id).some((e) => e.agentId === "site") ? <SitePage ctx={ctx} word={<Word a={snap.catalog.find((a) => a.id === "site")!} className="text-[46px] leading-none" />} /> : <Discover ctx={ctx} id="site" />)
             : <NewHome ctx={ctx} />}
         </div>
       </Shell>
@@ -260,86 +261,6 @@ function OpenAgent({ ctx, id }: { ctx: PageCtx; id: string }) {
       <p className="mt-3 text-[15px] text-ink/60">{t("denied.body")}</p>
       <div className="mt-6 flex justify-center gap-2"><a href={link(`agents/${id}`)} className="rounded-full bg-[#24331f] px-5 py-2.5 text-[14px] text-white">{t("cta.learn")}</a><a href={link("")} className="rounded-full border border-[#d9d6cb] px-5 py-2.5 text-[14px]">{t("nav.home")}</a></div>
     </div>
-  );
-}
-
-// ───────────── reports ─────────────
-function fmtMetric(m: ImpactReport["metrics"][number], ctx: PageCtx) {
-  return m.kind === "money" ? money(m.value, ctx.org.currency, ctx.lang) : m.kind === "hours" ? `${num(m.value, ctx.lang)} h` : m.kind === "percent" ? `${num(m.value, ctx.lang)}%` : num(m.value, ctx.lang);
-}
-
-function reportHtml(r: ImpactReport, ctx: PageCtx, agentName: string) {
-  const esc = (x: string) => x.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
-  const rows = r.metrics.map((m) => `<tr><td>${esc(m.label)}</td><td style="text-align:right"><b>${esc(fmtMetric(m, ctx))}</b></td><td style="color:#777">${m.measured ? "measured" : "estimated"}${m.note ? ` — ${esc(m.note)}` : ""}</td></tr>`).join("");
-  return `<!doctype html><meta charset="utf-8"><title>${esc(ctx.org.name)} — ${esc(agentName)} — ${esc(monthLabel(r.period, ctx.lang))}</title>
-<style>body{font:15px/1.5 Georgia,serif;color:#1b1d1a;max-width:760px;margin:40px auto;padding:0 24px}h1{font-size:34px;margin:0}table{width:100%;border-collapse:collapse;margin:20px 0}td{padding:10px 6px;border-bottom:1px solid #e4e1d6;font-family:system-ui,sans-serif;font-size:14px}.sub{color:#555}.foot{margin-top:30px;color:#777;font:12px system-ui}</style>
-<p class="sub">forma. · Monthly impact report${ctx.snap.mode === "demo" ? " · DEMO — fictional data" : ""}</p><h1>${esc(ctx.org.name)}</h1><p class="sub">${esc(agentName)} · ${esc(monthLabel(r.period, ctx.lang))}</p>
-<p>${esc(r.summary)}</p><table>${rows}</table><h2>Recommendations</h2><ul>${r.recommendations.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-<p class="foot">Measured values come from your connected data. Estimates are labeled. Orders placed after a message are associated with the campaign, not proven to be caused by it.</p>`;
-}
-
-function Reports({ ctx }: { ctx: PageCtx }) {
-  const { snap, org, t, lang } = ctx;
-  const reports = snap.reports.filter((r) => r.orgId === org.id);
-  const periods = [...new Set(reports.map((r) => r.period))].sort().reverse();
-  const [period, setPeriod] = useState(periods[0]);
-  const shown = reports.filter((r) => r.period === period);
-  const download = (r: ImpactReport) => {
-    const name = snap.catalog.find((a) => a.id === r.agentId)?.name ?? "Forma";
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([reportHtml(r, ctx, name)], { type: "text/html" }));
-    a.download = `forma-${org.name.toLowerCase().replace(/[^a-z0-9]+/gi, "-")}-${r.period}-${r.agentId ?? "report"}.html`;
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  };
-  return (
-    <>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><h1 className="serif text-[36px] leading-tight sm:text-[44px]">{t("reports.title")}</h1><p className="mt-1 text-[15px] text-ink/60">{t("reports.sub")}</p></div>
-        {periods.length > 0 && <select value={period} onChange={(e) => setPeriod(e.target.value)} className="h-11 rounded-full border border-[#dedbd0] bg-white px-4 text-[14px]" aria-label="Month">{periods.map((p) => <option key={p} value={p}>{monthLabel(p, lang)}</option>)}</select>}
-      </div>
-      {!shown.length ? <Empty title={t("reports.empty")} /> : shown.map((r) => {
-        const agent = snap.catalog.find((a) => a.id === r.agentId);
-        const max = Math.max(...(r.history ?? []).map((h) => h.value), 1);
-        return (
-          <article key={r.id} className="mt-6 overflow-hidden rounded-[28px] border border-[#e4e1d6] bg-[#fcfbf7]" data-testid="report">
-            <header className="relative flex flex-wrap items-center gap-4 border-b border-[#ecebe3] p-6 sm:p-7">
-              <Wave className="absolute right-0 top-0 h-[120px] w-[380px] text-[#8aa070] opacity-40" />
-              <span className="relative grid h-12 w-12 place-items-center rounded-2xl bg-[#e8eedb] text-[#3b5a2a]"><Icon name={(agent?.icon ?? "chart") as IconName} size={21} /></span>
-              <div className="relative min-w-0 flex-1"><p className="text-[12.5px] uppercase tracking-[0.08em] text-ink/55">{t("reports.monthly")} · {monthLabel(r.period, lang)}</p><h2 className="serif mt-0.5 text-[26px]">{agent?.name}</h2></div>
-              <button onClick={() => download(r)} className="relative inline-flex items-center gap-2 rounded-full border border-[#d9d6cb] bg-white px-4 py-2 text-[13.5px] hover:border-[#3b5a2a]" data-testid="download-report"><Icon name="upload" size={15} className="rotate-180" /> {t("reports.download")}</button>
-            </header>
-            <div className="p-6 sm:p-7">
-              <p className="max-w-[720px] text-[16px] leading-relaxed">{r.summary}</p>
-              <dl className="mt-6 grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
-                {r.metrics.map((m) => (
-                  <div key={m.label} className="border-l-2 border-[#d6e0c4] pl-4">
-                    <dt className="text-[13px] text-ink/60">{m.label}</dt>
-                    <dd className="tnum mt-1 text-[26px] font-medium tracking-[-0.02em]">{fmtMetric(m, ctx)}</dd>
-                    <dd className="mt-0.5 text-[11.5px] text-ink/45">{m.measured ? t("reports.measured") : t("reports.estimated")}{m.note ? ` · ${m.note}` : ""}</dd>
-                  </div>
-                ))}
-              </dl>
-              <div className="mt-8 grid gap-6 lg:grid-cols-2">
-                {r.history && r.history.length > 0 && (
-                  <div><h3 className="text-[13px] font-medium uppercase tracking-[0.08em] text-ink/55">{t("reports.history")}</h3>
-                    <div className="mt-3 flex h-36 items-end gap-2" role="img" aria-label={r.history.map((h) => `${monthLabel(h.period, lang)}: ${h.value}`).join(", ")}>
-                      {r.history.map((h) => <div key={h.period} className="flex flex-1 flex-col items-center gap-1.5"><span className="tnum text-[11px] text-ink/50">{num(h.value, lang)}</span><span className="w-full max-w-[46px] rounded-t-md bg-[#2e7d52]" style={{ height: `${Math.max(4, (h.value / max) * 96)}px` }} /><span className="text-[11px] text-ink/50">{date(`${h.period}-15T12:00:00Z`, lang, "UTC", { month: "short" })}</span></div>)}
-                    </div>
-                  </div>
-                )}
-                <div><h3 className="text-[13px] font-medium uppercase tracking-[0.08em] text-ink/55">{t("reports.recs")}</h3>
-                  <ul className="mt-3 space-y-2.5">{r.recommendations.map((x) => <li key={x} className="flex gap-2.5 text-[14.5px]"><Icon name="sparkle" size={16} className="mt-0.5 shrink-0 text-[#6f8f45]" />{x}</li>)}</ul>
-                </div>
-              </div>
-            </div>
-          </article>
-        );
-      })}
-      <section className="mt-6 flex flex-wrap items-center gap-4 rounded-3xl border border-dashed border-[#d9d6cb] p-5 text-[13.5px] text-ink/60">
-        <Icon name="send" size={18} className="text-[#3b5a2a]" />
-        <span className="min-w-0 flex-1">Automatic delivery: monthly by e-mail{snap.integrations.some((i) => i.orgId === org.id && i.provider === "email" && i.status === "connected") ? " (on)" : " — not configured yet"}. WhatsApp delivery only after your authorization.</span>
-      </section>
-    </>
   );
 }
 

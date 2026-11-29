@@ -178,7 +178,7 @@ var json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body)
 var GET = (req) => widgetHandler(req, fetch);
 var OPTIONS = () => new Response(null, { status: 204, headers: CORS });
 var POST = (req) => trackHandler(req, fetch);
-var EVENTS = /* @__PURE__ */ new Set(["chat_open", "first_message", "item_added", "planner_used", "cart_viewed", "order_whatsapp", "question_whatsapp"]);
+var EVENTS = /* @__PURE__ */ new Set(["loaded", "chat_open", "first_message", "item_added", "order_built", "order_whatsapp", "question_whatsapp"]);
 var ORIGINS = /^https:\/\/(www\.)?leveamesa\.com\.br$|^https:\/\/app\.agentsbyforma\.com$/;
 async function trackHandler(req, f) {
   const ok = new Response(null, { status: 204, headers: CORS });
@@ -187,21 +187,23 @@ async function trackHandler(req, f) {
   let b;
   try {
     const t = await req.text();
-    if (t.length > 300) return ok;
+    if (t.length > 4e3) return ok;
     b = JSON.parse(t);
   } catch {
     return ok;
   }
   if (b.client !== CLIENT || typeof b.event !== "string" || !EVENTS.has(b.event)) return ok;
-  const value = b.event === "order_whatsapp" && typeof b.value === "number" && b.value > 0 && b.value < 1e5 ? b.value : 0;
+  const visit = typeof b.visit === "string" && /^[0-9a-f]{16,40}$/.test(b.visit) ? b.visit : null;
+  if (!visit && b.event !== "loaded") return ok;
+  const items = Array.isArray(b.items) && b.items.length <= 50 ? b.items.filter((x) => !!x && typeof x === "object" && typeof x.id === "string" && /^[A-Za-z0-9-]{1,160}$/.test(x.id) && Number.isInteger(x.qty)).map((x) => ({ id: x.id, qty: Math.max(1, Math.min(99, x.qty)) })).sort((x, y) => x.id.localeCompare(y.id)) : null;
   try {
     const { url, service } = env();
-    const r = await f(`${url}/rest/v1/rpc/widget_track`, {
+    const r = await f(`${url}/rest/v1/rpc/impact_site_event`, {
       method: "POST",
       headers: { apikey: service, authorization: `Bearer ${service}`, "content-type": "application/json" },
-      body: JSON.stringify({ p_client: CLIENT, p_event: b.event, p_value: value })
+      body: JSON.stringify({ p_client: CLIENT, p_visit: visit, p_event: b.event, p_items: items && items.length ? items : null })
     });
-    if (!r.ok) console.error("widget_track failed", r.status);
+    if (!r.ok) console.error("impact_site_event failed", r.status);
   } catch (e) {
     console.error(e);
   }

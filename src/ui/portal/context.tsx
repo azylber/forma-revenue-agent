@@ -49,8 +49,12 @@ export function Centered({ children }: { children: ReactNode }) {
   return <div className="portal grid min-h-dvh place-items-center bg-[#f8f6f0] px-6 text-center"><div>{children}</div></div>;
 }
 
+/** The fictional demo (and its switcher) exists only outside the production host: local development and preview
+ * deployments. On app.agentsbyforma.com `?demo` is ignored and people get their real, signed-in workspace. */
+export const demoAllowed = () => process.env.NODE_ENV !== "production" || !/^app\.agentsbyforma\.com$/i.test(location.hostname);
+
 export function PortalProvider({ query, staff, children }: { query: URLSearchParams; staff: boolean; children: ReactNode }) {
-  if (query.has("demo")) {
+  if (query.has("demo") && demoAllowed()) {
     const org = query.get("org") ?? "demo-leve";
     return <DemoProvider viewer={staff ? { kind: "staff" } : { kind: "customer", orgId: org }}>{children}</DemoProvider>;
   }

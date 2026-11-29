@@ -127,16 +127,21 @@ test("API: funnel counter accepts only known steps from known sites and never st
   const f = (async (_u: RequestInfo | URL, init?: RequestInit) => { sent.push(JSON.parse(String(init?.body))); return new Response(null, { status: 204 }); }) as typeof fetch;
   const post = (body: unknown, origin = "https://www.leveamesa.com.br") =>
     trackHandler(new Request("https://app.test/api/widget/event", { method: "POST", headers: { origin, "content-type": "text/plain" }, body: typeof body === "string" ? body : JSON.stringify(body) }), f);
-  assert.equal((await post({ client: "leveamesa", event: "order_whatsapp", value: 169.5 })).status, 204);
-  await post({ client: "leveamesa", event: "chat_open", value: 999 });
-  await post({ client: "leveamesa", event: "chat_open" }, "https://evil.test");
-  await post({ client: "leveamesa", event: "drop table" });
-  await post({ client: "other", event: "chat_open" });
+  const V = "0123456789abcdef0123";
+  assert.equal((await post({ client: "leveamesa", event: "order_whatsapp", visit: V, value: 999, items: [{ id: "b", qty: 2 }, { id: "a", qty: 1, price: 1 }] })).status, 204);
+  await post({ client: "leveamesa", event: "chat_open", visit: V, value: 999 });
+  await post({ client: "leveamesa", event: "chat_open", visit: V }, "https://evil.test");
+  await post({ client: "leveamesa", event: "chat_open" });
+  await post({ client: "leveamesa", event: "chat_open", visit: "../../x" });
+  await post({ client: "leveamesa", event: "purchase_completed", visit: V });
+  await post({ client: "other", event: "chat_open", visit: V });
   await post("not json");
-  await post({ client: "leveamesa", event: "first_message", text: "meu cpf é 123" });
+  await post({ client: "leveamesa", event: "first_message", visit: V, text: "meu cpf é 123" });
+  await post({ client: "leveamesa", event: "loaded" });
   assert.deepEqual(sent, [
-    { p_client: "leveamesa", p_event: "order_whatsapp", p_value: 169.5 },
-    { p_client: "leveamesa", p_event: "chat_open", p_value: 0 },
-    { p_client: "leveamesa", p_event: "first_message", p_value: 0 },
+    { p_client: "leveamesa", p_visit: V, p_event: "order_whatsapp", p_items: [{ id: "a", qty: 1 }, { id: "b", qty: 2 }] },
+    { p_client: "leveamesa", p_visit: V, p_event: "chat_open", p_items: null },
+    { p_client: "leveamesa", p_visit: V, p_event: "first_message", p_items: null },
+    { p_client: "leveamesa", p_visit: null, p_event: "loaded", p_items: null },
   ]);
 });

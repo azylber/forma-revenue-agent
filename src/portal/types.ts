@@ -37,6 +37,17 @@ export interface OverviewMetric { agent: string | null; id: string; value: numbe
 export interface AttentionItem { agent: string | null; id: string; value: number; href: string; provider?: string; at?: string }
 export interface RecentItem { at: string; agent: string; kind: string; text: string }
 export interface Overview { days: number; confirmed: OverviewMetric[]; activity: OverviewMetric[]; estimated: OverviewMetric[]; attention: AttentionItem[]; agents: Record<string, Record<string, unknown>>; recent: RecentItem[]; illustrative?: boolean }
+/** Forma Impact Engine (per agent, per period). value null = not available for this workspace (see reason). */
+export type MetricClass = "activity" | "outcome" | "estimate";
+export interface ImpactMetric { id: string; class: MetricClass; unit: "count" | "money" | "percent"; value: number | null; prev?: number | null; reason?: "not_instrumented" | "whatsapp_not_connected"; unvalued?: number; state?: boolean }
+export interface AgentImpact { metrics: ImpactMetric[]; ever: boolean; last: string | null; state?: Record<string, unknown> }
+export interface Impact { from: string; to: string; agents: Record<string, AgentImpact>; attention: AttentionItem[]; recent: RecentItem[]; illustrative?: boolean }
+export interface SiteOrder { at: string; value: number | null; items: { id: string; name: string; qty: number; price: number }[] | null }
+export interface SiteDashboard {
+  client: string; site: string | null; whatsapp: string | null; last_seen: string | null; last_event: string | null; metrics: ImpactMetric[];
+  funnel: { opened: number; interacted: number; products: number; built: number; whatsapp: number }; orders: SiteOrder[];
+  menu: { status: "ok" | "held"; fetched_at: string | null; checked_at: string | null; products: number; problems: string[]; changes: string[] } | null; illustrative?: boolean;
+}
 export interface Invite { id: string; orgId: string; email: string; role: Role; createdAt: string; acceptedAt?: string }
 export interface AuditEntry { at: string; actor: string; action: string; target?: string; orgId?: string; detail?: string }
 
@@ -80,6 +91,8 @@ export interface PortalActions {
   setCatalog(a: CatalogAgent): Promise<void>;
   setLogo(orgId: string, dataUrl: string | null): Promise<void>;
   overview(orgId: string, days: number): Promise<Overview>;
+  impact(orgId: string, from: string, to: string): Promise<Impact>;
+  siteDashboard(orgId: string, from: string, to: string): Promise<SiteDashboard | null>;
   logCommercial(orgId: string, agentId: string | null, event: "agent_viewed" | "demo_opened" | "bundle_viewed"): Promise<void>;
 }
 

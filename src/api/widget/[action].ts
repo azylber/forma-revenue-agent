@@ -14,22 +14,29 @@ export const GET = (req: Request) => widgetHandler(req, fetch);
 export const OPTIONS = () => new Response(null, { status: 204, headers: CORS });
 export const POST = (req: Request) => trackHandler(req, fetch);
 
-// Anonymous funnel counter from the widget (sendBeacon, text/plain). Only known steps, only from known sites.
-const EVENTS = new Set(["chat_open", "first_message", "item_added", "planner_used", "cart_viewed", "order_whatsapp", "question_whatsapp"]);
+// Anonymous funnel events from the widget (sendBeacon, text/plain), recorded by the Forma Impact Engine.
+// Only known steps, only from known sites. `visit` is a random id kept in the visitor's page memory (no cookie);
+// `items` are dish ids + quantities: the server prices them from the recorded menu, never trusting a browser value.
+const EVENTS = new Set(["loaded", "chat_open", "first_message", "item_added", "order_built", "order_whatsapp", "question_whatsapp"]);
 const ORIGINS = /^https:\/\/(www\.)?leveamesa\.com\.br$|^https:\/\/app\.agentsbyforma\.com$/;
 export async function trackHandler(req: Request, f: typeof fetch): Promise<Response> {
   const ok = new Response(null, { status: 204, headers: CORS });
   if (new URL(req.url).pathname.split("/").filter(Boolean).pop() !== "event") return json({ error: "not found" }, 404);
   if (!ORIGINS.test(req.headers.get("origin") ?? "")) return ok;
-  let b: { client?: unknown; event?: unknown; value?: unknown };
-  try { const t = await req.text(); if (t.length > 300) return ok; b = JSON.parse(t); } catch { return ok; }
+  let b: { client?: unknown; event?: unknown; visit?: unknown; items?: unknown };
+  try { const t = await req.text(); if (t.length > 4000) return ok; b = JSON.parse(t); } catch { return ok; }
   if (b.client !== CLIENT || typeof b.event !== "string" || !EVENTS.has(b.event)) return ok;
-  const value = b.event === "order_whatsapp" && typeof b.value === "number" && b.value > 0 && b.value < 100000 ? b.value : 0;
+  const visit = typeof b.visit === "string" && /^[0-9a-f]{16,40}$/.test(b.visit) ? b.visit : null;
+  if (!visit && b.event !== "loaded") return ok;
+  const items = Array.isArray(b.items) && b.items.length <= 50
+    ? b.items.filter((x): x is { id: string; qty: number } => !!x && typeof x === "object" && typeof (x as { id?: unknown }).id === "string" && /^[A-Za-z0-9-]{1,160}$/.test((x as { id: string }).id) && Number.isInteger((x as { qty?: unknown }).qty))
+        .map((x) => ({ id: x.id, qty: Math.max(1, Math.min(99, x.qty)) })).sort((x, y) => x.id.localeCompare(y.id))
+    : null;
   try {
     const { url, service } = env();
-    const r = await f(`${url}/rest/v1/rpc/widget_track`, { method: "POST", headers: { apikey: service, authorization: `Bearer ${service}`, "content-type": "application/json" },
-      body: JSON.stringify({ p_client: CLIENT, p_event: b.event, p_value: value }) });
-    if (!r.ok) console.error("widget_track failed", r.status);
+    const r = await f(`${url}/rest/v1/rpc/impact_site_event`, { method: "POST", headers: { apikey: service, authorization: `Bearer ${service}`, "content-type": "application/json" },
+      body: JSON.stringify({ p_client: CLIENT, p_visit: visit, p_event: b.event, p_items: items && items.length ? items : null }) });
+    if (!r.ok) console.error("impact_site_event failed", r.status);
   } catch (e) { console.error(e); }
   return ok;
 }

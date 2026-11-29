@@ -14,15 +14,23 @@ const color = script?.dataset.color || "#2e7d52";
 const startOpen = script?.dataset.open === "true";
 const label = (script?.dataset.label || "Fazer pedido").slice(0, 24);
 
-// Anonymous funnel counters: each step counted once per page visit. No ids, cookies, text or contact data.
-type Step = "chat_open" | "first_message" | "item_added" | "planner_used" | "cart_viewed" | "order_whatsapp" | "question_whatsapp";
-const counted = new Set<Step>();
-function track(step: Step, value?: number) {
-  if (counted.has(step) && step !== "order_whatsapp") return;
-  counted.add(step);
+// Anonymous funnel events: each step counted once per page visit. The visit id is random, lives only in this page's
+// memory (no cookie, nothing stored on the device) and isn't linked to anyone. Never sends what was typed or contact
+// data; for orders it sends dish ids and quantities only, and the server prices them from the menu it recorded.
+type Step = "loaded" | "chat_open" | "first_message" | "item_added" | "order_built" | "order_whatsapp" | "question_whatsapp";
+const visit = (() => { try { const a = new Uint8Array(10); crypto.getRandomValues(a); return [...a].map((b) => b.toString(16).padStart(2, "0")).join(""); } catch { return ""; } })();
+const counted = new Set<string>();
+// Dishes are identified by their page on the business site (same in the live and the bundled menu).
+const slug = (url: string) => url.replace(/^https?:\/\/[^/]+\//, "").replace(/[/?#].*$/, "").slice(0, 160);
+const lines = (c: Cart) => c.map((l) => ({ id: slug(l.product.url), qty: l.qty })).sort((a, b) => a.id.localeCompare(b.id));
+function track(step: Step, cart?: Cart) {
+  const items = cart ? lines(cart) : undefined;
+  const key = step === "order_whatsapp" || step === "order_built" ? `${step}:${JSON.stringify(items)}` : step;
+  if (counted.has(key) || !visit) return;
+  counted.add(key);
   if (!script?.src) return;
   try {
-    const body = JSON.stringify({ client: "leveamesa", event: step, ...(value ? { value: Math.round(value * 100) / 100 } : {}) });
+    const body = JSON.stringify({ client: "leveamesa", event: step, visit, ...(items?.length ? { items } : {}) });
     const url = new URL("/api/widget/event", script.src).toString();
     if (!navigator.sendBeacon?.(url, new Blob([body], { type: "text/plain" }))) fetch(url, { method: "POST", body, keepalive: true, credentials: "omit", mode: "no-cors" }).catch(() => undefined);
   } catch { /* counting must never break the chat */ }
@@ -167,7 +175,7 @@ function mount() {
   };
   const showSheet = (on: boolean) => {
     sheet.classList.toggle("show", on); log.style.display = on ? "none" : ""; chips.style.display = "none"; form.style.display = on ? "none" : "";
-    if (on) { renderSheet(); track("cart_viewed"); }
+    if (on) { renderSheet(); if (cart.length) track("order_built", cart); }
     refresh();
     if (!on) scroll();
   };
@@ -197,7 +205,7 @@ function mount() {
       const cepIn = el("input"); cepIn.inputMode = "numeric"; cepIn.maxLength = 9; cepIn.placeholder = "00000-000"; cepIn.value = cep; cepIn.autocomplete = "postal-code";
       lab.append(cepIn); sheet.append(lab);
       const cta = el("a", "cta", `Enviar pedido (${brl(subtotal(cart))}) no WhatsApp`); cta.target = "_blank"; cta.rel = "noopener"; cta.href = orderLink(cart, cep);
-      cta.addEventListener("click", () => track("order_whatsapp", subtotal(cart)));
+      cta.addEventListener("click", () => track("order_whatsapp", cart));
       cepIn.addEventListener("input", () => { cep = cepIn.value; cta.href = orderLink(cart, cep); });
       sheet.append(cta);
       sheet.append(el("p", "fine", "O pedido abre no WhatsApp da Leve à Mesa já escrito. A equipe confirma horário de entrega, taxa (conforme o CEP) e forma de pagamento. Preços conforme o site em " + BUSINESS.sourceDate + "."));
@@ -241,7 +249,7 @@ function mount() {
     m.append(box); log.append(m); scroll();
   };
   const startPlanner = () => {
-    track("planner_used");
+    track("first_message");
     choose("Vou montar uma seleção para a sua semana com os pratos do cardápio. Qual é o seu objetivo?", "Pergunta 1 de 3",
       GOALS.map((g) => ({ label: g.label, on: () => askSize(g.id) })));
   };
@@ -336,6 +344,7 @@ function mount() {
   panel.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
   form.addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
   if (startOpen) setOpen(true);
+  track("loaded");
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount); else mount();

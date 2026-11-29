@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { INTEGRATIONS } from "../../portal/catalog";
 import { money } from "../../portal/i18n";
-import { activeAgents, costs, mrrByCurrency, type BillingRecord, type CatalogAgent, type Currency, type EntStatus, type Lang, type NewWorkspace, type Org, type Snapshot, type UsageEvent } from "../../portal/types";
+import { activeAgents, costs, mrrByCurrency, type BillingRecord, type CatalogAgent, type Currency, type EntStatus, type Impact, type Lang, type NewWorkspace, type Org, type Snapshot, type UsageEvent } from "../../portal/types";
 import { Icon, type IconName } from "../icons";
 import { cx } from "../ui";
 import { AgentWord, Wave } from "./art";
@@ -407,12 +407,37 @@ function WorkspaceDetail({ ctx, id, tab }: { ctx: AdminCtx; id: string; tab: str
               <Card className="p-6"><p className="text-[13px] text-ink/55">MRR</p><p className="tnum mt-1 text-[26px] font-semibold">{fmtMoney(mrrByCurrency(snap, [org.id]))}</p></Card>
               <Card className="p-6"><p className="text-[13px] text-ink/55">Forma cost · 30 days</p><p className="tnum mt-1 text-[26px] font-semibold">{fmtMoney(costs(snap, { orgId: org.id }).measured, 2)}</p><p className="text-[12px] text-ink/45">measured; estimates in Usage</p></Card>
               <Card className="p-6"><p className="text-[13px] text-ink/55">Active agents</p><div className="mt-2"><AgentChips ctx={ctx} orgId={org.id} /></div></Card>
+              <Card className="p-6 lg:col-span-3"><CustomerOutcomes ctx={ctx} orgId={org.id} /></Card>
               <Card className="p-6 lg:col-span-3"><LogoField name={org.name} logo={org.logo} onSave={(d) => actions.setLogo(org.id, d)}
                 labels={{ title: "Customer logo", hint: "Shown small at the top of the customer's Workspace and agent apps, with “powered by forma.”.", upload: "Upload logo", replace: "Replace logo", remove: "Remove" }} /></Card>
               <Card className="p-6 lg:col-span-3"><h2 className="text-[15px] font-semibold">Recent activity</h2><ActivityList ctx={ctx} orgId={org.id} limit={6} bare /></Card>
             </div>}
       </div>
     </>
+  );
+}
+
+/** Customer-level observable outcomes from the Forma Impact Engine (last 30 days), the same numbers the customer sees. */
+function CustomerOutcomes({ ctx, orgId }: { ctx: AdminCtx; orgId: string }) {
+  const { actions } = usePortal();
+  const [imp, setImp] = useState<Impact | null | undefined>(undefined);
+  useEffect(() => {
+    let alive = true; const to = new Date(); const from = new Date(to.getTime() - 30 * 86_400_000);
+    actions.impact(orgId, from.toISOString(), to.toISOString()).then((x) => alive && setImp(x)).catch(() => alive && setImp(null));
+    return () => { alive = false; };
+  }, [actions, orgId]);
+  const name = (id: string) => ctx.snap.catalog.find((c) => c.id === id)?.name ?? id;
+  return (
+    <div data-testid="customer-outcomes">
+      <h2 className="text-[15px] font-semibold">Observable outcomes · last 30 days</h2>
+      <p className="text-[12.5px] text-ink/50">Recorded by the Forma Impact Engine. “—” means not available for this customer (not instrumented or integration missing), not zero.</p>
+      {imp === undefined ? <p className="mt-3 text-[13.5px] text-ink/55">Loading…</p> : imp === null ? <p className="mt-3 text-[13.5px] text-[#a33a2c]">Couldn't load.</p>
+        : !Object.keys(imp.agents).length ? <p className="mt-3 text-[13.5px] text-ink/55">No active agents.</p>
+        : <div className="mt-3 grid gap-4 md:grid-cols-2">{Object.entries(imp.agents).map(([id, ag]) => (
+          <div key={id} className="rounded-2xl bg-[#f3f2ec] p-4"><b className="text-[14px]">{name(id)}</b>{!ag.ever && <span className="ml-2 text-[12px] text-ink/50">no events recorded yet</span>}
+            <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-[13px]">{ag.metrics.map((m) => <div key={m.id} className="flex justify-between gap-2"><dt className="truncate text-ink/60">{m.id.replace(/_/g, " ")}</dt><dd className="tnum">{m.value == null ? "—" : m.unit === "money" ? m.value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : m.unit === "percent" ? `${m.value}%` : m.value}</dd></div>)}</dl>
+          </div>))}</div>}
+    </div>
   );
 }
 
