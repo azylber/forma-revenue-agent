@@ -23,6 +23,31 @@ a{color:inherit;text-decoration:none}a:hover{opacity:.85}
 @supports (animation-timeline:view()){.reveal{animation:rise linear both;animation-timeline:view();animation-range:entry 0% cover 26%}}
 .cur{position:fixed;left:0;top:0;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:1.5px solid #fff;mix-blend-mode:difference;pointer-events:none;z-index:90;transition:transform .14s ease-out}@media (hover:none){.cur{display:none}}
 input,select,textarea{font:inherit}.field{display:flex;flex-direction:column;gap:6px;font-size:14px}.field input,.field select,.field textarea{min-height:48px;padding:0 14px;border-radius:12px;border:1px solid rgba(14,16,20,.18);background:#fff;color:#0E1014}.field textarea{padding:12px 14px;min-height:120px}
+
+.orbit{position:relative;flex:1 1 440px;max-width:520px;aspect-ratio:1;margin:0 auto}
+.ring{position:absolute;border-radius:50%;border:1.5px dashed rgba(255,255,255,.18)}
+.r1{inset:6%}.r2{inset:22%}
+.spin{position:absolute;inset:0;animation:orb 60s linear infinite}.s2{animation-duration:42s;animation-direction:reverse}
+@keyframes orb{to{transform:rotate(360deg)}}
+.tile{position:absolute;width:58px;height:58px;margin:-29px 0 0 -29px}
+@media (max-width:640px){.tile{width:44px;height:44px;margin:-22px 0 0 -22px}.up,.up2{font-size:11px;border-radius:12px}.hub{width:96px;height:96px;margin:-48px 0 0 -48px}}
+.up,.up2{display:grid;place-items:center;width:100%;height:100%;border-radius:16px;font-family:'Sometype Mono',monospace;font-size:14px;font-weight:500;box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.up{animation:orb 60s linear infinite reverse}.up2{animation:orb 42s linear infinite}
+.hub{position:absolute;left:50%;top:50%;width:132px;height:132px;margin:-66px 0 0 -66px;border-radius:50%;display:grid;place-items:center;background:#F1EEE7;box-shadow:0 0 0 14px rgba(195,201,255,.12),0 0 0 30px rgba(195,201,255,.06);animation:breathe 3.2s ease-in-out infinite}
+@keyframes breathe{50%{box-shadow:0 0 0 20px rgba(195,201,255,.16),0 0 0 42px rgba(195,201,255,.05)}}
+.pulse{box-shadow:0 0 0 0 rgba(63,76,242,.35);animation:pl 2.4s ease-out infinite}@keyframes pl{to{box-shadow:0 0 0 22px rgba(63,76,242,0)}}
+.wires path{fill:none;stroke:rgba(14,16,20,.28);stroke-width:1.2;vector-effect:non-scaling-stroke;stroke-dasharray:600;stroke-dashoffset:600;animation:draw 1.6s ease-out .3s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.grid4{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:18px}
+.icard{position:relative;display:flex;flex-direction:column;min-height:260px;padding:22px;border-radius:24px;background:#fff;box-shadow:0 1px 0 rgba(14,16,20,.05),0 18px 40px rgba(14,16,20,.06);transition:transform .25s,box-shadow .25s}
+.icard:hover{transform:translateY(-4px);box-shadow:0 1px 0 rgba(14,16,20,.05),0 26px 50px rgba(14,16,20,.1);opacity:1}
+.icard.dash{background:transparent;box-shadow:none;border:1.5px dashed rgba(14,16,20,.25)}
+.tileL{display:grid;place-items:center;width:52px;height:52px;border-radius:14px;font-family:'Sometype Mono',monospace;font-size:14px;font-weight:500}
+.finale{position:relative;overflow:hidden;padding:120px clamp(20px,4vw,56px);background:#0E1014;color:#F1EEE7}
+.finale>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:60% 30%;opacity:.38;filter:saturate(.9)}
+.finale::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(14,16,20,.6),rgba(14,16,20,.35) 50%,rgba(14,16,20,.75))}
+.finale>div{z-index:1}
+@media (prefers-reduced-motion:reduce){.spin,.up,.up2,.hub,.pulse{animation:none}.wires path{animation:none;stroke-dashoffset:0}}
 </style>
 </helmet>
 <div onMouseMove="{{move}}" style="font-family:'Host Grotesk',Inter,system-ui,sans-serif;color:#F1EEE7;background:#0E1014;min-height:100vh">
@@ -39,28 +64,78 @@ input,select,textarea{font:inherit}.field{display:flex;flex-direction:column;gap
     <a href="Cadastro.dc.html" style="display:inline-flex;align-items:center;min-height:42px;padding:0 18px;border-radius:999px;background:{{accent}};color:#fff;font-weight:500">{{t.start}}</a>
   </div>
 </nav>
-<section class="dots" style="padding:40px clamp(20px,4vw,56px) 110px">
-  <div class="rise" style="max-width:1240px;margin:0 auto">
-    <span class="mono" style="display:inline-flex;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.07);font-size:12.5px">{{t.eyebrow}}</span>
-    <h1 style="margin:20px 0 0;font-size:clamp(52px,7vw,104px);font-weight:500;line-height:.92;letter-spacing:-0.045em">{{t.h1a}}<br><span class="serif" style="color:{{accentSoft}}">{{t.h1b}}</span></h1>
-    <p style="margin:20px 0 0;max-width:560px;font-size:18px;line-height:1.5;color:rgba(241,238,231,.72)">{{t.lead}}</p>
-    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:32px">
-      <label style="display:flex"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">{{t.search}}</span><input value="{{q}}" onInput="{{setQ}}" placeholder="{{t.search}}" style="min-height:46px;width:280px;padding:0 18px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05);color:#F1EEE7"></label>
-      <div role="group" aria-label="{{t.eyebrow}}" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{cats}}" as="f" hint-placeholder-count="5"><button onClick="{{f.pick}}" aria-pressed="{{f.on}}" style="{{f.style}}">{{f.label}} <span class="mono" style="opacity:.6">{{f.n}}</span></button></sc-for></div>
+<section class="dots" style="padding:30px clamp(20px,4vw,56px) 90px;overflow:hidden">
+  <div style="max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:40px">
+    <div class="rise" style="flex:1 1 440px;min-width:0">
+      <span class="mono" style="display:inline-flex;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.07);font-size:12.5px">{{t.eyebrow}}</span>
+      <h1 style="margin:20px 0 0;font-size:clamp(52px,7vw,104px);font-weight:500;line-height:.92;letter-spacing:-0.045em">{{hA}}<br><span class="serif" style="color:{{accentSoft}}">{{hB}}</span></h1>
+      <p style="margin:22px 0 0;max-width:540px;font-size:18px;line-height:1.5;color:rgba(241,238,231,.72)">{{lead}}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:30px">
+        <a href="Cadastro.dc.html" data-cursor="{{t.start}}" style="display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 22px 0 8px;border-radius:999px;background:{{accent}};color:#fff;font-weight:500"><span style="display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.2)">↗</span>{{t.start}}</a>
+        <a href="Contato.dc.html" style="display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 22px 0 8px;border-radius:999px;border:1px solid rgba(255,255,255,.18)"><span style="display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.08)">↗</span>{{t.cta}}</a>
+      </div>
     </div>
-    <div class="mono" style="margin-top:18px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:rgba(241,238,231,.6)">{{shown}} {{t.count}}</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:14px;margin-top:14px">
-      <sc-for list="{{items}}" as="i" hint-placeholder-count="6">
-        <article class="pop" style="border-radius:22px;background:#F1EEE7;color:#0E1014;padding:20px;display:flex;flex-direction:column;gap:10px">
-          <div style="display:flex;gap:12px;align-items:center"><span class="mono" style="display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#0E1014;color:#F1EEE7;font-size:13px">{{i.code}}</span><div><div class="mono" style="font-size:10.5px;letter-spacing:.12em;color:#4a4a47">{{i.cat}}</div><b style="font-size:18px">{{i.name}}</b></div></div>
-          <p style="margin:0;color:#3b3b38;line-height:1.45">{{i.desc}}</p>
-          <div style="margin-top:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="mono" style="font-size:10.5px;color:#4a4a47">{{t.usedBy}}</span><sc-for list="{{i.by}}" as="b" hint-placeholder-count="2"><img src="{{b}}" alt="" style="width:26px;height:26px;border-radius:50%;object-fit:cover;object-position:50% 18%"></sc-for></div>
-          <div class="mono" style="font-size:11px;color:#4a4a47;border-top:1px solid rgba(14,16,20,.08);padding-top:10px">{{t.setup}}</div>
+    <div class="orbit" aria-hidden="true">
+      <span class="ring r1"></span><span class="ring r2"></span>
+      <div class="spin s1"><sc-for list="{{orbit1}}" as="o" hint-placeholder-count="4"><span class="tile" style="{{o.pos}}"><span class="up" style="{{o.style}}">{{o.code}}</span></span></sc-for></div>
+      <div class="spin s2"><sc-for list="{{orbit2}}" as="o" hint-placeholder-count="5"><span class="tile" style="{{o.pos}}"><span class="up2" style="{{o.style}}">{{o.code}}</span></span></sc-for></div>
+      <div class="hub"><span style="font-size:26px;font-weight:600;letter-spacing:-0.03em;color:#0E1014">forma<span style="color:{{accent}}">.</span></span></div>
+    </div>
+  </div>
+</section>
+<section class="dotsL" style="background:#F1EEE7;color:#0E1014;padding:80px clamp(20px,4vw,56px) 110px">
+  <div style="max-width:1240px;margin:0 auto">
+    <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-end;justify-content:space-between">
+      <label style="display:flex;flex-direction:column;gap:8px;flex:0 1 360px"><span class="mono" style="font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:#5b5b57">{{t.search}}</span><input value="{{q}}" onInput="{{setQ}}" placeholder="{{searchPh}}" style="min-height:52px;padding:0 20px;border-radius:999px;border:1px solid rgba(14,16,20,.14);background:#fff;color:#0E1014;font:inherit"></label>
+      <div role="group" aria-label="{{t.eyebrow}}" style="flex:1 1 520px;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end"><sc-for list="{{cats}}" as="f" hint-placeholder-count="8"><button onClick="{{f.pick}}" aria-pressed="{{f.on}}" style="{{f.style}}">{{f.label}} <span class="mono" style="opacity:.55;font-size:11.5px">{{f.n}}</span></button></sc-for></div>
+    </div>
+    <div class="mono" style="margin-top:16px;text-align:right;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#5b5b57">{{shown}} {{t.count}}</div>
+    <div style="display:flex;flex-direction:column;align-items:center;margin-top:18px">
+      <span class="pulse" style="display:grid;place-items:center;width:72px;height:72px;border-radius:50%;background:{{accent}};color:#fff;font-size:22px;font-weight:600">f.</span>
+      <span class="mono" style="margin-top:8px;padding:4px 10px;border-radius:999px;background:#fff;font-size:11px;letter-spacing:.16em">FORMA</span>
+      <svg class="wires" viewBox="0 0 1000 70" preserveAspectRatio="none" aria-hidden="true" style="width:100%;height:70px;margin-top:-4px"><path d="M500 0 C500 40 125 30 125 70"/><path d="M500 0 C500 40 375 30 375 70"/><path d="M500 0 C500 40 625 30 625 70"/><path d="M500 0 C500 40 875 30 875 70"/></svg>
+    </div>
+    <div class="grid4">
+      <sc-for list="{{items}}" as="i" hint-placeholder-count="8">
+        <article class="icard pop">
+          <span class="tileL" style="{{i.tileStyle}}">{{i.code}}</span>
+          <div class="mono" style="margin-top:16px;font-size:11px;letter-spacing:.14em;color:#5b5b57">{{i.cat}}</div>
+          <h3 style="margin:4px 0 0;font-size:24px;font-weight:500;letter-spacing:-0.02em">{{i.name}}</h3>
+          <p style="margin:8px 0 0;color:#3b3b38;line-height:1.45;font-size:14.5px">{{i.desc}}</p>
+          <div style="margin-top:auto;padding-top:14px;border-top:1px dashed rgba(14,16,20,.14);display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <span class="mono" style="{{i.badgeStyle}}">{{i.badge}}</span>
+            <span style="display:flex"><sc-for list="{{i.by}}" as="b" hint-placeholder-count="2"><img src="{{b}}" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover;object-position:50% 18%;border:2px solid #fff;margin-left:-8px"></sc-for></span>
+          </div>
         </article>
       </sc-for>
-      <a href="Contato.dc.html" style="display:flex;flex-direction:column;justify-content:center;gap:10px;border-radius:22px;border:1.5px dashed rgba(255,255,255,.25);padding:24px;min-height:220px"><span style="font-size:36px;line-height:1">+</span><b style="font-size:20px">{{t.request}}</b><span style="color:rgba(241,238,231,.72)">{{t.requestP}}</span></a>
+      <a href="{{requestHref}}" class="icard dash">
+        <span class="tileL" style="background:#E6E2D8;color:#0E1014">+</span>
+        <h3 style="margin:16px 0 0;font-size:24px;font-weight:500;letter-spacing:-0.02em">{{t.request}}</h3>
+        <p style="margin:8px 0 0;color:#3b3b38;line-height:1.45;font-size:14.5px">{{reqP}}</p>
+        <div class="mono" style="margin-top:auto;padding-top:14px;border-top:1px dashed rgba(14,16,20,.14);font-size:11px;letter-spacing:.14em;color:#5b5b57">{{reqLbl}} →</div>
+      </a>
+      <div class="icard dash">
+        <span class="tileL" style="background:#0E1014;color:#F1EEE7">CSV</span>
+        <h3 style="margin:16px 0 0;font-size:24px;font-weight:500;letter-spacing:-0.02em">{{csvH}}</h3>
+        <p style="margin:8px 0 0;color:#3b3b38;line-height:1.45;font-size:14.5px">{{csvP}}</p>
+        <div class="mono" style="margin-top:auto;padding-top:14px;border-top:1px dashed rgba(14,16,20,.14);font-size:11px;letter-spacing:.14em;color:#5b5b57">{{csvLbl}}</div>
+      </div>
     </div>
-    <sc-if value="{{empty}}" hint-placeholder-val="{{false}}"><p style="margin-top:16px;color:rgba(241,238,231,.7)">{{t.none}}</p></sc-if>
+    <sc-if value="{{empty}}"><p style="margin:24px 0 0;text-align:center;color:#5b5b57">{{t.none}}</p></sc-if>
+    <p class="mono" style="margin:28px 0 0;font-size:12px;color:#5b5b57;line-height:1.6">{{legend}}</p>
+  </div>
+</section>
+<section class="finale">
+  <img src="/_blob/a2d7850fd50356c9b1b19f99d013f293" alt="" aria-hidden="true">
+  <div style="position:relative;max-width:900px;margin:0 auto;text-align:center">
+    <div style="display:flex;justify-content:center;gap:14px"><sc-for list="{{team}}" as="m" hint-placeholder-count="5"><div style="display:flex;flex-direction:column;align-items:center;gap:6px"><span style="position:relative"><img src="{{m.img}}" alt="" style="{{m.style}}"><span style="position:absolute;right:-1px;bottom:-1px;width:14px;height:14px;border-radius:50%;background:#3BB273;border:2px solid #0E1014"></span></span><span class="mono" style="font-size:11px;letter-spacing:.14em;color:rgba(241,238,231,.7)">{{m.name}}</span></div></sc-for></div>
+    <h2 style="margin:34px 0 0;font-size:clamp(48px,6.4vw,92px);font-weight:500;line-height:.92;letter-spacing:-0.045em">{{fA}}<br><span class="serif" style="color:{{accentSoft}}">{{fB}}</span></h2>
+    <p style="margin:18px auto 0;max-width:520px;color:rgba(241,238,231,.75);font-size:18px">{{fP}}</p>
+    <div style="margin:28px auto 0;max-width:640px;display:flex;flex-wrap:wrap;gap:8px;padding:8px;border-radius:999px;background:#fff">
+      <label for="task" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">{{fPh}}</label>
+      <input id="task" placeholder="{{fPh}}" style="flex:1 1 240px;min-height:48px;padding:0 18px;border:0;border-radius:999px;background:transparent;color:#0E1014;outline:none;font:inherit">
+      <a href="Contato.dc.html" onClick="{{goTask}}" style="display:inline-flex;align-items:center;min-height:48px;padding:0 24px;border-radius:999px;background:#0E1014;color:#fff;font-weight:500">{{fBtn}} →</a>
+    </div>
   </div>
 </section>
 <footer style="background:#0E1014;color:#F1EEE7;border-top:1px solid rgba(255,255,255,.08);padding:56px clamp(20px,4vw,56px) 36px">
@@ -95,22 +170,59 @@ class Component extends DCLogic {
     const tr = (pt, en, es) => (L === 'en' ? en : L === 'es' ? es : pt);
     const C = {"revenue": "#8E6BC4", "sales": "#D9744F", "rights": "#5A86C8", "contracts": "#6E9A5A", "support": "#D8955A"}, IMG = {"revenue": "/_blob/a3a2f77aa2cffacba084f36208e07f33", "sales": "/_blob/69fc3f678d9f8db62d0d73267ea6183a", "rights": "/_blob/73fb15cdd416faad93be8c640fcfa1e9", "contracts": "/_blob/19075be5eca19806eae055c431cf64aa", "support": "/_blob/5dc0cbfec7aba9c414095c0f93d15c35"}, PERSONA = {"revenue": "Vera", "sales": "Leo", "rights": "Ivo", "contracts": "Clara", "support": "Nina"};
     const navOn = 'padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.14);font-weight:500', navOff = 'padding:8px 14px';
+    const B = (bg, fg) => 'background:' + bg + ';color:' + (fg || '#fff');
+    // [code, tile style, category, name, description, agents using it, available now?]
     const ITEMS = [
-      ['WA', 'msg', tr('WhatsApp oficial', 'Official WhatsApp', 'WhatsApp oficial'), tr('Recebe os pedidos do site e envia as campanhas que você aprovar.', 'Receives site orders and sends the campaigns you approve.', 'Recibe pedidos del sitio y envía las campañas que apruebes.'), ['revenue', 'sales']],
-      ['WEB', 'site', tr('Seu site', 'Your website', 'Tu sitio'), tr('O assistente entra com uma linha de código, em qualquer plataforma de loja.', 'The assistant goes in with one line of code, on any store platform.', 'El asistente entra con una línea de código, en cualquier plataforma.'), ['sales']],
-      ['XLS', 'data', tr('Planilhas Excel e CSV', 'Excel and CSV sheets', 'Planillas Excel y CSV'), tr('Importa a base de clientes, sem duplicados.', 'Imports your customer base, without duplicates.', 'Importa la base de clientes, sin duplicados.'), ['revenue']],
-      ['PDV', 'data', tr('Relatório do sistema de vendas', 'Sales system report', 'Informe del sistema de ventas'), tr('Traz o histórico de pedidos para mostrar quem está sumindo.', 'Brings order history to show who is lapsing.', 'Trae el historial de pedidos para mostrar quién se va.'), ['revenue']],
-      ['PDF', 'docs', tr('Contratos em PDF', 'PDF contracts', 'Contratos en PDF'), tr('Compara versões e aponta o que mudou.', 'Compares versions and flags what changed.', 'Compara versiones y señala qué cambió.'), ['contracts']],
-      ['IMG', 'docs', tr('Fotos e marca', 'Photos and brand', 'Fotos y marca'), tr('Base para procurar cópias das suas imagens na internet.', 'The basis for finding copies of your images online.', 'Base para buscar copias de tus imágenes en internet.'), ['rights']],
+      ['WA', B('#25D366', '#0E1014'), 'msg', tr('WhatsApp oficial', 'Official WhatsApp', 'WhatsApp oficial'), tr('Recebe os pedidos do site e envia só as campanhas que você aprovar.', 'Receives site orders and sends only the campaigns you approve.', 'Recibe pedidos del sitio y envía solo las campañas que apruebes.'), ['revenue', 'sales'], true],
+      ['WEB', B('#F1EEE7', '#0E1014'), 'site', tr('Seu site', 'Your website', 'Tu sitio'), tr('O assistente entra com uma linha de código, sem trocar de plataforma.', 'The assistant goes in with one line of code, no platform change.', 'El asistente entra con una línea de código, sin cambiar de plataforma.'), ['sales'], true],
+      ['LI', B('#2BB673'), 'site', 'Loja Integrada', tr('Já em uso: o assistente atende dentro da loja e lê o catálogo publicado.', 'Already in use: the assistant serves inside the store and reads the published catalog.', 'Ya en uso: el asistente atiende dentro de la tienda y lee el catálogo publicado.'), ['sales'], true],
+      ['XLS', B('#1D6F42'), 'data', tr('Planilhas Excel e CSV', 'Excel and CSV sheets', 'Planillas Excel y CSV'), tr('Importa a base de clientes e organiza sozinho, sem duplicados.', 'Imports your customer base and tidies it, no duplicates.', 'Importa la base de clientes y la ordena, sin duplicados.'), ['revenue'], true],
+      ['PDV', B('#C2410C'), 'data', tr('Relatório do sistema de vendas', 'Sales system report', 'Informe del sistema de ventas'), tr('Traz o histórico de pedidos para mostrar quem está sumindo.', 'Brings order history to show who is lapsing.', 'Trae el historial de pedidos para mostrar quién se va.'), ['revenue'], true],
+      ['PDF', B('#B3261E'), 'docs', tr('Contratos em PDF e Word', 'PDF and Word contracts', 'Contratos en PDF y Word'), tr('Compara versões e aponta o que mudou, cláusula por cláusula.', 'Compares versions and flags what changed, clause by clause.', 'Compara versiones y señala qué cambió, cláusula por cláusula.'), ['contracts'], true],
+      ['IMG', B('#5A86C8'), 'docs', tr('Fotos dos seus produtos', 'Your product photos', 'Fotos de tus productos'), tr('Base para procurar cópias das suas imagens na internet.', 'The basis for finding copies of your images online.', 'Base para buscar copias de tus imágenes en internet.'), ['rights'], true],
+      ['SL', B('#4A154B'), 'chat', 'Slack', tr('Avisos e pedidos de aprovação no canal que você escolher.', 'Updates and approval requests in the channel you pick.', 'Avisos y pedidos de aprobación en el canal que elijas.'), [], false],
+      ['GM', B('#EA4335'), 'chat', 'Gmail', tr('Ler, organizar e rascunhar respostas no seu tom.', 'Read, sort and draft replies in your tone.', 'Leer, ordenar y redactar respuestas en tu tono.'), [], false],
+      ['HU', B('#FF7A59'), 'crm', 'HubSpot', tr('Manter negócios e contatos atualizados.', 'Keep deals and contacts up to date.', 'Mantener negocios y contactos al día.'), [], false],
+      ['SA', B('#00A1E0'), 'crm', 'Salesforce', tr('Registrar conversas e próximos passos.', 'Log conversations and next steps.', 'Registrar conversaciones y próximos pasos.'), [], false],
+      ['ZE', B('#03363D'), 'support', 'Zendesk', tr('Responder chamados e escalar os difíceis.', 'Answer tickets and escalate the hard ones.', 'Responder tickets y escalar los difíciles.'), [], false],
+      ['IN', B('#1F8DED'), 'support', 'Intercom', tr('Atender chats a qualquer hora.', 'Reply to chats around the clock.', 'Atender chats a cualquier hora.'), [], false],
+      ['ST', B('#635BFF'), 'pay', 'Stripe', tr('Conferir pagamentos e cobranças atrasadas.', 'Match payments and late invoices.', 'Conciliar pagos y cobros atrasados.'), [], false],
+      ['QU', B('#2CA01C'), 'pay', 'QuickBooks', tr('Conciliar lançamentos e relatórios.', 'Reconcile books and reports.', 'Conciliar asientos e informes.'), [], false],
+      ['NO', B('#111111'), 'work', 'Notion', tr('Escrever resumos, notas e relatórios.', 'Write briefs, notes and reports.', 'Escribir resúmenes, notas e informes.'), [], false],
+      ['GD', B('#1FA463'), 'work', 'Google Drive', tr('Encontrar arquivos e manter pastas organizadas.', 'Find files and keep folders tidy.', 'Encontrar archivos y ordenar carpetas.'), [], false],
+      ['LN', B('#5E6AD2'), 'work', 'Linear', tr('Organizar pedidos e chamados internos.', 'Triage requests and internal tickets.', 'Ordenar pedidos y tickets internos.'), [], false],
+      ['CA', B('#4285F4'), 'work', 'Google Calendar', tr('Marcar e remarcar reuniões.', 'Book and move meetings.', 'Agendar y mover reuniones.'), [], false],
     ];
-    const CAT = { msg: tr('MENSAGENS', 'MESSAGING', 'MENSAJES'), site: tr('SITE', 'WEBSITE', 'SITIO'), data: tr('DADOS', 'DATA', 'DATOS'), docs: tr('DOCUMENTOS', 'DOCUMENTS', 'DOCUMENTOS') };
+    const CAT = { msg: tr('MENSAGENS', 'MESSAGING', 'MENSAJES'), site: tr('SITE E LOJA', 'WEBSITE & STORE', 'SITIO Y TIENDA'), data: tr('DADOS', 'DATA', 'DATOS'), docs: tr('DOCUMENTOS', 'DOCUMENTS', 'DOCUMENTOS'), chat: tr('COMUNICAÇÃO', 'COMMUNICATION', 'COMUNICACIÓN'), crm: 'CRM', support: tr('ATENDIMENTO', 'SUPPORT', 'ATENCIÓN'), pay: tr('FINANCEIRO', 'FINANCE', 'FINANZAS'), work: tr('PRODUTIVIDADE', 'PRODUCTIVITY', 'PRODUCTIVIDAD') };
+    const FILTERS = [['all', T[L].all], ['live', tr('Disponíveis', 'Available', 'Disponibles')], ['msg', CAT.msg], ['site', CAT.site], ['data', CAT.data], ['docs', CAT.docs], ['crm', CAT.crm], ['support', CAT.support], ['pay', CAT.pay], ['work', CAT.work], ['chat', CAT.chat]];
+    const match = (it, id) => id === 'all' || (id === 'live' ? it[6] : it[2] === id);
     const q = (st.q || '').toLowerCase();
-    const list = ITEMS.filter(([, c, n, d]) => (st.cat === 'all' || c === st.cat) && (!q || (n + ' ' + d).toLowerCase().includes(q)));
+    const list = ITEMS.filter((it) => match(it, st.cat) && (!q || (it[3] + ' ' + it[4]).toLowerCase().includes(q)));
+    const cap = (x) => x.charAt(0) + x.slice(1).toLowerCase();
+    const R = 44, r2 = 28;
+    const ring = (arr, rad, off) => arr.map((it, i) => { const ang = (i / arr.length) * Math.PI * 2 + off; return { code: it[0], style: it[1], pos: 'left:' + (50 + Math.cos(ang) * rad).toFixed(2) + '%;top:' + (50 + Math.sin(ang) * rad).toFixed(2) + '%' }; });
+    const outer = [ITEMS[0], ITEMS[7], ITEMS[3], ITEMS[9], ITEMS[5], ITEMS[13]], inner = [ITEMS[1], ITEMS[2], ITEMS[6], ITEMS[4]];
     const vals = {
+      hA: tr('Funciona com as ferramentas', 'Works with the tools', 'Funciona con las herramientas'), hB: tr('que você já usa.', 'you already use.', 'que ya usas.'),
+      lead: tr('Sem trocar de sistema. A Forma conecta tudo com você, e cada agente só acessa o que você liberar — e você pode tirar o acesso quando quiser.', 'No system change. Forma connects everything with you, each agent only gets the access you grant — and you can take it back any time.', 'Sin cambiar de sistema. Forma conecta todo contigo, cada agente solo accede a lo que liberes — y puedes quitar el acceso cuando quieras.'),
+      searchPh: tr('Busque pelo nome ou pelo que faz', 'Search by name or what it does', 'Busca por nombre o por lo que hace'),
+      orbit1: ring(outer, R, -0.4), orbit2: ring(inner, r2, 0.5),
       q: st.q || '', setQ: (e) => this.setState({ q: e.target.value }), shown: String(list.length), empty: !list.length,
-      cats: [['all', T[L].all], ['msg', CAT.msg], ['site', CAT.site], ['data', CAT.data], ['docs', CAT.docs]].map(([id, label]) => ({ label, n: String(id === 'all' ? ITEMS.length : ITEMS.filter((x) => x[1] === id).length), on: String(st.cat === id), pick: () => this.setState({ cat: id }),
-        style: 'min-height:44px;padding:0 16px;border-radius:999px;font:inherit;font-size:13.5px;cursor:pointer;' + (st.cat === id ? 'background:#F1EEE7;color:#0E1014;border:1px solid #F1EEE7' : 'background:rgba(255,255,255,.06);color:#F1EEE7;border:1px solid rgba(255,255,255,.14)') })),
-      items: list.map(([code, c, name, desc, by]) => ({ code, name, desc, cat: CAT[c], by: by.map((x) => IMG[x]) })),
+      cats: FILTERS.map(([id, label]) => ({ label: id === 'all' || id === 'live' ? label : (id === 'crm' ? 'CRM' : cap(label)), n: String(ITEMS.filter((it) => match(it, id)).length), on: String(st.cat === id), pick: () => this.setState({ cat: id }),
+        style: 'min-height:40px;padding:0 14px;border-radius:999px;font:inherit;font-size:13.5px;cursor:pointer;transition:all .2s;' + (st.cat === id ? 'background:#0E1014;color:#fff;border:1px solid #0E1014' : 'background:rgba(14,16,20,.06);color:#0E1014;border:1px solid rgba(14,16,20,.1)') })),
+      items: list.map(([code, tile, c, name, desc, by, live]) => ({ code, name, desc, cat: CAT[c], tileStyle: tile, by: by.map((x) => IMG[x]),
+        badge: live ? tr('Disponível', 'Available', 'Disponible') + (by.length ? ' · ' + by.map((x) => PERSONA[x]).join(', ') : '') : tr('Sob pedido', 'On request', 'A pedido'),
+        badgeStyle: 'font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding:5px 10px;border-radius:999px;' + (live ? 'background:#E4F2E7;color:#1F6B3A' : 'background:#F1EEE7;color:#5b5b57') })),
+      requestHref: '/contact?m=' + encodeURIComponent(tr('Quero uma integração com: ', 'I need an integration with: ', 'Quiero una integración con: ')),
+      reqP: tr('Falta alguma ferramenta? Conte qual e para quê — avaliamos com você e construímos as mais pedidas.', 'Missing a tool? Tell us which and why — we review it with you and build the most requested ones.', '¿Falta alguna herramienta? Cuéntanos cuál y para qué — la evaluamos contigo y construimos las más pedidas.'),
+      reqLbl: tr('PEDIR INTEGRAÇÃO', 'REQUEST AN INTEGRATION', 'PEDIR INTEGRACIÓN'),
+      csvH: tr('Qualquer sistema que exporta', 'Any system that exports', 'Cualquier sistema que exporte'), csvP: tr('Se o seu sistema gera planilha ou CSV, a Vera já trabalha com ele hoje.', 'If your system produces a spreadsheet or CSV, Vera works with it today.', 'Si tu sistema genera planilla o CSV, Vera ya trabaja con él hoy.'), csvLbl: tr('SEM INTEGRAÇÃO TÉCNICA', 'NO TECHNICAL INTEGRATION', 'SIN INTEGRACIÓN TÉCNICA'),
+      legend: tr('Disponível = funciona hoje com os agentes indicados. Sob pedido = ainda não está pronta; construímos conforme a demanda dos clientes.', 'Available = works today with the agents shown. On request = not ready yet; we build them as customers ask.', 'Disponible = funciona hoy con los agentes indicados. A pedido = aún no está lista; la construimos según la demanda.'),
+      team: ['revenue', 'sales', 'rights', 'contracts', 'support'].map((x) => ({ img: IMG[x], name: PERSONA[x].toUpperCase(), style: 'width:64px;height:64px;border-radius:50%;object-fit:cover;object-position:50% 18%;border:3px solid ' + C[x] })),
+      fA: tr('O que você vai', 'What will you', '¿Qué vas a'), fB: tr('entregar primeiro?', 'hand off first?', 'delegar primero?'),
+      fP: tr('Explique como explicaria a alguém novo na equipe. A Forma configura o agente com você.', 'Describe it the way you would brief a new hire. Forma sets the agent up with you.', 'Explícalo como a alguien nuevo en el equipo. Forma configura el agente contigo.'),
+      fPh: tr('Ex.: responder dúvidas de clientes no site', 'E.g. answer customer questions on the site', 'Ej.: responder dudas de clientes en el sitio'), fBtn: tr('Entregar', 'Hand it off', 'Delegar'),
+      goTask: (e) => { const v = ((document.getElementById('task') || {}).value || '').trim(); if (v) { e.preventDefault(); location.href = '/contact?m=' + encodeURIComponent(v.slice(0, 500)); } },
     };
     return Object.assign({
       accent, accentSoft: soft, t: T[L] || T.pt,
