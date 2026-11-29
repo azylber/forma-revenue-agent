@@ -189,7 +189,7 @@ with sync_playwright() as p:
         ok(pg.locator("[data-testid=denied]").count() == 1, f"{name}: Rights rejected for a workspace without the agent")
         # Contract Intelligence — review workspace
         pg.goto(f"{BASE}/#/ci/{WS}"); pg.wait_for_timeout(900)
-        ok(pg.locator("[data-testid=ci-new]").count() == 1 and "Revise seus contratos com confiança." in pg.inner_text("h1"), f"{name}: CI opens on the new-analysis screen")
+        ok(pg.locator("[data-testid=ci-new]").count() == 1 and "Revise contratos" in pg.inner_text("h1") and pg.locator("[data-testid=agent-hero-contract-intelligence]").count() == 1, f"{name}: CI opens on the new-analysis screen")
         ok(pg.locator("[data-testid=mode-single]").is_disabled() and "Em breve" in pg.inner_text("[data-testid=mode-single]"), f"{name}: single-document mode disabled until implemented")
         pg.click("[data-testid=start]"); pg.wait_for_timeout(300)
         ok(len(db["ci_documents"]) == 0 and pg.locator("[role=alert]").count() >= 2, f"{name}: start asks for both documents and the party, sends nothing")

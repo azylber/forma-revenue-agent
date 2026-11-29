@@ -191,10 +191,10 @@ with sync_playwright() as p:
         # Overview of a new customer: onboarding, zero metrics, no fabricated activity
         pg.goto(R); pg.wait_for_selector("[data-testid=overview]", timeout=8000); pg.wait_for_timeout(500)
         ov = pg.inner_text("[data-testid=overview]")
-        ok("Proteja sua marca." in ov and "Acompanhe onde seus produtos e imagens aparecem na internet." in ov and pg.locator("[data-testid=new-scan]").count() == 1, f"{name}: overview headline and CTA")
+        ok("Proteja sua marca" in ov and "na internet." in ov and "Ivo" in ov and pg.locator("[data-testid=new-scan]").count() == 1, f"{name}: overview headline and CTA")
         ok(pg.locator("[data-testid=onboarding] li").count() == 4 and "Importe seu catálogo" in ov, f"{name}: onboarding checklist for a new customer")
-        ok(all(t.strip().split("\n")[-1].startswith("0") for t in pg.locator("[data-testid=metric]").all_inner_texts()[:5]), f"{name}: metrics start at zero (real data)")
-        ok("Nenhuma varredura ainda" in ov and "%" not in ov, f"{name}: no fabricated monitoring activity or percentages")
+        ok(all(t.strip().startswith("0") for t in pg.locator("[data-testid=metric]").all_inner_texts()[:4]), f"{name}: metrics start at zero (real data)")
+        ok("Nada aguardando revisão" in ov and "%" not in ov, f"{name}: no fabricated monitoring activity or percentages")
         if name == "desk":
             nav = pg.inner_text("aside nav")
             ok(all(x in nav for x in ["Visão geral", "Descobrir", "Ativos protegidos", "Fila de revisão", "Investigações", "Vendedores e domínios", "Notificações e remoções", "Relatórios"]), "sidebar sections")
@@ -302,7 +302,7 @@ with sync_playwright() as p:
         # Overview with data; later phases clearly unavailable
         pg.goto(R); pg.wait_for_timeout(900)
         mt = pg.locator("[data-testid=metric]").all_inner_texts()
-        ok(mt[0].strip().endswith("1") and mt[3].strip().endswith("1"), f"{name}: metrics reflect real data ({[x.split(chr(10))[-1] for x in mt]})")
+        ok(mt[1].strip().startswith("1") and mt[2].strip().startswith("2"), f"{name}: metrics reflect real data ({[x.split(chr(10))[0] for x in mt]})")
         ok(pg.locator("[data-testid=onboarding]").count() == 0, f"{name}: onboarding disappears when done")
         if name == "desk": pg.screenshot(path=f"{SHOTS}/overview.png", full_page=True)
         for path, tid in [("/vendedores", "sellers"), ("/notificacoes", "notices-page"), ("/relatorios", "reports"), ("/configuracoes", "settings"), ("/ajuda", "help")]:
