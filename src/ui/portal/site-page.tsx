@@ -59,7 +59,7 @@ export function SitePage({ ctx, word }: { ctx: PageCtx; word: ReactNode }) {
 
   return (
     <div data-testid="site-page">
-      <a href={link("agents")} className="inline-flex min-h-[40px] items-center gap-1.5 text-[13.5px] text-[#5f645c] hover:text-[#20251f]"><Icon name="arrowLeft" size={15} /> {L(ctx, "Meus agentes", "My agents")}</a>
+      <a href={link("")} className="inline-flex min-h-[40px] items-center gap-1.5 text-[13.5px] text-[#5f645c] hover:text-[#20251f]"><Icon name="arrowLeft" size={15} /> {L(ctx, "Início", "Home")}</a>
       <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-3"><h1>{word}</h1>{status && <span className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12.5px] font-medium", status.tone === "ok" ? "bg-[#e8eedb] text-[#2f4a22]" : status.tone === "warn" ? "bg-[#f6ecd9] text-[#6e5012]" : "bg-[#f0efe8] text-[#4f544c]")}><span className={cx("h-1.5 w-1.5 rounded-full", status.tone === "ok" ? "bg-[#5f9a3a]" : status.tone === "warn" ? "bg-[#c7843b]" : "bg-[#8a8e85]")} />{status.label}</span>}</div>

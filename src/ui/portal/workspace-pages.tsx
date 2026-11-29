@@ -1,5 +1,5 @@
 // Forma Workspace — customer pages. Navigation (sidebar on desktop, header + bottom bar on mobile), Início built
-// around observable impact per agent, Agentes (Meus agentes + Explorar soluções), product-led discovery pages with an
+// around observable impact per agent, every agent on Home (contracted open, the rest locked), product-led discovery pages with an
 // activation request in a modal, Minha assinatura and Mais.
 // Rules: only metrics the Impact Engine actually records; unavailable ≠ no activity ≠ zero; no combined money totals;
 // demo data labelled; nothing activated or charged automatically — requests go to the Forma team.
@@ -24,16 +24,6 @@ export function Word({ a, className }: { a: CatalogAgent; className?: string }) 
   return <span className={cx("serif", className)}>{displayName(a).split(" ")[0].toLowerCase()}<span className="text-[#8aa070]">.</span></span>;
 }
 export const word = (a: CatalogAgent, cls?: string) => <Word a={a} className={cls} />;
-
-// ───────────── business objectives (discovery layer, not bundles) ─────────────
-type Objective = "vender" | "atender" | "operacoes" | "proteger";
-const OBJECTIVE: Record<string, Objective> = { revenue: "vender", sales: "vender", support: "atender", knowledge: "operacoes", operations: "operacoes", rights: "proteger", "contract-intelligence": "proteger" };
-const OBJ_LABEL: Record<Objective, [string, string, string, string]> = {
-  vender: ["Vender mais", "Sell more", "Mais pedidos e clientes que voltam a comprar.", "More orders and returning customers."],
-  atender: ["Atender melhor", "Serve better", "Respostas rápidas, a qualquer hora.", "Fast answers, any time."],
-  operacoes: ["Simplificar operações", "Simplify operations", "Menos trabalho manual e informação à mão.", "Less manual work and information at hand."],
-  proteger: ["Proteger o negócio", "Protect the business", "Cuide da sua marca e dos seus contratos.", "Look after your brand and your contracts."],
-};
 
 // ───────────── discovery content (business language first) ─────────────
 interface Discovery { headline: string; problem: string; benefits: [IconName, string][]; steps: string[]; needs: string[]; outcomes: string[]; limits: string[]; hint: string }
@@ -73,8 +63,9 @@ const DISCOVERY: Record<string, Discovery> = {
 // ───────────── navigation ─────────────
 type NavId = "" | "agents" | "explore" | "reports" | "subscription" | "settings";
 export function navOf(section: string): NavId | "more" {
-  if (section === "" || section === "site" || section === "sales" || section === "open") return section === "" ? "" : "agents";
-  if (section === "agents") return "agents";
+  // One Home shows every agent: contracted ones open, the others locked with a way to learn more.
+  if (section === "" || section === "agents" || section === "explore") return "";
+  if (section === "site" || section === "sales" || section === "open") return "agents";
   if (section === "explore") return "explore";
   if (section === "reports") return "reports";
   if (section === "subscription") return "subscription";
@@ -137,7 +128,6 @@ export function Shell({ ctx, section, top, children }: { ctx: PageCtx; section: 
   const { snap, org, link } = ctx;
   const nav = navOf(section);
   const actives = activeAgents(snap, org.id).map((e) => snap.catalog.find((c) => c.id === e.agentId)).filter(Boolean) as CatalogAgent[];
-  const [agentsOpen, setAgentsOpen] = useState(true);
   const item = (id: NavId, label: string, ic: IconName, extra?: ReactNode) => (
     <a href={link(id)} aria-current={nav === id ? "page" : undefined} data-testid={`nav-${id || "home"}`}
       className={cx("flex h-10 items-center gap-3 rounded-xl px-3 text-[14.5px] transition-colors", nav === id ? "bg-white/12 font-medium text-white" : "text-white/70 hover:bg-white/[0.06] hover:text-white")}>
@@ -153,18 +143,11 @@ export function Shell({ ctx, section, top, children }: { ctx: PageCtx; section: 
           <div className="mt-4"><OrgPicker ctx={ctx} dark /></div>
           <nav className="mt-5 grid gap-0.5" aria-label={L(ctx, "Navegação", "Navigation")}>
             {item("", L(ctx, "Início", "Home"), "home")}
-            <div>
-              <div className="flex items-center">
-                <div className="min-w-0 flex-1">{item("agents", L(ctx, "Meus agentes", "My agents"), "grid", actives.length ? <span className="text-[12px] text-white/50">{actives.length}</span> : undefined)}</div>
-                {actives.length > 0 && <button onClick={() => setAgentsOpen((o) => !o)} aria-expanded={agentsOpen} aria-label={L(ctx, "Mostrar agentes contratados", "Show contracted agents")} className="ml-0.5 grid h-10 w-8 place-items-center rounded-lg text-white/55 hover:bg-white/[0.06]"><Icon name="chevronDown" size={15} className={cx("transition-transform", !agentsOpen && "-rotate-90")} /></button>}
-              </div>
-              {agentsOpen && actives.length > 0 && (
-                <ul className="mb-1 ml-5 border-l border-white/10 pl-2" data-testid="nav-actives">
-                  {actives.map((a) => <li key={a.id}><a href={link(`open/${a.id}`)} className="flex h-9 items-center gap-2 rounded-lg px-2.5 text-[14px] text-white/75 hover:bg-white/[0.06] hover:text-white"><span className="h-1.5 w-1.5 rounded-full bg-[#a9bb91]" /><Word a={a} className="text-[15px]" /></a></li>)}
-                </ul>
-              )}
-            </div>
-            {item("explore", L(ctx, "Explorar soluções", "Explore solutions"), "sparkle")}
+            {actives.length > 0 && (
+              <ul className="mb-1 ml-5 border-l border-white/10 pl-2" data-testid="nav-actives">
+                {actives.map((a) => <li key={a.id}><a href={link(`open/${a.id}`)} className="flex h-9 items-center gap-2 rounded-lg px-2.5 text-[14px] text-white/75 hover:bg-white/[0.06] hover:text-white"><span className="h-1.5 w-1.5 rounded-full bg-[#a9bb91]" /><Word a={a} className="text-[15px]" /></a></li>)}
+              </ul>
+            )}
             {item("reports", L(ctx, "Resultados", "Results"), "chart")}
             {item("subscription", L(ctx, "Minha assinatura", "My subscription"), "card", pending ? <span className="rounded-full bg-[#a9bb91]/20 px-1.5 text-[11.5px] text-[#cfe0b6]">{pending}</span> : undefined)}
             {item("settings", L(ctx, "Configurações", "Settings"), "settings")}
@@ -186,9 +169,9 @@ export function Shell({ ctx, section, top, children }: { ctx: PageCtx; section: 
         </header>
         <main id="conteudo" className="mx-auto max-w-[1240px] px-4 pb-28 pt-5 sm:px-6 lg:px-8 lg:pb-16 lg:pt-1">{children}</main>
         <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-[#e0e2d7] bg-[#f6f4ee]/95 backdrop-blur lg:hidden" aria-label={L(ctx, "Navegação", "Navigation")}>
-          <div className="mx-auto grid max-w-md grid-cols-4 px-2 pt-1.5">
-            {([["", "home", L(ctx, "Início", "Home")], ["agents", "grid", L(ctx, "Agentes", "Agents")], ["reports", "chart", L(ctx, "Resultados", "Results")], ["more", "menu", L(ctx, "Mais", "More")]] as [string, IconName, string][]).map(([id, ic, label]) => {
-              const on = id === "more" ? ["subscription", "settings", "more"].includes(nav) : id === "agents" ? ["agents", "explore"].includes(nav) : nav === id;
+          <div className="mx-auto grid max-w-md grid-cols-3 px-2 pt-1.5">
+            {([["", "home", L(ctx, "Início", "Home")], ["reports", "chart", L(ctx, "Resultados", "Results")], ["more", "menu", L(ctx, "Mais", "More")]] as [string, IconName, string][]).map(([id, ic, label]) => {
+              const on = id === "more" ? ["subscription", "settings", "more"].includes(nav) : id === "" ? nav === "" || nav === "agents" : nav === id;
               return <a key={id} href={link(id)} aria-current={on ? "page" : undefined} data-testid={`tab-${id || "home"}`} className={cx("flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11.5px]", on ? "font-semibold text-[#2f4a22]" : "text-[#747970]")}><Icon name={ic} size={22} /> {label}</a>;
             })}
           </div>
@@ -198,12 +181,6 @@ export function Shell({ ctx, section, top, children }: { ctx: PageCtx; section: 
   );
 }
 
-const ATTN: Record<string, (n: number, provider?: string) => [string, string]> = {
-  campaigns_awaiting: (n) => [n === 1 ? "Campanha aguardando sua aprovação" : `${n} campanhas aguardando sua aprovação`, n === 1 ? "Campaign awaiting your approval" : `${n} campaigns awaiting approval`],
-  menu_held: () => ["Atualização do cardápio bloqueada para revisão", "Menu update held for review"],
-  findings_awaiting: (n) => [`${n} correspondências aguardando revisão`, `${n} matches awaiting review`],
-  integration_error: (_n, p) => [`Integração com falha: ${p ?? ""}`, `Integration failing: ${p ?? ""}`],
-};
 const RECENT: Record<string, [string, string]> = {
   menu_refreshed: ["Cardápio atualizado a partir do site", "Menu refreshed from the site"], whatsapp_order_click: ["Pedido preparado para envio pelo WhatsApp", "Order prepared for WhatsApp"],
   investigation_opened: ["Investigação documentada", "Investigation documented"], notice_prepared: ["Notificação preparada para aprovação", "Notice prepared for approval"],
@@ -233,8 +210,8 @@ export function Home({ ctx }: { ctx: PageCtx }) {
   const p = useMemo(() => rolling(days, ctx.lang), [days, ctx.lang]);
   const imp = useImpact(ctx, p);
   const mine = actives(ctx);
-  const attention = (imp?.attention ?? []).map((a) => { const f = ATTN[a.id]; if (!f) return null; const [pt, en] = f(a.value, a.provider); return { key: `${a.id}-${a.provider ?? ""}`, text: L(ctx, pt, en), href: a.href, agent: snap.catalog.find((c) => c.id === a.agent) }; }).filter(Boolean) as { key: string; text: string; href: string; agent?: CatalogAgent }[];
-  const rec = recommended(ctx)[0];
+  useEffect(() => { if (/^#\/workspace\/(agents|explore)(\?|$)/.test(location.hash)) setTimeout(() => document.getElementById("mais-agentes")?.scrollIntoView({ behavior: "smooth" }), 50); });
+  const others = snap.catalog.filter((a) => a.availability !== "retired" && !mine.some((m) => m.id === a.id)).sort((x, y) => Number(x.availability === "coming_soon") - Number(y.availability === "coming_soon") || x.sort - y.sort);
   return (
     <div data-testid="home">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -246,26 +223,22 @@ export function Home({ ctx }: { ctx: PageCtx }) {
       </header>
       {imp?.illustrative && <div className="mt-3"><Illustrative ctx={ctx} /></div>}
 
-      {attention.length > 0 && (
-        <section className="mt-5 flex flex-wrap items-center gap-2 rounded-[18px] border border-[#ecdcb9] bg-[#fbf5e8] p-2.5 sm:pl-4" aria-labelledby="attn" data-testid="attention">
-          <h2 id="attn" className="w-full px-1 text-[13px] font-semibold text-[#6e5012] sm:w-auto">{L(ctx, "Precisa da sua atenção", "Needs your attention")}</h2>
-          <ul className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">{attention.map((x) => (
-            <li key={x.key}><a href={x.href} className="flex min-h-[46px] items-center gap-3 rounded-xl bg-white px-3.5 py-2 hover:bg-[#fffdf8]">
-              <span className="h-2 w-2 shrink-0 rounded-full bg-[#c7843b]" aria-hidden="true" />
-              <span className="min-w-0 flex-1 text-[14px] leading-snug">{x.text}{x.agent && <span className="text-[#5f645c]"> · <Word a={x.agent} className="text-[14px]" /></span>}</span>
-              <Icon name="chevronRight" size={16} className="shrink-0 text-[#6b7068]" />
-            </a></li>))}</ul>
-        </section>
-      )}
-
       <section className="mt-6" aria-labelledby="impact" data-testid="impact">
         <h2 id="impact" className="serif text-[22px]">{L(ctx, "O impacto dos seus agentes", "Your agents' impact")}</h2>
-        {!mine.length ? <div className={cx(card, "mt-3 p-6 text-center")}><p className="text-[15px]">{L(ctx, "Você ainda não tem agentes ativos.", "You don't have active agents yet.")}</p><a href={link("explore")} className={cx(btnPrimary, "mt-4")}>{L(ctx, "Explorar soluções", "Explore solutions")}</a></div>
+        {!mine.length ? <div className={cx(card, "mt-3 p-6 text-center")}><p className="text-[15px]">{L(ctx, "Você ainda não tem agentes ativos.", "You don't have active agents yet.")}</p><a href={link("explore")} className={cx(btnPrimary, "mt-4")}>{L(ctx, "Ver agentes disponíveis", "See available agents")}</a></div>
           : imp === null ? <p className="mt-3 text-[14px] text-[#a33a2c]">{L(ctx, "Não foi possível carregar os resultados agora.", "Couldn't load results right now.")}</p>
           : <div className={cx("mt-3 grid gap-4", mine.length > 1 && "lg:grid-cols-2", mine.length > 2 && "xl:grid-cols-3")}>{mine.map((a) => <ImpactCard key={a.id} ctx={ctx} a={a} ag={imp?.agents?.[a.id]} loading={imp === undefined} wide={mine.length === 1} days={days} />)}</div>}
       </section>
 
-      <div className={cx("mt-6 grid gap-5", rec && "lg:grid-cols-2")}>
+      {others.length > 0 && (
+        <section className="mt-8" aria-labelledby="mais-agentes" data-testid="locked-agents">
+          <h2 id="mais-agentes" className="serif scroll-mt-20 text-[22px]">{L(ctx, "Mais agentes para o seu negócio", "More agents for your business")}</h2>
+          <p className="mt-1 text-[14px] text-[#5f645c]">{L(ctx, "Cada agente é contratado à parte. Toque para entender o que ele faz e como funciona.", "Each agent is contracted separately. Tap to see what it does.")}</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{others.map((a) => <SolutionCard key={a.id} ctx={ctx} a={a} />)}</div>
+        </section>
+      )}
+
+      <div className="mt-8">
         <section className={cx(card, "p-5")} aria-labelledby="recent" data-testid="recent">
           <h2 id="recent" className="serif text-[19px]">{L(ctx, "Atividade recente", "Recent activity")}</h2>
           {!imp?.recent?.length ? <p className="mt-2 text-[14px] text-[#5f645c]">{imp === undefined ? L(ctx, "Carregando…", "Loading…") : L(ctx, "Nenhuma atividade registrada ainda. Ela aparece aqui assim que seus agentes começarem a trabalhar.", "No activity recorded yet.")}</p>
@@ -273,7 +246,6 @@ export function Home({ ctx }: { ctx: PageCtx }) {
               const extra = r.kind.startsWith("campaign") && r.text ? `: ${r.text}` : r.kind === "menu_refreshed" ? ` · ${r.text} ${L(ctx, "produtos", "products")}` : r.kind === "whatsapp_order_click" && r.text ? ` · ${money(Number(r.text), org.currency, ctx.lang, 2)}` : "";
               return <li key={i} className="flex flex-wrap items-baseline gap-x-2 py-2.5 text-[14px]"><span className="h-1.5 w-1.5 shrink-0 translate-y-[-2px] rounded-full bg-[#8aa070]" /><span className="min-w-0 flex-1">{lab ? L(ctx, lab[0], lab[1]) : r.kind}{extra}{a && <span className="text-[#5f645c]"> · <Word a={a} className="text-[14px]" /></span>}</span><span className="text-[12.5px] text-[#6b7068]">{dateTime(r.at, ctx.lang, org.timezone)}</span></li>; })}</ul>}
         </section>
-        {rec && <Recommendation ctx={ctx} a={rec} />}
       </div>
     </div>
   );
@@ -359,41 +331,7 @@ function ImpactCard({ ctx, a, ag, loading, wide, days }: { ctx: PageCtx; a: Cata
   );
 }
 
-/** Available agents meant for this company's sector (catalog data), not owned or already requested. No invented diagnosis. */
-function recommended(ctx: PageCtx): CatalogAgent[] {
-  const { snap, org } = ctx;
-  const sector = snap.catalog.filter((a) => a.availability !== "coming_soon" && a.availability !== "retired" && ["locked", "early_access"].includes(cardState(snap, org.id, a)));
-  return sector.sort((x, y) => Number(Boolean(org.industry && y.industries.includes(org.industry))) - Number(Boolean(org.industry && x.industries.includes(org.industry))) || x.sort - y.sort);
-}
-
-const COMPLEMENT: Record<string, [string, string]> = {
-  revenue: ["Enquanto seus agentes atraem e atendem, o revenue. traz de volta quem parou de comprar, com campanhas aprovadas por você.", "Brings back customers who stopped buying."],
-  sales: ["Atende quem chega pelo seu site e entrega o pedido pronto no seu WhatsApp, sem esperar sua equipe.", "Serves site visitors and hands the order to your WhatsApp."],
-  rights: ["Protege as fotos e a marca que seus outros agentes ajudam a vender.", "Protects the photos and brand your other agents help sell."],
-  "contract-intelligence": ["Revisa contratos com fornecedores e clientes, apontando mudanças de preço, prazo e multa.", "Reviews contracts with suppliers and customers."],
-};
-
-function Recommendation({ ctx, a }: { ctx: PageCtx; a: CatalogAgent }) {
-  const { org, link } = ctx;
-  const key = `forma-dismissed-opps-${org.id}`;
-  const [gone, setGone] = useState(() => { try { return (JSON.parse(localStorage.getItem(key) ?? "[]") as string[]).includes(a.id); } catch { return false; } });
-  if (gone) return null;
-  const dismiss = () => { setGone(true); try { const xs = JSON.parse(localStorage.getItem(key) ?? "[]") as string[]; localStorage.setItem(key, JSON.stringify([...xs, a.id])); } catch { /* private mode */ } };
-  const d = DISCOVERY[a.id];
-  const measure = METRICS[(KEY[a.id] ?? [])[0]];
-  return (
-    <section className={cx(card, "relative flex flex-col gap-2 p-5")} data-testid="opportunities">
-      <button onClick={dismiss} className="absolute right-2 top-2 grid h-11 w-11 place-items-center rounded-full text-[#6b7068] hover:bg-[#f0efe8]" aria-label={L(ctx, "Dispensar recomendação", "Dismiss recommendation")}><Icon name="x" size={16} /></button>
-      <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#4e6b38]">{L(ctx, "Amplie os resultados do seu negócio", "Grow your results")}</p>
-      <div data-testid={`opp-${a.id}`}><Word a={a} className="text-[24px] leading-none" /></div>
-      <p className="pr-8 text-[15px] font-medium leading-snug">{ctx.lang === "pt-BR" && d ? d.headline : agentCopy(a, ctx.lang).tagline}</p>
-      <p className="text-[13.5px] text-[#4f544c]">{L(ctx, ...(COMPLEMENT[a.id] ?? [agentCopy(a, ctx.lang).description, agentCopy(a, ctx.lang).description]))}{measure ? L(ctx, ` Você vai medir: ${measure.pt.toLowerCase()}.`, ` You'll measure: ${measure.en.toLowerCase()}.`) : ""}</p>
-      <a href={link(`agents/${a.id}`)} className="mt-1 inline-flex min-h-[44px] items-center gap-1.5 self-start text-[14px] font-semibold text-[#2f4a22] hover:underline">{L(ctx, "Conhecer solução", "Learn more")} <Icon name="arrowRight" size={15} /></a>
-    </section>
-  );
-}
-
-// ───────────── Agentes: Meus agentes + Explorar soluções ─────────────
+// ───────────── Agent cards (locked / available / coming soon) ─────────────
 function commercialState(ctx: PageCtx, a: CatalogAgent): { st: CardState; label: string; cta: string; href: string } {
   const st = cardState(ctx.snap, ctx.org.id, a);
   const lab: Record<CardState, [string, string, string, string]> = {
@@ -413,6 +351,7 @@ function SolutionCard({ ctx, a }: { ctx: PageCtx; a: CatalogAgent }) {
       <div className="flex items-center gap-3">
         <span className={cx("grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[#3b5a2a]", c.st === "coming_soon" ? "bg-[#f0efe8]" : "bg-[#e8eedb]")}><Icon name={iconOf(a)} size={19} /></span>
         <Word a={a} className="text-[25px] leading-none" />
+        {c.st !== "active" && <span className="ml-auto grid h-8 w-8 place-items-center rounded-full bg-[#f0efe8] text-[#5f645c]" aria-label={L(ctx, "Não contratado", "Not contracted")} data-testid={`lock-${a.id}`}><Icon name="lock" size={15} /></span>}
       </div>
       <p className="text-[15px] font-medium leading-snug">{ctx.lang === "pt-BR" && d ? d.headline : agentCopy(a, ctx.lang).tagline}</p>
       <p className="line-clamp-2 text-[13.5px] leading-snug text-[#5f645c]">{agentCopy(a, ctx.lang).description.split(". ")[0].replace(/\.$/, "")}.</p>
@@ -424,45 +363,6 @@ function SolutionCard({ ctx, a }: { ctx: PageCtx; a: CatalogAgent }) {
   );
 }
 
-export function AgentsHub({ ctx, tab }: { ctx: PageCtx; tab: "mine" | "explore" }) {
-  const { snap, org, link } = ctx;
-  const [filter, setFilter] = useState<"all" | "mine" | "available" | "soon">("all");
-  const visible = snap.catalog.filter((a) => a.availability !== "retired");
-  const mine = (snap.entitlements[org.id] ?? []).map((e) => visible.find((c) => c.id === e.agentId)).filter(Boolean) as CatalogAgent[];
-  const match = (f: typeof filter, a: CatalogAgent) => { const st = cardState(snap, org.id, a); const owned = st === "active" || st === "paused";
-    return f === "all" || (f === "mine" ? owned : f === "available" ? !owned && a.availability !== "coming_soon" : !owned && a.availability === "coming_soon"); };
-  const keep = (a: CatalogAgent) => match(filter, a);
-  const count = (f: typeof filter) => visible.filter((a) => match(f, a)).length;
-  const grid = (xs: CatalogAgent[]) => <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{xs.sort((x, y) => x.sort - y.sort).map((a) => <SolutionCard key={a.id} ctx={ctx} a={a} />)}</div>;
-  return (
-    <div data-testid={tab === "explore" ? "explore" : "agents-page"}>
-      <div className="mb-4 inline-flex rounded-full border border-[#e0e2d7] bg-white p-1 lg:hidden" role="tablist">
-        {([["mine", "agents", "Meus agentes", "My agents"], ["explore", "explore", "Explorar soluções", "Explore solutions"]] as const).map(([k, path, pt, en]) => <a key={k} role="tab" aria-selected={tab === k} href={link(path)} data-testid={`hub-${k}`} className={cx("inline-flex min-h-[40px] items-center rounded-full px-4 text-[14px]", tab === k ? "bg-[#202d1c] font-medium text-white" : "text-[#4f544c]")}>{L(ctx, pt, en)}</a>)}
-      </div>
-      <h1 className="serif text-[30px] leading-tight sm:text-[38px]">{tab === "explore" ? L(ctx, "Encontre a solução certa para o seu negócio.", "Find the right solution for your business.") : L(ctx, "Meus agentes", "My agents")}</h1>
-      <p className="mt-1 text-[15px] text-[#5f645c]">{tab === "explore" ? L(ctx, "Contrate só o agente de que você precisa. Cada um mostra o que está entregando.", "Contract only the agent you need. Each one shows what it delivers.") : L(ctx, "Os agentes que sua empresa contratou.", "The agents your company has contracted.")}</p>
-
-      {tab === "mine" ? (
-        <>
-          {mine.length ? grid(mine) : <div className={cx(card, "mt-5 p-6 text-center")}><p>{L(ctx, "Você ainda não tem agentes contratados.", "No contracted agents yet.")}</p><a href={link("explore")} className={cx(btnPrimary, "mt-4")}>{L(ctx, "Explorar soluções", "Explore solutions")}</a></div>}
-          {mine.length > 0 && <a href={link("explore")} className={cx(btnLine, "mt-6")}>{L(ctx, "Conhecer outras soluções", "Explore other solutions")} <Icon name="arrowRight" size={16} /></a>}
-        </>
-      ) : (
-        <>
-          <div className="scroll-thin mt-5 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label={L(ctx, "Filtrar", "Filter")}>
-            {([["all", "Todos", "All"], ["mine", "Contratados", "Contracted"], ["available", "Disponíveis", "Available"], ["soon", "Em breve", "Coming soon"]] as const).map(([k, pt, en]) => (
-              <button key={k} role="tab" aria-selected={filter === k} onClick={() => setFilter(k)} data-testid={`filter-${k}`} className={cx("min-h-[40px] shrink-0 rounded-full px-4 text-[14px]", filter === k ? "bg-[#202d1c] font-medium text-white" : "border border-[#e0e2d7] bg-white")}>{L(ctx, pt, en)}{k !== "all" ? ` · ${count(k)}` : ""}</button>
-            ))}
-          </div>
-          {(Object.keys(OBJ_LABEL) as Objective[]).map((o) => { const xs = visible.filter((a) => (OBJECTIVE[a.id] ?? "operacoes") === o && keep(a)); return xs.length ? (
-            <section key={o} className="mt-7" aria-labelledby={`obj-${o}`}><div className="flex flex-wrap items-baseline gap-x-3"><h2 id={`obj-${o}`} className="serif text-[22px]">{L(ctx, OBJ_LABEL[o][0], OBJ_LABEL[o][1])}</h2><span className="text-[14px] text-[#5f645c]">{L(ctx, OBJ_LABEL[o][2], OBJ_LABEL[o][3])}</span></div>{grid(xs)}</section>) : null; })}
-        </>
-      )}
-    </div>
-  );
-}
-
-// ───────────── illustrative demonstrations (clearly labelled, no real data, no brands) ─────────────
 function DemoVisual({ ctx, id }: { ctx: PageCtx; id: string }) {
   const box = "rounded-2xl border border-[#e0e2d7] bg-white p-4";
   let body: ReactNode;
@@ -518,7 +418,7 @@ export function Discover({ ctx, id }: { ctx: PageCtx; id: string }) {
   const measures = (KEY[a.id] ?? []).map((k) => METRICS[k]).filter(Boolean);
   return (
     <article data-testid="discover" className="pb-20 lg:pb-0">
-      <a href={link("explore")} className="inline-flex min-h-[40px] items-center gap-1.5 text-[13.5px] text-[#747970] hover:text-[#20251f]"><Icon name="arrowLeft" size={15} /> {L(ctx, "Explorar soluções", "Explore solutions")}</a>
+      <a href={link("explore")} className="inline-flex min-h-[40px] items-center gap-1.5 text-[13.5px] text-[#747970] hover:text-[#20251f]"><Icon name="arrowLeft" size={15} /> {L(ctx, "Início", "Home")}</a>
       <section className="mt-2 grid items-center gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <div>
           <div className="flex flex-wrap items-center gap-3"><Word a={a} className="text-[46px] leading-none sm:text-[56px]" /><span className="rounded-full bg-[#eef0e6] px-3 py-1 text-[12.5px] font-medium text-[#3b5a2a]">{c.label}</span></div>

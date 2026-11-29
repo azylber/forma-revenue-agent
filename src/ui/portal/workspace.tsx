@@ -11,7 +11,7 @@ import { AgentArt, AgentWord } from "./art";
 import { DemoBar, usePortal } from "./context";
 import { PendingAccess } from "../auth/auth";
 import { LogoField } from "./logo";
-import { AgentsHub, Discover, Home as NewHome, More, Shell, Subscription, Word, word, type PageCtx } from "./workspace-pages";
+import { Discover, Home as NewHome, More, Shell, Subscription, Word, word, type PageCtx } from "./workspace-pages";
 import { Results } from "./impact-ui";
 import { SitePage } from "./site-page";
 
@@ -56,8 +56,6 @@ export function Workspace({ sub, query }: { sub: string[]; query: URLSearchParam
       <Shell ctx={ctx} section={section === "agents" && id && !snap.catalog.some((a) => a.id === id && cardState(snap, org.id, a) === "active") ? "explore" : section} top={top}>
         <div className="anim-rise" key={`${section}-${id}-${org.id}`}>
           {section === "agents" && id ? (snap.catalog.some((a) => a.id === id && cardState(snap, org.id, a) === "active") ? <AgentPage ctx={ctx} id={id} /> : <Discover ctx={ctx} id={id} />)
-            : section === "agents" ? <AgentsHub ctx={ctx} tab="mine" />
-            : section === "explore" ? <AgentsHub ctx={ctx} tab="explore" />
             : section === "subscription" ? <Subscription ctx={ctx} />
             : section === "more" ? <More ctx={ctx} />
             : section === "open" && id ? <OpenAgent ctx={ctx} id={id} />
@@ -183,7 +181,7 @@ function AgentPage({ ctx, id }: { ctx: PageCtx; id: string }) {
   };
   return (
     <article>
-      <a href={link("agents")} className="inline-flex items-center gap-1.5 text-[13.5px] text-ink/60 hover:text-ink"><Icon name="arrowLeft" size={15} /> {t("nav.agents")}</a>
+      <a href={link("")} className="inline-flex items-center gap-1.5 text-[13.5px] text-ink/60 hover:text-ink"><Icon name="arrowLeft" size={15} /> {t("nav.home")}</a>
       <div className={cx("relative mt-4 overflow-hidden rounded-[28px] p-6 sm:p-10", st === "active" ? "text-white" : "border border-[#e4e1d6] bg-[#fcfbf7]")} style={st === "active" ? { background: FOREST } : undefined}>
         <AgentArt art={agent.art} className={cx("absolute -right-6 bottom-0 h-[220px] w-[420px] opacity-70", st === "active" ? "text-[#b5c98f]" : "text-[#8aa070]")} />
         <div className="relative max-w-[620px]">
