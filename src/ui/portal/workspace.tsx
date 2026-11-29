@@ -339,6 +339,32 @@ function NotificationsPage({ ctx }: { ctx: PageCtx }) {
   );
 }
 
+const ROLE_TXT: Record<string, [string, string]> = { owner: ["Proprietário", "Owner"], admin: ["Administrador", "Admin"], operator: ["Operador", "Operator"], viewer: ["Leitura", "Viewer"] };
+function InvitePerson({ orgId, pt }: { orgId: string; pt: boolean }) {
+  const { actions } = usePortal();
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<"owner" | "admin" | "operator" | "viewer">("admin");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const send = async () => {
+    setBusy(true); setMsg(null);
+    try { await actions.invite(orgId, email.trim(), role); setMsg({ ok: true, text: pt ? `Convite enviado para ${email.trim()}.` : `Invitation sent to ${email.trim()}.` }); setEmail(""); }
+    catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); } finally { setBusy(false); }
+  };
+  return (
+    <form className="mt-5 border-t border-[#ecebe3] pt-4" onSubmit={(e) => { e.preventDefault(); send(); }} data-testid="invite-person">
+      <p className="text-[14px] font-medium">{pt ? "Adicionar pessoa" : "Add a person"}</p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_150px]">
+        <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@empresa.com.br" aria-label="E-mail" className="h-11 rounded-xl border border-[#d9d6cb] bg-white px-3.5 text-[14px] outline-none focus:border-[#3F4CF2]" />
+        <select value={role} onChange={(e) => setRole(e.target.value as typeof role)} aria-label={pt ? "Papel" : "Role"} className="h-11 rounded-xl border border-[#d9d6cb] bg-white px-3 text-[14px]">{(["admin", "operator", "viewer", "owner"] as const).map((r) => <option key={r} value={r}>{ROLE_TXT[r][pt ? 0 : 1]}</option>)}</select>
+      </div>
+      <button type="submit" disabled={busy || !/\S+@\S+\.\S+/.test(email)} className="mt-3 inline-flex h-11 items-center gap-2 rounded-full bg-[#0E1014] px-5 text-[14px] font-medium text-white disabled:opacity-40"><Icon name="send" size={15} /> {pt ? "Enviar convite" : "Send invitation"}</button>
+      {msg && <p className={cx("mt-2 text-[13px]", msg.ok ? "text-[#2B35C2]" : "text-[#a33a2c]")} role="status">{msg.text}</p>}
+      <p className="mt-2 text-[12px] text-ink/50">{pt ? "A pessoa recebe um e-mail para entrar com segurança." : "The person gets an e-mail to sign in securely."}</p>
+    </form>
+  );
+}
+
 function SettingsPage({ ctx, setLang }: { ctx: PageCtx; setLang: (l: Lang) => void }) {
   const { snap, org, lang, t } = ctx;
   const { actions } = usePortal();
@@ -371,7 +397,10 @@ function SettingsPage({ ctx, setLang }: { ctx: PageCtx; setLang: (l: Lang) => vo
         <section className="rounded-3xl border border-[#e4e1d6] bg-[#fcfbf7] p-6">
           <h2 className="serif text-[22px]">{ctx.lang === "pt-BR" ? "Pessoas" : "People"}</h2>
           {members.length ? <ul className="mt-4 divide-y divide-[#ecebe3]">{members.map((m) => <li key={m.email} className="flex items-center justify-between py-2.5 text-[14px]"><span>{m.email}</span><span className="text-ink/55">{m.role}</span></li>)}</ul>
-            : <p className="mt-4 text-[14px] text-ink/60">Your role: {roleIn(snap.me, org.id)}. Ask the Forma team to invite more people.</p>}
+            : <p className="mt-4 text-[14px] text-ink/60">{role ? `${pt ? "Seu papel" : "Your role"}: ${ROLE_TXT[role]?.[pt ? 0 : 1] ?? role}.` : snap.me.staff ? (pt ? "Você está vendo este workspace como equipe Forma." : "You're viewing this workspace as Forma staff.") : ""}</p>}
+          {snap.me.staff ? <InvitePerson orgId={org.id} pt={pt} />
+            : role === "owner" || role === "admin" ? <a href={`#/conta/${org.id}/equipe`} className="mt-4 inline-flex h-11 items-center gap-2 rounded-full bg-[#0E1014] px-5 text-[14px] font-medium text-white" data-testid="add-person-link"><Icon name="plus" size={16} /> {pt ? "Adicionar pessoa" : "Add a person"}</a>
+            : <p className="mt-3 text-[13px] text-ink/50">{pt ? "Para adicionar pessoas, fale com quem administra este workspace." : "To add people, ask whoever manages this workspace."}</p>}
         </section>
       </div>
     </>
