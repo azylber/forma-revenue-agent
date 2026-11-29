@@ -115,7 +115,7 @@ PRIVACY = {
 <h2>Clientes</h2>
 <p>Os dados das empresas que usam a Forma ficam separados por empresa e só são acessados pela própria empresa e, quando ela autoriza, pela equipe de suporte da Forma.</p>
 <h2>Contato</h2>
-<p><a href="mailto:contato@agentsbyforma.com">contato@agentsbyforma.com</a></p>
+<p><a href="mailto:zylberberg.a@gmail.com">zylberberg.a@gmail.com</a></p>
 <p class="small">Atualizado em novembro de 2026.</p>""",
 }
 
