@@ -1,7 +1,9 @@
 // Embeddable site assistant. One script tag:
 //   <script src="https://app.agentsbyforma.com/chat-widget.js" defer></script>
 // Optional: data-open="true" (start open), data-color="#2e7d52".
-// Runs in a Shadow DOM so it never inherits or breaks the host site's styles. No cookies, no tracking.
+// Optional: data-label="Fazer pedido" (button text).
+// Runs in a Shadow DOM so it never inherits or breaks the host site's styles. No cookies and no personal data:
+// it only sends anonymous counters (chat opened, item added, order opened in WhatsApp…), never what was typed.
 import { addItem, hints, itemCount, orderLink, parseOrder, setQty, subtotal, type Cart } from "./cart";
 import { answer, norm, type Answer } from "./engine";
 import { applyCatalog, BUSINESS } from "./kb-leveamesa";
@@ -10,6 +12,21 @@ import { buildPlan, GOALS, PLAN_DISCLAIMER, planCount, RESTRICTIONS, SIZES, type
 const script = document.currentScript as HTMLScriptElement | null;
 const color = script?.dataset.color || "#2e7d52";
 const startOpen = script?.dataset.open === "true";
+const label = (script?.dataset.label || "Fazer pedido").slice(0, 24);
+
+// Anonymous funnel counters: each step counted once per page visit. No ids, cookies, text or contact data.
+type Step = "chat_open" | "first_message" | "item_added" | "planner_used" | "cart_viewed" | "order_whatsapp" | "question_whatsapp";
+const counted = new Set<Step>();
+function track(step: Step, value?: number) {
+  if (counted.has(step) && step !== "order_whatsapp") return;
+  counted.add(step);
+  if (!script?.src) return;
+  try {
+    const body = JSON.stringify({ client: "leveamesa", event: step, ...(value ? { value: Math.round(value * 100) / 100 } : {}) });
+    const url = new URL("/api/widget/event", script.src).toString();
+    if (!navigator.sendBeacon?.(url, new Blob([body], { type: "text/plain" }))) fetch(url, { method: "POST", body, keepalive: true, credentials: "omit", mode: "no-cors" }).catch(() => undefined);
+  } catch { /* counting must never break the chat */ }
+}
 
 const css = `
 :host { all: initial; }
@@ -83,7 +100,7 @@ input { flex: 1; min-width: 0; height: 42px; border: 1px solid rgba(27,29,26,.16
 `;
 
 const ICON_CHAT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4.5 4v-4h-2.5z"/></svg>`;
-const SUGGESTIONS = ["Monte meu cardápio", "Fazer um pedido", "Opções veganas", "Vocês entregam em Niterói?", "Como esquentar?", "Pacotes com desconto"];
+const SUGGESTIONS = ["Fazer um pedido", "Monte meu cardápio", "Pacotes com desconto", "Opções veganas", "Vocês entregam em Niterói?", "Como esquentar?"];
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -102,13 +119,13 @@ function mount() {
   const root = host.attachShadow({ mode: "open" });
   const style = el("style"); style.textContent = css; root.appendChild(style);
 
-  const fab = el("button", "fab"); fab.type = "button"; fab.setAttribute("aria-label", "Abrir o assistente da Leve à Mesa"); fab.setAttribute("aria-expanded", "false");
-  fab.innerHTML = `${ICON_CHAT}<span>Dúvidas?</span>`;
+  const fab = el("button", "fab"); fab.type = "button"; fab.setAttribute("aria-label", `${label} — abrir o assistente da Leve à Mesa`); fab.setAttribute("aria-expanded", "false");
+  fab.innerHTML = `${ICON_CHAT}<span></span>`; fab.querySelector("span")!.textContent = label;
 
   const panel = el("div", "panel"); panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", "Assistente da Leve à Mesa");
   const head = el("div", "head");
   head.append(el("div", "avatar", "L"));
-  const title = el("div"); title.append(el("b", undefined, "Assistente Leve à Mesa"), el("small", undefined, "Responde na hora · equipe no WhatsApp"));
+  const title = el("div"); title.append(el("b", undefined, "Assistente Leve à Mesa"), el("small", undefined, "Monte seu pedido e envie no WhatsApp"));
   const close = el("button", "x", "×"); close.type = "button"; close.setAttribute("aria-label", "Fechar");
   head.append(title, close);
 
@@ -150,7 +167,7 @@ function mount() {
   };
   const showSheet = (on: boolean) => {
     sheet.classList.toggle("show", on); log.style.display = on ? "none" : ""; chips.style.display = "none"; form.style.display = on ? "none" : "";
-    if (on) renderSheet();
+    if (on) { renderSheet(); track("cart_viewed"); }
     refresh();
     if (!on) scroll();
   };
@@ -179,7 +196,8 @@ function mount() {
       const lab = el("label", undefined, "CEP de entrega (opcional)");
       const cepIn = el("input"); cepIn.inputMode = "numeric"; cepIn.maxLength = 9; cepIn.placeholder = "00000-000"; cepIn.value = cep; cepIn.autocomplete = "postal-code";
       lab.append(cepIn); sheet.append(lab);
-      const cta = el("a", "cta", "Enviar pedido pelo WhatsApp"); cta.target = "_blank"; cta.rel = "noopener"; cta.href = orderLink(cart, cep);
+      const cta = el("a", "cta", `Enviar pedido (${brl(subtotal(cart))}) no WhatsApp`); cta.target = "_blank"; cta.rel = "noopener"; cta.href = orderLink(cart, cep);
+      cta.addEventListener("click", () => track("order_whatsapp", subtotal(cart)));
       cepIn.addEventListener("input", () => { cep = cepIn.value; cta.href = orderLink(cart, cep); });
       sheet.append(cta);
       sheet.append(el("p", "fine", "O pedido abre no WhatsApp da Leve à Mesa já escrito. A equipe confirma horário de entrega, taxa (conforme o CEP) e forma de pagamento. Preços conforme o site em " + BUSINESS.sourceDate + "."));
@@ -200,14 +218,14 @@ function mount() {
         const btn = el("button", "add"); btn.type = "button";
         const paint = () => { const n = cart.find((l) => l.product.name === p.name)?.qty ?? 0; btn.textContent = n ? `✓ ${n} no pedido` : "+ Adicionar"; btn.classList.toggle("in", n > 0); btn.setAttribute("aria-label", n ? `${n} ${p.name} no pedido. Adicionar mais um` : `Adicionar ${p.name} ao pedido`); };
         paint(); painters.push(paint);
-        btn.addEventListener("click", () => { cart = addItem(cart, p); refresh(); });
+        btn.addEventListener("click", () => { cart = addItem(cart, p); track("item_added"); refresh(); });
         li.append(info, btn);
         ul.append(li);
       }
       m.append(ul);
     }
     if (a.link) { const l = el("a", "link", `${a.link.label} →`); l.href = a.link.url; l.target = "_blank"; l.rel = "noopener"; m.append(el("br"), l); }
-    if (a.handoff) { const w = el("a", "wa", "Falar com a equipe no WhatsApp"); w.href = waLink(question); w.target = "_blank"; w.rel = "noopener"; m.append(el("br"), w); }
+    if (a.handoff) { const w = el("a", "wa", "Falar com a equipe no WhatsApp"); w.href = waLink(question); w.target = "_blank"; w.rel = "noopener"; w.addEventListener("click", () => track("question_whatsapp")); m.append(el("br"), w); }
     log.append(m); scroll();
   };
   // Quick-reply message: buttons are disabled once answered so the history stays readable.
@@ -223,6 +241,7 @@ function mount() {
     m.append(box); log.append(m); scroll();
   };
   const startPlanner = () => {
+    track("planner_used");
     choose("Vou montar uma seleção para a sua semana com os pratos do cardápio. Qual é o seu objetivo?", "Pergunta 1 de 3",
       GOALS.map((g) => ({ label: g.label, on: () => askSize(g.id) })));
   };
@@ -252,7 +271,7 @@ function mount() {
     const m = el("div", "msg bot");
     if (!plan.length) {
       m.append(document.createTextNode("Não encontrei pratos no cardápio do site que atendam a todas essas restrições juntas. A equipe pode ajudar a montar algo para você."));
-      const w = el("a", "wa", "Falar com a equipe no WhatsApp"); w.href = waLink("quero montar um cardápio com restrições"); w.target = "_blank"; w.rel = "noopener";
+      const w = el("a", "wa", "Falar com a equipe no WhatsApp"); w.href = waLink("quero montar um cardápio com restrições"); w.target = "_blank"; w.rel = "noopener"; w.addEventListener("click", () => track("question_whatsapp"));
       m.append(el("br"), w); log.append(m); scroll(); return;
     }
     const total = plan.reduce((n, l) => n + l.product.price * l.qty, 0);
@@ -269,7 +288,7 @@ function mount() {
     m.append(ul, el("div", "tot", `Total: ${brl(total)}${total >= 150 ? " · frete grátis" : ""}`));
     const box = el("div", "opts");
     const add = el("button", "opt go", "Colocar tudo no pedido"); add.type = "button";
-    add.addEventListener("click", () => { for (const l of plan) cart = addItem(cart, l.product, l.qty); add.disabled = true; add.textContent = "✓ No pedido"; showSheet(true); });
+    add.addEventListener("click", () => { for (const l of plan) cart = addItem(cart, l.product, l.qty); track("item_added"); add.disabled = true; add.textContent = "✓ No pedido"; showSheet(true); });
     const again = el("button", "opt", "Refazer"); again.type = "button";
     again.addEventListener("click", () => { addMe("Refazer"); startPlanner(); });
     box.append(add, again);
@@ -279,7 +298,7 @@ function mount() {
 
   const ask = (q: string) => {
     const text = q.trim(); if (!text) return;
-    addMe(text); input.value = ""; chips.style.display = "none";
+    addMe(text); input.value = ""; chips.style.display = "none"; track("first_message");
     const t = el("div", "msg bot"); t.innerHTML = `<span class="typing" aria-label="digitando"><i></i><i></i><i></i></span>`; log.append(t); scroll();
     setTimeout(() => {
       t.remove();
@@ -288,6 +307,7 @@ function mount() {
       const lines = parseOrder(text);
       if (lines.length) {
         for (const l of lines) cart = addItem(cart, l.product, l.qty);
+        if (lines.length) track("item_added");
         refresh();
         addBot({ kind: "product", text: `Adicionei: ${lines.map((l) => `${l.qty}x ${l.product.name}`).join("; ")}. Subtotal: ${brl(subtotal(cart))}. Quer mais alguma coisa? Quando terminar, toque em “Ver pedido”.` });
         return;
@@ -304,10 +324,11 @@ function mount() {
   };
 
   for (const s of SUGGESTIONS) { const c = el("button", "chip", s); c.type = "button"; c.addEventListener("click", () => ask(s)); chips.append(c); }
-  addBot({ kind: "greeting", text: "Olá! Posso ajudar com cardápio, opções veganas ou sem glúten, entrega, pagamento e como guardar e esquentar as refeições." });
+  addBot({ kind: "greeting", text: "Olá! Vamos montar seu pedido? Diga os pratos (ex.: “quero 2 sopas detox”), peça sugestões ou toque em “Monte meu cardápio”. Também respondo sobre entrega, pagamento e como esquentar." });
 
   const setOpen = (open: boolean) => {
     panel.classList.toggle("open", open); fab.classList.toggle("hidden", open); fab.setAttribute("aria-expanded", String(open));
+    if (open) track("chat_open");
     if (open) setTimeout(() => input.focus(), 50); else fab.focus();
   };
   fab.addEventListener("click", () => setOpen(!panel.classList.contains("open")));

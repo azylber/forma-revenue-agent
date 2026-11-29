@@ -177,6 +177,36 @@ var CORS = { "access-control-allow-origin": "*", "access-control-allow-methods":
 var json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...CORS, ...extra } });
 var GET = (req) => widgetHandler(req, fetch);
 var OPTIONS = () => new Response(null, { status: 204, headers: CORS });
+var POST = (req) => trackHandler(req, fetch);
+var EVENTS = /* @__PURE__ */ new Set(["chat_open", "first_message", "item_added", "planner_used", "cart_viewed", "order_whatsapp", "question_whatsapp"]);
+var ORIGINS = /^https:\/\/(www\.)?leveamesa\.com\.br$|^https:\/\/app\.agentsbyforma\.com$/;
+async function trackHandler(req, f) {
+  const ok = new Response(null, { status: 204, headers: CORS });
+  if (new URL(req.url).pathname.split("/").filter(Boolean).pop() !== "event") return json({ error: "not found" }, 404);
+  if (!ORIGINS.test(req.headers.get("origin") ?? "")) return ok;
+  let b;
+  try {
+    const t = await req.text();
+    if (t.length > 300) return ok;
+    b = JSON.parse(t);
+  } catch {
+    return ok;
+  }
+  if (b.client !== CLIENT || typeof b.event !== "string" || !EVENTS.has(b.event)) return ok;
+  const value = b.event === "order_whatsapp" && typeof b.value === "number" && b.value > 0 && b.value < 1e5 ? b.value : 0;
+  try {
+    const { url, service } = env();
+    const r = await f(`${url}/rest/v1/rpc/widget_track`, {
+      method: "POST",
+      headers: { apikey: service, authorization: `Bearer ${service}`, "content-type": "application/json" },
+      body: JSON.stringify({ p_client: CLIENT, p_event: b.event, p_value: value })
+    });
+    if (!r.ok) console.error("widget_track failed", r.status);
+  } catch (e) {
+    console.error(e);
+  }
+  return ok;
+}
 async function widgetHandler(req, f) {
   const url = new URL(req.url);
   const action = url.pathname.split("/").filter(Boolean).pop();
@@ -227,5 +257,7 @@ async function save(db, prev, patch) {
 export {
   GET,
   OPTIONS,
+  POST,
+  trackHandler,
   widgetHandler
 };

@@ -368,4 +368,16 @@ select t_ok((select workspace_logo('aaaaaaaa-0000-0000-0000-000000000001')) is n
 reset role;
 select t_ok((select count(*) from claim_jobs('worker-1')) = 1, 'worker claims queued job');
 select t_ok((select count(*) from claim_jobs('worker-2')) = 0, 'claimed job is not handed to a second worker');
+-- 10. Site assistant funnel: service role counts, only Forma staff read, nobody else touches it
+select widget_track('leveamesa', 'chat_open'); select widget_track('leveamesa', 'chat_open'); select widget_track('leveamesa', 'order_whatsapp', 169.5);
+select t_ok((select n from widget_events_daily where event = 'chat_open') = 2 and (select value from widget_events_daily where event = 'order_whatsapp') = 169.5, 'funnel counters increment per day');
+set role authenticated;
+select t_as('11111111-0000-0000-0000-00000000000a');
+select t_err($$select widget_track('leveamesa', 'chat_open')$$, 'customers cannot write funnel counters');
+select t_err($$select * from widget_stats('leveamesa', 30)$$, 'customers cannot read the funnel');
+select t_err($$select * from widget_events_daily$$, 'funnel table is closed to users');
+select t_err($$select * from widget_catalogs$$, 'menu table is closed to users');
+select t_as('99999999-0000-0000-0000-000000000001');
+select t_ok((select sum(n) from widget_stats('leveamesa', 30)) = 3, 'Forma staff reads the funnel');
+reset role;
 select 'ALL RLS TESTS PASSED' as result;

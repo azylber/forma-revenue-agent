@@ -1,7 +1,7 @@
 // Forma Control — internal admin portal (#/admin). Forma staff only: the database rejects every admin function
 // for anyone else, and staff never read customer personal data from here (metadata, entitlements, pricing,
 // usage and billing only). Visual reference: approved Control mockup.
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { INTEGRATIONS } from "../../portal/catalog";
 import { money } from "../../portal/i18n";
 import { activeAgents, costs, mrrByCurrency, type BillingRecord, type CatalogAgent, type Currency, type EntStatus, type Lang, type NewWorkspace, type Org, type Snapshot, type UsageEvent } from "../../portal/types";
@@ -10,7 +10,7 @@ import { cx } from "../ui";
 import { AgentWord, Wave } from "./art";
 import { DemoBar, usePortal } from "./context";
 import { LogoField } from "./logo";
-import { loadSession, signOut } from "../../real/supabase";
+import { Api, loadSession, saveSession, signOut } from "../../real/supabase";
 
 const FOREST = "#1f2c1b";
 const CUR: Currency[] = ["BRL", "USD", "EUR", "GBP"];
@@ -130,7 +130,7 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
   const { snap, link } = ctx;
   const { actions } = usePortal();
   const [range, setRange] = useState(30);
-  const [tab, setTab] = useState<"workspaces" | "agents" | "usage" | "billing">("workspaces");
+  const [tab, setTab] = useState<"workspaces" | "agents" | "usage" | "billing" | "site assistant">("workspaces");
   const since = new Date(Date.now() - range * 86_400_000).toISOString();
   const orgs = snap.orgs;
   const activeCount = orgs.reduce((n, o) => n + activeAgents(snap, o.id).length, 0);
@@ -182,10 +182,10 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
       )}
 
       <div className="mt-6 inline-flex gap-1 rounded-xl bg-[#f0efe8] p-1" role="tablist">
-        {(["workspaces", "agents", "usage", "billing"] as const).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)} className={cx("rounded-lg px-4 py-2 text-[14px]", tab === x ? "bg-[#e3ead3] font-medium text-[#2f4a22]" : "text-ink/65")}>{cap(x)}</button>)}
+        {(["workspaces", "agents", "usage", "billing", "site assistant"] as const).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)} className={cx("rounded-lg px-4 py-2 text-[14px]", tab === x ? "bg-[#e3ead3] font-medium text-[#2f4a22]" : "text-ink/65")}>{cap(x)}</button>)}
       </div>
       <Card className="mt-3 overflow-x-auto">
-        {tab === "workspaces" ? <WorkspaceTable ctx={ctx} orgs={orgs} /> : tab === "agents" ? <AgentTable ctx={ctx} /> : tab === "usage" ? <UsageTable ctx={ctx} days={range} /> : <BillingTable ctx={ctx} records={snap.billing.slice(0, 12)} />}
+        {tab === "site assistant" ? <SiteAssistantFunnel days={range} /> : tab === "workspaces" ? <WorkspaceTable ctx={ctx} orgs={orgs} /> : tab === "agents" ? <AgentTable ctx={ctx} /> : tab === "usage" ? <UsageTable ctx={ctx} days={range} /> : <BillingTable ctx={ctx} records={snap.billing.slice(0, 12)} />}
       </Card>
     </>
   );
@@ -240,6 +240,45 @@ function AgentTable({ ctx }: { ctx: AdminCtx }) {
       <thead><tr className="border-b border-[#ecebe3] text-left text-[13px] text-ink/55"><th className="px-5 py-3.5 font-normal">Agent</th><th className="px-3 font-normal">Availability</th><th className="px-3 font-normal">Health</th><th className="px-3 font-normal">Workspaces</th><th className="px-3 font-normal">Version</th></tr></thead>
       <tbody>{snap.catalog.map((a) => <tr key={a.id} className="border-b border-[#ecebe3] last:border-0"><td className="px-5 py-3"><span className="flex items-center gap-3"><Icon name={a.icon as IconName} size={17} className="text-[#3b5a2a]" />{a.name}</span></td><td className="px-3"><Pill tone={a.availability === "coming_soon" ? "neutral" : "good"}>{cap(a.availability)}</Pill></td><td className="px-3 text-ink/65">{cap(a.health)}</td><td className="tnum px-3">{Object.values(snap.entitlements).filter((es) => es.some((e) => e.agentId === a.id && e.status === "active")).length}</td><td className="px-3 text-ink/55">{a.version}</td></tr>)}</tbody>
     </table>
+  );
+}
+
+// Leve à Mesa site assistant: anonymous funnel counters (once per page visit). Orders "opened in WhatsApp" are
+// clicks on the send button — the customer may still not send the message, so they are not confirmed sales.
+const FUNNEL: [string, string][] = [["chat_open", "Opened the chat"], ["first_message", "Sent a message"], ["item_added", "Added a dish"], ["cart_viewed", "Viewed the order"], ["order_whatsapp", "Opened the order in WhatsApp"]];
+function SiteAssistantFunnel({ days }: { days: number }) {
+  const [rows, setRows] = useState<{ day: string; event: string; n: number; value: number }[] | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    const sess = loadSession();
+    if (!sess) { setErr("Sign in to see live data (not available in the demo)."); return; }
+    new Api(sess, saveSession).rpc<{ day: string; event: string; n: number; value: number }[]>("widget_stats", { p_client: "leveamesa", p_days: days })
+      .then(setRows).catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+  }, [days]);
+  if (err) return <p className="p-6 text-[14px] text-ink/60">{err}</p>;
+  if (!rows) return <p className="p-6 text-[14px] text-ink/55">Loading…</p>;
+  const sum = (e: string) => rows.filter((r) => r.event === e).reduce((t, r) => t + Number(r.n), 0);
+  const value = rows.filter((r) => r.event === "order_whatsapp").reduce((t, r) => t + Number(r.value), 0);
+  const opens = sum("chat_open");
+  const pct = (n: number) => (opens ? `${Math.round((n / opens) * 100)}% of chats` : "—");
+  return (
+    <div className="p-5" data-testid="site-funnel">
+      <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-[15px] font-semibold">Leve à Mesa · site assistant</h2><span className="text-[12.5px] text-ink/50">Last {days === 365 ? "12 months" : `${days} days`} · counted once per page visit · no personal data</span></div>
+      {!rows.length ? <p className="mt-4 text-[14px] text-ink/60">No activity recorded yet. Counting starts when the assistant is live on leveamesa.com.br.</p> : <>
+        <ol className="mt-4 grid gap-2">
+          {FUNNEL.map(([k, l]) => { const n = sum(k); return (
+            <li key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl bg-[#f3f2ec] px-4 py-3">
+              <span className="min-w-0"><b className="block text-[14px] font-medium">{l}</b><span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-white"><span className="block h-full rounded-full bg-[#5d7a45]" style={{ width: opens ? `${Math.min(100, (n / opens) * 100)}%` : "0%" }} /></span></span>
+              <span className="tnum text-right"><b className="block text-[18px]">{n}</b><span className="text-[12px] text-ink/50">{k === "chat_open" ? "visits" : pct(n)}</span></span>
+            </li>); })}
+        </ol>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3 text-[14px]">
+          <div className="rounded-2xl border border-[#e4e1d6] p-4"><span className="text-ink/55">Value of orders opened in WhatsApp</span><b className="tnum mt-1 block text-[18px]">{money(value, "BRL", L, 2)}</b><span className="text-[12px] text-ink/45">Cart subtotals at the click — not confirmed sales</span></div>
+          <div className="rounded-2xl border border-[#e4e1d6] p-4"><span className="text-ink/55">Questions sent to the team</span><b className="tnum mt-1 block text-[18px]">{sum("question_whatsapp")}</b></div>
+          <div className="rounded-2xl border border-[#e4e1d6] p-4"><span className="text-ink/55">Used “Monte meu cardápio”</span><b className="tnum mt-1 block text-[18px]">{sum("planner_used")}</b></div>
+        </div>
+      </>}
+    </div>
   );
 }
 

@@ -12,6 +12,27 @@ interface Row { client: string; products: CatalogProduct[] | null; fetched_at: s
 
 export const GET = (req: Request) => widgetHandler(req, fetch);
 export const OPTIONS = () => new Response(null, { status: 204, headers: CORS });
+export const POST = (req: Request) => trackHandler(req, fetch);
+
+// Anonymous funnel counter from the widget (sendBeacon, text/plain). Only known steps, only from known sites.
+const EVENTS = new Set(["chat_open", "first_message", "item_added", "planner_used", "cart_viewed", "order_whatsapp", "question_whatsapp"]);
+const ORIGINS = /^https:\/\/(www\.)?leveamesa\.com\.br$|^https:\/\/app\.agentsbyforma\.com$/;
+export async function trackHandler(req: Request, f: typeof fetch): Promise<Response> {
+  const ok = new Response(null, { status: 204, headers: CORS });
+  if (new URL(req.url).pathname.split("/").filter(Boolean).pop() !== "event") return json({ error: "not found" }, 404);
+  if (!ORIGINS.test(req.headers.get("origin") ?? "")) return ok;
+  let b: { client?: unknown; event?: unknown; value?: unknown };
+  try { const t = await req.text(); if (t.length > 300) return ok; b = JSON.parse(t); } catch { return ok; }
+  if (b.client !== CLIENT || typeof b.event !== "string" || !EVENTS.has(b.event)) return ok;
+  const value = b.event === "order_whatsapp" && typeof b.value === "number" && b.value > 0 && b.value < 100000 ? b.value : 0;
+  try {
+    const { url, service } = env();
+    const r = await f(`${url}/rest/v1/rpc/widget_track`, { method: "POST", headers: { apikey: service, authorization: `Bearer ${service}`, "content-type": "application/json" },
+      body: JSON.stringify({ p_client: CLIENT, p_event: b.event, p_value: value }) });
+    if (!r.ok) console.error("widget_track failed", r.status);
+  } catch (e) { console.error(e); }
+  return ok;
+}
 
 export async function widgetHandler(req: Request, f: typeof fetch): Promise<Response> {
   const url = new URL(req.url);

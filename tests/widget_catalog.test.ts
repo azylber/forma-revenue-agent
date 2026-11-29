@@ -119,3 +119,24 @@ test("widget: live menu replaces the bundled one; malformed data is ignored", ()
   assert.ok(answer("tem opções veganas?").products!.some((p) => p.name === "Moqueca de banana-da-terra com cuscuz marroquino"));
   assert.ok(!answer("tem opções veganas?").products!.some((p) => p.name.startsWith("Salmão")));
 });
+
+test("API: funnel counter accepts only known steps from known sites and never stores text", async () => {
+  process.env.SUPABASE_URL = "https://sb.test"; process.env.SUPABASE_SERVICE_ROLE_KEY = "service";
+  const { trackHandler } = await import("../src/api/widget/[action]");
+  const sent: Record<string, unknown>[] = [];
+  const f = (async (_u: RequestInfo | URL, init?: RequestInit) => { sent.push(JSON.parse(String(init?.body))); return new Response(null, { status: 204 }); }) as typeof fetch;
+  const post = (body: unknown, origin = "https://www.leveamesa.com.br") =>
+    trackHandler(new Request("https://app.test/api/widget/event", { method: "POST", headers: { origin, "content-type": "text/plain" }, body: typeof body === "string" ? body : JSON.stringify(body) }), f);
+  assert.equal((await post({ client: "leveamesa", event: "order_whatsapp", value: 169.5 })).status, 204);
+  await post({ client: "leveamesa", event: "chat_open", value: 999 });
+  await post({ client: "leveamesa", event: "chat_open" }, "https://evil.test");
+  await post({ client: "leveamesa", event: "drop table" });
+  await post({ client: "other", event: "chat_open" });
+  await post("not json");
+  await post({ client: "leveamesa", event: "first_message", text: "meu cpf é 123" });
+  assert.deepEqual(sent, [
+    { p_client: "leveamesa", p_event: "order_whatsapp", p_value: 169.5 },
+    { p_client: "leveamesa", p_event: "chat_open", p_value: 0 },
+    { p_client: "leveamesa", p_event: "first_message", p_value: 0 },
+  ]);
+});
