@@ -35,11 +35,11 @@ function Logo({ className }: { className?: string }) {
   return <span className={cx("serif font-semibold tracking-[-0.035em] text-[#0E1014]", className)}>forma<span className="text-[#8F98FF]">.</span></span>;
 }
 
-function LangSwitch({ lang, setLang, t }: { lang: Lang; setLang: (l: Lang) => void; t: AuthT }) {
+function LangSwitch({ lang, setLang, t, dark }: { lang: Lang; setLang: (l: Lang) => void; t: AuthT; dark?: boolean }) {
   const next: Lang = lang === "pt-BR" ? "en" : "pt-BR";
   return (
     <button type="button" onClick={() => setLang(next)} aria-label={`${t("lang.label")}: ${lang === "pt-BR" ? "Português" : "English"}`} data-testid="lang"
-      className="inline-flex h-11 items-center gap-2 rounded-full px-3 text-[14px] font-medium text-ink/75 transition-colors hover:bg-black/[0.04] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F98FF]">
+      className={cx("inline-flex h-11 items-center gap-2 rounded-full px-3 text-[14px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F98FF]", dark ? "text-white/85 hover:bg-white/10 hover:text-white" : "text-ink/75 hover:bg-black/[0.04] hover:text-ink")}>
       <Icon name="globe" size={18} /> {lang === "pt-BR" ? "PT" : "EN"}
     </button>
   );
@@ -74,6 +74,27 @@ export function AuthLayout({ children, lang, setLang, t }: { children: ReactNode
         <section className="w-full pt-2 sm:mx-auto sm:max-w-[460px] lg:rounded-[28px] lg:border lg:border-[#e7e4da] lg:bg-[#fbfaf7] lg:p-10 lg:pt-10 lg:shadow-[0_1px_0_rgb(255_255_255/.6)_inset]">
           {children}
         </section>
+      </main>
+    </div>
+  );
+}
+
+/** Invitation / new-password screens: dark welcome with the team photo, title above a cream card. */
+function TeamLayout({ title, sub, children, lang, setLang, t }: { title: string; sub?: ReactNode; children: ReactNode; lang: Lang; setLang: (l: Lang) => void; t: AuthT }) {
+  return (
+    <div className="portal relative min-h-dvh overflow-x-hidden bg-[#131316] text-white" data-testid="auth" data-layout="team">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[210px] sm:h-[300px] lg:h-[360px]" aria-hidden="true"
+        style={{ backgroundImage: "url(/team-welcome.webp)", backgroundSize: "cover", backgroundPosition: "center top", maskImage: "linear-gradient(to bottom, #000 62%, transparent)", WebkitMaskImage: "linear-gradient(to bottom, #000 62%, transparent)" }} />
+      <div className="pointer-events-none absolute inset-0 opacity-40" aria-hidden="true" style={{ backgroundImage: "radial-gradient(rgba(255,255,255,.18) 1px, transparent 1px)", backgroundSize: "6px 6px", maskImage: "radial-gradient(ellipse at 50% 0%, transparent 35%, #000 80%)", WebkitMaskImage: "radial-gradient(ellipse at 50% 0%, transparent 35%, #000 80%)" }} />
+      <header className="relative flex justify-end px-4 pt-[max(12px,env(safe-area-inset-top))]">
+        <LangSwitch dark lang={lang} setLang={setLang} t={t} />
+      </header>
+      <main className="relative mx-auto flex w-full max-w-[520px] flex-col items-center px-5 pb-[max(32px,env(safe-area-inset-bottom))] pt-[120px] text-center sm:pt-[190px] lg:pt-[240px]">
+        <span className="text-[44px] font-semibold leading-none tracking-[-0.045em] sm:text-[52px]">forma<span className="text-[#8F98FF]">.</span></span>
+        <h1 className="mt-4 text-[34px] font-semibold leading-[1.05] tracking-[-0.035em] outline-none sm:text-[44px]" tabIndex={-1} data-autofocus-heading>{title}</h1>
+        {sub && <p className="mt-3 max-w-[460px] text-[16px] leading-relaxed text-white/80">{sub}</p>}
+        <section className="mt-7 w-full rounded-[22px] bg-[#F1EEE7] p-6 text-left text-[#0E1014] shadow-[0_30px_80px_rgba(0,0,0,.45)] sm:p-8">{children}</section>
+        <p className="mt-6 flex items-center gap-2 text-[13.5px] text-white/55"><Icon name="lock" size={15} /> {t("foot.secure")}</p>
       </main>
     </div>
   );
@@ -369,7 +390,7 @@ function NewPasswordForm({ t, session, cta, withName, onDone }: { t: AuthT; sess
     catch (x) { setErr(authError(x, t).message); setBusy(false); }
   };
   return (
-    <form onSubmit={submit} noValidate className="mt-7">
+    <form onSubmit={submit} noValidate>
       <input type="email" name="email" autoComplete="username" value={session.email ?? ""} readOnly hidden />
       {withName && <Field label={t("field.name")} id="auth-name" name="name" autoComplete="name" placeholder={t("field.namePh")} value={name} onChange={(e) => setName(e.target.value)} onBlur={() => setTouched((s) => ({ ...s, name: true }))} error={touched.name && !name.trim() ? t("err.required") : ""} />}
       {withName && <Field label={t("field.email")} id="auth-email-ro" value={session.email ?? ""} readOnly />}
@@ -389,12 +410,11 @@ export function ResetPasswordPage() {
   const session = loadSession();
   if (!session) { clearPassword(); location.hash = "#/workspace"; return null; }
   return (
-    <AuthLayout lang={lang} setLang={setLang} t={t}>
+    <TeamLayout lang={lang} setLang={setLang} t={t} title={t("reset.title")} sub={t("reset.sub", { email: session.email ?? "" })}>
       <div data-testid="screen-reset">
-        <Heading title={t("reset.title")} sub={t("reset.sub", { email: session.email ?? "" })} />
         <NewPasswordForm t={t} session={session} cta={t("reset.cta")} onDone={() => leaveTo(clearPassword())} />
       </div>
-    </AuthLayout>
+    </TeamLayout>
   );
 }
 
@@ -410,28 +430,27 @@ export function InvitePage() {
   }, []);
   if (!session) { clearPassword(); location.hash = "#/workspace"; return null; }
   const company = invites?.[0]?.workspace_name;
+  const ready = invites !== null && (invites.length > 0 || failed);
+  const gone = invites !== null && !ready;
+  const title = gone ? t("invite.gone") : t("invite.welcome");
+  const sub = invites === null ? undefined : gone ? t("invite.goneSub") : <>{company ? <span data-testid="invite-company">{t("invite.company", { company })}</span> : t("invite.generic")} {t("invite.sub")}</>;
   return (
-    <AuthLayout lang={lang} setLang={setLang} t={t}>
+    <TeamLayout lang={lang} setLang={setLang} t={t} title={title} sub={sub}>
       <div data-testid="screen-invite">
         {invites === null ? (
-          <div className="grid place-items-center py-16"><span className="h-6 w-6 animate-spin rounded-full border-2 border-ink/15 border-t-[#2B35C2]" role="status" aria-label={t("busy")} /></div>
-        ) : invites.length || failed ? (
-          <>
-            <Heading title={t("invite.title")} sub={<>{company ? <span data-testid="invite-company">{t("invite.company", { company })}</span> : t("invite.generic")} {t("invite.sub")}</>} />
-            <NewPasswordForm t={t} session={session} withName cta={t("invite.cta")} onDone={async () => {
-              await api.current?.rpc("accept_my_invites").catch(() => 0);
-              clearPassword(); leaveTo("#/workspace");
-            }} />
-          </>
+          <div className="grid place-items-center py-12"><span className="h-6 w-6 animate-spin rounded-full border-2 border-ink/15 border-t-[#2B35C2]" role="status" aria-label={t("busy")} /></div>
+        ) : ready ? (
+          <NewPasswordForm t={t} session={session} withName cta={t("invite.cta")} onDone={async () => {
+            await api.current?.rpc("accept_my_invites").catch(() => 0);
+            clearPassword(); leaveTo("#/workspace");
+          }} />
         ) : (
           <div data-testid="invite-gone">
-            <Heading title={t("invite.gone")} sub={t("invite.goneSub")} />
             <Primary t={t} type="button" onClick={() => { clearPassword(); leaveTo("#/workspace"); }}>{t("invite.goWorkspace")}</Primary>
-            <Foot t={t} />
           </div>
         )}
       </div>
-    </AuthLayout>
+    </TeamLayout>
   );
 }
 

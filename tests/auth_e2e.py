@@ -148,7 +148,7 @@ try:
             pg.evaluate("localStorage.clear()")
             st["invites"] = [{"workspace_name": "SEG Engenharia", "role": "owner"}]
             fresh(pg, B + f"#access_token={jwt('pai@seg.com.br')}&refresh_token=r1&expires_in=3600&token_type=bearer&type=invite")
-            check(f"{name}: invitation screen", "#/convite" in pg.url and pg.locator("h1").inner_text() == "Você foi convidado.")
+            check(f"{name}: invitation screen", "#/convite" in pg.url and pg.locator("h1").inner_text() == "Bem-vindo à Forma")
             check(f"{name}: company verified by the database", "SEG Engenharia" in pg.locator("[data-testid=invite-company]").inner_text())
             check(f"{name}: e-mail shown read-only", pg.input_value("#auth-email-ro") == "pai@seg.com.br")
             pg.screenshot(path=f"{SHOTS}/invite-{name}.png")
