@@ -109,7 +109,7 @@ function Switcher({ list, current }: { list: Workspace[]; current?: Workspace })
             </a>
           ))}
           <a href="#/conta" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-[13px] text-ink/70 hover:bg-soft">{T("Ver todos os espaços", "See all spaces")}</a>
-          <a href="#/" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-[13px] text-ink/70 hover:bg-soft">{T("Abrir a demonstração", "Open the demo")}</a>
+          <a href="#/workspace?demo=1" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-[13px] text-ink/70 hover:bg-soft">{T("Abrir a demonstração", "Open the demo")}</a>
         </div>
       )}
     </div>

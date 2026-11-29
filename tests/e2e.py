@@ -30,6 +30,7 @@ try:
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path="/usr/bin/google-chrome")
         ctx = b.new_context(viewport={"width": 1440, "height": 900})
+        ctx.add_init_script("sessionStorage.setItem('forma-legacy-demo', '1')")  # retired demo, still tested
         pg = ctx.new_page()
         pg.on("pageerror", lambda e: errors.append(str(e)))
         pg.on("dialog", lambda d: (errors.append("native dialog used: " + d.message), d.dismiss()))
@@ -287,7 +288,7 @@ try:
         check("no external network requests (nothing really sent)", len(external) == 0)
 
         # ── 8. Mobile
-        m = b.new_context(viewport={"width": 390, "height": 844}).new_page()
+        mc = b.new_context(viewport={"width": 390, "height": 844}); mc.add_init_script("sessionStorage.setItem('forma-legacy-demo', '1')"); m = mc.new_page()
         m.on("pageerror", lambda e: errors.append("mobile: " + str(e)))
         m.goto(BASE); m.wait_for_timeout(1500)
         for r in ["", "agente", "campanhas", "campanhas/nova", "automacoes", "clientes", "clientes/lista", "clientes/importar", "conversas", "configuracoes", "configuracoes/envio", "agencia", "onboarding"]:

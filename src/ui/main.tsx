@@ -26,6 +26,9 @@ const TITLE: Record<string, string> = {
   "": "Visão geral", agente: "Meu agente", campanhas: "Campanhas", automacoes: "Automações", clientes: "Clientes", conversas: "Conversas", configuracoes: "Configurações", agencia: "Área da agência",
 };
 
+const LEGACY_KEY = "forma-legacy-demo";
+const legacyOn = () => { try { return sessionStorage.getItem(LEGACY_KEY) === "1"; } catch { return false; } };
+
 function App() {
   const [parts, , query] = useRoute();
   const [section = "", sub] = parts;
@@ -39,6 +42,9 @@ function App() {
   if (section === "ci" && sub) return <CiApp ws={sub} tab={parts[2]} id={parts[3]} />;
   if (section === "conta") return <RealAccount sub={parts.slice(1)} />;
   if (section === "onboarding") return <main className="px-4 py-10 sm:px-8"><Onboarding /></main>;
+  // The old Revenue demo (fictional data) is retired: its routes go to the Workspace unless the legacy flag is set.
+  if (query.get("legacy") === "1") { try { sessionStorage.setItem(LEGACY_KEY, "1"); } catch { /* ignore */ } }
+  if (!legacyOn()) { location.replace(`${location.pathname}#/workspace`); return null; }
   const creating = section === "campanhas" && sub === "nova";
   const page =
     section === "agente" ? <AgentPage />

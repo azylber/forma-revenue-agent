@@ -30,7 +30,7 @@ export function Onboarding() {
     <div className="mx-auto max-w-3xl">
       <div className="mb-8 flex items-center justify-between">
         <div className="text-[18px] font-extrabold tracking-[-0.06em]">forma<span className="text-muted">.</span></div>
-        <a href="#/" className="text-[13px] text-ink/55 hover:text-ink">Explorar a demonstração →</a>
+        <a href="#/workspace?demo=1" className="text-[13px] text-ink/55 hover:text-ink">Explorar a demonstração →</a>
       </div>
       <ol className="mb-10 flex gap-1.5" aria-label="Etapas">
         {STEPS.map((s, i) => (
