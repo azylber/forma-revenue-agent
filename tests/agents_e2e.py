@@ -1,4 +1,4 @@
-"""Rights + Contract Intelligence apps against a mocked Supabase and mocked server functions (fictional data).
+"""Contract Intelligence app (and the Rights access check; the Rights app itself is covered by rights_e2e.py) against a mocked Supabase and mocked server functions (fictional data).
 Real in the browser: PDQ hashing of uploaded and proxied images, uploads, RLS-shaped requests, the UI flows.
 The mock reproduces rights_matches (Hamming distance incl. mirrored variants) so matching is checked end to end.
 usage: python3 tests/agents_e2e.py [screenshot_dir]"""
@@ -187,39 +187,6 @@ with sync_playwright() as p:
         # Denied for a workspace without the agent
         pg.goto(f"{BASE}/#/rights/{OTHER}"); pg.wait_for_selector("[data-testid=denied]", timeout=8000)
         ok(pg.locator("[data-testid=denied]").count() == 1, f"{name}: Rights rejected for a workspace without the agent")
-        # Assets
-        pg.goto(f"{BASE}/#/rights/{WS}"); pg.wait_for_timeout(900)
-        pg.fill("[data-testid=asset-name]", "Bolsa Linha Verão"); pg.click("[data-testid=create-asset]"); pg.wait_for_timeout(500)
-        aid = db["rights_assets"][0]["id"]
-        pg.set_input_files(f"[data-testid=upload-{aid}]", "/tmp/agents_original.jpg"); pg.wait_for_timeout(1500)
-        img = db["rights_asset_images"][0] if db["rights_asset_images"] else {}
-        ok(pg.locator("header [data-testid=org-logo] img").count() == 1, f"{name}: customer logo in the agent header")
-        ok(len(img.get("pdq", "")) == 256 and len(img.get("pdq_variants", [])) == 8 and img.get("pdq_quality", 0) >= 50, f"{name}: asset image stored with PDQ, 8 variants, quality {img.get('pdq_quality')}")
-        ok(pg.locator("[data-testid=assets] img").count() == 1, f"{name}: private asset image displayed")
-        if name == "desk": pg.screenshot(path=f"{SHOTS}/rights-assets.png", full_page=True)
-        # Candidates: uploaded resized copy, unrelated image, ML search (mirrored image served by the proxy)
-        pg.goto(f"{BASE}/#/rights/{WS}/candidates"); pg.wait_for_timeout(700)
-        pg.set_input_files("[data-testid=add-image]", "/tmp/agents_copy.png"); pg.wait_for_timeout(1200)
-        pg.set_input_files("[data-testid=add-image]", "/tmp/agents_other.jpg"); pg.wait_for_timeout(1200)
-        pg.fill("[data-testid=ml-query]", "bolsa verão"); pg.click("[data-testid=ml-search]"); pg.wait_for_timeout(2500)
-        txt = pg.inner_text("[data-testid=candidates]")
-        verdicts = {c["source"] + str(i): matches(c["id"])[0]["verdict"] for i, c in enumerate(db["rights_candidates"])}
-        ok(list(verdicts.values()).count("same_image") >= 2, f"{name}: resized copy and mirrored marketplace image both match ({verdicts})")
-        ok("different" in verdicts.values(), f"{name}: unrelated image is not a match")
-        ok("Mesma imagem" in txt, f"{name}: match verdict shown in the list")
-        if name == "desk": pg.screenshot(path=f"{SHOTS}/rights-candidates.png", full_page=True)
-        pg.locator("[data-testid=investigate]").first.click(); pg.wait_for_timeout(600)
-        ok(len(db["rights_investigations"]) == 1, f"{name}: investigation opened")
-        # Investigation → AI draft → edit → approve
-        pg.goto(f"{BASE}/#/rights/{WS}/investigations"); pg.wait_for_timeout(700)
-        pg.click("[data-testid=ai-draft]"); pg.wait_for_timeout(700)
-        ok(pg.locator("[data-testid=draft]").count() == 1 and "Gerado por IA" in pg.inner_text("[data-testid=draft]"), f"{name}: AI draft labelled as AI-generated")
-        pg.locator("[data-testid=draft] textarea").fill("Prezados, solicitamos a remoção do anúncio MLB-999."); pg.click("[data-testid=draft] >> text=Salvar"); pg.wait_for_timeout(500)
-        apr = pg.locator("[data-testid=draft] button", has_text="Aprovar")
-        apr.click(); pg.wait_for_timeout(500)
-        ok(db["rights_drafts"][0]["status"] == "approved" and "MLB-999" in db["rights_drafts"][0]["body"], f"{name}: edited draft approved by a person")
-        ok(not any("send" in u or "report" in u for _, u in log if "/api/" in u and "draft" not in u), f"{name}: nothing was sent or reported")
-        if name == "desk": pg.screenshot(path=f"{SHOTS}/rights-investigation.png", full_page=True)
         # Contract Intelligence — review workspace
         pg.goto(f"{BASE}/#/ci/{WS}"); pg.wait_for_timeout(900)
         ok(pg.locator("[data-testid=ci-new]").count() == 1 and "Revise seus contratos com confiança." in pg.inner_text("h1"), f"{name}: CI opens on the new-analysis screen")
@@ -314,9 +281,6 @@ with sync_playwright() as p:
         if name == "mob":
             ok(pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "mob: no horizontal overflow")
             pg.screenshot(path=f"{SHOTS}/ci-ask-mobile.png", full_page=True)
-            pg.goto(f"{BASE}/#/rights/{WS}/candidates"); pg.wait_for_timeout(1500)
-            ok(pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "mob: Rights has no horizontal overflow")
-            pg.screenshot(path=f"{SHOTS}/rights-mobile.png", full_page=True)
         ok(not errs, f"{name}: no page errors {errs[:2]}")
         external = [u for _, u in log if not u.startswith(SB) and not u.startswith(BASE)]
         ok(not external, f"{name}: browser only talks to Supabase and our own API")

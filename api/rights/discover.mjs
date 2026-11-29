@@ -75,6 +75,14 @@ var Db = class {
     const r = await this.f(`${this.url}/rest/v1/${table}?${filter}`, { method: "DELETE", headers: this.h({ prefer: "return=minimal" }) });
     if (!r.ok) throw new HttpError(502, `db delete failed (${r.status})`);
   }
+  async upload(path, bytes, type) {
+    const r = await this.f(`${this.url}/storage/v1/object/agent-files/${path.split("/").map(encodeURIComponent).join("/")}`, {
+      method: "POST",
+      headers: this.h({ "content-type": type, "x-upsert": "false" }),
+      body: bytes
+    });
+    if (!r.ok) throw new HttpError(502, `storage upload failed (${r.status})`);
+  }
   async download(path) {
     const r = await this.f(`${this.url}/storage/v1/object/agent-files/${path.split("/").map(encodeURIComponent).join("/")}`, { headers: this.h() });
     if (!r.ok) throw new HttpError(404, "file not found");
@@ -163,66 +171,169 @@ async function searchMercadoLivre(query, f = fetch, site = process.env.ML_SITE |
     raw: { ml_id: x.id, seller_id: x.seller?.id ?? null, query: q }
   }));
 }
-async function visionWebDetection(image, f = fetch) {
+async function visionAnnotate(image, features, f) {
   const key = process.env.GOOGLE_VISION_API_KEY;
   if (!key) throw new HttpError(503, "Google Vision is not configured");
   const r = await f(`https://vision.googleapis.com/v1/images:annotate?key=${encodeURIComponent(key)}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ requests: [{ image: { content: Buffer.from(image).toString("base64") }, features: [{ type: "WEB_DETECTION", maxResults: 30 }] }] })
+    body: JSON.stringify({ requests: [{ image: { content: Buffer.from(image).toString("base64") }, features }] })
   });
+  if (r.status === 429) throw new HttpError(429, "Google Vision quota reached \u2014 try again later");
+  if (r.status === 403) throw new HttpError(502, "Google Vision refused the request (check the API key restrictions and billing)");
   if (!r.ok) throw new HttpError(502, `Google Vision failed (${r.status})`);
   const d = await r.json();
   const res = d.responses?.[0];
-  if (res?.error) throw new HttpError(502, `Google Vision: ${res.error.message}`);
-  const w = res?.webDetection ?? {};
+  if (res?.error) throw new HttpError(502, `Google Vision: ${res.error.message.slice(0, 200)}`);
+  return res ?? {};
+}
+var clean = (t) => t?.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim().slice(0, 200) || void 0;
+var https = (u) => u && /^https:\/\//i.test(u) ? u : void 0;
+var logosOf = (a) => (a ?? []).filter((x) => x.description).map((x) => ({ description: x.description.slice(0, 80), score: Math.round((x.score ?? 0) * 100) / 100 })).slice(0, 10);
+function mapWebDetection(w) {
   const out = [];
+  const onPages = /* @__PURE__ */ new Set();
   for (const p of w.pagesWithMatchingImages ?? []) {
-    if (!/^https?:\/\//.test(p.url)) continue;
-    const img = p.fullMatchingImages?.[0]?.url ?? p.partialMatchingImages?.[0]?.url;
+    if (!/^https?:\/\//i.test(p.url)) continue;
+    const full2 = (p.fullMatchingImages ?? []).map((x) => x.url), partial2 = (p.partialMatchingImages ?? []).map((x) => x.url);
+    full2.concat(partial2).forEach((u) => onPages.add(u));
     out.push({
       url: p.url,
-      title: p.pageTitle?.replace(/<[^>]+>/g, "").slice(0, 200),
-      imageUrl: img && /^https:\/\//.test(img) ? img : void 0,
-      raw: { match: p.fullMatchingImages?.length ? "full" : "partial" }
+      title: clean(p.pageTitle),
+      imageUrl: https(full2[0]) ?? https(partial2[0]),
+      raw: { match: full2.length ? "full" : "partial", kind: "page", fullImages: full2.slice(0, 5), partialImages: partial2.slice(0, 5) }
     });
   }
-  return out.slice(0, 30);
+  const loose = (list, match, cap) => {
+    let n = 0;
+    for (const x of list ?? []) {
+      if (n >= cap) break;
+      if (!/^https?:\/\//i.test(x.url) || onPages.has(x.url)) continue;
+      out.push({ url: x.url, imageUrl: https(x.url), raw: { match, kind: "image" } });
+      n++;
+    }
+    return n;
+  };
+  const pages = out.length;
+  const full = loose(w.fullMatchingImages, "full", 15), partial = loose(w.partialMatchingImages, "partial", 15), similar = loose(w.visuallySimilarImages, "similar", 15);
+  return { findings: out, counts: { pages, full, partial, similar } };
+}
+async function visionWebDetection(image, f = fetch, opts = {}) {
+  const features = [{ type: "WEB_DETECTION", maxResults: 50 }];
+  if (opts.logos !== false) features.push({ type: "LOGO_DETECTION", maxResults: 10 });
+  const res = await visionAnnotate(image, features, f);
+  const w = res.webDetection ?? {};
+  const { findings, counts } = mapWebDetection(w);
+  return {
+    findings,
+    units: features.length,
+    summary: {
+      counts,
+      logos: logosOf(res.logoAnnotations),
+      entities: (w.webEntities ?? []).filter((e) => e.description).map((e) => ({ description: e.description.slice(0, 80), score: Math.round((e.score ?? 0) * 100) / 100 })).slice(0, 10),
+      bestGuess: (w.bestGuessLabels ?? []).map((b) => b.label.slice(0, 80)).slice(0, 3)
+    }
+  };
+}
+var PRIVATE = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|\[?::1\]?|\[?f[cd][0-9a-f]{2}:|metadata\.google\.internal)/i;
+async function fetchRemoteImage(url, f = fetch, maxBytes = 8 * 1024 * 1024) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new HttpError(400, "invalid image url");
+  }
+  if (u.protocol !== "https:" || PRIVATE.test(u.hostname) || /^\d+\.\d+\.\d+\.\d+$/.test(u.hostname)) throw new HttpError(400, "image url not allowed");
+  const r = await f(u.toString(), { redirect: "error", headers: { accept: "image/*" } });
+  if (!r.ok) throw new HttpError(502, `image fetch failed (${r.status})`);
+  const type = r.headers.get("content-type") ?? "";
+  if (!/^image\/(jpeg|png|webp|gif)/.test(type)) throw new HttpError(415, "not a supported image");
+  const len = Number(r.headers.get("content-length") ?? 0);
+  if (len > maxBytes) throw new HttpError(413, "image too large");
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  if (bytes.length > maxBytes) throw new HttpError(413, "image too large");
+  return { bytes, type: type.split(";")[0] };
 }
 
 // src/api/rights/discover.ts
+var MATCH = /* @__PURE__ */ new Set(["full", "partial", "similar", "page"]);
 async function POST(req) {
   return handle(async () => {
     const b = await body(req);
     const ctx = await authorize(req, b.workspaceId, "rights", true);
     if (b.provider !== "mercadolivre" && b.provider !== "google_vision") throw new HttpError(400, "unknown provider");
+    let kind;
+    let asset = null;
+    let loadImage = null;
+    if (b.provider === "mercadolivre") {
+      if (String(b.query ?? "").trim().length < 2) throw new HttpError(400, "search query is too short");
+      kind = "keywords";
+    } else if (b.assetImageId) {
+      if (!isUuid(b.assetImageId)) throw new HttpError(400, "invalid asset image");
+      asset = await ctx.db.one(`rights_asset_images?id=eq.${b.assetImageId}&workspace_id=eq.${ctx.ws}&select=id,asset_id,storage_path`);
+      assertPath(asset.storage_path, ctx.ws, "rights");
+      const path = asset.storage_path;
+      kind = "asset_image";
+      loadImage = async () => (await ctx.db.download(path)).bytes;
+    } else if (b.uploadPath) {
+      assertPath(b.uploadPath, ctx.ws, "rights");
+      const path = b.uploadPath;
+      kind = "upload";
+      loadImage = async () => (await ctx.db.download(path)).bytes;
+    } else if (b.imageUrl) {
+      const url = String(b.imageUrl);
+      kind = "image_url";
+      loadImage = async () => (await fetchRemoteImage(url)).bytes;
+    } else throw new HttpError(400, "choose an image to search");
     await checkDiscoveryBudget(ctx.db, ctx.ws);
-    let image = null;
-    if (b.provider === "google_vision") {
-      if (!isUuid(b.assetImageId)) throw new HttpError(400, "choose an asset image");
-      image = await ctx.db.one(`rights_asset_images?id=eq.${b.assetImageId}&workspace_id=eq.${ctx.ws}&select=storage_path`);
-      assertPath(image.storage_path, ctx.ws, "rights");
-    }
+    const query = kind === "keywords" ? String(b.query).trim().slice(0, 120) : kind === "image_url" ? String(b.imageUrl).slice(0, 300) : null;
     const [run] = await ctx.db.insert("rights_discovery_runs", {
       workspace_id: ctx.ws,
       provider: b.provider,
-      query: b.query?.slice(0, 120) ?? null,
-      asset_image_id: b.assetImageId ?? null,
-      started_by: ctx.userId
+      query,
+      asset_image_id: asset?.id ?? null,
+      asset_id: asset?.asset_id ?? null,
+      source_kind: kind,
+      started_by: ctx.userId,
+      units: 0
     });
-    let found;
-    try {
-      found = b.provider === "mercadolivre" ? await searchMercadoLivre(String(b.query ?? "")) : await visionWebDetection((await ctx.db.download(image.storage_path)).bytes);
-    } catch (e) {
+    const fail = async (e) => {
       await ctx.db.update("rights_discovery_runs", `id=eq.${run.id}`, { status: "error", error: e instanceof Error ? e.message.slice(0, 300) : "error", finished_at: (/* @__PURE__ */ new Date()).toISOString() });
-      throw e;
+      return e;
+    };
+    let found;
+    let summary = {};
+    let units = 1;
+    let image = null;
+    try {
+      if (loadImage) image = await loadImage();
+    } catch (e) {
+      throw await fail(e);
     }
-    await recordProviderUsage(ctx.db, ctx.ws, b.provider, 1, b.provider === "google_vision" ? Number(process.env.GOOGLE_VISION_USD_PER_REQUEST ?? 0) || null : null);
+    try {
+      if (b.provider === "mercadolivre") found = await searchMercadoLivre(String(b.query));
+      else {
+        const r = await visionWebDetection(image);
+        found = r.findings;
+        summary = { ...r.summary };
+        units = r.units;
+      }
+    } catch (e) {
+      throw await fail(e);
+    }
+    await recordProviderUsage(ctx.db, ctx.ws, b.provider, units, b.provider === "google_vision" ? Number(process.env.GOOGLE_VISION_USD_PER_REQUEST ?? 0) || null : null);
     let inserted = [];
+    let seenAgain = 0;
     try {
       const seen = /* @__PURE__ */ new Set();
       const fresh = found.filter((x) => x.url && !seen.has(x.url) && seen.add(x.url));
-      const existing = fresh.length ? new Set((await ctx.db.select(`rights_candidates?workspace_id=eq.${ctx.ws}&source=eq.${b.provider}&select=url&limit=10000`)).map((r) => r.url)) : /* @__PURE__ */ new Set();
+      const existing = fresh.length ? new Map((await ctx.db.select(`rights_candidates?workspace_id=eq.${ctx.ws}&source=eq.${b.provider}&select=id,url&limit=10000`)).map((r) => [r.url, r.id])) : /* @__PURE__ */ new Map();
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      const again = fresh.filter((x) => existing.has(x.url)).map((x) => existing.get(x.url));
+      if (again.length) {
+        await ctx.db.update("rights_candidates", `id=in.(${again.join(",")})`, { last_seen_at: now });
+        seenAgain = again.length;
+      }
       const rows = fresh.filter((x) => !existing.has(x.url)).map((x) => ({
         workspace_id: ctx.ws,
         source: b.provider,
@@ -234,15 +345,24 @@ async function POST(req) {
         image_url: x.imageUrl ?? null,
         raw: x.raw,
         discovery_run_id: run.id,
-        created_by: ctx.userId
+        created_by: ctx.userId,
+        last_seen_at: now,
+        match_type: b.provider === "mercadolivre" ? "listing" : MATCH.has(String(x.raw.match)) ? String(x.raw.match) : "page",
+        asset_id: asset?.asset_id ?? null,
+        asset_image_id: asset?.id ?? null
       }));
       inserted = rows.length ? await ctx.db.insert("rights_candidates", rows) : [];
     } catch (e) {
-      await ctx.db.update("rights_discovery_runs", `id=eq.${run.id}`, { status: "error", error: e instanceof Error ? e.message.slice(0, 300) : "error", finished_at: (/* @__PURE__ */ new Date()).toISOString() });
-      throw e;
+      throw await fail(e);
     }
-    await ctx.db.update("rights_discovery_runs", `id=eq.${run.id}`, { status: "done", results: found.length, finished_at: (/* @__PURE__ */ new Date()).toISOString() });
-    return json({ runId: run.id, found: found.length, newCandidates: inserted.length });
+    await ctx.db.update("rights_discovery_runs", `id=eq.${run.id}`, {
+      status: "done",
+      results: found.length,
+      units,
+      summary: { ...summary, newFindings: inserted.length, seenAgain },
+      finished_at: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return json({ runId: run.id, found: found.length, newCandidates: inserted.length, seenAgain, units, summary });
   });
 }
 export {

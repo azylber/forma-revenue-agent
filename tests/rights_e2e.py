@@ -1,0 +1,340 @@
+"""Forma Rights (Phase 1) against a mocked Supabase and mocked server functions (fictional data).
+Real in the browser: PDQ hashing of uploaded and proxied images, uploads, the UI flows and layouts.
+The mock reproduces rights_best_matches / rights_matches (Hamming distance incl. mirrored variants).
+usage: python3 tests/rights_e2e.py [screenshot_dir]"""
+import base64, io, json, os, re, subprocess, sys, time, uuid
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dist")
+SHOTS = sys.argv[1] if len(sys.argv) > 1 else "/tmp/rights"
+os.makedirs(SHOTS, exist_ok=True)
+srv = subprocess.Popen(["python3", "-m", "http.server", "4199"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(0.8)
+BASE = "http://localhost:4199"
+SB = "https://fhpldqsybyvmlvrxdaxg.supabase.co"
+WS = "11111111-2222-3333-4444-555555555555"
+OTHER = "99999999-2222-3333-4444-555555555555"
+ME = "aaaaaaaa-0000-0000-0000-000000000001"
+fails = []
+def ok(cond, msg):
+    print(("ok - " if cond else "FAIL - ") + msg)
+    if not cond: fails.append(msg)
+
+def photo(seed):
+    import random
+    r = random.Random(seed)
+    im = Image.new("RGB", (640, 480), (200, 190, 170))
+    d = ImageDraw.Draw(im)
+    for _ in range(30):
+        x, y, s = r.randint(0, 640), r.randint(0, 480), r.randint(20, 160)
+        d.ellipse([x, y, x + s, y + s * r.uniform(0.5, 1.5)], fill=(r.randint(0, 255), r.randint(0, 255), r.randint(0, 255)))
+    for _ in range(8):
+        x, y = r.randint(0, 600), r.randint(0, 440)
+        d.rectangle([x, y, x + r.randint(20, 200), y + r.randint(20, 200)], outline=(0, 0, 0), width=r.randint(2, 8))
+    return im.filter(ImageFilter.GaussianBlur(1.2))
+def jpg(im, q=90):
+    b = io.BytesIO(); im.save(b, "JPEG", quality=q); return b.getvalue()
+ORIGINAL = photo(7)
+open("/tmp/rights_original.jpg", "wb").write(jpg(ORIGINAL))
+open("/tmp/rights_evidence.png", "wb").write((lambda b: (ORIGINAL.resize((200, 150)).save(b, "PNG"), b.getvalue())[1])(io.BytesIO()))
+REMOTE = {"https://loja-exemplo.test/img/bolsa.jpg": jpg(ImageOps.mirror(ORIGINAL).resize((500, 375)), 70),
+          "https://blog-exemplo.test/foto.jpg": jpg(photo(99)),
+          "https://cdn-exemplo.test/parecida.jpg": jpg(photo(5))}
+
+db = {t: [] for t in ["rights_assets", "rights_asset_images", "rights_candidates", "rights_discovery_runs", "rights_investigations", "rights_drafts", "rights_evidence", "rights_events"]}
+storage, log, discover_calls = {}, [], []
+def J(route, body, status=200): return route.fulfill(status=status, body=json.dumps(body), content_type="application/json")
+def now(): return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+def dist(a, b): return sum(1 for x, y in zip(a, b) if x != y)
+def event(kind, cand=None, inv=None, detail=None):
+    db["rights_events"].append({"id": len(db["rights_events"]) + 1, "workspace_id": WS, "candidate_id": cand, "investigation_id": inv, "kind": kind, "detail": detail or {}, "actor_type": "user", "at": now()})
+
+def matches(c):
+    out = []
+    for i in db["rights_asset_images"]:
+        a = next(x for x in db["rights_assets"] if x["id"] == i["asset_id"])
+        d = min(dist(c["pdq"], v) for v in (i.get("pdq_variants") or [i["pdq"]]))
+        q = min(c.get("pdq_quality") or 0, i["pdq_quality"])
+        v = "exact_copy" if c.get("sha256") == i["sha256"] else "same_image" if d <= 31 and q >= 50 else "possible" if d <= 63 else "different"
+        out.append({"candidate_id": c["id"], "asset_id": a["id"], "asset_name": a["name"], "asset_image_id": i["id"], "pdq_distance": d, "verdict": v})
+    return sorted(out, key=lambda m: (m["verdict"] != "exact_copy", m["pdq_distance"]))
+
+def supabase(route, request):
+    url, m = request.url, request.method
+    log.append((m, url))
+    if "/rpc/" in url:
+        p = json.loads(request.post_data or "{}")
+        if p.get("p_ws") not in (WS, None): return J(route, {"message": "agent not enabled for this workspace"}, 400)
+        if "open_agent" in url: return J(route, f"#/rights/{WS}")
+        if "agent_access" in url: return J(route, "owner")
+        if "workspace_logo" in url: return J(route, None)
+        if "rights_best_matches" in url: return J(route, [matches(c)[0] for c in db["rights_candidates"] if c.get("pdq") and db["rights_asset_images"]])
+        if "rights_usage" in url: return J(route, [{"runs": len(db["rights_discovery_runs"]), "units": sum(r["units"] for r in db["rights_discovery_runs"]), "run_limit": 100}])
+        if "rights_reviewers" in url: return J(route, [{"user_id": ME, "name": "Dona do Ateliê", "is_me": True}, {"user_id": "bbbbbbbb-0000-0000-0000-000000000002", "name": "Analista", "is_me": False}])
+    if url.endswith("/rpc/my_workspaces"): return J(route, [{"id": WS, "name": "Ateliê Teste", "role": "owner", "is_demo": False, "real_sending": False}])
+    if "/storage/v1/object/" in url:
+        path = url.split("/agent-files/", 1)[1]
+        if m == "POST":
+            ok(path.startswith(f"{WS}/rights/"), f"upload stays under the workspace folder")
+            storage[path] = (request.post_data_buffer, request.headers.get("content-type")); return J(route, {"Key": path})
+        data, ct = storage[path]; return route.fulfill(status=200, body=data, content_type=ct)
+    mt = re.search(r"/rest/v1/(\w+)", url)
+    if mt:
+        t = mt.group(1)
+        if m == "GET":
+            assert f"workspace_id=eq.{WS}" in url, url
+            rows = list(db[t])
+            for col, val in re.findall(r"[?&](\w+)=eq\.([^&]+)", url):
+                if col != "workspace_id": rows = [r for r in rows if str(r.get(col)) == val]
+            return J(route, rows)
+        if m == "POST":
+            row = {"id": str(uuid.uuid4()), "created_at": now(), **json.loads(request.post_data)}
+            if t == "rights_assets": row.setdefault("archived_at", None); row.setdefault("notes", None)
+            if t == "rights_candidates": row.update(status="new", match_type="manual")
+            if t == "rights_investigations":
+                row.update(case_number=len(db[t]) + 1, status="open", notes=None, updated_at=now(), assigned_to=ME); row.setdefault("priority", "medium")
+                event("case_opened", row["candidate_id"], row["id"], {"priority": row["priority"]})
+            if t == "rights_drafts": row.setdefault("model", None); row.update(status="draft", approved_at=None)
+            if t == "rights_evidence":
+                if row["kind"] in ("screenshot", "file"): ok(re.fullmatch(r"[0-9a-f]{64}", row.get("sha256") or "") is not None, "evidence file recorded with its SHA-256")
+                event("evidence_added", None, row["investigation_id"], {"kind": row["kind"], "sha256": row.get("sha256")})
+            db[t].append(row); return J(route, [row], 201)
+        if m == "PATCH":
+            one = re.search(r"[?&]id=eq\.([0-9a-f-]+)", url); many = re.search(r"[?&]id=in\.\(([^)]+)\)", url)
+            ids = [one.group(1)] if one else many.group(1).split(",")
+            patch = json.loads(request.post_data)
+            for r in db[t]:
+                if r["id"] in ids:
+                    if t == "rights_candidates" and ("status" in patch or "review_reason" in patch):
+                        event("review", r["id"], patch.get("investigation_id"), {"from": r["status"], "to": patch.get("status", r["status"]), "reason": patch.get("review_reason")})
+                        r.update(reviewed_at=now())
+                    if t == "rights_investigations": r["updated_at"] = now(); event("case_updated", None, r["id"], patch)
+                    r.update(patch)
+            return route.fulfill(status=204, body="")
+    return J(route, {}, 404)
+
+def vision_run(body):
+    rid = str(uuid.uuid4())
+    found = [("https://loja-exemplo.test/produto/1", "Bolsa estampada — Loja Exemplo", "https://loja-exemplo.test/img/bolsa.jpg", "full"),
+             ("https://blog-exemplo.test/post", "Post de blog", "https://blog-exemplo.test/foto.jpg", "partial"),
+             ("https://cdn-exemplo.test/parecida.jpg", None, "https://cdn-exemplo.test/parecida.jpg", "similar")]
+    new = 0
+    for u, title, img, match in found:
+        known = next((c for c in db["rights_candidates"] if c["url"] == u), None)
+        if known: known["last_seen_at"] = now(); continue
+        new += 1
+        img_row = next(i for i in db["rights_asset_images"] if i["id"] == body["assetImageId"])
+        cid = str(uuid.uuid4())
+        db["rights_candidates"].append({"id": cid, "source": "google_vision", "url": u, "domain": re.sub(r"^https?://(www\.)?([^/]+).*", r"\2", u), "title": title, "seller": None, "price": None, "currency": None,
+            "image_url": img, "storage_path": None, "pdq": None, "pdq_quality": None, "status": "new", "match_type": match, "asset_id": img_row["asset_id"], "asset_image_id": img_row["id"],
+            "review_reason": None, "reviewed_at": None, "investigation_id": None, "logo": None, "last_seen_at": now(), "discovery_run_id": rid, "raw": {"match": match, "kind": "image" if match == "similar" else "page"}, "created_at": now()})
+        event("detected", cid, None, {"source": "google_vision", "match": match})
+    db["rights_discovery_runs"].insert(0, {"id": rid, "provider": "google_vision", "source_kind": "asset_image", "query": None, "asset_id": None, "asset_image_id": body["assetImageId"], "status": "done", "results": 3, "units": 2, "error": None,
+        "summary": {"counts": {"pages": 2, "full": 0, "partial": 0, "similar": 1}, "entities": [{"description": "Bolsa", "score": 0.8}], "bestGuess": ["bolsa estampada"], "logos": [], "newFindings": new, "seenAgain": 3 - new}, "started_at": now()})
+    return {"runId": rid, "found": 3, "newCandidates": new, "seenAgain": 3 - new, "units": 2}
+
+def api(route, request):
+    url = request.url
+    log.append((request.method, url))
+    if "/api/agents/status" in url: return J(route, {"ai": True, "embeddings": False, "mercadolivre": False, "googleVision": True})
+    if not request.headers.get("authorization", "").startswith("Bearer "): return J(route, {"error": "unauthorized"}, 401)
+    if "/api/rights/image" in url:
+        cid = re.search(r"id=([0-9a-f-]+)", url).group(1)
+        c = next(x for x in db["rights_candidates"] if x["id"] == cid)
+        return route.fulfill(status=200, body=REMOTE[c["image_url"]], content_type="image/jpeg")
+    body = json.loads(request.post_data or "{}")
+    if body.get("workspaceId") != WS: return J(route, {"error": "agent not enabled for this workspace"}, 403)
+    if "/api/rights/discover" in url:
+        discover_calls.append(body)
+        return J(route, vision_run(body))
+    if "/api/rights/hash" in url:
+        ok(re.fullmatch(r"[01]{256}", body["pdq"]) is not None, "browser hashed a found image (PDQ)")
+        for r in db["rights_candidates"]:
+            if r["id"] == body["candidateId"] and not r["pdq"]: r.update(pdq=body["pdq"], pdq_quality=body["quality"], sha256=body["sha256"])
+        return J(route, {"ok": True})
+    if "/api/rights/logo" in url:
+        c = next(x for x in db["rights_candidates"] if x["id"] == body["candidateId"])
+        c["logo"] = {"logos": [{"description": "Ateliê", "score": 0.71}], "checked_at": now()}; event("logo_checked", c["id"])
+        db["rights_discovery_runs"].insert(0, {"id": str(uuid.uuid4()), "provider": "google_vision", "source_kind": "logo_check", "query": None, "asset_id": None, "asset_image_id": None, "status": "done", "results": 1, "units": 1, "error": None, "summary": {}, "started_at": now()})
+        return J(route, {"logos": c["logo"]["logos"]})
+    if "/api/rights/preserve" in url:
+        inv = next(x for x in db["rights_investigations"] if x["id"] == body["investigationId"])
+        c = next(x for x in db["rights_candidates"] if x["id"] == inv["candidate_id"])
+        path = f"{WS}/rights/evidence-test.jpg"; storage[path] = (REMOTE[c["image_url"]], "image/jpeg")
+        for row in [{"kind": "file", "storage_path": path, "sha256": "e" * 64, "mime": "image/jpeg", "bytes": 100, "url": c["image_url"], "note": "Imagem capturada pelo servidor"}, {"kind": "link", "url": c["url"], "note": "Página registrada", "storage_path": None, "sha256": None}]:
+            db["rights_evidence"].append({"id": str(uuid.uuid4()), "investigation_id": inv["id"], "created_at": now(), **row}); event("evidence_added", None, inv["id"], {"kind": row["kind"]})
+        return J(route, {"saved": 2})
+    if "/api/rights/draft" in url:
+        db["rights_drafts"].append({"id": str(uuid.uuid4()), "investigation_id": body["investigationId"], "body": "Prezados, solicitamos a análise do anúncio [link], suspeito de usar a imagem protegida [ativo].", "model": "claude-test", "status": "draft", "approved_at": None, "created_at": now()})
+        return J(route, {"id": "d"})
+    return J(route, {"error": "nope"}, 404)
+
+tok = "x." + base64.urlsafe_b64encode(json.dumps({"email": "dono@atelie.test"}).encode()).decode().rstrip("=") + ".y"
+SESSION = json.dumps({"accessToken": tok, "refreshToken": "r", "expiresAt": int(time.time() * 1000) + 3_600_000, "email": "dono@atelie.test"})
+def overflow(pg): return pg.evaluate("document.documentElement.scrollWidth") > pg.evaluate("innerWidth") + 1
+
+with sync_playwright() as p:
+    br = p.chromium.launch(executable_path="/usr/bin/google-chrome")
+    for name, vp in [("desk", {"width": 1440, "height": 900}), ("mob", {"width": 390, "height": 844})]:
+        for t in db: db[t].clear()
+        storage.clear(); log.clear(); discover_calls.clear()
+        ctx = br.new_context(viewport=vp)
+        ctx.route(f"{SB}/**", supabase); ctx.route(f"{BASE}/api/**", api)
+        ctx.add_init_script(f"localStorage.setItem('forma-session-v1', {json.dumps(SESSION)}); localStorage.setItem('forma-portal-lang','pt-BR');")
+        pg = ctx.new_page(); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        R = f"{BASE}/#/rights/{WS}"
+        pg.goto(f"{BASE}/#/rights/{OTHER}"); pg.wait_for_selector("[data-testid=denied]", timeout=8000)
+        ok(True, f"{name}: Rights rejected for a workspace without the agent")
+
+        # Overview of a new customer: onboarding, zero metrics, no fabricated activity
+        pg.goto(R); pg.wait_for_selector("[data-testid=overview]", timeout=8000); pg.wait_for_timeout(500)
+        ov = pg.inner_text("[data-testid=overview]")
+        ok("Proteja sua marca." in ov and "Acompanhe onde seus produtos e imagens aparecem na internet." in ov and pg.locator("[data-testid=new-scan]").count() == 1, f"{name}: overview headline and CTA")
+        ok(pg.locator("[data-testid=onboarding] li").count() == 4 and "Importe seu catálogo" in ov, f"{name}: onboarding checklist for a new customer")
+        ok(all(t.strip().split("\n")[-1].startswith("0") for t in pg.locator("[data-testid=metric]").all_inner_texts()[:5]), f"{name}: metrics start at zero (real data)")
+        ok("Nenhuma varredura ainda" in ov and "%" not in ov, f"{name}: no fabricated monitoring activity or percentages")
+        if name == "desk":
+            nav = pg.inner_text("aside nav")
+            ok(all(x in nav for x in ["Visão geral", "Descobrir", "Ativos protegidos", "Fila de revisão", "Investigações", "Vendedores e domínios", "Notificações e remoções", "Relatórios"]), "sidebar sections")
+            ok("Ateliê Teste" in pg.inner_text("[data-testid=org-name]"), "organization shown in the sidebar")
+            pg.screenshot(path=f"{SHOTS}/overview-empty.png", full_page=True)
+
+        # Assets: create + upload → indexed
+        pg.goto(f"{R}/ativos"); pg.wait_for_selector("[data-testid=assets-page]")
+        pg.click("[data-testid=add-asset]"); pg.fill("[data-testid=asset-name]", "Bolsa Linha Verão")
+        pg.fill("[data-testid=asset-brand]", "Ateliê")
+        pg.click("[data-testid=create-asset]"); pg.wait_for_selector("[data-testid=asset-detail]", timeout=5000)
+        ok(db["rights_assets"][0]["brand"] == "Ateliê", f"{name}: asset created with brand")
+        pg.set_input_files("[data-testid=upload-images]", "/tmp/rights_original.jpg"); pg.wait_for_timeout(1800)
+        img = db["rights_asset_images"][0] if db["rights_asset_images"] else {}
+        ok(len(img.get("pdq", "")) == 256 and len(img.get("pdq_variants", [])) == 8, f"{name}: image indexed with PDQ in the browser")
+        det = pg.inner_text("[data-testid=asset-detail]")
+        ok("Indexado" in det and img.get("pdq", "x") not in det, f"{name}: status 'Indexado', raw PDQ not shown")
+        if name == "desk": pg.screenshot(path=f"{SHOTS}/asset-detail.png", full_page=True)
+        pg.goto(f"{R}/ativos"); pg.wait_for_timeout(500)
+        ok(pg.locator("[data-testid=asset-card]").count() == 1, f"{name}: catalog grid")
+        pg.click("[aria-label='Visualização'] >> text=Tabela"); pg.wait_for_timeout(200)
+        ok(pg.locator("[data-testid=assets] table tbody tr").count() == 1, f"{name}: catalog table view")
+        ok(pg.locator("[data-testid=unavailable]").count() == 1 and "fase 2" in pg.inner_text("[data-testid=unavailable]"), f"{name}: CSV/URL import shown as phase 2, not simulated")
+        if name == "desk": pg.screenshot(path=f"{SHOTS}/assets-table.png", full_page=True)
+
+        # Discover: methods enabled only with a provider; cost stated; real call
+        pg.goto(f"{R}/ativos/{db['rights_assets'][0]['id']}"); pg.wait_for_selector("[data-testid=search-web]")
+        pg.click("[data-testid=search-web]"); pg.wait_for_selector("[data-testid=discover]")
+        ok(pg.locator("[data-testid=method-keywords]").is_disabled() and pg.locator("[data-testid=method-product_url]").is_disabled() and pg.locator("[data-testid=method-brand]").is_disabled(), f"{name}: methods without a working provider are disabled")
+        ok(not pg.locator("[data-testid=method-catalog]").is_disabled() and not pg.locator("[data-testid=method-upload]").is_disabled(), f"{name}: Vision-backed methods enabled")
+        ok("2 requisições" in pg.inner_text("[data-testid=search-form]") and "50 resultados" in pg.inner_text("[data-testid=limits]"), f"{name}: request cost and provider limitations stated")
+        pg.click("[data-testid=run-search]"); pg.wait_for_timeout(2500)
+        ok(len(discover_calls) == 1 and discover_calls[0].get("assetImageId") == img.get("id") and discover_calls[0]["provider"] == "google_vision", f"{name}: one controlled Vision search for the chosen image")
+        ok(pg.locator("[data-testid=result-card]").count() == 3, f"{name}: results shown as cards")
+        ok("Sua imagem" in pg.inner_text("[data-testid=results]") and "Encontrada" in pg.inner_text("[data-testid=results]"), f"{name}: reference vs discovered image")
+        ok("bolsa estampada" in pg.inner_text("[data-testid=run-summary]"), f"{name}: Vision entities / best guess shown")
+        if name == "desk": pg.screenshot(path=f"{SHOTS}/discover.png", full_page=True)
+        pg.click("[data-testid=run-search]"); pg.wait_for_timeout(1500)
+        ok("3 já conhecidos" in pg.inner_text("[data-testid=search-form]") and len(db["rights_candidates"]) == 3, f"{name}: repeated search deduplicates (seen again)")
+        full = next(c for c in db["rights_candidates"] if c["match_type"] == "full")
+
+        # Review queue
+        pg.goto(f"{R}/revisao"); pg.wait_for_selector("[data-testid=queue]", timeout=6000); pg.wait_for_timeout(1200)
+        ok(pg.locator("[data-testid=queue-row]").count() == 3, f"{name}: three results awaiting review")
+        ok(full.get("pdq") is not None, f"{name}: found image hashed for the database comparison")
+        q = pg.inner_text("[data-testid=queue]")
+        ok("Correspondência exata" in q and "Correspondência parcial" in q and "Visualmente semelhante" in q, f"{name}: similarity classes")
+        pg.locator("[data-testid=queue-row]").first.click(); pg.wait_for_selector("[data-testid=detail]")
+        d = pg.inner_text("[data-testid=detail]")
+        ok("/256 bits" in d and "Google Vision" in d and "%" not in d, f"{name}: separate evidence layers, PDQ in bits, no percentages")
+        ok("não prova violação" in d, f"{name}: similarity is not presented as infringement")
+        if name == "desk":
+            pg.screenshot(path=f"{SHOTS}/review.png", full_page=True)
+            pg.click("[data-testid=detail] [data-testid=fullscreen]"); pg.wait_for_timeout(300)
+            ok(pg.locator("[role=dialog][aria-modal=true]").count() == 1, "comparison opens fullscreen")
+            pg.screenshot(path=f"{SHOTS}/compare-fullscreen.png")
+            pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+        # Logo detection as a separate signal
+        pg.click("[data-testid=logo-check]"); pg.wait_for_timeout(1200)
+        ok("Ateliê (0.71)" in pg.inner_text("[data-testid=layers]"), f"{name}: logo detection shown as its own layer")
+        # Keyboard: dismiss the partial one with a reason
+        part = next(c for c in db["rights_candidates"] if c["match_type"] == "partial")
+        if name == "mob": pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+        pg.locator("[data-testid=queue-row]", has_text="Post de blog").click(); pg.wait_for_timeout(300)
+        if name == "desk":
+            pg.keyboard.press("d"); pg.wait_for_selector("[data-testid=reason-box]")
+        else:
+            pg.click("[data-testid=act-dismiss]")
+        pg.select_option("[data-testid=reason]", label="Imagem diferente"); pg.click("[data-testid=reason-save]"); pg.wait_for_timeout(900)
+        ok(part["status"] == "dismissed" and part["review_reason"] == "Imagem diferente", f"{name}: dismissed with a reason")
+        if name == "mob": pg.keyboard.press("Escape"); pg.goto(f"{R}/revisao"); pg.wait_for_selector("[data-testid=queue]"); pg.wait_for_timeout(600)
+        # Bulk: review later
+        pg.locator("[data-testid=queue] input[type=checkbox]").last.check(); pg.wait_for_selector("[data-testid=bulk]")
+        pg.click("[data-testid=bulk] >> text=Revisar depois"); pg.wait_for_timeout(900)
+        sim = next(c for c in db["rights_candidates"] if c["match_type"] == "similar")
+        ok(sim["status"] == "later", f"{name}: bulk 'review later'")
+        # Investigate the exact match
+        pg.goto(f"{R}/revisao/{full['id']}"); pg.wait_for_selector("[data-testid=act-investigate]", timeout=6000)
+        pg.click("[data-testid=act-investigate]"); pg.click("[data-testid=investigate-go]"); pg.wait_for_selector("[data-testid=case]", timeout=6000); pg.wait_for_timeout(700)
+        inv = db["rights_investigations"][0]
+        ok(full["status"] == "investigating" and full["investigation_id"] == inv["id"], f"{name}: finding linked to the new case")
+        ok(pg.inner_text("[data-testid=case-id]") == "RC-0001", f"{name}: case ID")
+        pg.select_option("[data-testid=case-priority]", "high"); pg.wait_for_timeout(400)
+        pg.select_option("[data-testid=case-status]", "in_review"); pg.wait_for_timeout(400)
+        ok(inv["priority"] == "high" and inv["status"] == "in_review", f"{name}: case priority and status")
+        ok(pg.locator("[data-testid=case-reviewer] option").count() == 3, f"{name}: reviewers are workspace members")
+        pg.click("[data-testid=preserve]"); pg.wait_for_timeout(900)
+        ok(len(db["rights_evidence"]) == 2 and "e" * 64 in pg.inner_text("[data-testid=evidence]"), f"{name}: evidence preserved with hash and timestamp")
+        pg.set_input_files("[data-testid=evidence-file]", "/tmp/rights_evidence.png"); pg.wait_for_timeout(1000)
+        ok(len(db["rights_evidence"]) == 3, f"{name}: screenshot uploaded as evidence")
+        pg.fill("[data-testid=case-notes]", "Anúncio ainda ativo em 28/11."); pg.click("[data-testid=save-notes]"); pg.wait_for_timeout(500)
+        ok(inv["notes"] == "Anúncio ainda ativo em 28/11.", f"{name}: case notes saved")
+        pg.click("[data-testid=ai-draft]"); pg.wait_for_timeout(700)
+        ok("Gerado por IA" in pg.inner_text("[data-testid=draft]"), f"{name}: AI draft labelled")
+        pg.locator("[data-testid=draft] textarea").fill("Prezados, solicitamos a análise do anúncio loja-exemplo.test/produto/1.")
+        pg.locator("[data-testid=draft] button", has_text="Salvar").click(); pg.wait_for_timeout(500)
+        pg.locator("[data-testid=draft] button", has_text="Aprovar").click(); pg.wait_for_timeout(500)
+        ok(db["rights_drafts"][0]["status"] == "approved", f"{name}: notice approved by a person, not sent {db['rights_drafts'][0]['status'], db['rights_drafts'][0]['body'][-50:], [u for _, u in log if 'rights_drafts' in u][-4:]}")
+        tl = pg.inner_text("[data-testid=timeline]")
+        ok("Caso aberto" in tl and "Evidência adicionada" in tl, f"{name}: case timeline")
+        ok(pg.locator("[data-testid=compare]").count() >= 1, f"{name}: side-by-side comparison in the case")
+        if name == "desk": pg.screenshot(path=f"{SHOTS}/case.png", full_page=True)
+        ok(not any(re.search(r"/api/.*(send|report|submit)", u) for _, u in log), f"{name}: nothing sent or reported")
+
+        # Overview with data; later phases clearly unavailable
+        pg.goto(R); pg.wait_for_timeout(900)
+        mt = pg.locator("[data-testid=metric]").all_inner_texts()
+        ok(mt[0].strip().endswith("1") and mt[3].strip().endswith("1"), f"{name}: metrics reflect real data ({[x.split(chr(10))[-1] for x in mt]})")
+        ok(pg.locator("[data-testid=onboarding]").count() == 0, f"{name}: onboarding disappears when done")
+        if name == "desk": pg.screenshot(path=f"{SHOTS}/overview.png", full_page=True)
+        for path, tid in [("/vendedores", "sellers"), ("/notificacoes", "notices-page"), ("/relatorios", "reports"), ("/configuracoes", "settings"), ("/ajuda", "help")]:
+            pg.goto(f"{R}{path}"); pg.wait_for_selector(f"[data-testid={tid}]", timeout=5000)
+        pg.goto(f"{R}/relatorios"); pg.wait_for_timeout(300)
+        ok("fase 3" in pg.inner_text("[data-testid=reports]") and "perdas financeiras" in pg.inner_text("[data-testid=reports]"), f"{name}: reports are phase 3, no invented losses")
+        pg.goto(f"{R}/vendedores"); pg.wait_for_timeout(300)
+        ok("loja-exemplo.test" in pg.inner_text("[data-testid=sellers]"), f"{name}: domains aggregated from real findings")
+
+        # Layout: no horizontal overflow on any page
+        if name == "desk":
+            bad = []
+            pages = ["", "/descobrir", "/ativos", f"/ativos/{db['rights_assets'][0]['id']}", "/revisao", f"/revisao/{full['id']}", "/casos", f"/casos/{inv['id']}", "/vendedores", "/notificacoes", "/relatorios", "/configuracoes", "/ajuda"]
+            for w in [320, 375, 390, 430, 768, 1024, 1440]:
+                pg.set_viewport_size({"width": w, "height": 900})
+                for path in pages:
+                    pg.goto(f"{R}{path}"); pg.wait_for_timeout(350)
+                    if overflow(pg): bad.append((w, path, pg.evaluate("""[...document.querySelectorAll('main *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).slice(-3).map(e => e.tagName + '.' + String(e.className).slice(0, 80) + ' ' + Math.round(e.getBoundingClientRect().right))""")))
+                if w in (390, 768): pg.screenshot(path=f"{SHOTS}/case-{w}.png", full_page=True)
+            pg.set_viewport_size(vp)
+            ok(not bad, f"no horizontal overflow at 320–1440px on every Rights page {bad[:6]}")
+        else:
+            for path in ["", "/revisao", f"/casos/{inv['id']}", "/ativos", "/descobrir"]:
+                pg.goto(f"{R}{path}"); pg.wait_for_timeout(500)
+                ok(not overflow(pg), f"mob: {path or '/'} has no horizontal overflow")
+            pg.goto(f"{R}/revisao"); pg.wait_for_timeout(500); pg.screenshot(path=f"{SHOTS}/review-mobile.png", full_page=True)
+            pg.click("[data-testid=menu]"); pg.wait_for_timeout(200); pg.screenshot(path=f"{SHOTS}/menu-mobile.png")
+        ok(not errs, f"{name}: no page errors {errs[:2]}")
+        external = [u for _, u in log if not u.startswith(SB) and not u.startswith(BASE)]
+        ok(not external, f"{name}: browser only talks to Supabase and our own API")
+        ctx.close()
+    br.close()
+srv.terminate()
+print(f"\n{'ALL RIGHTS CHECKS PASSED' if not fails else f'{len(fails)} FAILED'}")
+sys.exit(1 if fails else 0)

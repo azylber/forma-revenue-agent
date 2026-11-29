@@ -1,0 +1,309 @@
+// Forma Rights — shared data, rules and dark-forest UI primitives.
+// Similarity rules (documented in the Help page and in the README of the agent):
+//   • Exact match       — identical file (SHA-256), PDQ distance ≤ 31 on images of quality ≥ 50, or Google Vision "full matching image".
+//   • Partial match     — Google Vision "partial matching image", or PDQ distance 32–63.
+//   • Visually similar  — Google Vision "visually similar image" only.
+//   • Possible brand    — no image match, but Logo Detection on the found image reports a logo matching the asset's brand.
+//   • Insufficient      — none of the above (e.g. no image to compare).
+// PDQ distance is shown as bits out of 256; no percentages are derived from it.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { hashImage, lang, sha256Hex, tx } from "../../agents/client";
+import { Icon, type IconName } from "../icons";
+import { cx } from "../ui";
+import type { AgentCtx } from "./shell";
+
+// ───────────── types ─────────────
+export interface Asset { id: string; name: string; kind: string; notes: string | null; sku: string | null; category: string | null; brand: string | null; official_url: string | null; archived_at: string | null; created_at: string }
+export interface AssetImage { id: string; asset_id: string; storage_path: string; pdq_quality: number; width: number | null; height: number | null; created_at: string }
+export interface Logo { description: string; score: number }
+export interface Finding {
+  id: string; source: string; url: string | null; domain: string | null; title: string | null; seller: string | null; price: number | null; currency: string | null;
+  image_url: string | null; storage_path: string | null; pdq: string | null; pdq_quality: number | null; status: string; match_type: string | null;
+  asset_id: string | null; asset_image_id: string | null; review_reason: string | null; reviewed_at: string | null; investigation_id: string | null;
+  logo: { logos: Logo[]; checked_at: string } | null; last_seen_at: string | null; discovery_run_id: string | null; raw: Record<string, unknown>; created_at: string;
+}
+export interface Best { candidate_id: string; asset_id: string; asset_name: string; asset_image_id: string; pdq_distance: number; verdict: string }
+export interface Case { id: string; case_number: number; title: string | null; candidate_id: string; asset_id: string | null; notes: string | null; status: string; priority: string; assigned_to: string | null; created_at: string; updated_at: string }
+export interface Run { id: string; provider: string; source_kind: string | null; query: string | null; asset_id: string | null; asset_image_id: string | null; status: string; results: number; units: number; error: string | null; summary: Record<string, unknown>; started_at: string }
+export interface Usage { runs: number; units: number; run_limit: number }
+
+export const FINDING_COLS = "id,source,url,domain,title,seller,price,currency,image_url,storage_path,pdq,pdq_quality,status,match_type,asset_id,asset_image_id,review_reason,reviewed_at,investigation_id,logo,last_seen_at,discovery_run_id,raw,created_at";
+const CASE_COLS = "id,case_number,title,candidate_id,asset_id,notes,status,priority,assigned_to,created_at,updated_at";
+const RUN_COLS = "id,provider,source_kind,query,asset_id,asset_image_id,status,results,units,error,summary,started_at";
+
+export const canWrite = (c: AgentCtx) => ["owner", "admin", "operator"].includes(c.role);
+export const base = (ws: string) => `#/rights/${ws}`;
+export const ACCEPT = "image/jpeg,image/png,image/webp";
+export const MAX_IMAGE = 10 * 1024 * 1024;
+
+// ───────────── app-wide store ─────────────
+export interface Store {
+  c: AgentCtx;
+  assets: Asset[]; images: AssetImage[]; findings: Finding[]; cases: Case[]; runs: Run[]; best: Map<string, Best>; usage: Usage | null;
+  loaded: boolean; error: string;
+  refresh: () => Promise<void>;
+  refreshBest: () => void;
+}
+const Ctx = createContext<Store | null>(null);
+export const useStore = () => useContext(Ctx)!;
+
+export function StoreProvider({ c, children }: { c: AgentCtx; children: ReactNode }) {
+  const [s, set] = useState<Omit<Store, "c" | "refresh" | "refreshBest">>({ assets: [], images: [], findings: [], cases: [], runs: [], best: new Map(), usage: null, loaded: false, error: "" });
+  const loadBest = useCallback(async () => {
+    const rows = await c.client.rpc<Best[]>("rights_best_matches", { p_ws: c.ws }).catch(() => [] as Best[]);
+    set((x) => ({ ...x, best: new Map(rows.map((r) => [r.candidate_id, r])) }));
+  }, [c]);
+  const refresh = useCallback(async () => {
+    try {
+      const [assets, images, findings, cases, runs, usage] = await Promise.all([
+        c.client.select<Asset>("rights_assets", "select=id,name,kind,notes,sku,category,brand,official_url,archived_at,created_at&order=created_at.desc"),
+        c.client.select<AssetImage>("rights_asset_images", "select=id,asset_id,storage_path,pdq_quality,width,height,created_at&order=created_at.asc"),
+        c.client.select<Finding>("rights_candidates", `select=${FINDING_COLS}&order=created_at.desc&limit=1000`),
+        c.client.select<Case>("rights_investigations", `select=${CASE_COLS}&order=case_number.desc`),
+        c.client.select<Run>("rights_discovery_runs", `select=${RUN_COLS}&order=started_at.desc&limit=30`),
+        c.client.rpc<Usage[]>("rights_usage", { p_ws: c.ws }).then((r) => r[0] ?? null).catch(() => null),
+      ]);
+      set((x) => ({ ...x, assets, images, findings, cases, runs, usage, loaded: true, error: "" }));
+      await loadBest();
+    } catch (e) {
+      set((x) => ({ ...x, loaded: true, error: e instanceof Error ? e.message : String(e) }));
+    }
+  }, [c, loadBest]);
+  useEffect(() => { refresh(); }, [refresh]);
+  const t = useRef<number>();
+  const refreshBest = useCallback(() => { window.clearTimeout(t.current); t.current = window.setTimeout(loadBest, 900); }, [loadBest]);
+  const value = useMemo(() => ({ ...s, c, refresh, refreshBest }), [s, c, refresh, refreshBest]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+// ───────────── images: shared cache + PDQ hashing of found images ─────────────
+const blobs = new Map<string, Promise<Blob>>();
+const hashed = new Set<string>();
+export function findingImage(c: AgentCtx, f: Finding): (() => Promise<Blob>) | null {
+  if (f.storage_path) return () => cached(`s:${f.storage_path}`, () => c.client.file(f.storage_path!));
+  if (f.image_url) return () => cached(`c:${f.id}`, () => c.client.candidateImage(f.id));
+  return null;
+}
+export const assetImage = (c: AgentCtx, img: AssetImage) => () => cached(`s:${img.storage_path}`, () => c.client.file(img.storage_path));
+function cached(k: string, load: () => Promise<Blob>) {
+  if (!blobs.has(k)) blobs.set(k, load().catch((e) => { blobs.delete(k); throw e; }));
+  return blobs.get(k)!;
+}
+/** After a found image loads, compute its PDQ once (same-origin proxy) so the database can compare it. */
+async function hashFound(s: Store, f: Finding, blob: Blob) {
+  if (f.pdq || !f.image_url || f.storage_path || hashed.has(f.id) || !canWrite(s.c)) return;
+  hashed.add(f.id);
+  try {
+    const [h, sha] = await Promise.all([hashImage(blob), sha256Hex(blob)]);
+    await s.c.client.post("/api/rights/hash", { candidateId: f.id, pdq: h.bitstring, quality: h.pdq.quality, sha256: sha });
+    s.refreshBest();
+  } catch { /* image cannot be decoded: stays "insufficient evidence" */ }
+}
+
+function useVisible<T extends Element>() {
+  const ref = useRef<T>(null);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || on) return;
+    if (!("IntersectionObserver" in window)) { setOn(true); return; }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { setOn(true); io.disconnect(); } }, { rootMargin: "200px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [on]);
+  return [ref, on] as const;
+}
+
+export function Img({ load, k, alt = "", className, fit = "cover", onBlob }: { load: (() => Promise<Blob>) | null; k: string; alt?: string; className?: string; fit?: "cover" | "contain"; onBlob?: (b: Blob) => void }) {
+  const [ref, visible] = useVisible<HTMLSpanElement>();
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!visible || !load) return;
+    let alive = true, u: string | null = null;
+    load().then((b) => { if (!alive) return; u = URL.createObjectURL(b); setUrl(u); onBlob?.(b); }).catch(() => alive && setFailed(true));
+    return () => { alive = false; if (u) URL.revokeObjectURL(u); };
+  }, [visible, k]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <span ref={ref} className={cx("block overflow-hidden bg-r-elev", className)}>
+      {url ? <img src={url} alt={alt} className={cx("h-full w-full", fit === "cover" ? "object-cover" : "object-contain")} />
+        : <span className="grid h-full w-full place-items-center text-r-muted/60" aria-label={failed || !load ? tx("Imagem indisponível", "Image unavailable") : tx("Carregando imagem", "Loading image")}>
+          <Icon name={failed || !load ? "eyeOff" : "image"} size={18} /></span>}
+    </span>
+  );
+}
+export function FindingImg({ f, className, fit }: { f: Finding; className?: string; fit?: "cover" | "contain" }) {
+  const s = useStore();
+  return <Img load={findingImage(s.c, f)} k={f.id} className={className} fit={fit} alt={f.title ?? ""} onBlob={(b) => hashFound(s, f, b)} />;
+}
+
+// ───────────── similarity classification & priority ─────────────
+export type Cls = "exact" | "partial" | "similar" | "brand" | "insufficient";
+export const CLS: Record<Cls, { label: () => string; tone: Tone }> = {
+  exact: { label: () => tx("Correspondência exata", "Exact match"), tone: "bad" },
+  partial: { label: () => tx("Correspondência parcial", "Partial match"), tone: "warn" },
+  similar: { label: () => tx("Visualmente semelhante", "Visually similar"), tone: "info" },
+  brand: { label: () => tx("Possível correspondência de marca", "Possible brand match"), tone: "info" },
+  insufficient: { label: () => tx("Evidência insuficiente", "Insufficient evidence"), tone: "muted" },
+};
+export interface Layer { name: string; value: string; detail?: string }
+
+export function brandLogo(f: Finding, asset?: Asset | null): Logo | null {
+  const logos = f.logo?.logos ?? [];
+  if (!logos.length || !asset) return null;
+  const keys = [asset.brand, asset.name].filter(Boolean).map((x) => x!.toLowerCase());
+  return logos.find((l) => keys.some((k) => k.includes(l.description.toLowerCase()) || l.description.toLowerCase().includes(k))) ?? null;
+}
+
+export function classify(f: Finding, best?: Best, asset?: Asset | null): { cls: Cls; layers: Layer[] } {
+  const layers: Layer[] = [];
+  const m = f.match_type;
+  if (f.source === "google_vision") {
+    layers.push({ name: "Google Vision", value: m === "full" ? tx("Imagem completa encontrada", "Full matching image") : m === "partial" ? tx("Imagem parcial encontrada", "Partial matching image") : m === "similar" ? tx("Imagem visualmente semelhante", "Visually similar image") : tx("Página com imagem relacionada", "Page with related image"),
+      detail: f.raw?.kind === "image" ? tx("Imagem encontrada sem página associada", "Image found without an associated page") : undefined });
+  }
+  if (best) layers.push({ name: "PDQ", value: best.verdict === "exact_copy" ? tx("Arquivo idêntico (SHA-256)", "Identical file (SHA-256)") : `${tx("Distância", "Distance")} ${best.pdq_distance}/256 bits`,
+    detail: tx(`Comparado com “${best.asset_name}”. ≤ 31 = mesma imagem · 32–63 = parcial · > 63 = diferente`, `Compared with “${best.asset_name}”. ≤ 31 = same image · 32–63 = partial · > 63 = different`) });
+  else if (f.image_url || f.storage_path) layers.push({ name: "PDQ", value: tx("Ainda não calculado", "Not computed yet") });
+  else layers.push({ name: "PDQ", value: tx("Sem imagem para comparar", "No image to compare") });
+  if (f.logo) layers.push({ name: tx("Logotipos", "Logos"), value: f.logo.logos.length ? f.logo.logos.map((l) => `${l.description} (${l.score.toFixed(2)})`).join(", ") : tx("Nenhum logotipo reconhecido", "No logo recognised"),
+    detail: tx("Google Vision Logo Detection; pontuação de confiança do provedor (0–1)", "Google Vision Logo Detection; provider confidence score (0–1)") });
+  const brand = brandLogo(f, asset);
+  const cls: Cls = best?.verdict === "exact_copy" || best?.verdict === "same_image" || m === "full" ? "exact"
+    : m === "partial" || best?.verdict === "possible" ? "partial"
+    : m === "similar" ? "similar"
+    : brand ? "brand" : "insufficient";
+  return { cls, layers };
+}
+
+export type Level = "high" | "medium" | "low";
+/** Documented priority: exact 3 · partial/brand 2 · similar 1 · +1 listing with a price · +1 domain with ≥ 3 findings · +1 seen again.
+ *  ≥ 4 = high, 2–3 = medium, otherwise low. It orders the queue; it is not a probability. */
+export function priority(f: Finding, cls: Cls, domainCount: number): { level: Level; reasons: string[] } {
+  const reasons: string[] = [];
+  let p = cls === "exact" ? 3 : cls === "partial" || cls === "brand" ? 2 : cls === "similar" ? 1 : 0;
+  reasons.push(CLS[cls].label());
+  if (f.price != null) { p++; reasons.push(tx("Anúncio com preço", "Listing with a price")); }
+  if (domainCount >= 3) { p++; reasons.push(tx(`${domainCount} ocorrências no mesmo domínio`, `${domainCount} findings on the same domain`)); }
+  if (f.last_seen_at && new Date(f.last_seen_at).getTime() - new Date(f.created_at).getTime() > 60_000) { p++; reasons.push(tx("Encontrado novamente em outra varredura", "Found again in a later scan")); }
+  return { level: p >= 4 ? "high" : p >= 2 ? "medium" : "low", reasons };
+}
+export const LEVEL: Record<Level, { label: () => string; tone: Tone }> = {
+  high: { label: () => tx("Alta", "High"), tone: "bad" }, medium: { label: () => tx("Média", "Medium"), tone: "warn" }, low: { label: () => tx("Baixa", "Low"), tone: "muted" },
+};
+
+export function useEnriched() {
+  const s = useStore();
+  return useMemo(() => {
+    const byDomain = new Map<string, number>();
+    for (const f of s.findings) if (f.domain) byDomain.set(f.domain, (byDomain.get(f.domain) ?? 0) + 1);
+    const assets = new Map(s.assets.map((a) => [a.id, a]));
+    return s.findings.map((f) => {
+      const best = s.best.get(f.id);
+      const asset = assets.get(f.asset_id ?? best?.asset_id ?? "") ?? null;
+      const { cls, layers } = classify(f, best, asset);
+      return { f, best, asset, cls, layers, prio: priority(f, cls, f.domain ? byDomain.get(f.domain) ?? 0 : 0) };
+    });
+  }, [s.findings, s.best, s.assets]);
+}
+export type Enriched = ReturnType<typeof useEnriched>[number];
+
+// ───────────── statuses & labels ─────────────
+export const STATUS: Record<string, { label: () => string; tone: Tone }> = {
+  new: { label: () => tx("Aguardando revisão", "Awaiting review"), tone: "accent" },
+  later: { label: () => tx("Revisar depois", "Review later"), tone: "muted" },
+  confirmed: { label: () => tx("Correspondência confirmada", "Match confirmed"), tone: "bad" },
+  investigating: { label: () => tx("Em investigação", "Under investigation"), tone: "warn" },
+  authorized: { label: () => tx("Autorizado", "Authorized"), tone: "good" },
+  dismissed: { label: () => tx("Descartado", "Dismissed"), tone: "muted" },
+};
+export const CASE_STATUS: Record<string, () => string> = {
+  open: () => tx("Aberto", "Open"), in_review: () => tx("Em análise", "In review"), waiting: () => tx("Aguardando", "Waiting"), closed: () => tx("Encerrado", "Closed"),
+};
+export const sourceLabel = (s: string) => ({ google_vision: "Google Vision", mercadolivre: "Mercado Livre", manual_link: tx("Link manual", "Manual link"), manual_upload: tx("Envio manual", "Manual upload") }[s] ?? s);
+export const kindLabel = (k: string) => ({ product: tx("Produto", "Product"), logo: "Logo", artwork: tx("Arte", "Artwork"), photo: tx("Foto", "Photo") }[k] ?? k);
+export const fmtDate = (iso: string, time = false) => new Date(iso).toLocaleString(lang(), time ? { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" } : { day: "2-digit", month: "short", year: "numeric" });
+export const money = (v: number, cur: string | null) => { try { return new Intl.NumberFormat(lang(), { style: "currency", currency: cur || "BRL" }).format(v); } catch { return `${cur ?? ""} ${v}`; } };
+export const caseId = (n: number) => `RC-${String(n).padStart(4, "0")}`;
+
+// ───────────── UI primitives ─────────────
+export type Tone = "accent" | "good" | "warn" | "bad" | "info" | "muted";
+const TONES: Record<Tone, string> = {
+  accent: "border-r-accent/40 bg-r-accent/10 text-r-accent",
+  good: "border-[#8fbf6a]/40 bg-[#8fbf6a]/10 text-[#a9d487]",
+  warn: "border-[#e2b866]/40 bg-[#e2b866]/10 text-[#ecc77f]",
+  bad: "border-[#e08b74]/45 bg-[#e08b74]/10 text-[#f0a38e]",
+  info: "border-[#8fb3c9]/40 bg-[#8fb3c9]/10 text-[#a9c8db]",
+  muted: "border-r-line bg-r-elev/60 text-r-muted",
+};
+export function Badge({ tone = "muted", children, title }: { tone?: Tone; children: ReactNode; title?: string }) {
+  return <span title={title} className={cx("inline-flex max-w-full items-center gap-1 truncate rounded-full border px-2.5 py-0.5 text-[12px] font-medium leading-5", TONES[tone])}>{children}</span>;
+}
+export const btn = {
+  primary: "inline-flex shrink-0 whitespace-nowrap h-10 items-center justify-center gap-2 rounded-xl bg-r-accent px-4 text-[14px] font-semibold text-[#142016] transition hover:bg-[#c8dca4] disabled:cursor-not-allowed disabled:opacity-40",
+  line: "inline-flex shrink-0 whitespace-nowrap h-10 items-center justify-center gap-2 rounded-xl border border-r-line bg-r-surface px-3.5 text-[14px] font-medium text-r-text transition hover:border-r-accent/60 hover:bg-r-elev disabled:cursor-not-allowed disabled:opacity-40",
+  ghost: "inline-flex shrink-0 whitespace-nowrap h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13.5px] font-medium text-r-muted transition hover:bg-r-elev hover:text-r-text disabled:opacity-40",
+  danger: "inline-flex shrink-0 whitespace-nowrap h-10 items-center justify-center gap-2 rounded-xl border border-[#e08b74]/50 bg-[#e08b74]/10 px-3.5 text-[14px] font-medium text-[#f0a38e] transition hover:bg-[#e08b74]/20 disabled:opacity-40",
+};
+export const field = "h-10 w-full min-w-0 rounded-xl border border-r-line bg-r-bg px-3 text-[14px] text-r-text placeholder:text-r-muted/60 outline-none focus:border-r-accent";
+export function Panel({ children, className, ...rest }: { children: ReactNode; className?: string; "data-testid"?: string }) {
+  return <section className={cx("min-w-0 rounded-2xl border border-r-line bg-r-surface", className)} {...rest}>{children}</section>;
+}
+export function PageHead({ title, sub, action, eyebrow }: { title: string; sub?: string; action?: ReactNode; eyebrow?: string }) {
+  return (
+    <header className="flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0 basis-[320px] grow">
+        {eyebrow && <p className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-[0.16em] text-r-accent/80">{eyebrow}</p>}
+        <h1 className="serif text-[30px] leading-[1.1] text-r-text sm:text-[36px]">{title}</h1>
+        {sub && <p className="mt-2 max-w-2xl text-[15px] text-r-muted">{sub}</p>}
+      </div>
+      {action && <div className="flex flex-wrap gap-2">{action}</div>}
+    </header>
+  );
+}
+export function Empty({ icon, title, children, action }: { icon: IconName; title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="grid place-items-center px-6 py-14 text-center">
+      <span className="grid h-12 w-12 place-items-center rounded-2xl border border-r-line bg-r-elev text-r-accent"><Icon name={icon} size={22} /></span>
+      <h2 className="serif mt-4 text-[21px] text-r-text">{title}</h2>
+      {children && <div className="mt-2 max-w-md text-[14px] text-r-muted">{children}</div>}
+      {action && <div className="mt-5">{action}</div>}
+    </div>
+  );
+}
+export function Note({ tone = "muted", children }: { tone?: "muted" | "bad" | "warn" | "good"; children: ReactNode }) {
+  return <p role="status" className={cx("rounded-xl border px-3.5 py-2.5 text-[13.5px]", tone === "bad" ? "border-[#e08b74]/40 bg-[#e08b74]/10 text-[#f0a38e]" : tone === "warn" ? "border-[#e2b866]/40 bg-[#e2b866]/10 text-[#ecc77f]" : tone === "good" ? "border-[#8fbf6a]/40 bg-[#8fbf6a]/10 text-[#a9d487]" : "border-r-line bg-r-elev/50 text-r-muted")}>{children}</p>;
+}
+/** A feature planned for a later phase: says so plainly, with no simulated data. */
+export function Unavailable({ phase, title, children }: { phase: 2 | 3; title: string; children: ReactNode }) {
+  return (
+    <Panel className="p-6" data-testid="unavailable">
+      <Badge tone="muted"><Icon name="clock" size={13} /> {tx(`Disponível na fase ${phase}`, `Available in phase ${phase}`)}</Badge>
+      <h2 className="serif mt-3 text-[21px] text-r-text">{title}</h2>
+      <div className="mt-2 max-w-2xl text-[14px] leading-relaxed text-r-muted">{children}</div>
+    </Panel>
+  );
+}
+export function Seg<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: [T, string, IconName?][]; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex rounded-xl border border-r-line bg-r-bg p-0.5">
+      {options.map(([v, l, ic]) => (
+        <button key={v} type="button" onClick={() => onChange(v)} aria-pressed={value === v} title={l}
+          className={cx("inline-flex h-8 items-center gap-1.5 rounded-[10px] px-2.5 text-[13px]", value === v ? "bg-r-elev font-medium text-r-text" : "text-r-muted hover:text-r-text")}>
+          {ic && <Icon name={ic} size={15} />}<span className={ic ? "sr-only sm:not-sr-only" : ""}>{l}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+export function useAction() {
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [msg, setMsg] = useState("");
+  const run = async (fn: () => Promise<unknown>, ok?: string) => {
+    setBusy(true); setErr(""); setMsg("");
+    try { await fn(); if (ok) setMsg(ok); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  return { busy, err, msg, run, setMsg, setErr };
+}
+export function ExtLink({ href, children, className }: { href: string; children: ReactNode; className?: string }) {
+  return <a href={href} target="_blank" rel="noopener noreferrer nofollow" className={cx("inline-flex min-w-0 items-center gap-1 text-r-accent underline-offset-2 hover:underline", className)}><span className="truncate">{children}</span><Icon name="external" size={13} className="shrink-0" /></a>;
+}

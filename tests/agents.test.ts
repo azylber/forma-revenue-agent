@@ -71,15 +71,90 @@ test("Mercado Livre uses the official API with an app token", async () => {
   assert.match(calls[1].url, /q=bolsa%20ver%C3%A3o/);
 });
 
-test("Google Vision web detection returns pages with matching images", async () => {
+test("Google Vision keeps every web detection layer and runs logo detection as a separate feature", async () => {
   process.env.GOOGLE_VISION_API_KEY = "k";
-  mockFetch([[/vision\.googleapis\.com/, () => J({ responses: [{ webDetection: { pagesWithMatchingImages: [
-    { url: "https://shop.test/p/1", pageTitle: "<b>Bolsa</b> copy", fullMatchingImages: [{ url: "https://shop.test/i/1.jpg" }] },
-    { url: "javascript:alert(1)" }] } }] })]]);
+  mockFetch([[/vision\.googleapis\.com/, () => J({ responses: [{
+    webDetection: {
+      pagesWithMatchingImages: [
+        { url: "https://shop.test/p/1", pageTitle: "<b>Bolsa</b> copy", fullMatchingImages: [{ url: "https://shop.test/i/1.jpg" }] },
+        { url: "https://blog.test/a", partialMatchingImages: [{ url: "https://blog.test/i/2.jpg" }] },
+        { url: "javascript:alert(1)" }],
+      fullMatchingImages: [{ url: "https://shop.test/i/1.jpg" }, { url: "https://cdn.test/x.jpg" }],
+      visuallySimilarImages: [{ url: "https://other.test/s.jpg" }],
+      webEntities: [{ description: "Handbag", score: 0.81234 }, { score: 0.2 }],
+      bestGuessLabels: [{ label: "leather bag" }],
+    },
+    logoAnnotations: [{ description: "Acme", score: 0.9 }],
+  }] })]]);
   const r = await visionWebDetection(new Uint8Array([1, 2, 3]));
-  assert.equal(r.length, 1);
-  assert.equal(r[0].title, "Bolsa copy");
-  assert.equal(r[0].raw.match, "full");
+  const sent = JSON.parse(String(calls[0].init?.body));
+  assert.deepEqual(sent.requests[0].features.map((x: { type: string }) => x.type), ["WEB_DETECTION", "LOGO_DETECTION"]);
+  assert.equal(r.units, 2, "two billed features");
+  assert.deepEqual(r.findings.map((x) => [x.url, x.raw.match, x.raw.kind]), [
+    ["https://shop.test/p/1", "full", "page"], ["https://blog.test/a", "partial", "page"],
+    ["https://cdn.test/x.jpg", "full", "image"], ["https://other.test/s.jpg", "similar", "image"]]);
+  assert.equal(r.findings[0].title, "Bolsa copy");
+  assert.deepEqual(r.summary.counts, { pages: 2, full: 1, partial: 0, similar: 1 });
+  assert.deepEqual(r.summary.entities, [{ description: "Handbag", score: 0.81 }]);
+  assert.deepEqual(r.summary.bestGuess, ["leather bag"]);
+  assert.deepEqual(r.summary.logos, [{ description: "Acme", score: 0.9 }]);
+});
+
+test("Google Vision errors are explicit (quota, refused key, API error)", async () => {
+  process.env.GOOGLE_VISION_API_KEY = "k";
+  mockFetch([[/vision/, () => J({}, 429)]]);
+  await assert.rejects(() => visionWebDetection(new Uint8Array([1])), /quota/);
+  mockFetch([[/vision/, () => J({}, 403)]]);
+  await assert.rejects(() => visionWebDetection(new Uint8Array([1])), /billing/);
+  mockFetch([[/vision/, () => J({ responses: [{ error: { message: "Bad image data" } }] })]]);
+  await assert.rejects(() => visionWebDetection(new Uint8Array([1])), /Bad image data/);
+});
+
+test("API: Vision discovery stores findings with match types, refreshes known ones and records 2 units", async () => {
+  process.env.GOOGLE_VISION_API_KEY = "k";
+  const IMG = "22222222-2222-2222-2222-222222222222", ASSET = "33333333-3333-3333-3333-333333333333";
+  const writes: { t: string; method: string; url: string; body: unknown }[] = [];
+  mockFetch([
+    [/auth\/v1\/user/, () => J({ id: "u1" })], [/rpc\/agent_access/, () => J("owner")],
+    [/organization_agents\?/, () => J([{ limits: { monthly_discovery_runs: 5 } }])],
+    [/rights_discovery_runs\?workspace_id/, () => J([])],
+    [/rights_asset_images\?id=eq/, () => J([{ id: IMG, asset_id: ASSET, storage_path: `${WS}/rights/a.jpg` }])],
+    [/storage\/v1\/object/, () => new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } })],
+    [/vision\.googleapis\.com/, () => J({ responses: [{ webDetection: { pagesWithMatchingImages: [
+      { url: "https://known.test/p", fullMatchingImages: [{ url: "https://known.test/i.jpg" }] },
+      { url: "https://new.test/p", partialMatchingImages: [{ url: "https://new.test/i.jpg" }] }] } }] })],
+    [/rest\/v1\/(rights_discovery_runs|rights_candidates|usage_events)/, (c) => {
+      const t = /rest\/v1\/(\w+)/.exec(c.url)![1]; const method = c.init?.method ?? "GET";
+      if (method === "GET") return J(t === "rights_candidates" ? [{ id: "44444444-4444-4444-4444-444444444444", url: "https://known.test/p" }] : []);
+      writes.push({ t, method, url: c.url, body: JSON.parse(String(c.init?.body)) });
+      return method === "PATCH" ? new Response(null, { status: 204 }) : J([{ id: "11111111-1111-1111-1111-111111111111" }], 201);
+    }],
+  ]);
+  const { POST } = await import("../src/api/rights/discover");
+  const res = await POST(new Request("https://app.test/x", { method: "POST", headers: { authorization: "Bearer user" }, body: JSON.stringify({ workspaceId: WS, provider: "google_vision", assetImageId: IMG }) }));
+  assert.equal(res.status, 200, await res.clone().text());
+  const out = await res.json() as { newCandidates: number; seenAgain: number; units: number };
+  assert.deepEqual([out.newCandidates, out.seenAgain, out.units], [1, 1, 2]);
+  const cand = (writes.find((w) => w.t === "rights_candidates" && w.method === "POST")!.body as Record<string, unknown>[]);
+  assert.equal(cand.length, 1);
+  assert.equal(cand[0].url, "https://new.test/p");
+  assert.equal(cand[0].match_type, "partial");
+  assert.equal(cand[0].asset_id, ASSET);
+  assert.ok(writes.some((w) => w.t === "rights_candidates" && w.method === "PATCH" && /id=in\.\(44444444/.test(w.url)), "known page gets last_seen_at");
+  const usage = writes.find((w) => w.t === "usage_events")!.body as Record<string, unknown>;
+  assert.equal(usage.quantity, 2);
+  const done = writes.filter((w) => w.t === "rights_discovery_runs" && w.method === "PATCH").pop()!.body as Record<string, unknown>;
+  assert.equal(done.status, "done");
+  assert.equal(done.units, 2);
+});
+
+test("API: discovery from an upload must stay inside the workspace folder", async () => {
+  process.env.GOOGLE_VISION_API_KEY = "k";
+  mockFetch([[/auth\/v1\/user/, () => J({ id: "u1" })], [/rpc\/agent_access/, () => J("owner")]]);
+  const { POST } = await import("../src/api/rights/discover");
+  const res = await POST(new Request("https://app.test/x", { method: "POST", headers: { authorization: "Bearer user" }, body: JSON.stringify({ workspaceId: WS, provider: "google_vision", uploadPath: "other-ws/rights/a.jpg" }) }));
+  assert.equal(res.status, 403);
+  assert.ok(!calls.some((c) => /vision/.test(c.url)));
 });
 
 test("providers are off without credentials", async () => {
@@ -155,6 +230,47 @@ test("API: discovery refuses when the monthly limit is used up", async () => {
   const { POST } = await import("../src/api/rights/discover");
   const res = await POST(new Request("https://app.test/x", { method: "POST", headers: { authorization: "Bearer user" }, body: JSON.stringify({ workspaceId: WS, provider: "mercadolivre", query: "bolsa" }) }));
   assert.equal(res.status, 429);
+});
+
+test("API: logo check stores Vision logos on the finding and counts 1 request", async () => {
+  process.env.GOOGLE_VISION_API_KEY = "k";
+  const CID = "55555555-5555-5555-5555-555555555555";
+  const writes: { t: string; method: string; body: unknown }[] = [];
+  mockFetch([
+    [/auth\/v1\/user/, () => J({ id: "u1" })], [/rpc\/agent_access/, () => J("operator")],
+    [/organization_agents\?/, () => J([{ limits: { monthly_discovery_runs: 5 } }])],
+    [/rights_discovery_runs\?workspace_id/, () => J([])],
+    [/rights_candidates\?id=eq/, (c) => c.init?.method === "PATCH" ? (writes.push({ t: "cand", method: "PATCH", body: JSON.parse(String(c.init.body)) }), new Response(null, { status: 204 })) : J([{ id: CID, storage_path: `${WS}/rights/x.jpg`, image_url: null }])],
+    [/storage\/v1\/object/, () => new Response(new Uint8Array([1, 2]), { headers: { "content-type": "image/jpeg" } })],
+    [/vision\.googleapis\.com/, (c) => { assert.deepEqual(JSON.parse(String(c.init?.body)).requests[0].features.map((f: { type: string }) => f.type), ["LOGO_DETECTION"]); return J({ responses: [{ logoAnnotations: [{ description: "Acme", score: 0.8 }] }] }); }],
+    [/rest\/v1\/(rights_discovery_runs|usage_events)/, (c) => { const t = /rest\/v1\/(\w+)/.exec(c.url)![1]; writes.push({ t, method: c.init?.method ?? "GET", body: JSON.parse(String(c.init?.body)) }); return c.init?.method === "PATCH" ? new Response(null, { status: 204 }) : J([{ id: "11111111-1111-1111-1111-111111111111" }], 201); }],
+  ]);
+  const { POST } = await import("../src/api/rights/logo");
+  const res = await POST(new Request("https://app.test/x", { method: "POST", headers: { authorization: "Bearer user" }, body: JSON.stringify({ workspaceId: WS, candidateId: CID }) }));
+  assert.equal(res.status, 200, await res.clone().text());
+  const patch = writes.find((w) => w.t === "cand")!.body as { logo: { logos: { description: string }[] } };
+  assert.equal(patch.logo.logos[0].description, "Acme");
+  assert.equal((writes.find((w) => w.t === "usage_events")!.body as { quantity: number }).quantity, 1);
+});
+
+test("API: preserving evidence stores a server copy with its SHA-256 and the page link", async () => {
+  const INV = "66666666-6666-6666-6666-666666666666";
+  const evidence: Record<string, unknown>[] = []; let uploaded = "";
+  mockFetch([
+    [/auth\/v1\/user/, () => J({ id: "u1" })], [/rpc\/agent_access/, () => J("operator")],
+    [/rights_investigations\?id=eq/, () => J([{ id: INV, candidate_id: "c1" }])],
+    [/rights_candidates\?id=eq/, () => J([{ url: "https://shop.test/p", image_url: "https://shop.test/i.jpg" }])],
+    [/shop\.test\/i\.jpg/, () => new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } })],
+    [/storage\/v1\/object/, (c) => { uploaded = c.url; return J({ Key: "k" }); }],
+    [/rest\/v1\/rights_evidence/, (c) => { const b = JSON.parse(String(c.init?.body)); assert.ok(!Array.isArray(b), "one row per insert"); evidence.push(b); return J([{ id: "e", sha256: b.sha256 ?? null }], 201); }],
+  ]);
+  const { POST } = await import("../src/api/rights/preserve");
+  const res = await POST(new Request("https://app.test/x", { method: "POST", headers: { authorization: "Bearer user" }, body: JSON.stringify({ workspaceId: WS, investigationId: INV }) }));
+  assert.equal(res.status, 200, await res.clone().text());
+  assert.equal(evidence.length, 2);
+  assert.equal(evidence[0].sha256, "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81");
+  assert.ok(String(evidence[0].storage_path).startsWith(`${WS}/rights/`) && uploaded.includes(`${WS}/rights/`));
+  assert.equal(evidence[1].kind, "link");
 });
 
 test("API: questions answer only with configured AI and store citations", async () => {

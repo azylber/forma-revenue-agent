@@ -75,6 +75,14 @@ var Db = class {
     const r = await this.f(`${this.url}/rest/v1/${table}?${filter}`, { method: "DELETE", headers: this.h({ prefer: "return=minimal" }) });
     if (!r.ok) throw new HttpError(502, `db delete failed (${r.status})`);
   }
+  async upload(path, bytes, type) {
+    const r = await this.f(`${this.url}/storage/v1/object/agent-files/${path.split("/").map(encodeURIComponent).join("/")}`, {
+      method: "POST",
+      headers: this.h({ "content-type": type, "x-upsert": "false" }),
+      body: bytes
+    });
+    if (!r.ok) throw new HttpError(502, `storage upload failed (${r.status})`);
+  }
   async download(path) {
     const r = await this.f(`${this.url}/storage/v1/object/agent-files/${path.split("/").map(encodeURIComponent).join("/")}`, { headers: this.h() });
     if (!r.ok) throw new HttpError(404, "file not found");

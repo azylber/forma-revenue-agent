@@ -44,29 +44,91 @@ export async function searchMercadoLivre(query: string, f: FetchFn = fetch, site
   }));
 }
 
-// ───────────── Google Cloud Vision — Web Detection (pages/images matching an asset image) ─────────────
-export async function visionWebDetection(image: Uint8Array, f: FetchFn = fetch): Promise<Found[]> {
+// ───────────── Google Cloud Vision — Web Detection + Logo Detection ─────────────
+// Billing: Vision charges per feature per image, so WEB_DETECTION + LOGO_DETECTION on one image = 2 units.
+export interface VisionLogo { description: string; score: number }
+export interface VisionSummary {
+  entities: { description: string; score: number }[];
+  bestGuess: string[];
+  logos: VisionLogo[];
+  counts: { pages: number; full: number; partial: number; similar: number };
+}
+export interface VisionResult { findings: Found[]; summary: VisionSummary; units: number }
+type VImg = { url: string };
+type WebDetection = {
+  pagesWithMatchingImages?: { url: string; pageTitle?: string; fullMatchingImages?: VImg[]; partialMatchingImages?: VImg[] }[];
+  fullMatchingImages?: VImg[]; partialMatchingImages?: VImg[]; visuallySimilarImages?: VImg[];
+  webEntities?: { entityId?: string; description?: string; score?: number }[];
+  bestGuessLabels?: { label: string }[];
+};
+type LogoAnnotation = { description?: string; score?: number };
+
+async function visionAnnotate(image: Uint8Array, features: { type: string; maxResults: number }[], f: FetchFn) {
   const key = process.env.GOOGLE_VISION_API_KEY;
   if (!key) throw new HttpError(503, "Google Vision is not configured");
   const r = await f(`https://vision.googleapis.com/v1/images:annotate?key=${encodeURIComponent(key)}`, {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ requests: [{ image: { content: Buffer.from(image).toString("base64") }, features: [{ type: "WEB_DETECTION", maxResults: 30 }] }] }),
+    body: JSON.stringify({ requests: [{ image: { content: Buffer.from(image).toString("base64") }, features }] }),
   });
+  if (r.status === 429) throw new HttpError(429, "Google Vision quota reached — try again later");
+  if (r.status === 403) throw new HttpError(502, "Google Vision refused the request (check the API key restrictions and billing)");
   if (!r.ok) throw new HttpError(502, `Google Vision failed (${r.status})`);
-  const d = (await r.json()) as { responses?: { error?: { message: string }; webDetection?: {
-    pagesWithMatchingImages?: { url: string; pageTitle?: string; fullMatchingImages?: { url: string }[]; partialMatchingImages?: { url: string }[] }[];
-    fullMatchingImages?: { url: string }[]; partialMatchingImages?: { url: string }[] } }[] };
+  const d = (await r.json()) as { responses?: { error?: { message: string }; webDetection?: WebDetection; logoAnnotations?: LogoAnnotation[] }[] };
   const res = d.responses?.[0];
-  if (res?.error) throw new HttpError(502, `Google Vision: ${res.error.message}`);
-  const w = res?.webDetection ?? {};
+  if (res?.error) throw new HttpError(502, `Google Vision: ${res.error.message.slice(0, 200)}`);
+  return res ?? {};
+}
+
+const clean = (t?: string) => t?.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim().slice(0, 200) || undefined;
+const https = (u?: string) => (u && /^https:\/\//i.test(u) ? u : undefined);
+const logosOf = (a?: LogoAnnotation[]): VisionLogo[] =>
+  (a ?? []).filter((x) => x.description).map((x) => ({ description: x.description!.slice(0, 80), score: Math.round((x.score ?? 0) * 100) / 100 })).slice(0, 10);
+
+/** Maps a Web Detection response to findings. Pages keep their own match type; images not tied to any page are kept
+ *  as image-only findings (full/partial/similar). Nothing here is a verdict: they are leads for a person to review. */
+export function mapWebDetection(w: WebDetection): { findings: Found[]; counts: VisionSummary["counts"] } {
   const out: Found[] = [];
+  const onPages = new Set<string>();
   for (const p of w.pagesWithMatchingImages ?? []) {
-    if (!/^https?:\/\//.test(p.url)) continue;
-    const img = p.fullMatchingImages?.[0]?.url ?? p.partialMatchingImages?.[0]?.url;
-    out.push({ url: p.url, title: p.pageTitle?.replace(/<[^>]+>/g, "").slice(0, 200), imageUrl: img && /^https:\/\//.test(img) ? img : undefined,
-      raw: { match: p.fullMatchingImages?.length ? "full" : "partial" } });
+    if (!/^https?:\/\//i.test(p.url)) continue;
+    const full = (p.fullMatchingImages ?? []).map((x) => x.url), partial = (p.partialMatchingImages ?? []).map((x) => x.url);
+    full.concat(partial).forEach((u) => onPages.add(u));
+    out.push({ url: p.url, title: clean(p.pageTitle), imageUrl: https(full[0]) ?? https(partial[0]),
+      raw: { match: full.length ? "full" : "partial", kind: "page", fullImages: full.slice(0, 5), partialImages: partial.slice(0, 5) } });
   }
-  return out.slice(0, 30);
+  const loose = (list: VImg[] | undefined, match: "full" | "partial" | "similar", cap: number) => {
+    let n = 0;
+    for (const x of list ?? []) {
+      if (n >= cap) break;
+      if (!/^https?:\/\//i.test(x.url) || onPages.has(x.url)) continue;
+      out.push({ url: x.url, imageUrl: https(x.url), raw: { match, kind: "image" } }); n++;
+    }
+    return n;
+  };
+  const pages = out.length;
+  const full = loose(w.fullMatchingImages, "full", 15), partial = loose(w.partialMatchingImages, "partial", 15), similar = loose(w.visuallySimilarImages, "similar", 15);
+  return { findings: out, counts: { pages, full, partial, similar } };
+}
+
+export async function visionWebDetection(image: Uint8Array, f: FetchFn = fetch, opts: { logos?: boolean } = {}): Promise<VisionResult> {
+  const features = [{ type: "WEB_DETECTION", maxResults: 50 }];
+  if (opts.logos !== false) features.push({ type: "LOGO_DETECTION", maxResults: 10 });
+  const res = await visionAnnotate(image, features, f);
+  const w = res.webDetection ?? {};
+  const { findings, counts } = mapWebDetection(w);
+  return {
+    findings, units: features.length,
+    summary: {
+      counts, logos: logosOf(res.logoAnnotations),
+      entities: (w.webEntities ?? []).filter((e) => e.description).map((e) => ({ description: e.description!.slice(0, 80), score: Math.round((e.score ?? 0) * 100) / 100 })).slice(0, 10),
+      bestGuess: (w.bestGuessLabels ?? []).map((b) => b.label.slice(0, 80)).slice(0, 3),
+    },
+  };
+}
+
+/** Logo Detection alone, used on a found image as a separate signal from visual similarity. */
+export async function visionLogos(image: Uint8Array, f: FetchFn = fetch): Promise<VisionLogo[]> {
+  return logosOf((await visionAnnotate(image, [{ type: "LOGO_DETECTION", maxResults: 10 }], f)).logoAnnotations);
 }
 
 // ───────────── Voyage multimodal embeddings (images) ─────────────

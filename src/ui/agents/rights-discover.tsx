@@ -1,0 +1,225 @@
+// Descobrir — on-demand searches through authorized providers only. Methods without a working provider are shown
+// as unavailable with the reason. Every search states its cost in provider requests before it runs.
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { extOf, tx } from "../../agents/client";
+import { Icon, type IconName } from "../icons";
+import { cx } from "../ui";
+import {
+  ACCEPT, assetImage, Badge, base, btn, canWrite, CLS, Empty, ExtLink, field, FindingImg, fmtDate, Img, MAX_IMAGE, money, Note, PageHead, Panel, Seg, STATUS, useAction, useEnriched, useStore,
+  type Enriched, type Run,
+} from "./rights-shared";
+import { RunRow } from "./rights-overview";
+
+type Method = "catalog" | "upload" | "image_url" | "product_url" | "brand" | "keywords";
+interface DiscoverResult { runId: string; found: number; newCandidates: number; seenAgain: number; units: number }
+
+export function Discover({ imageId }: { imageId?: string }) {
+  const s = useStore();
+  const p = s.c.providers;
+  const [method, setMethod] = useState<Method>(p.googleVision ? "catalog" : p.mercadolivre ? "keywords" : "catalog");
+  const [runId, setRunId] = useState<string | null>(null);
+  const methods: { id: Method; icon: IconName; title: string; sub: string; ok: boolean; why?: string }[] = [
+    { id: "catalog", icon: "shield", title: tx("Produto do catálogo", "Catalog product"), sub: tx("Busca na web uma imagem oficial já cadastrada.", "Searches the web for an official image you already added."), ok: p.googleVision, why: tx("Google Vision não configurado", "Google Vision not configured") },
+    { id: "upload", icon: "upload", title: tx("Enviar imagem", "Upload image"), sub: tx("Busca uma imagem avulsa, sem cadastrá-la no catálogo.", "Searches a one-off image without adding it to the catalog."), ok: p.googleVision, why: tx("Google Vision não configurado", "Google Vision not configured") },
+    { id: "image_url", icon: "image", title: tx("URL de imagem", "Image URL"), sub: tx("Busca uma imagem pública pelo endereço (https).", "Searches a public image by its address (https)."), ok: p.googleVision, why: tx("Google Vision não configurado", "Google Vision not configured") },
+    { id: "keywords", icon: "search", title: tx("Palavras-chave", "Keywords"), sub: tx("Busca anúncios pela API oficial do Mercado Livre.", "Searches listings through Mercado Livre's official API."), ok: p.mercadolivre, why: tx("Mercado Livre não conectado", "Mercado Livre not connected") },
+    { id: "product_url", icon: "link", title: tx("URL de produto", "Product URL"), sub: tx("Ler a página de um produto e buscar suas imagens.", "Read a product page and search its images."), ok: false, why: tx("Fase 2", "Phase 2") },
+    { id: "brand", icon: "tag", title: tx("Marca", "Brand"), sub: tx("Busca por nome de marca na web.", "Search the web by brand name."), ok: false, why: tx("Sem provedor de busca por texto", "No text search provider") },
+  ];
+  useEffect(() => { if (imageId) setMethod("catalog"); }, [imageId]);
+  const shownRun = runId ?? s.runs.find((r) => r.source_kind !== "logo_check" && r.status === "done")?.id ?? null;
+  return (
+    <div className="mx-auto max-w-6xl" data-testid="discover">
+      <PageHead eyebrow={tx("Descoberta", "Discovery")} title={tx("Descobrir", "Discover")} sub={tx("Encontre onde suas imagens e produtos aparecem. Cada busca é feita sob demanda e registrada.", "Find where your images and products appear. Each search runs on demand and is recorded.")} />
+      <div className="mt-6 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label={tx("Método de descoberta", "Discovery method")}>
+        {methods.map((m) => (
+          <button key={m.id} role="radio" aria-checked={method === m.id} disabled={!m.ok} onClick={() => setMethod(m.id)} data-testid={`method-${m.id}`}
+            className={cx("flex items-start gap-3 rounded-2xl border p-4 text-left transition", method === m.id && m.ok ? "border-r-accent bg-r-elev" : "border-r-line bg-r-surface", m.ok ? "hover:border-r-accent/60" : "cursor-not-allowed opacity-60")}>
+            <span className={cx("grid h-9 w-9 shrink-0 place-items-center rounded-xl border", m.ok ? "border-r-accent/40 text-r-accent" : "border-r-line text-r-muted")}><Icon name={m.icon} size={18} /></span>
+            <span className="min-w-0"><b className="block text-[14.5px] font-medium">{m.title}</b><span className="block text-[12.5px] text-r-muted">{m.sub}</span>
+              {!m.ok && <span className="mt-1.5 block"><Badge tone="muted">{m.why}</Badge></span>}</span>
+          </button>
+        ))}
+      </div>
+      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <Panel className="p-5" data-testid="search-form">
+          {!canWrite(s.c) ? <Note>{tx("Seu papel neste workspace é somente leitura.", "Your role in this workspace is read-only.")}</Note>
+            : methods.find((m) => m.id === method)?.ok ? <SearchForm method={method} imageId={imageId} onDone={(r) => setRunId(r.runId)} />
+            : <Note>{tx("Escolha um método disponível.", "Choose an available method.")}</Note>}
+        </Panel>
+        <Limits />
+      </div>
+      <Results runId={shownRun} onPick={setRunId} />
+    </div>
+  );
+}
+
+function Limits() {
+  const s = useStore();
+  const u = s.usage;
+  return (
+    <Panel className="p-5" data-testid="limits">
+      <h2 className="serif text-[18px]">{tx("Consumo e limites", "Usage and limits")}</h2>
+      <p className="mt-2 text-[13.5px]">{u ? tx(`${u.runs} de ${u.run_limit} varreduras usadas neste mês (${u.units} requisições ao provedor).`, `${u.runs} of ${u.run_limit} scans used this month (${u.units} provider requests).`) : "—"}</p>
+      <ul className="mt-3 grid grid-cols-1 gap-2 text-[12.5px] text-r-muted">
+        <li>• {tx("Cada busca por imagem usa 2 requisições do Google Vision: detecção na web e detecção de logotipo.", "Each image search uses 2 Google Vision requests: web detection and logo detection.")}</li>
+        <li>• {tx("O Google só encontra páginas que ele indexou. Páginas privadas, que exigem login, ou publicadas há pouco podem não aparecer.", "Google only finds pages it has indexed. Private, login-only or recently published pages may not appear.")}</li>
+        <li>• {tx("Até 50 resultados por busca. Ausência de resultados não significa que não haja uso indevido.", "Up to 50 results per search. No results does not mean there is no misuse.")}</li>
+        <li>• {tx("Resultados são pistas para revisão humana, não conclusões.", "Results are leads for human review, not conclusions.")}</li>
+      </ul>
+    </Panel>
+  );
+}
+
+function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: string; onDone: (r: DiscoverResult) => void }) {
+  const s = useStore();
+  const a = useAction();
+  const assets = s.assets.filter((x) => !x.archived_at && s.images.some((i) => i.asset_id === x.id));
+  const pre = imageId ? s.images.find((i) => i.id === imageId) : undefined;
+  const [assetId, setAssetId] = useState(pre?.asset_id ?? assets[0]?.id ?? "");
+  const [img, setImg] = useState(pre?.id ?? "");
+  const [file, setFile] = useState<File | null>(null);
+  const [url, setUrl] = useState(""); const [q, setQ] = useState("");
+  useEffect(() => { if (pre) { setAssetId(pre.asset_id); setImg(pre.id); } }, [pre?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const imgs = s.images.filter((i) => i.asset_id === assetId);
+  useEffect(() => { if (!imgs.some((i) => i.id === img)) setImg(imgs[0]?.id ?? ""); }, [assetId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const units = method === "keywords" ? 1 : 2;
+  const ready = method === "catalog" ? Boolean(img) : method === "upload" ? Boolean(file) : method === "image_url" ? /^https:\/\/\S+$/i.test(url.trim()) : q.trim().length >= 2;
+  const over = s.usage ? s.usage.runs >= s.usage.run_limit : false;
+  const go = () => a.run(async () => {
+    let payload: Record<string, unknown>;
+    if (method === "catalog") payload = { provider: "google_vision", assetImageId: img };
+    else if (method === "upload") {
+      if (!file || !ACCEPT.includes(file.type) || file.size > MAX_IMAGE) throw new Error(tx("Use JPG, PNG ou WebP de até 10 MB.", "Use JPG, PNG or WebP up to 10 MB."));
+      payload = { provider: "google_vision", uploadPath: await s.c.client.upload("rights", file, extOf(file)) };
+    } else if (method === "image_url") payload = { provider: "google_vision", imageUrl: url.trim() };
+    else payload = { provider: "mercadolivre", query: q.trim() };
+    const r = await s.c.client.post<DiscoverResult>("/api/rights/discover", payload);
+    await s.refresh();
+    onDone(r);
+    a.setMsg(tx(`${r.found} resultados · ${r.newCandidates} novos · ${r.seenAgain} já conhecidos.`, `${r.found} results · ${r.newCandidates} new · ${r.seenAgain} already known.`));
+  });
+  return (
+    <div>
+      {method === "catalog" && (!assets.length
+        ? <Empty icon="shield" title={tx("Nenhum ativo com imagem", "No asset with images")} action={<a className={btn.line} href={`${base(s.c.ws)}/ativos`}>{tx("Ir para ativos", "Go to assets")}</a>}>{tx("Cadastre um ativo e envie ao menos uma imagem oficial.", "Add an asset and upload at least one official image.")}</Empty>
+        : <>
+          <label className="block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Ativo", "Asset")}</span>
+            <select className={field} value={assetId} onChange={(e) => setAssetId(e.target.value)} data-testid="pick-asset">{assets.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+          <p className="mb-1.5 mt-4 text-[12.5px] text-r-muted">{tx("Imagem de referência", "Reference image")}</p>
+          <div className="flex flex-wrap gap-2">
+            {imgs.map((i) => (
+              <button key={i.id} onClick={() => setImg(i.id)} aria-pressed={img === i.id} className={cx("overflow-hidden rounded-xl border-2", img === i.id ? "border-r-accent" : "border-transparent opacity-70 hover:opacity-100")} data-testid="pick-image">
+                <Img load={assetImage(s.c, i)} k={i.id} className="h-20 w-20" />
+              </button>
+            ))}
+          </div>
+        </>)}
+      {method === "upload" && (
+        <label className="grid cursor-pointer place-items-center rounded-2xl border border-dashed border-r-line px-4 py-10 text-center text-[14px] text-r-muted hover:border-r-accent">
+          <span><Icon name="upload" size={22} className="mx-auto mb-2" />{file ? file.name : tx("Escolha uma imagem (JPG, PNG ou WebP, até 10 MB)", "Choose an image (JPG, PNG or WebP, up to 10 MB)")}</span>
+          <input type="file" accept={ACCEPT} className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} data-testid="discover-file" />
+        </label>
+      )}
+      {method === "image_url" && <label className="block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Endereço da imagem", "Image address")}</span><input className={field} placeholder="https://…/imagem.jpg" value={url} onChange={(e) => setUrl(e.target.value)} data-testid="discover-url" /></label>}
+      {method === "keywords" && <label className="block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Palavras-chave", "Keywords")}</span><input className={field} placeholder={tx("Ex.: bolsa linha verão", "e.g. summer line bag")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="ml-query" /></label>}
+      <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-r-line pt-4">
+        <button className={btn.primary} disabled={a.busy || !ready || over} onClick={go} data-testid="run-search">{a.busy ? tx("Buscando…", "Searching…") : <><Icon name="scan" size={16} /> {tx("Buscar", "Search")}</>}</button>
+        <span className="text-[12.5px] text-r-muted">{over ? tx("Limite mensal atingido.", "Monthly limit reached.") : tx(`Usa ${units} ${units === 1 ? "requisição" : "requisições"} do provedor e 1 varredura do limite mensal.`, `Uses ${units} provider ${units === 1 ? "request" : "requests"} and 1 scan from the monthly limit.`)}</span>
+      </div>
+      {(a.err || a.msg) && <div className="mt-3"><Note tone={a.err ? "bad" : "good"}>{a.err || a.msg}</Note></div>}
+    </div>
+  );
+}
+
+type View = "grid" | "list";
+function Results({ runId, onPick }: { runId: string | null; onPick: (id: string) => void }) {
+  const s = useStore();
+  const rows = useEnriched();
+  const [view, setView] = useState<View>("grid");
+  const [type, setType] = useState("all"); const [status, setStatus] = useState("all");
+  const runs = s.runs.filter((r) => r.source_kind !== "logo_check");
+  const run = runs.find((r) => r.id === runId);
+  const list = useMemo(() => rows.filter((r) => r.f.discovery_run_id === runId && (type === "all" || r.cls === type) && (status === "all" || r.f.status === status)), [rows, runId, type, status]);
+  if (!runs.length) return null;
+  return (
+    <section className="mt-8" data-testid="results">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0 max-w-full"><h2 className="serif text-[23px]">{tx("Resultados", "Results")}</h2>
+          <label className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-[13px] text-r-muted">{tx("Varredura:", "Scan:")}
+            <select className="min-w-0 max-w-full rounded-lg border border-r-line bg-r-bg px-2 py-1 text-r-text" value={runId ?? ""} onChange={(e) => onPick(e.target.value)} data-testid="pick-run">
+              {runs.map((r) => <option key={r.id} value={r.id}>{fmtDate(r.started_at, true)} · {r.status === "error" ? tx("erro", "error") : `${r.results} ${tx("resultados", "results")}`}</option>)}
+            </select></label></div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select className="h-9 rounded-xl border border-r-line bg-r-bg px-2 text-[13px]" value={type} onChange={(e) => setType(e.target.value)} aria-label={tx("Tipo de correspondência", "Match type")}>
+            <option value="all">{tx("Todos os tipos", "All types")}</option>{(Object.keys(CLS) as (keyof typeof CLS)[]).map((k) => <option key={k} value={k}>{CLS[k].label()}</option>)}</select>
+          <select className="h-9 rounded-xl border border-r-line bg-r-bg px-2 text-[13px]" value={status} onChange={(e) => setStatus(e.target.value)} aria-label={tx("Status de revisão", "Review status")}>
+            <option value="all">{tx("Todos os status", "All statuses")}</option>{Object.keys(STATUS).map((k) => <option key={k} value={k}>{STATUS[k].label()}</option>)}</select>
+          <Seg label={tx("Visualização", "View")} value={view} onChange={setView} options={[["grid", tx("Grade", "Grid"), "grid"], ["list", tx("Lista", "List"), "list"]]} />
+        </div>
+      </div>
+      {run && <RunSummary run={run} />}
+      {!list.length ? <Panel className="mt-4"><Empty icon="search" title={tx("Nenhum resultado com estes filtros", "No results with these filters")}>{run?.status === "error" ? run.error : run && (run.summary as { seenAgain?: number }).seenAgain ? tx("Os resultados desta varredura já estavam na sua fila (marcados como encontrados novamente).", "This scan's results were already in your queue (marked as found again).") : undefined}</Empty></Panel>
+        : view === "grid" ? <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{list.map((r) => <ResultCard key={r.f.id} r={r} />)}</ul>
+        : <Panel className="mt-4"><ul className="divide-y divide-r-line">{list.map((r) => <ResultLine key={r.f.id} r={r} />)}</ul></Panel>}
+    </section>
+  );
+}
+
+function RunSummary({ run }: { run: Run }) {
+  const sm = run.summary as { entities?: { description: string; score: number }[]; bestGuess?: string[]; logos?: { description: string; score: number }[]; counts?: { pages: number; full: number; partial: number; similar: number } };
+  if (run.provider !== "google_vision" || !sm.counts) return <ul className="mt-3"><RunRow r={run} /></ul>;
+  return (
+    <Panel className="mt-4 grid grid-cols-1 gap-4 p-4 text-[13px] md:grid-cols-3" data-testid="run-summary">
+      <Fact title={tx("O que o Google Vision encontrou", "What Google Vision found")}>
+        {tx(`${sm.counts.pages} páginas · ${sm.counts.full} imagens completas · ${sm.counts.partial} parciais · ${sm.counts.similar} semelhantes`, `${sm.counts.pages} pages · ${sm.counts.full} full images · ${sm.counts.partial} partial · ${sm.counts.similar} similar`)}
+      </Fact>
+      <Fact title={tx("Entidades e melhor palpite", "Entities and best guess")}>
+        {[...(sm.bestGuess ?? []), ...(sm.entities ?? []).map((e) => e.description)].slice(0, 8).join(" · ") || "—"}
+      </Fact>
+      <Fact title={tx("Logotipos na imagem de referência", "Logos in the reference image")}>
+        {sm.logos?.length ? sm.logos.map((l) => `${l.description} (${l.score.toFixed(2)})`).join(", ") : tx("Nenhum reconhecido", "None recognised")}
+      </Fact>
+    </Panel>
+  );
+}
+const Fact = ({ title, children }: { title: string; children: ReactNode }) => <div className="min-w-0"><p className="text-[11.5px] uppercase tracking-[0.1em] text-r-muted">{title}</p><p className="mt-1 break-words text-r-text">{children}</p></div>;
+
+function RefImg({ r, className }: { r: Enriched; className?: string }) {
+  const s = useStore();
+  const img = s.images.find((i) => i.id === (r.f.asset_image_id ?? r.best?.asset_image_id));
+  return img ? <Img load={assetImage(s.c, img)} k={img.id} className={className} /> : <span className={cx("grid place-items-center bg-r-elev text-center text-[11px] text-r-muted", className)}>{tx("Sem referência", "No reference")}</span>;
+}
+
+function ResultCard({ r }: { r: Enriched }) {
+  const s = useStore();
+  const f = r.f;
+  return (
+    <li className="overflow-hidden rounded-2xl border border-r-line bg-r-surface" data-testid="result-card">
+      <div className="grid grid-cols-2 gap-px bg-r-line">
+        <figure className="bg-r-bg"><RefImg r={r} className="aspect-square w-full" /><figcaption className="px-2 py-1 text-[11px] text-r-muted">{tx("Sua imagem", "Your image")}</figcaption></figure>
+        <figure className="bg-r-bg"><FindingImg f={f} className="aspect-square w-full" /><figcaption className="px-2 py-1 text-[11px] text-r-muted">{tx("Encontrada", "Found")}</figcaption></figure>
+      </div>
+      <div className="p-3.5">
+        <div className="flex flex-wrap gap-1.5"><Badge tone={CLS[r.cls].tone}>{CLS[r.cls].label()}</Badge><Badge tone={STATUS[f.status]?.tone}>{STATUS[f.status]?.label() ?? f.status}</Badge></div>
+        <b className="mt-2 block truncate text-[14px] font-medium">{f.title || f.domain || tx("Sem título", "Untitled")}</b>
+        {f.url && <ExtLink href={f.url} className="max-w-full text-[12.5px]">{f.domain ?? f.url}</ExtLink>}
+        <p className="mt-1 text-[12px] text-r-muted">{[f.seller, f.price != null ? money(f.price, f.currency) : null, fmtDate(f.created_at)].filter(Boolean).join(" · ")}</p>
+        <a href={`${base(s.c.ws)}/revisao/${f.id}`} className={cx(btn.line, "mt-3 w-full")}>{tx("Revisar", "Review")}</a>
+      </div>
+    </li>
+  );
+}
+function ResultLine({ r }: { r: Enriched }) {
+  const s = useStore();
+  const f = r.f;
+  return (
+    <li className="flex flex-wrap items-center gap-3 px-4 py-3">
+      <RefImg r={r} className="h-12 w-12 shrink-0 rounded-lg" /><Icon name="arrowRight" size={14} className="text-r-muted" /><FindingImg f={f} className="h-12 w-12 shrink-0 rounded-lg" />
+      <span className="min-w-0 flex-1 basis-[200px]"><b className="block truncate text-[14px] font-medium">{f.title || f.domain || f.url}</b>
+        {f.url && <ExtLink href={f.url} className="max-w-full text-[12.5px]">{f.url}</ExtLink>}</span>
+      <Badge tone={CLS[r.cls].tone}>{CLS[r.cls].label()}</Badge><Badge tone={STATUS[f.status]?.tone}>{STATUS[f.status]?.label() ?? f.status}</Badge>
+      <a href={`${base(s.c.ws)}/revisao/${f.id}`} className={btn.ghost}>{tx("Revisar", "Review")} <Icon name="chevronRight" size={15} /></a>
+    </li>
+  );
+}

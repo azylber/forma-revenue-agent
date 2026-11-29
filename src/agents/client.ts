@@ -25,6 +25,10 @@ export class AgentClient {
   async update(table: string, id: string, patch: Record<string, unknown>) {
     await this.ok(await this.f(`${SUPABASE_URL}/rest/v1/${table}?id=eq.${id}&workspace_id=eq.${this.ws}`, { method: "PATCH", headers: await this.h({ "content-type": "application/json", prefer: "return=minimal" }), body: JSON.stringify(patch) }));
   }
+  async updateIn(table: string, ids: string[], patch: Record<string, unknown>) {
+    if (!ids.length) return;
+    await this.ok(await this.f(`${SUPABASE_URL}/rest/v1/${table}?id=in.(${ids.join(",")})&workspace_id=eq.${this.ws}`, { method: "PATCH", headers: await this.h({ "content-type": "application/json", prefer: "return=minimal" }), body: JSON.stringify(patch) }));
+  }
   async remove(table: string, id: string) {
     await this.ok(await this.f(`${SUPABASE_URL}/rest/v1/${table}?id=eq.${id}&workspace_id=eq.${this.ws}`, { method: "DELETE", headers: await this.h({ prefer: "return=minimal" }) }));
   }
