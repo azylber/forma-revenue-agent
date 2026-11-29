@@ -99,3 +99,8 @@
 .rights ::selection { background: #b8cf91; color: #111a13; }
 .rights :focus-visible { outline: 2px solid #b8cf91; outline-offset: 2px; }
 .rights .scroll-thin { scrollbar-width: thin; scrollbar-color: #354437 transparent; }
+
+/* Contract Intelligence runs on the dark theme of agentsbyforma.com; .ci-light marks cream islands inside it. */
+.ci-dark { --color-ink: #F1EEE7; --color-card: #17191E; --color-soft: #1F2229; --color-line: rgb(255 255 255 / 0.1); --color-paper: #0E1014; color-scheme: dark; }
+.ci-dark .ci-light { --color-ink: #0E1014; --color-card: #FBFAF7; --color-soft: #E8E4DA; --color-line: rgb(14 16 20 / 0.1); --color-paper: #F1EEE7; color-scheme: light; }
+.ci-dark select option { background: #17191E; color: #F1EEE7; }

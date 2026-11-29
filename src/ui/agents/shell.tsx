@@ -51,7 +51,7 @@ export function AgentShell({ agent, name, ws, tabs, tab, children }: {
   if (!session || !api) return <SignedOutAgent />;
   const back = `#/workspace?org=${ws}`;
   return (
-    <div className="portal min-h-dvh bg-[#f8f6f0] text-[#0E1014]">
+    <div className={cx("portal min-h-dvh", agent === "contract-intelligence" ? "ci-dark bg-[#0E1014] text-[#F1EEE7]" : "bg-[#f8f6f0] text-[#0E1014]")}>
       <header className="sticky top-0 z-40 text-white" style={{ background: "#0E1014" }}>
         <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-3 px-4 sm:px-6">
           <a href={back} className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] text-white/75 hover:bg-white/8 hover:text-white"><Icon name="arrowLeft" size={15} /> Workspace</a>
