@@ -1,6 +1,6 @@
 // Stores the PDQ hash the browser computed from the proxied image of a DISCOVERED candidate (set once).
 // Uploaded candidates and asset images are hashed and inserted by the user directly under RLS.
-import { authorize, body, handle, HttpError, isUuid, json } from "../../server/agents/http";
+import { authorize, body, handle, HttpError, isUuid, json } from "../agents/http";
 
 export async function POST(req: Request): Promise<Response> {
   return handle(async () => {

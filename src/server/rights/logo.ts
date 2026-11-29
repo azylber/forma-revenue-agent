@@ -1,7 +1,7 @@
 // Logo Detection on a found image: a separate signal from visual similarity. It reports which logos Google Vision
 // recognises; it is not evidence of infringement on its own.
-import { assertPath, authorize, body, checkDiscoveryBudget, handle, HttpError, isUuid, json, recordProviderUsage } from "../../server/agents/http";
-import { fetchRemoteImage, visionLogos } from "../../server/agents/providers";
+import { assertPath, authorize, body, checkDiscoveryBudget, handle, HttpError, isUuid, json, recordProviderUsage } from "../agents/http";
+import { fetchRemoteImage, visionLogos } from "../agents/providers";
 
 export async function POST(req: Request): Promise<Response> {
   return handle(async () => {

@@ -1,6 +1,6 @@
 // Visual embedding for an asset image or a candidate (Voyage multimodal), stored by the server.
-import { assertPath, authorize, body, handle, HttpError, isUuid, json, recordProviderUsage } from "../../server/agents/http";
-import { EMBED_MODEL, embedImage, fetchRemoteImage } from "../../server/agents/providers";
+import { assertPath, authorize, body, handle, HttpError, isUuid, json, recordProviderUsage } from "../agents/http";
+import { EMBED_MODEL, embedImage, fetchRemoteImage } from "../agents/providers";
 
 export async function POST(req: Request): Promise<Response> {
   return handle(async () => {

@@ -1,8 +1,8 @@
 // Preserves the image found on a page as case evidence: the server downloads it (SSRF-guarded), stores a copy in the
 // workspace's private folder and records its SHA-256 and the capture time. The page itself is recorded as a link.
 import { createHash, randomUUID } from "node:crypto";
-import { authorize, body, handle, HttpError, isUuid, json } from "../../server/agents/http";
-import { fetchRemoteImage } from "../../server/agents/providers";
+import { authorize, body, handle, HttpError, isUuid, json } from "../agents/http";
+import { fetchRemoteImage } from "../agents/providers";
 
 // The private bucket accepts JPEG, PNG and WebP; other formats are recorded as links only.
 const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };

@@ -245,8 +245,8 @@ test("API: logo check stores Vision logos on the finding and counts 1 request", 
     [/vision\.googleapis\.com/, (c) => { assert.deepEqual(JSON.parse(String(c.init?.body)).requests[0].features.map((f: { type: string }) => f.type), ["LOGO_DETECTION"]); return J({ responses: [{ logoAnnotations: [{ description: "Acme", score: 0.8 }] }] }); }],
     [/rest\/v1\/(rights_discovery_runs|usage_events)/, (c) => { const t = /rest\/v1\/(\w+)/.exec(c.url)![1]; writes.push({ t, method: c.init?.method ?? "GET", body: JSON.parse(String(c.init?.body)) }); return c.init?.method === "PATCH" ? new Response(null, { status: 204 }) : J([{ id: "11111111-1111-1111-1111-111111111111" }], 201); }],
   ]);
-  const { POST } = await import("../src/api/rights/logo");
-  const res = await POST(new Request("https://app.test/x", { method: "POST", headers: { authorization: "Bearer user" }, body: JSON.stringify({ workspaceId: WS, candidateId: CID }) }));
+  const { POST } = await import("../src/api/rights/[action]");
+  const res = await POST(new Request("https://app.test/api/rights/logo", { method: "POST", headers: { authorization: "Bearer user" }, body: JSON.stringify({ workspaceId: WS, candidateId: CID }) }));
   assert.equal(res.status, 200, await res.clone().text());
   const patch = writes.find((w) => w.t === "cand")!.body as { logo: { logos: { description: string }[] } };
   assert.equal(patch.logo.logos[0].description, "Acme");
@@ -264,13 +264,19 @@ test("API: preserving evidence stores a server copy with its SHA-256 and the pag
     [/storage\/v1\/object/, (c) => { uploaded = c.url; return J({ Key: "k" }); }],
     [/rest\/v1\/rights_evidence/, (c) => { const b = JSON.parse(String(c.init?.body)); assert.ok(!Array.isArray(b), "one row per insert"); evidence.push(b); return J([{ id: "e", sha256: b.sha256 ?? null }], 201); }],
   ]);
-  const { POST } = await import("../src/api/rights/preserve");
-  const res = await POST(new Request("https://app.test/x", { method: "POST", headers: { authorization: "Bearer user" }, body: JSON.stringify({ workspaceId: WS, investigationId: INV }) }));
+  const { POST } = await import("../src/api/rights/[action]");
+  const res = await POST(new Request("https://app.test/api/rights/preserve", { method: "POST", headers: { authorization: "Bearer user" }, body: JSON.stringify({ workspaceId: WS, investigationId: INV }) }));
   assert.equal(res.status, 200, await res.clone().text());
   assert.equal(evidence.length, 2);
   assert.equal(evidence[0].sha256, "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81");
   assert.ok(String(evidence[0].storage_path).startsWith(`${WS}/rights/`) && uploaded.includes(`${WS}/rights/`));
   assert.equal(evidence[1].kind, "link");
+});
+
+test("API: unknown Rights action is 404 (single dispatcher function)", async () => {
+  const { POST } = await import("../src/api/rights/[action]");
+  const res = await POST(new Request("https://app.test/api/rights/constructor", { method: "POST", body: "{}" }));
+  assert.equal(res.status, 404);
 });
 
 test("API: questions answer only with configured AI and store citations", async () => {
