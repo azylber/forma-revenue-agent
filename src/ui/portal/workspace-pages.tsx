@@ -228,7 +228,7 @@ export function Home({ ctx }: { ctx: PageCtx }) {
         <h2 id="impact" className="serif text-[22px]">{L(ctx, "O impacto dos seus agentes", "Your agents' impact")}</h2>
         {!mine.length ? <div className={cx(card, "mt-3 p-6 text-center")}><p className="text-[15px]">{L(ctx, "Você ainda não tem agentes ativos.", "You don't have active agents yet.")}</p><a href={link("explore")} className={cx(btnPrimary, "mt-4")}>{L(ctx, "Ver agentes disponíveis", "See available agents")}</a></div>
           : imp === null ? <p className="mt-3 text-[14px] text-[#a33a2c]">{L(ctx, "Não foi possível carregar os resultados agora.", "Couldn't load results right now.")}</p>
-          : <div className={cx("mt-3 grid gap-4", mine.length > 1 && "lg:grid-cols-2", mine.length > 2 && "xl:grid-cols-3")}>{mine.map((a) => <ImpactCard key={a.id} ctx={ctx} a={a} ag={imp?.agents?.[a.id]} loading={imp === undefined} wide={mine.length === 1} days={days} />)}</div>}
+          : <div className={cx("mt-3 grid gap-4 [&>*]:min-w-0", mine.length > 1 && "lg:grid-cols-2", mine.length > 2 && "xl:grid-cols-3")}>{mine.map((a) => <ImpactCard key={a.id} ctx={ctx} a={a} ag={imp?.agents?.[a.id]} loading={imp === undefined} wide={mine.length === 1} days={days} />)}</div>}
       </section>
 
       {others.length > 0 && (
@@ -301,7 +301,7 @@ function ImpactCard({ ctx, a, ag, loading, wide, days }: { ctx: PageCtx; a: Cata
   const action = a.id === "sales" && !state.last_seen && !ag?.last ? [link("sales"), L(ctx, "Ver instalação", "See installation")] : [link(`open/${a.id}`), L(ctx, "Abrir agente", "Open agent")];
   return (
     <article className={cx(card, "flex flex-col gap-4 p-5", wide && "sm:grid sm:grid-cols-[260px_minmax(0,1fr)_auto] sm:items-center sm:gap-7")} data-testid={`agent-card-${a.id}`}>
-      <div className="flex items-start gap-3 sm:flex-col sm:gap-2" >
+      <div className="flex flex-wrap items-start gap-3 sm:flex-col sm:flex-nowrap sm:gap-2">
         {personaOf(a) ? <Face a={a} size={48} /> : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#E6E8FF] text-[#3F4CF2]"><Icon name={iconOf(a)} size={19} /></span>}
         <div className="min-w-0 flex-1">{personaOf(a) && <span className="block text-[13px] font-semibold" style={{ color: personaOf(a)!.color }} data-testid={`persona-${a.id}`}>{personaOf(a)!.name}</span>}<Word a={a} className="text-[25px] leading-none" /><p className="mt-1 text-[13px] text-[#5B5B57]">{L(ctx, ...(BENEFIT[a.id] ?? ["", ""]))}</p></div>
         <span className={cx("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-medium", st.tone === "ok" ? "bg-[#E6E8FF] text-[#2B35C2]" : st.tone === "warn" ? "bg-[#f6ecd9] text-[#6e5012]" : "bg-[#f0efe8] text-[#4A4A47]")}>
