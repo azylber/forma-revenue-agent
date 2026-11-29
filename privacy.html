@@ -23,6 +23,12 @@ a{color:inherit;text-decoration:none}a:hover{opacity:.85}
 @supports (animation-timeline:view()){.reveal{animation:rise linear both;animation-timeline:view();animation-range:entry 0% cover 26%}}
 .cur{position:fixed;left:0;top:0;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:1.5px solid #fff;mix-blend-mode:difference;pointer-events:none;z-index:90;transition:transform .14s ease-out}@media (hover:none){.cur{display:none}}
 input,select,textarea{font:inherit}.field{display:flex;flex-direction:column;gap:6px;font-size:14px}.field input,.field select,.field textarea{min-height:48px;padding:0 14px;border-radius:12px;border:1px solid rgba(14,16,20,.18);background:#fff;color:#0E1014}.field textarea{padding:12px 14px;min-height:120px}
+.gal{display:grid;grid-template-columns:1.35fr 1fr;grid-template-rows:260px 260px;gap:16px}
+.gal figure{margin:0;border-radius:24px;overflow:hidden;position:relative}
+.gal img{width:100%;height:100%;object-fit:cover;transition:transform 1.2s cubic-bezier(.2,.7,.2,1)}
+.gal figure:hover img{transform:scale(1.05)}
+.g1{grid-row:1 / span 2}
+@media (max-width:760px){.gal{grid-template-columns:1fr;grid-template-rows:240px 200px 200px}.g1{grid-row:auto}}
 
 .legal{max-width:720px;margin:0 auto;padding:64px 24px 96px;font-family:'Host Grotesk',system-ui,sans-serif;color:#F1EEE7;line-height:1.6}.legal h1{font-size:48px;font-weight:500;letter-spacing:-.03em;margin:0 0 24px}.legal h2{font-size:22px;font-weight:500;margin:32px 0 8px}.legal p{color:rgba(241,238,231,.8)}.legal a{text-decoration:underline}.legal .small{font-size:13px;color:rgba(241,238,231,.5)}.legal .home{display:inline-block;margin-bottom:40px;font-size:22px;font-weight:600;text-decoration:none}</style>
 </head>

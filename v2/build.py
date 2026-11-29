@@ -41,7 +41,8 @@ BLOBS = {
 }
 IMG_SRC = {"hero-woman.webp": "hero-woman.webp", "agent-vera.webp": "agent-vera2.webp", "agent-leo.webp": "agent-leo2.webp",
            "agent-clara.webp": "agent-clara2.webp", "agent-ivo.webp": "agent-ivo2.webp", "agent-nina.webp": "agent-nina2.webp",
-           "agent-ella.webp": "agent-ella.webp", "agent-adrian.webp": "agent-adrian.webp"}
+           "agent-ella.webp": "agent-ella.webp", "agent-adrian.webp": "agent-adrian.webp",
+           "team-1.webp": "team-1.webp", "team-2.webp": "team-2.webp", "team-3.webp": "team-3.webp"}
 ASSET_DIR = "/home/claude/design-sample/assets"
 
 
