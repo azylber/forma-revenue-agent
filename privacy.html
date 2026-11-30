@@ -30,7 +30,21 @@ input,select,textarea{font:inherit}.field{display:flex;flex-direction:column;gap
 .g1{grid-row:1 / span 2}
 @media (max-width:760px){.gal{grid-template-columns:1fr;grid-template-rows:240px 200px 200px}.g1{grid-row:auto}}
 
-.legal{max-width:720px;margin:0 auto;padding:64px 24px 96px;font-family:'Host Grotesk',system-ui,sans-serif;color:#F1EEE7;line-height:1.6}.legal h1{font-size:48px;font-weight:500;letter-spacing:-.03em;margin:0 0 24px}.legal h2{font-size:22px;font-weight:500;margin:32px 0 8px}.legal p{color:rgba(241,238,231,.8)}.legal a{text-decoration:underline}.legal .small{font-size:13px;color:rgba(241,238,231,.5)}.legal .home{display:inline-block;margin-bottom:40px;font-size:22px;font-weight:600;text-decoration:none}</style>
+.legal{max-width:720px;margin:0 auto;padding:64px 24px 96px;font-family:'Host Grotesk',system-ui,sans-serif;color:#F1EEE7;line-height:1.6}.legal h1{font-size:48px;font-weight:500;letter-spacing:-.03em;margin:0 0 24px}.legal h2{font-size:22px;font-weight:500;margin:32px 0 8px}.legal p{color:rgba(241,238,231,.8)}.legal a{text-decoration:underline}.legal .small{font-size:13px;color:rgba(241,238,231,.5)}.legal .home{display:inline-block;margin-bottom:40px;font-size:22px;font-weight:600;text-decoration:none}
+.mnav-btn{display:none}
+@media (max-width:860px){
+  #root nav:not([aria-label]){flex-wrap:nowrap!important;min-height:46px}
+  #root nav:not([aria-label])>div{display:none!important}
+  .mnav-btn{display:grid;place-items:center;position:fixed;top:16px;right:16px;z-index:80;width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:rgba(14,16,20,.72);color:#F1EEE7;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);cursor:pointer}
+  html.nav-open{overflow:hidden}
+  html.nav-open #root nav:not([aria-label]){position:fixed!important;inset:0;z-index:70;margin:0!important;background:#0E1014!important;color:#F1EEE7!important;flex-direction:column!important;align-items:flex-start!important;justify-content:flex-start!important;gap:34px!important;padding:26px 24px 40px!important;overflow:auto}
+  html.nav-open #root nav:not([aria-label])>a{color:#F1EEE7!important}
+  html.nav-open #root nav:not([aria-label])>div{display:flex!important;flex-direction:column!important;align-items:flex-start!important;width:100%;gap:6px!important;padding:0!important;background:none!important;border:0!important;backdrop-filter:none!important}
+  html.nav-open #root nav:not([aria-label])>div:first-of-type>a{font-size:30px!important;font-weight:500;letter-spacing:-.03em;padding:8px 0!important;background:none!important;color:#F1EEE7!important;border-radius:0!important}
+  html.nav-open #root nav:not([aria-label])>div:last-of-type{gap:22px!important;font-size:18px!important;padding-top:24px!important;border-top:1px solid rgba(255,255,255,.12)!important}
+  html.nav-open #root nav:not([aria-label])>div:last-of-type>a:not([href*="Contato"]):not([href*="contact"]){color:#F1EEE7!important}
+}
+</style>
 </head>
 <body><main class="legal"><a class="home" href="/">forma<span style="color:#C3C9FF">.</span></a><h1>Privacidade</h1>
 <p>Este site não usa cookies de rastreamento nem ferramentas de publicidade. Guardamos no seu navegador apenas o idioma que você escolheu.</p>

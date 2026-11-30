@@ -124,6 +124,22 @@ PRIVACY = {
 }
 
 
+MNAV_CSS = """
+.mnav-btn{display:none}
+@media (max-width:860px){
+  #root nav:not([aria-label]){flex-wrap:nowrap!important;min-height:46px}
+  #root nav:not([aria-label])>div{display:none!important}
+  .mnav-btn{display:grid;place-items:center;position:fixed;top:16px;right:16px;z-index:80;width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:rgba(14,16,20,.72);color:#F1EEE7;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);cursor:pointer}
+  html.nav-open{overflow:hidden}
+  html.nav-open #root nav:not([aria-label]){position:fixed!important;inset:0;z-index:70;margin:0!important;background:#0E1014!important;color:#F1EEE7!important;flex-direction:column!important;align-items:flex-start!important;justify-content:flex-start!important;gap:34px!important;padding:26px 24px 40px!important;overflow:auto}
+  html.nav-open #root nav:not([aria-label])>a{color:#F1EEE7!important}
+  html.nav-open #root nav:not([aria-label])>div{display:flex!important;flex-direction:column!important;align-items:flex-start!important;width:100%;gap:6px!important;padding:0!important;background:none!important;border:0!important;backdrop-filter:none!important}
+  html.nav-open #root nav:not([aria-label])>div:first-of-type>a{font-size:30px!important;font-weight:500;letter-spacing:-.03em;padding:8px 0!important;background:none!important;color:#F1EEE7!important;border-radius:0!important}
+  html.nav-open #root nav:not([aria-label])>div:last-of-type{gap:22px!important;font-size:18px!important;padding-top:24px!important;border-top:1px solid rgba(255,255,255,.12)!important}
+  html.nav-open #root nav:not([aria-label])>div:last-of-type>a:not([href*="Contato"]):not([href*="contact"]){color:#F1EEE7!important}
+}
+"""
+
 def head(title, desc, path, css, fonts):
     url = SITE + (path if path != "/" else "")
     return f"""<!doctype html>
@@ -137,7 +153,7 @@ def head(title, desc, path, css, fonts):
 <meta property="og:title" content="{title}"><meta property="og:description" content="{desc}"><meta property="og:url" content="{url}"><meta property="og:image" content="{SITE}/og-image.png"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 {fonts}
-<style>{css}</style>
+<style>{css}{MNAV_CSS}</style>
 </head>
 """
 
@@ -182,7 +198,7 @@ def main():
     for name, (path, out, desc) in PAGES.items():
         m = meta[name]
         page = head(m["title"], desc, path, m["css"], m["fonts"]) + \
-            f'<body><div id="root">{html[name]}</div><script type="module" src="/assets/v2/{name}.entry.js"></script></body>\n</html>\n'
+            f'<body><div id="root">{html[name]}</div><script type="module" src="/assets/v2/{name}.entry.js"></script><script src="/assets/v2/mnav.js" defer></script></body>\n</html>\n'
         fp = os.path.join(ROOT, out); os.makedirs(os.path.dirname(fp), exist_ok=True); open(fp, "w").write(page)
     # privacy page (static)
     css0 = meta["Sobre"]["css"]
