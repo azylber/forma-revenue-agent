@@ -30,7 +30,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://fhpldqsybyvmlvrxdaxg.supabase.co; frame-ancestors 'none'; base-uri 'self'"
+          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' https://fhpldqsybyvmlvrxdaxg.supabase.co https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co; frame-ancestors 'none'; base-uri 'self'"
         }
       ]
     }
@@ -47,6 +47,10 @@
     {
       "path": "/api/widget/refresh",
       "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/rights/cron",
+      "schedule": "0 7 * * *"
     }
   ]
 }

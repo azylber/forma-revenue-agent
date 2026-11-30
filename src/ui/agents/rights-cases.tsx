@@ -10,6 +10,9 @@ import {
   type Case, type Level,
 } from "./rights-shared";
 import { Compare, Layers, Timeline } from "./rights-compare";
+import { Enforcement } from "./rights-enforce";
+import { guessPlatform } from "./rights-shared";
+import { PageBox, TypeBox } from "./rights-signals";
 
 interface Reviewer { user_id: string; name: string; is_me: boolean }
 function useReviewers() {
@@ -121,11 +124,12 @@ export function CaseView({ id }: { id: string }) {
                 {findings.map((r) => <button key={r.f.id} role="tab" aria-selected={cur?.f.id === r.f.id} onClick={() => setSel(r.f.id)} className={cx("shrink-0 overflow-hidden rounded-xl border-2", cur?.f.id === r.f.id ? "border-r-accent" : "border-transparent opacity-70")}><FindingImg f={r.f} className="h-14 w-14" /></button>)}
               </div>
             )}
-            {cur ? <div className="mt-3"><Compare r={cur} /></div> : <p className="mt-3 text-r-muted">{tx("Sem ocorrências vinculadas.", "No linked findings.")}</p>}
+            {cur ? <div className="mt-3 grid grid-cols-1 gap-3"><Compare r={cur} /><TypeBox r={cur} /><PageBox r={cur} /></div> : <p className="mt-3 text-r-muted">{tx("Sem ocorrências vinculadas.", "No linked findings.")}</p>}
           </Panel>
           {cur && <Panel className="p-4 sm:p-5"><h2 className="serif mb-3 text-[19px]">{tx("Camadas de evidência", "Evidence layers")}</h2><Layers r={cur} /></Panel>}
           <EvidencePanel caseId={c.id} ev={ev} reload={loadSide} canPreserve={Boolean(findings.find((r) => r.f.id === c.candidate_id)?.f.image_url || findings[0]?.f.url)} />
-          <Notices caseId={c.id} drafts={drafts} reload={loadSide} />
+          <Enforcement c={c} main={findings.find((r) => r.f.id === c.candidate_id)?.f} approvedDraft={drafts.some((d) => d.status === "approved" || d.status === "sent_manually")} hasDraft={drafts.some((d) => d.status !== "discarded")} />
+          <Notices caseId={c.id} drafts={drafts} reload={loadSide} platform={c.platform ?? guessPlatform(findings[0]?.f.domain ?? null, findings[0]?.f.source ?? "")} />
         </div>
         <div className="grid grid-cols-1 min-w-0 content-start gap-5">
           <Panel className="p-4 sm:p-5" data-testid="case-findings">
@@ -199,7 +203,7 @@ function EvidencePanel({ caseId: cid, ev, reload, canPreserve }: { caseId: strin
     <Panel className="p-4 sm:p-5" data-testid="evidence">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="serif text-[19px]">{tx("Evidências preservadas", "Preserved evidence")}</h2>
-        {w && canPreserve && <button className={btn.primary} disabled={a.busy} onClick={() => a.run(async () => { const r = await s.c.client.post<{ saved: number }>("/api/rights/preserve", { investigationId: cid }); await reload(); a.setMsg(tx(`${r.saved} itens preservados`, `${r.saved} items preserved`)); })} data-testid="preserve"><Icon name="download" size={16} /> {tx("Preservar imagem e página", "Preserve image and page")}</button>}
+        {w && canPreserve && <button className={btn.primary} disabled={a.busy} onClick={() => a.run(async () => { const r = await s.c.client.post<{ saved: number }>("/api/rights/preserve", { investigationId: cid }); await s.c.client.post("/api/rights/page", { investigationId: cid }).catch(() => undefined); await s.refresh(); await reload(); a.setMsg(tx(`${r.saved} itens preservados`, `${r.saved} items preserved`)); })} data-testid="preserve"><Icon name="download" size={16} /> {tx("Preservar imagem e página", "Preserve image and page")}</button>}
       </div>
       <p className="mt-1 text-[12.5px] text-r-muted">{tx("Cada arquivo fica guardado no armazenamento privado da organização com sua impressão SHA-256 e a data de registro. Evidências não podem ser editadas nem apagadas por usuários.", "Each file is kept in the organization's private storage with its SHA-256 fingerprint and recording time. Evidence cannot be edited or deleted by users.")}</p>
       {(a.err || a.msg) && <div className="mt-3"><Note tone={a.err ? "bad" : "good"}>{a.err || a.msg}</Note></div>}
@@ -234,7 +238,7 @@ function EvidencePanel({ caseId: cid, ev, reload, canPreserve }: { caseId: strin
   );
 }
 
-function Notices({ caseId: cid, drafts, reload }: { caseId: string; drafts: Draft[]; reload: () => Promise<void> }) {
+function Notices({ caseId: cid, drafts, reload, platform }: { caseId: string; drafts: Draft[]; reload: () => Promise<void>; platform: string }) {
   const s = useStore();
   const a = useAction();
   const w = canWrite(s.c);
@@ -243,7 +247,7 @@ function Notices({ caseId: cid, drafts, reload }: { caseId: string; drafts: Draf
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="serif text-[19px]">{tx("Notificação", "Notice")}</h2>
         {w && <div className="flex flex-wrap gap-2">
-          {s.c.providers.ai ? <button className={btn.line} disabled={a.busy} onClick={() => a.run(async () => { await s.c.client.post("/api/rights/draft", { investigationId: cid, language: lang() }); await reload(); })} data-testid="ai-draft"><Icon name="sparkle" size={15} /> {tx("Rascunho com IA", "AI draft")}</button>
+          {s.c.providers.ai ? <button className={btn.line} disabled={a.busy} onClick={() => a.run(async () => { await s.c.client.post("/api/rights/draft", { investigationId: cid, language: lang(), platform }); await reload(); })} data-testid="ai-draft"><Icon name="sparkle" size={15} /> {tx("Rascunho com IA", "AI draft")}</button>
             : <span className="self-center text-[12.5px] text-r-muted">{tx("IA não configurada", "AI not configured")}</span>}
           <button className={btn.ghost} disabled={a.busy} onClick={() => a.run(async () => { await s.c.client.insert("rights_drafts", { investigation_id: cid, body: tx("Prezados,\n\n", "Hello,\n\n") }); await reload(); })}>{tx("Rascunho manual", "Manual draft")}</button>
         </div>}

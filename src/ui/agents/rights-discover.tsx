@@ -10,8 +10,8 @@ import {
 } from "./rights-shared";
 import { RunRow } from "./rights-overview";
 
-type Method = "catalog" | "upload" | "image_url" | "product_url" | "brand" | "keywords";
-interface DiscoverResult { runId: string; found: number; newCandidates: number; seenAgain: number; units: number }
+type Method = "catalog" | "batch" | "upload" | "image_url" | "marketplace" | "brand" | "keywords";
+interface DiscoverResult { runId: string; found: number; newCandidates: number; seenAgain: number; units: number; cached?: boolean; costUsd?: number }
 
 export function Discover({ imageId }: { imageId?: string }) {
   const s = useStore();
@@ -20,10 +20,11 @@ export function Discover({ imageId }: { imageId?: string }) {
   const [runId, setRunId] = useState<string | null>(null);
   const methods: { id: Method; icon: IconName; title: string; sub: string; ok: boolean; why?: string }[] = [
     { id: "catalog", icon: "shield", title: tx("Produto do catálogo", "Catalog product"), sub: tx("Busca na web uma imagem oficial já cadastrada.", "Searches the web for an official image you already added."), ok: p.googleVision, why: tx("Google Vision não configurado", "Google Vision not configured") },
+    { id: "batch", icon: "layers", title: tx("Catálogo por prioridade", "Catalog by priority"), sub: tx("Varre agora os produtos mais importantes, como a varredura semanal.", "Scans the most important products now, like the weekly scan."), ok: p.googleVision && s.settings.use_google_vision, why: tx("Google Vision não configurado", "Google Vision not configured") },
     { id: "upload", icon: "upload", title: tx("Enviar imagem", "Upload image"), sub: tx("Busca uma imagem avulsa, sem cadastrá-la no catálogo.", "Searches a one-off image without adding it to the catalog."), ok: p.googleVision, why: tx("Google Vision não configurado", "Google Vision not configured") },
     { id: "image_url", icon: "image", title: tx("URL de imagem", "Image URL"), sub: tx("Busca uma imagem pública pelo endereço (https).", "Searches a public image by its address (https)."), ok: p.googleVision, why: tx("Google Vision não configurado", "Google Vision not configured") },
     { id: "keywords", icon: "search", title: tx("Palavras-chave", "Keywords"), sub: tx("Busca anúncios pela API oficial do Mercado Livre.", "Searches listings through Mercado Livre's official API."), ok: p.mercadolivre, why: tx("Mercado Livre não conectado", "Mercado Livre not connected") },
-    { id: "product_url", icon: "link", title: tx("URL de produto", "Product URL"), sub: tx("Ler a página de um produto e buscar suas imagens.", "Read a product page and search its images."), ok: false, why: tx("Fase 2", "Phase 2") },
+    { id: "marketplace", icon: "store", title: tx("Marketplaces (Apify)", "Marketplaces (Apify)"), sub: tx("Busca anúncios em marketplaces por palavras-chave, com robôs do Apify.", "Searches marketplace listings by keywords, with Apify actors."), ok: Boolean(p.apify && (p.apifyMarketplaces?.length ?? 0) > 0 && s.settings.use_apify), why: !p.apify || !(p.apifyMarketplaces?.length) ? tx("Apify não configurado", "Apify not configured") : tx("Desligado nas configurações", "Turned off in settings") },
     { id: "brand", icon: "tag", title: tx("Marca", "Brand"), sub: tx("Busca por nome de marca na web.", "Search the web by brand name."), ok: false, why: tx("Sem provedor de busca por texto", "No text search provider") },
   ];
   useEffect(() => { if (imageId) setMethod("catalog"); }, [imageId]);
@@ -54,6 +55,18 @@ export function Discover({ imageId }: { imageId?: string }) {
   );
 }
 
+function Budget() {
+  const s = useStore(); const b = s.spend!;
+  const pct = Math.min(100, (b.spent_usd / Math.max(0.01, b.budget_usd)) * 100);
+  return (
+    <div className="mt-3" data-testid="budget">
+      <div className="flex justify-between text-[13px]"><span>{tx("Gasto com provedores no mês", "Provider spend this month")}</span><b>US$ {b.spent_usd.toFixed(2)} / {b.budget_usd.toFixed(2)}</b></div>
+      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-r-bg" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}><div className={cx("h-full rounded-full", pct >= 90 ? "bg-[#e08b74]" : "bg-r-accent")} style={{ width: `${pct}%` }} /></div>
+      <p className="mt-1 text-[11.5px] text-r-muted">{tx(`US$ ${b.measured_usd.toFixed(2)} informados pelo provedor · US$ ${b.estimated_usd.toFixed(2)} estimados pelo preço de tabela · ${b.cached_runs} varreduras vieram do cache.`, `US$ ${b.measured_usd.toFixed(2)} reported by the provider · US$ ${b.estimated_usd.toFixed(2)} estimated from list price · ${b.cached_runs} scans came from cache.`)}</p>
+    </div>
+  );
+}
+
 function Limits() {
   const s = useStore();
   const u = s.usage;
@@ -61,8 +74,9 @@ function Limits() {
     <Panel className="p-5" data-testid="limits">
       <h2 className="serif text-[18px]">{tx("Consumo e limites", "Usage and limits")}</h2>
       <p className="mt-2 text-[13.5px]">{u ? tx(`${u.runs} de ${u.run_limit} varreduras usadas neste mês (${u.units} requisições ao provedor).`, `${u.runs} of ${u.run_limit} scans used this month (${u.units} provider requests).`) : "—"}</p>
+      {s.spend && <Budget />}
       <ul className="mt-3 grid grid-cols-1 gap-2 text-[12.5px] text-r-muted">
-        <li>• {tx("Cada busca por imagem usa 2 requisições do Google Vision: detecção na web e detecção de logotipo.", "Each image search uses 2 Google Vision requests: web detection and logo detection.")}</li>
+        <li>• {tx("Imagem do catálogo: 1 requisição (detecção na web). Imagem avulsa ou por URL: 2 (web + logotipo). A mesma imagem não é cobrada de novo enquanto o resultado estiver em cache.", "Catalog image: 1 request (web detection). One-off or URL image: 2 (web + logo). The same image isn't charged again while its result is cached.")}</li>
         <li>• {tx("O Google só encontra páginas que ele indexou. Páginas privadas, que exigem login, ou publicadas há pouco podem não aparecer.", "Google only finds pages it has indexed. Private, login-only or recently published pages may not appear.")}</li>
         <li>• {tx("Até 50 resultados por busca. Ausência de resultados não significa que não haja uso indevido.", "Up to 50 results per search. No results does not mean there is no misuse.")}</li>
         <li>• {tx("Resultados são pistas para revisão humana, não conclusões.", "Results are leads for human review, not conclusions.")}</li>
@@ -83,21 +97,36 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
   useEffect(() => { if (pre) { setAssetId(pre.asset_id); setImg(pre.id); } }, [pre?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const imgs = s.images.filter((i) => i.asset_id === assetId);
   useEffect(() => { if (!imgs.some((i) => i.id === img)) setImg(imgs[0]?.id ?? ""); }, [assetId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const units = method === "keywords" ? 1 : 2;
-  const ready = method === "catalog" ? Boolean(img) : method === "upload" ? Boolean(file) : method === "image_url" ? /^https:\/\/\S+$/i.test(url.trim()) : q.trim().length >= 2;
+  const units = method === "keywords" || method === "catalog" || method === "marketplace" ? 1 : 2;
+  const [market, setMarket] = useState(s.settings.apify_marketplaces[0] ?? s.c.providers.apifyMarketplaces?.[0] ?? "");
+  const [prog, setProg] = useState<{ done: number; total: number; found: number; fresh: number; errors: string[] } | null>(null);
+  const queue = s.assets.filter((x) => !x.archived_at).sort((x, y) => (x.priority === "high" ? 0 : x.priority === "normal" ? 1 : 2) - (y.priority === "high" ? 0 : y.priority === "normal" ? 1 : 2) || (x.last_scanned_at ?? "").localeCompare(y.last_scanned_at ?? "")).map((x) => s.images.find((i) => i.asset_id === x.id)).filter((i): i is NonNullable<typeof i> => !!i).slice(0, s.settings.images_per_scan);
+  const ready = method === "batch" ? queue.length > 0 : method === "marketplace" ? q.trim().length >= 2 && Boolean(market) : method === "catalog" ? Boolean(img) : method === "upload" ? Boolean(file) : method === "image_url" ? /^https:\/\/\S+$/i.test(url.trim()) : q.trim().length >= 2;
   const over = s.usage ? s.usage.runs >= s.usage.run_limit : false;
-  const go = () => a.run(async () => {
+  const batch = () => a.run(async () => {
+    const st = { done: 0, total: queue.length, found: 0, fresh: 0, errors: [] as string[] }; setProg({ ...st });
+    let last: DiscoverResult | null = null;
+    for (const i of queue) {
+      try { last = await s.c.client.post<DiscoverResult>("/api/rights/discover", { provider: "google_vision", assetImageId: i.id }); st.found += last.found; st.fresh += last.newCandidates; }
+      catch (e) { const m = e instanceof Error ? e.message : String(e); st.errors.push(m); if (/budget|limit/i.test(m)) { st.done++; setProg({ ...st }); break; } }
+      st.done++; setProg({ ...st });
+    }
+    await s.refresh(); if (last) onDone(last);
+    a.setMsg(tx(`${st.done} produtos varridos · ${st.found} resultados · ${st.fresh} novos.`, `${st.done} products scanned · ${st.found} results · ${st.fresh} new.`));
+  });
+  const go = () => method === "batch" ? batch() : a.run(async () => {
     let payload: Record<string, unknown>;
     if (method === "catalog") payload = { provider: "google_vision", assetImageId: img };
     else if (method === "upload") {
       if (!file || !ACCEPT.includes(file.type) || file.size > MAX_IMAGE) throw new Error(tx("Use JPG, PNG ou WebP de até 10 MB.", "Use JPG, PNG or WebP up to 10 MB."));
       payload = { provider: "google_vision", uploadPath: await s.c.client.upload("rights", file, extOf(file)) };
     } else if (method === "image_url") payload = { provider: "google_vision", imageUrl: url.trim() };
+    else if (method === "marketplace") payload = { provider: "apify", query: q.trim(), marketplace: market };
     else payload = { provider: "mercadolivre", query: q.trim() };
     const r = await s.c.client.post<DiscoverResult>("/api/rights/discover", payload);
     await s.refresh();
     onDone(r);
-    a.setMsg(tx(`${r.found} resultados · ${r.newCandidates} novos · ${r.seenAgain} já conhecidos.`, `${r.found} results · ${r.newCandidates} new · ${r.seenAgain} already known.`));
+    a.setMsg(tx(`${r.found} resultados · ${r.newCandidates} novos · ${r.seenAgain} já conhecidos${r.cached ? " · do cache, sem custo" : ""}.`, `${r.found} results · ${r.newCandidates} new · ${r.seenAgain} already known${r.cached ? " · from cache, no cost" : ""}.`));
   });
   return (
     <div>
@@ -115,6 +144,15 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
             ))}
           </div>
         </>)}
+      {method === "batch" && <div data-testid="batch">
+        <p className="text-[13.5px]">{queue.length ? tx(`Vai varrer ${queue.length} produtos (prioridade alta primeiro, depois os varridos há mais tempo). Resultados em cache não são cobrados de novo.`, `Will scan ${queue.length} products (high priority first, then the least recently scanned). Cached results are not charged again.`) : tx("Nenhum produto com imagem oficial.", "No product with an official image.")}</p>
+        {prog && <div className="mt-3"><div className="h-2 overflow-hidden rounded-full bg-r-bg" role="progressbar" aria-valuemin={0} aria-valuemax={prog.total} aria-valuenow={prog.done}><div className="h-full bg-r-accent" style={{ width: `${(prog.done / Math.max(1, prog.total)) * 100}%` }} /></div>
+          <p className="mt-1 text-[12.5px] text-r-muted">{prog.done}/{prog.total} · {prog.found} {tx("resultados", "results")} · {prog.fresh} {tx("novos", "new")}{prog.errors.length ? ` · ${prog.errors.length} ${tx("erros", "errors")}: ${prog.errors[prog.errors.length - 1]}` : ""}</p></div>}
+      </div>}
+      {method === "marketplace" && <div className="grid grid-cols-1 gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
+        <label className="block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Marketplace", "Marketplace")}</span><select className={field} value={market} onChange={(e) => setMarket(e.target.value)}>{(s.c.providers.apifyMarketplaces ?? []).map((m) => <option key={m} value={m}>{m}</option>)}</select></label>
+        <label className="block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Palavras-chave", "Keywords")}</span><input className={field} placeholder={tx("Ex.: nome da marca + produto", "e.g. brand name + product")} value={q} onChange={(e) => setQ(e.target.value)} /></label>
+      </div>}
       {method === "upload" && (
         <label className="grid cursor-pointer place-items-center rounded-2xl border border-dashed border-r-line px-4 py-10 text-center text-[14px] text-r-muted hover:border-r-accent">
           <span><Icon name="upload" size={22} className="mx-auto mb-2" />{file ? file.name : tx("Escolha uma imagem (JPG, PNG ou WebP, até 10 MB)", "Choose an image (JPG, PNG or WebP, up to 10 MB)")}</span>

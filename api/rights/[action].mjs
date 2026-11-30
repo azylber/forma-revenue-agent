@@ -177,6 +177,38 @@ async function POST(req) {
 }
 
 // src/server/agents/providers.ts
+var mlToken = null;
+async function mlAuth(f) {
+  const id = process.env.ML_CLIENT_ID, secret = process.env.ML_CLIENT_SECRET;
+  if (!id || !secret) throw new HttpError(503, "Mercado Livre is not configured");
+  if (mlToken && mlToken.until > Date.now() + 6e4) return mlToken.value;
+  const r = await f("https://api.mercadolibre.com/oauth/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    body: new URLSearchParams({ grant_type: "client_credentials", client_id: id, client_secret: secret }).toString()
+  });
+  if (!r.ok) throw new HttpError(502, `Mercado Livre auth failed (${r.status})`);
+  const d = await r.json();
+  mlToken = { value: d.access_token, until: Date.now() + d.expires_in * 1e3 };
+  return mlToken.value;
+}
+async function searchMercadoLivre(query, f = fetch, site = process.env.ML_SITE || "MLB") {
+  const q = query.trim().slice(0, 120);
+  if (q.length < 2) throw new HttpError(400, "search query is too short");
+  const token = await mlAuth(f);
+  const r = await f(`https://api.mercadolibre.com/sites/${site}/search?q=${encodeURIComponent(q)}&limit=30`, { headers: { authorization: `Bearer ${token}` } });
+  if (!r.ok) throw new HttpError(502, `Mercado Livre search failed (${r.status})`);
+  const d = await r.json();
+  return (d.results ?? []).filter((x) => /^https:\/\//.test(x.permalink)).map((x) => ({
+    url: x.permalink,
+    title: x.title,
+    price: x.price,
+    currency: x.currency_id,
+    seller: x.seller?.nickname ?? (x.seller?.id ? `seller ${x.seller.id}` : void 0),
+    imageUrl: x.thumbnail?.replace(/^http:/, "https:").replace(/-I\.jpg$/, "-O.jpg"),
+    raw: { ml_id: x.id, seller_id: x.seller?.id ?? null, query: q }
+  }));
+}
 async function visionAnnotate(image, features, f) {
   const key = process.env.GOOGLE_VISION_API_KEY;
   if (!key) throw new HttpError(503, "Google Vision is not configured");
@@ -193,7 +225,54 @@ async function visionAnnotate(image, features, f) {
   if (res?.error) throw new HttpError(502, `Google Vision: ${res.error.message.slice(0, 200)}`);
   return res ?? {};
 }
+var clean = (t) => t?.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim().slice(0, 200) || void 0;
+var https = (u) => u && /^https:\/\//i.test(u) ? u : void 0;
 var logosOf = (a) => (a ?? []).filter((x) => x.description).map((x) => ({ description: x.description.slice(0, 80), score: Math.round((x.score ?? 0) * 100) / 100 })).slice(0, 10);
+function mapWebDetection(w) {
+  const out = [];
+  const onPages = /* @__PURE__ */ new Set();
+  for (const p of w.pagesWithMatchingImages ?? []) {
+    if (!/^https?:\/\//i.test(p.url)) continue;
+    const full2 = (p.fullMatchingImages ?? []).map((x) => x.url), partial2 = (p.partialMatchingImages ?? []).map((x) => x.url);
+    full2.concat(partial2).forEach((u) => onPages.add(u));
+    out.push({
+      url: p.url,
+      title: clean(p.pageTitle),
+      imageUrl: https(full2[0]) ?? https(partial2[0]),
+      raw: { match: full2.length ? "full" : "partial", kind: "page", fullImages: full2.slice(0, 5), partialImages: partial2.slice(0, 5) }
+    });
+  }
+  const loose = (list, match, cap) => {
+    let n = 0;
+    for (const x of list ?? []) {
+      if (n >= cap) break;
+      if (!/^https?:\/\//i.test(x.url) || onPages.has(x.url)) continue;
+      out.push({ url: x.url, imageUrl: https(x.url), raw: { match, kind: "image" } });
+      n++;
+    }
+    return n;
+  };
+  const pages = out.length;
+  const full = loose(w.fullMatchingImages, "full", 15), partial = loose(w.partialMatchingImages, "partial", 15), similar = loose(w.visuallySimilarImages, "similar", 15);
+  return { findings: out, counts: { pages, full, partial, similar } };
+}
+async function visionWebDetection(image, f = fetch, opts = {}) {
+  const features = [{ type: "WEB_DETECTION", maxResults: 50 }];
+  if (opts.logos !== false) features.push({ type: "LOGO_DETECTION", maxResults: 10 });
+  const res = await visionAnnotate(image, features, f);
+  const w = res.webDetection ?? {};
+  const { findings, counts } = mapWebDetection(w);
+  return {
+    findings,
+    units: features.length,
+    summary: {
+      counts,
+      logos: logosOf(res.logoAnnotations),
+      entities: (w.webEntities ?? []).filter((e) => e.description).map((e) => ({ description: e.description.slice(0, 80), score: Math.round((e.score ?? 0) * 100) / 100 })).slice(0, 10),
+      bestGuess: (w.bestGuessLabels ?? []).map((b) => b.label.slice(0, 80)).slice(0, 3)
+    }
+  };
+}
 async function visionLogos(image, f = fetch) {
   return logosOf((await visionAnnotate(image, [{ type: "LOGO_DETECTION", maxResults: 10 }], f)).logoAnnotations);
 }
@@ -319,14 +398,34 @@ async function write(system, prompt, f = fetch) {
 }
 
 // src/server/rights/draft.ts
+var PLATFORMS = {
+  mercadolivre: "Mercado Livre's Brand Protection Program (BPP) report form",
+  shopee: "Shopee's intellectual-property report form",
+  amazon: "Amazon's Report Infringement form",
+  magalu: "Magalu's marketplace IP report channel",
+  instagram: "Instagram's intellectual-property report form",
+  facebook: "Facebook's intellectual-property report form",
+  tiktok: "TikTok's intellectual-property report form",
+  google: "Google's legal removal request",
+  website: "an e-mail to the website owner or its hosting provider",
+  other: "the platform's own reporting channel"
+};
+var HINT = {
+  mercadolivre: "Structure it as the fields that form asks for: listing link, rights violated, description of the issue.",
+  amazon: "Structure it by: listing (ASIN or link), type of IP concern, description.",
+  website: "Write it as a short, polite e-mail with a subject line."
+};
+var TYPES = { copyright: "copyright infringement (copied images)", counterfeit: "suspected counterfeit product", copycat: "product/design copy", impersonation: "brand impersonation", unauthorized_seller: "potentially unauthorized seller" };
 async function POST4(req) {
   return handle(async () => {
     const b = await body(req);
     const ctx = await authorize(req, b.workspaceId, "rights", true);
     if (!isUuid(b.investigationId)) throw new HttpError(400, "invalid investigation");
     await checkAiBudget(ctx.db, ctx.ws, "rights");
-    const inv = await ctx.db.one(`rights_investigations?id=eq.${b.investigationId}&workspace_id=eq.${ctx.ws}&select=id,notes,candidate_id,asset_id`);
-    const cand = await ctx.db.one(`rights_candidates?id=eq.${inv.candidate_id}&workspace_id=eq.${ctx.ws}&select=source,url,title,seller,price,currency,raw`);
+    const inv = await ctx.db.one(`rights_investigations?id=eq.${b.investigationId}&workspace_id=eq.${ctx.ws}&select=id,notes,candidate_id,asset_id,platform`);
+    const platform = PLATFORMS[b.platform ?? inv.platform ?? ""] ? b.platform ?? inv.platform : "website";
+    const cand = await ctx.db.one(`rights_candidates?id=eq.${inv.candidate_id}&workspace_id=eq.${ctx.ws}&select=source,url,title,seller,price,currency,raw,violation_type`);
+    const evidence = await ctx.db.select(`rights_evidence?investigation_id=eq.${inv.id}&workspace_id=eq.${ctx.ws}&select=kind,url,sha256,created_at&order=created_at.asc&limit=20`);
     const asset = inv.asset_id ? await ctx.db.one(`rights_assets?id=eq.${inv.asset_id}&workspace_id=eq.${ctx.ws}&select=name,kind,notes`) : null;
     const ws = await ctx.db.one(`workspaces?id=eq.${ctx.ws}&select=name,legal_name`);
     const lang = b.language === "en" ? "English" : "Brazilian Portuguese";
@@ -336,14 +435,16 @@ async function POST4(req) {
       `Listing: ${cand.title ?? "(no title)"} \u2014 ${cand.url ?? "(no url)"} \u2014 found via ${cand.source}`,
       cand.seller ? `Seller: ${cand.seller}` : "",
       cand.price != null ? `Price: ${cand.currency ?? ""} ${cand.price}` : "",
+      `Type confirmed by a person: ${cand.violation_type ? TYPES[cand.violation_type] : "not set \u2014 describe it as a suspected issue"}`,
+      evidence.length ? `Evidence on file: ${evidence.map((e) => `${e.kind}${e.url ? ` ${e.url}` : ""}${e.sha256 ? ` (SHA-256 ${e.sha256.slice(0, 16)}\u2026)` : ""} at ${e.created_at}`).join("; ")}` : "Evidence on file: none yet",
       inv.notes ? `Investigator notes: ${inv.notes}` : "Investigator notes: none"
     ].filter(Boolean).join("\n");
     const { text, usage } = await write(
       `You draft notices for a brand-protection team. Write in ${lang}. Use ONLY the facts provided; where something is unknown, leave a bracketed placeholder like [registration number]. Do not assert that infringement is proven: describe it as suspected and based on the evidence listed. Do not threaten, do not invent laws, registrations, dates or evidence. The text will be reviewed and approved by a person before any use.`,
-      `Draft a concise takedown request suitable for the marketplace's own reporting form, using these facts:
+      `Draft a concise takedown request for ${PLATFORMS[platform]}. ${HINT[platform] ?? ""} Use these facts:
 ${facts}`
     );
-    const [d] = await ctx.db.insert("rights_drafts", { workspace_id: ctx.ws, investigation_id: inv.id, channel: "marketplace_report", body: text, model: claudeModel() });
+    const [d] = await ctx.db.insert("rights_drafts", { workspace_id: ctx.ws, investigation_id: inv.id, channel: platform === "website" ? "email" : "marketplace_report", platform, body: text, model: claudeModel() });
     await recordLlmUsage(ctx.db, ctx.ws, "rights", claudeModel(), usage.input, usage.output, "enforcement draft");
     return json({ id: d.id });
   });
@@ -370,14 +471,785 @@ async function POST5(req) {
   });
 }
 
-// src/api/rights/[action].ts
-var ACTIONS = { hash: POST, logo: POST2, preserve: POST3, draft: POST4, embed: POST5 };
+// src/server/rights/catalog.ts
+import { createHash as createHash2, randomUUID as randomUUID2 } from "node:crypto";
+
+// src/server/rights/web.ts
+var UA = "FormaRightsBot/1.0 (+https://agentsbyforma.com; brand protection; respects robots.txt)";
+var PRIVATE2 = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|\[?::1\]?|\[?f[cd][0-9a-f]{2}:|metadata\.google\.internal)/i;
+function safeUrl(raw) {
+  let u;
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new HttpError(400, "invalid url");
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") throw new HttpError(400, "url not allowed");
+  if (PRIVATE2.test(u.hostname) || /^\d+\.\d+\.\d+\.\d+$/.test(u.hostname) || u.hostname.includes(":") || !u.hostname.includes(".")) throw new HttpError(400, "url not allowed");
+  if (u.port && u.port !== "443" && u.port !== "80") throw new HttpError(400, "url not allowed");
+  u.hash = "";
+  return u;
+}
+async function fetchText(raw, f = fetch, opts = {}) {
+  let u = safeUrl(raw);
+  for (let hop = 0; hop < 4; hop++) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 1e4);
+    let r;
+    try {
+      r = await f(u.toString(), { redirect: "manual", signal: ctl.signal, headers: { "user-agent": UA, accept: opts.accept ?? "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.5" } });
+    } catch (e) {
+      clearTimeout(t);
+      throw new HttpError(502, `could not reach ${u.hostname}: ${e instanceof Error ? e.message : "error"}`.slice(0, 200));
+    }
+    clearTimeout(t);
+    if (r.status >= 300 && r.status < 400 && r.headers.get("location")) {
+      u = safeUrl(new URL(r.headers.get("location"), u).toString());
+      continue;
+    }
+    const max = opts.maxBytes ?? 25e5;
+    const buf = new Uint8Array(await r.arrayBuffer());
+    const text = new TextDecoder("utf-8", { fatal: false }).decode(buf.length > max ? buf.slice(0, max) : buf);
+    return { status: r.status, url: u.toString(), text, type: r.headers.get("content-type") ?? "" };
+  }
+  throw new HttpError(502, "too many redirects");
+}
+var robotsCache = /* @__PURE__ */ new Map();
+function parseRobots(txt, agent = "formarightsbot") {
+  const groups = [];
+  let cur = null;
+  let lastWasAgent = false;
+  for (const line of txt.split(/\r?\n/)) {
+    const m = line.replace(/#.*/, "").trim().match(/^([a-z-]+)\s*:\s*(.*)$/i);
+    if (!m) continue;
+    const k = m[1].toLowerCase(), v = m[2].trim();
+    if (k === "user-agent") {
+      if (!cur || !lastWasAgent) {
+        cur = { agents: [], rules: [] };
+        groups.push(cur);
+      }
+      cur.agents.push(v.toLowerCase());
+      lastWasAgent = true;
+      continue;
+    }
+    lastWasAgent = false;
+    if (!cur) continue;
+    if ((k === "allow" || k === "disallow") && (v || k === "allow")) cur.rules.push({ allow: k === "allow", path: v });
+  }
+  const mine = groups.filter((g) => g.agents.some((a) => a !== "*" && agent.includes(a)));
+  return (mine.length ? mine : groups.filter((g) => g.agents.includes("*"))).flatMap((g) => g.rules);
+}
+function robotsAllows(rules, path) {
+  let best = null;
+  for (const r of rules) {
+    const re = new RegExp("^" + r.path.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\\\$$/, "$"));
+    if (re.test(path) && (!best || r.path.length > best.len || r.path.length === best.len && r.allow)) best = { allow: r.allow, len: r.path.length };
+  }
+  return best ? best.allow : true;
+}
+async function allowedByRobots(raw, f = fetch) {
+  const u = safeUrl(raw);
+  let entry = robotsCache.get(u.origin);
+  if (!entry || Date.now() - entry.at > 36e5) {
+    let rules = [];
+    try {
+      const r = await fetchText(`${u.origin}/robots.txt`, f, { maxBytes: 3e5, accept: "text/plain", timeoutMs: 6e3 });
+      if (r.status === 200) rules = parseRobots(r.text);
+    } catch {
+      rules = [];
+    }
+    entry = { rules, at: Date.now() };
+    robotsCache.set(u.origin, entry);
+  }
+  return robotsAllows(entry.rules, u.pathname + u.search);
+}
+var ent = (s) => s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).trim();
+function metaTag(html, key) {
+  const re = new RegExp(`<meta[^>]+(?:property|name|itemprop)=["']${key}["'][^>]*>`, "i");
+  const tag = html.match(re)?.[0];
+  const c = tag?.match(/content=["']([^"']*)["']/i)?.[1];
+  return c ? ent(c).slice(0, 500) : void 0;
+}
+var num = (v) => {
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v.replace(/[^\d.,]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) : NaN;
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : void 0;
+};
+var first = (v) => Array.isArray(v) ? v[0] : v;
+var str = (v) => typeof v === "string" ? ent(v).slice(0, 300) : v && typeof v === "object" && typeof v.name === "string" ? ent(v.name).slice(0, 300) : void 0;
+var imgOf = (v) => {
+  const x = first(v);
+  return typeof x === "string" ? x : x && typeof x === "object" && typeof x.url === "string" ? x.url : void 0;
+};
+function jsonLd(html) {
+  const out = [];
+  for (const m of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const walk = (x) => {
+        if (Array.isArray(x)) x.forEach(walk);
+        else if (x && typeof x === "object") {
+          out.push(x);
+          const g = x["@graph"];
+          if (g) walk(g);
+          const it = x.itemListElement;
+          if (it) walk(it);
+          const i = x.item;
+          if (i) walk(i);
+        }
+      };
+      walk(JSON.parse(m[1].trim()));
+    } catch {
+    }
+  }
+  return out;
+}
+var isType = (o, t) => {
+  const v = o["@type"];
+  return Array.isArray(v) ? v.includes(t) : v === t;
+};
+function pageMeta(html, base) {
+  const abs = (x) => {
+    if (!x) return void 0;
+    try {
+      const u = new URL(x, base);
+      return u.protocol === "https:" || u.protocol === "http:" ? u.toString().slice(0, 600) : void 0;
+    } catch {
+      return void 0;
+    }
+  };
+  const items = jsonLd(html);
+  const p = items.find((o) => isType(o, "Product"));
+  const org = items.find((o) => isType(o, "Organization") || isType(o, "Store"));
+  const offer = p ? first(p.offers) : void 0;
+  const m = {
+    title: p && str(p.name) || metaTag(html, "og:title") || ent(html.match(/<title[^>]*>([^<]{1,300})<\/title>/i)?.[1] ?? "") || void 0,
+    description: p && str(p.description) || metaTag(html, "og:description") || metaTag(html, "description"),
+    image: abs(p && imgOf(p.image) || metaTag(html, "og:image")),
+    price: num(offer?.price ?? offer?.lowPrice ?? metaTag(html, "product:price:amount") ?? metaTag(html, "og:price:amount")),
+    currency: (str(offer?.priceCurrency) || metaTag(html, "product:price:currency") || metaTag(html, "og:price:currency"))?.slice(0, 3).toUpperCase(),
+    seller: str(offer?.seller) || void 0,
+    brand: p && str(p.brand) || void 0,
+    sku: p && (str(p.sku) || str(p.mpn)) || void 0,
+    availability: typeof offer?.availability === "string" ? String(offer.availability).split("/").pop() : void 0,
+    logo: abs(org ? imgOf(org.logo) : void 0)
+  };
+  for (const k of Object.keys(m)) if (m[k] === void 0 || m[k] === "") delete m[k];
+  return m;
+}
+
+// src/server/rights/catalog.ts
+var MAX_ITEMS = 300;
+var MAX_PAGES = 60;
+var strip = (h) => h ? h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1500) : void 0;
+var https2 = (x) => x ? x.replace(/^\/\//, "https://").replace(/^http:\/\//, "https://") : void 0;
+var dedupe = (xs) => [...new Set(xs.filter((x) => !!x && /^https:\/\//.test(x)))].slice(0, 6);
+async function shopify(origin, f) {
+  const items = [];
+  for (let page = 1; page <= 4 && items.length < MAX_ITEMS; page++) {
+    const r = await fetchText(`${origin}/products.json?limit=250&page=${page}`, f, { accept: "application/json" }).catch(() => null);
+    if (!r || r.status !== 200 || !/json/.test(r.type)) return page === 1 ? null : items;
+    let d;
+    try {
+      d = JSON.parse(r.text);
+    } catch {
+      return page === 1 ? null : items;
+    }
+    if (!d.products?.length) break;
+    for (const p of d.products) items.push({
+      name: p.title.slice(0, 160),
+      sku: p.variants?.find((v) => v.sku)?.sku?.slice(0, 80),
+      description: strip(p.body_html),
+      category: p.product_type?.slice(0, 80) || void 0,
+      brand: p.vendor?.slice(0, 80) || void 0,
+      price: p.variants?.[0]?.price ? Number(p.variants[0].price) : void 0,
+      url: `${origin}/products/${p.handle}`,
+      images: dedupe((p.images ?? []).map((i) => https2(i.src)))
+    });
+  }
+  return items;
+}
+async function woo(origin, f) {
+  const items = [];
+  for (let page = 1; page <= 3 && items.length < MAX_ITEMS; page++) {
+    const r = await fetchText(`${origin}/wp-json/wc/store/v1/products?per_page=100&page=${page}`, f, { accept: "application/json" }).catch(() => null);
+    if (!r || r.status !== 200 || !/json/.test(r.type)) return page === 1 ? null : items;
+    let d;
+    try {
+      d = JSON.parse(r.text);
+    } catch {
+      return page === 1 ? null : items;
+    }
+    if (!Array.isArray(d) || !d.length) break;
+    for (const p of d) items.push({
+      name: strip(p.name).slice(0, 160),
+      sku: p.sku || void 0,
+      description: strip(p.short_description || p.description),
+      url: p.permalink,
+      category: p.categories?.[0]?.name,
+      price: p.prices?.price ? Number(p.prices.price) / 10 ** (p.prices.currency_minor_unit ?? 2) : void 0,
+      currency: p.prices?.currency_code,
+      images: dedupe((p.images ?? []).map((i) => https2(i.src)))
+    });
+  }
+  return items;
+}
+var PRODUCT_PATH = /\/(produto|produtos|product|products|p|item|loja|shop)\/|-p\d|\/p$|\.html$/i;
+async function sitemapUrls(origin, f, notes) {
+  const seen = /* @__PURE__ */ new Set();
+  const pages = [];
+  const queue = [`${origin}/sitemap.xml`, `${origin}/sitemap_index.xml`, `${origin}/sitemap-produtos.xml`];
+  try {
+    const rb = await fetchText(`${origin}/robots.txt`, f, { accept: "text/plain", maxBytes: 2e5 });
+    for (const m of rb.text.matchAll(/^sitemap:\s*(\S+)/gim)) queue.unshift(m[1]);
+  } catch {
+  }
+  let fetched = 0;
+  while (queue.length && fetched < 8 && pages.length < 2e3) {
+    const sm = queue.shift();
+    if (seen.has(sm)) continue;
+    seen.add(sm);
+    fetched++;
+    const r = await fetchText(sm, f, { accept: "application/xml,text/xml" }).catch(() => null);
+    if (!r || r.status !== 200) continue;
+    const locs = [...r.text.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => m[1].replace(/&amp;/g, "&"));
+    if (/<sitemapindex/i.test(r.text)) queue.push(...locs.sort((a, b) => Number(/prod/i.test(b)) - Number(/prod/i.test(a))));
+    else pages.push(...locs);
+  }
+  const host2 = new URL(origin).hostname;
+  const same = pages.filter((p) => {
+    try {
+      return new URL(p).hostname === host2;
+    } catch {
+      return false;
+    }
+  });
+  const prod = same.filter((p) => PRODUCT_PATH.test(new URL(p).pathname));
+  if (!same.length) notes.push("sitemap_not_found");
+  return (prod.length ? prod : same).slice(0, MAX_PAGES);
+}
+async function fromPages(urls, f, notes) {
+  const items = [];
+  let blocked = 0;
+  const one = async (u) => {
+    if (!await allowedByRobots(u, f)) {
+      blocked++;
+      return;
+    }
+    const r = await fetchText(u, f).catch(() => null);
+    if (!r || r.status !== 200) return;
+    const products = jsonLd(r.text).filter((o) => o["@type"] === "Product" || Array.isArray(o["@type"]) && o["@type"].includes("Product"));
+    if (products.length > 1) {
+      for (const p of products.slice(0, 50)) {
+        const m2 = pageMeta(`<script type="application/ld+json">${JSON.stringify(p)}</script>`, r.url);
+        if (m2.title) items.push({ name: m2.title.slice(0, 160), sku: m2.sku, description: m2.description, price: m2.price, currency: m2.currency, url: typeof p.url === "string" ? p.url : r.url, images: dedupe([m2.image]), brand: m2.brand });
+      }
+      return;
+    }
+    const m = pageMeta(r.text, r.url);
+    if (m.title && (products.length || m.price != null || m.image)) items.push({ name: m.title.slice(0, 160), sku: m.sku, description: m.description, price: m.price, currency: m.currency, url: r.url, images: dedupe([m.image]), brand: m.brand });
+  };
+  for (let i = 0; i < urls.length; i += 6) await Promise.all(urls.slice(i, i + 6).map(one));
+  if (blocked) notes.push(`robots_blocked:${blocked}`);
+  return items;
+}
+async function readCatalog(raw, f = fetch) {
+  const start = safeUrl(raw);
+  const origin = start.origin.replace(/^http:/, "https:");
+  const notes = [];
+  if (!await allowedByRobots(origin + "/", f)) throw new HttpError(403, "this site's robots.txt does not allow automated reading");
+  const home = await fetchText(start.toString(), f).catch(() => null);
+  const hm = home && home.status === 200 ? pageMeta(home.text, home.url) : {};
+  const brand = hm.brand || (home ? home.text.match(/<meta[^>]+property=["']og:site_name["'][^>]*content=["']([^"']+)/i)?.[1] : void 0);
+  let method = "", items = null;
+  items = await shopify(origin, f);
+  if (items?.length) method = "shopify";
+  if (!items?.length) {
+    items = await woo(origin, f);
+    if (items?.length) method = "woocommerce";
+  }
+  if (!items?.length) {
+    const urls = await sitemapUrls(origin, f, notes);
+    items = await fromPages(urls, f, notes);
+    if (items.length) method = "sitemap";
+  }
+  if (!items?.length && home && home.status === 200) {
+    items = await fromPages([start.toString()], f, notes);
+    if (items.length) method = "page";
+  }
+  const seen = /* @__PURE__ */ new Set();
+  const out = (items ?? []).filter((x) => x.images.length && !seen.has(x.url ?? x.name) && seen.add(x.url ?? x.name)).slice(0, MAX_ITEMS);
+  const noImg = (items ?? []).length - out.length;
+  if (noImg > 0) notes.push(`skipped_without_image:${noImg}`);
+  return { method: method || "none", items: out, logo: hm.logo, brand: brand?.slice(0, 80), notes };
+}
+var EXT2 = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 async function POST6(req) {
-  const action = new URL(req.url).pathname.split("/").filter(Boolean).pop() ?? "";
-  const fn = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null;
-  if (!fn) return new Response(JSON.stringify({ error: "not found" }), { status: 404, headers: { "content-type": "application/json" } });
-  return fn(req);
+  return handle(async () => {
+    const b = await body(req);
+    const ctx = await authorize(req, b.workspaceId, "rights", true);
+    if (b.imageUrl) {
+      const img = await fetchRemoteImage(String(b.imageUrl).replace(/^http:\/\//, "https://"));
+      if (!EXT2[img.type]) throw new HttpError(415, "unsupported image format");
+      const path = `${ctx.ws}/rights/catalog-${randomUUID2()}.${EXT2[img.type]}`;
+      await ctx.db.upload(path, img.bytes, img.type);
+      return json({ path, sha256: createHash2("sha256").update(img.bytes).digest("hex"), type: img.type });
+    }
+    if (!b.url) throw new HttpError(400, "store address is required");
+    return json(await readCatalog(String(b.url)));
+  });
+}
+
+// src/rights/classify.ts
+var MARKETPLACES = /(^|\.)(mercadolivre|mercadolibre|shopee|amazon|magazineluiza|magalu|americanas|aliexpress|shein|temu|olx|enjoei|casasbahia|submarino|carrefour|ebay|etsy|walmart)\./i;
+var isMarketplace = (s) => s.source === "mercadolivre" || s.source === "apify" || !!s.domain && MARKETPLACES.test(s.domain + ".");
+var CLIP_SIMILAR = 0.86;
+var CLIP_STRONG = 0.93;
+var norm = (x) => x.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+function classify(s) {
+  const reasons = [];
+  const own = !!s.domain && (s.officialDomains ?? []).some((d) => s.domain === d || s.domain.endsWith("." + d));
+  if (own) return { type: "unclear", score: 0, reasons: ["official_domain"], level: "low" };
+  const exact = s.match === "full" || s.pdq === "exact_copy" || s.pdq === "same_image" || (s.clip ?? 0) >= 0.97;
+  const partial = !exact && (s.match === "partial" || s.pdq === "possible");
+  const similar = !exact && !partial && (s.match === "similar" || (s.clip ?? 0) >= CLIP_SIMILAR);
+  const b = s.brand ? norm(s.brand) : "";
+  const brandIn = (x) => !!b && b.length >= 3 && !!x && norm(x).includes(b);
+  const brandInDomain = brandIn(s.domain);
+  const brandInText = brandInDomain || brandIn(s.title) || brandIn(s.seller);
+  const market = isMarketplace(s);
+  const ratio = s.price != null && s.officialPrice ? s.price / s.officialPrice : null;
+  const cheap = ratio != null && ratio < 0.6;
+  if (exact) reasons.push("same_image");
+  else if (partial) reasons.push("partial_image");
+  else if (similar) reasons.push("similar_image");
+  if ((s.clip ?? null) != null && s.clip >= CLIP_SIMILAR) reasons.push("clip_similar");
+  if (s.logoMatch) reasons.push("logo_on_found_image");
+  if (brandInDomain) reasons.push("brand_in_domain");
+  else if (brandInText) reasons.push("brand_in_text");
+  if (cheap) reasons.push("price_far_below_official");
+  if (market) reasons.push("marketplace");
+  if (s.repeatDomain) reasons.push("repeat_offender");
+  if (s.seenAgain) reasons.push("seen_again");
+  let type = "unclear";
+  if (market && (exact || partial) && cheap) type = "counterfeit";
+  else if (market && cheap && (brandInText || s.logoMatch)) type = "counterfeit";
+  else if (!market && brandInDomain && (exact || partial || s.logoMatch)) type = "impersonation";
+  else if (market && (exact || partial || brandInText)) type = "unauthorized_seller";
+  else if (exact || partial) type = "copyright";
+  else if (similar) type = "copycat";
+  else if (s.logoMatch || brandInDomain) type = "impersonation";
+  let score = exact ? 50 : partial ? 35 : similar ? 18 : 0;
+  if ((s.clip ?? 0) >= CLIP_STRONG) score += 10;
+  if (s.logoMatch) score += 15;
+  if (brandInDomain) score += 15;
+  else if (brandInText) score += 8;
+  if (cheap) score += 15;
+  if (s.repeatDomain) score += 10;
+  if (s.seenAgain) score += 5;
+  score = Math.min(100, score);
+  return { type, score, reasons, level: score >= 60 ? "high" : score >= 35 ? "medium" : "low" };
+}
+
+// src/server/rights/suggest.ts
+var host = (u) => {
+  try {
+    return u ? new URL(u).hostname.replace(/^www\./, "").toLowerCase() : null;
+  } catch {
+    return null;
+  }
+};
+async function suggestionContext(db, ws) {
+  const [w, assets, authorized, confirmed] = await Promise.all([
+    db.one(`workspaces?id=eq.${ws}&select=name`),
+    db.select(`rights_assets?workspace_id=eq.${ws}&select=id,brand,official_price,official_url,source_url`),
+    db.select(`rights_authorized?workspace_id=eq.${ws}&select=kind,value`),
+    db.select(`rights_candidates?workspace_id=eq.${ws}&status=in.(confirmed,investigating)&select=domain&limit=5000`)
+  ]);
+  const official = [...new Set(assets.flatMap((a) => [host(a.official_url), host(a.source_url)]).filter((x) => !!x))];
+  const brand = assets.find((a) => a.brand)?.brand ?? w.name;
+  return { brand, official, authorized, assets: new Map(assets.map((a) => [a.id, a])), repeat: new Set(confirmed.map((c) => c.domain).filter((x) => !!x)) };
+}
+function isAuthorized(ctx, domain, seller) {
+  return ctx.authorized.some((a) => a.kind === "domain" && !!domain && (domain === a.value || domain.endsWith("." + a.value)) || a.kind === "seller" && !!seller && seller.trim().toLowerCase() === a.value);
+}
+async function applySuggestions(db, ws, ids, ctx) {
+  if (!ids.length) return;
+  const c = ctx ?? await suggestionContext(db, ws);
+  const rows = await db.select(`rights_candidates?workspace_id=eq.${ws}&id=in.(${ids.join(",")})&select=id,source,match_type,domain,title,seller,price,status,asset_id,logo,last_seen_at,created_at,page_meta`);
+  for (const r of rows) {
+    const a = r.asset_id ? c.assets.get(r.asset_id) : void 0;
+    const brand = a?.brand ?? c.brand;
+    const seller = r.seller ?? r.page_meta?.seller ?? null;
+    const res = classify({
+      source: r.source,
+      match: r.match_type,
+      domain: r.domain,
+      title: r.title ?? r.page_meta?.title ?? null,
+      seller,
+      price: r.price ?? r.page_meta?.price ?? null,
+      officialPrice: a?.official_price ?? null,
+      brand,
+      officialDomains: c.official,
+      repeatDomain: !!r.domain && c.repeat.has(r.domain),
+      logoMatch: !!brand && !!r.logo?.logos?.some((l) => l.description.toLowerCase().includes(brand.toLowerCase())),
+      seenAgain: !!r.last_seen_at && new Date(r.last_seen_at).getTime() - new Date(r.created_at).getTime() > 36e5
+    });
+    const patch = { suggested_type: res.type, confidence: res.score, signals: { reasons: res.reasons, level: res.level, at: (/* @__PURE__ */ new Date()).toISOString() } };
+    if (r.status === "new" && isAuthorized(c, r.domain, seller)) {
+      patch.status = "authorized";
+      patch.review_reason = "Lista de vendedores/dom\xEDnios autorizados \xB7 Authorized list";
+    }
+    if (r.status === "new" && res.reasons.includes("official_domain")) {
+      patch.status = "authorized";
+      patch.review_reason = "Dom\xEDnio oficial da marca \xB7 Brand's own domain";
+    }
+    await db.update("rights_candidates", `id=eq.${r.id}&workspace_id=eq.${ws}`, patch);
+  }
+}
+
+// src/server/rights/page.ts
+async function POST7(req) {
+  return handle(async () => {
+    const b = await body(req);
+    const ctx = await authorize(req, b.workspaceId, "rights", true);
+    let candId = b.candidateId;
+    let invId = null;
+    if (b.investigationId) {
+      if (!isUuid(b.investigationId)) throw new HttpError(400, "invalid case");
+      const inv = await ctx.db.one(`rights_investigations?id=eq.${b.investigationId}&workspace_id=eq.${ctx.ws}&select=id,candidate_id`);
+      candId = inv.candidate_id;
+      invId = inv.id;
+    }
+    if (!isUuid(candId)) throw new HttpError(400, "invalid finding");
+    const c = await ctx.db.one(`rights_candidates?id=eq.${candId}&workspace_id=eq.${ctx.ws}&select=id,url`);
+    if (!c.url) throw new HttpError(400, "this finding has no page address");
+    const at = (/* @__PURE__ */ new Date()).toISOString();
+    if (!await allowedByRobots(c.url)) {
+      const res = { at, status: null, result: "robots_disallowed" };
+      if (invId) await ctx.db.update("rights_investigations", `id=eq.${invId}&workspace_id=eq.${ctx.ws}`, { removal_check: res });
+      await ctx.db.update("rights_candidates", `id=eq.${c.id}&workspace_id=eq.${ctx.ws}`, { page_checked_at: at, page_meta: { blocked: "robots" } });
+      return json(res);
+    }
+    let r = null;
+    let error = null;
+    try {
+      r = await fetchText(c.url);
+    } catch (e) {
+      error = e instanceof Error ? e.message : "error";
+    }
+    const status = r?.status ?? null;
+    const gone = status === 404 || status === 410;
+    const meta = r && status === 200 ? pageMeta(r.text, r.url) : null;
+    const loginWall = !!r && (status === 401 || status === 403 || /captcha|cf-chl|access denied/i.test(r.text.slice(0, 2e4)));
+    const patch = { page_checked_at: at, http_status: status };
+    if (meta) patch.page_meta = meta;
+    else if (loginWall) patch.page_meta = { blocked: "login_or_captcha" };
+    else if (error) patch.page_meta = { error: error.slice(0, 200) };
+    if (invId && gone) patch.removed_verified_at = at;
+    await ctx.db.update("rights_candidates", `id=eq.${c.id}&workspace_id=eq.${ctx.ws}`, patch);
+    const result = gone ? "gone" : error ? "unreachable" : loginWall ? "blocked" : meta?.availability && /OutOfStock|Discontinued|SoldOut/i.test(meta.availability) ? "unavailable" : "online";
+    if (invId) await ctx.db.update("rights_investigations", `id=eq.${invId}&workspace_id=eq.${ctx.ws}`, { removal_check: { at, status, result } });
+    if (meta) await applySuggestions(ctx.db, ctx.ws, [c.id]);
+    return json({ at, status, result, meta });
+  });
+}
+
+// src/server/rights/apify.ts
+function apifyActors() {
+  try {
+    const v = JSON.parse(process.env.APIFY_ACTORS || "{}");
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
+var apifyReady = () => Boolean(process.env.APIFY_TOKEN) && Object.keys(apifyActors()).length > 0;
+var fill = (v, q, max) => typeof v === "string" ? v === "{max}" ? max : v.replaceAll("{query}", q) : Array.isArray(v) ? v.map((x) => fill(x, q, max)) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x, q, max)])) : v;
+var pick = (o, keys) => {
+  for (const k of keys) {
+    let v = o;
+    for (const p of k.split(".")) v = v && typeof v === "object" ? v[p] : void 0;
+    if (v != null && v !== "") return v;
+  }
+  return void 0;
+};
+var toNum = (v) => {
+  if (typeof v === "number") return v;
+  if (typeof v !== "string") return void 0;
+  const n = Number(v.replace(/[^\d.,]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? n : void 0;
+};
+function mapApifyItem(x, marketplace) {
+  const url = pick(x, ["url", "link", "productUrl", "itemUrl", "permalink", "product_url"]);
+  if (typeof url !== "string" || !/^https?:\/\//.test(url)) return null;
+  let img = pick(x, ["image", "imageUrl", "thumbnail", "mainImage", "images.0", "image_url", "pictures.0.url", "thumbnailUrl"]);
+  if (img && typeof img === "object") img = img.url ?? img.src;
+  const seller = pick(x, ["seller", "sellerName", "seller.name", "shopName", "shop.name", "store", "storeName", "seller_nickname", "brand"]);
+  return {
+    url: url.replace(/^http:\/\//, "https://"),
+    title: String(pick(x, ["title", "name", "productName", "itemName"]) ?? "").slice(0, 300) || void 0,
+    price: toNum(pick(x, ["price", "price.value", "currentPrice", "salePrice", "priceValue", "price_amount"])),
+    currency: (() => {
+      const c = pick(x, ["currency", "price.currency", "currencyCode"]);
+      return typeof c === "string" ? c.slice(0, 3).toUpperCase() : void 0;
+    })(),
+    seller: typeof seller === "string" ? seller.slice(0, 160) : typeof seller === "object" && seller ? String(seller.name ?? "").slice(0, 160) || void 0 : void 0,
+    imageUrl: typeof img === "string" && /^(https?:)?\/\//.test(img) ? img.replace(/^\/\//, "https://").replace(/^http:\/\//, "https://") : void 0,
+    raw: { marketplace, match: "listing" }
+  };
+}
+async function apifySearch(marketplace, query, max = 30, f = fetch) {
+  const token = process.env.APIFY_TOKEN;
+  const conf = apifyActors()[marketplace];
+  if (!token || !conf?.actor) throw new HttpError(503, "Apify is not configured for this marketplace");
+  const q = query.trim().slice(0, 120);
+  if (q.length < 2) throw new HttpError(400, "search query is too short");
+  const input = fill(conf.input ?? {}, q, max);
+  const act = encodeURIComponent(conf.actor.replace("/", "~"));
+  const start = await f(`https://api.apify.com/v2/acts/${act}/runs?waitForFinish=50&maxItems=${max}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify(input)
+  });
+  if (!start.ok) throw new HttpError(502, `Apify run failed to start (${start.status})`);
+  let run = (await start.json()).data;
+  if (run.status === "RUNNING" || run.status === "READY") {
+    const r = await f(`https://api.apify.com/v2/actor-runs/${run.id}?waitForFinish=5`, { headers: { authorization: `Bearer ${token}` } });
+    if (r.ok) run = (await r.json()).data;
+  }
+  if (run.status !== "SUCCEEDED") throw new HttpError(502, `Apify run did not finish in time (${run.status}); it may still finish on Apify's side`);
+  const items = await f(`https://api.apify.com/v2/datasets/${run.defaultDatasetId}/items?clean=true&limit=${max}`, { headers: { authorization: `Bearer ${token}` } });
+  if (!items.ok) throw new HttpError(502, `Apify results could not be read (${items.status})`);
+  const rows = await items.json();
+  return { findings: rows.map((x) => mapApifyItem(x, marketplace)).filter((x) => !!x), costUsd: typeof run.usageTotalUsd === "number" ? run.usageTotalUsd : null, runId: run.id };
+}
+
+// src/server/rights/scan.ts
+import { createHash as createHash3 } from "node:crypto";
+var DEFAULT_SETTINGS = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7 };
+async function settingsFor(db, ws) {
+  const [row] = await db.select(`rights_settings?workspace_id=eq.${ws}&select=*`);
+  return { ...DEFAULT_SETTINGS, ...row ?? {}, monthly_budget_usd: Number(row?.monthly_budget_usd ?? DEFAULT_SETTINGS.monthly_budget_usd) };
+}
+var monthStart2 = () => {
+  const d = /* @__PURE__ */ new Date();
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString();
+};
+async function spentThisMonth(db, ws) {
+  const rows = await db.select(`rights_discovery_runs?workspace_id=eq.${ws}&started_at=gte.${monthStart2()}&select=cost_usd`);
+  return rows.reduce((n, r) => n + Number(r.cost_usd ?? 0), 0);
+}
+var visionUnitUsd = () => Number(process.env.GOOGLE_VISION_USD_PER_UNIT ?? process.env.GOOGLE_VISION_USD_PER_REQUEST ?? 35e-4) || 35e-4;
+var apifyEstimate = () => Number(process.env.APIFY_EST_USD_PER_RUN ?? 0.1) || 0.1;
+var MATCH = /* @__PURE__ */ new Set(["full", "partial", "similar", "page"]);
+async function runScan(db, ws, s, inp) {
+  if (inp.provider === "google_vision" && !s.use_google_vision) throw new HttpError(409, "Google Vision is turned off in scan settings");
+  if (inp.provider === "apify" && (!s.use_apify || !apifyReady())) throw new HttpError(409, "Apify is not enabled or not configured");
+  await checkDiscoveryBudget(db, ws);
+  const kind = inp.provider !== "google_vision" ? "keywords" : inp.assetImage ? "asset_image" : inp.uploadPath ? "upload" : "image_url";
+  let image = null;
+  if (inp.provider === "google_vision") {
+    if (inp.assetImage) image = (await db.download(inp.assetImage.storage_path)).bytes;
+    else if (inp.uploadPath) image = (await db.download(inp.uploadPath)).bytes;
+    else if (inp.imageUrl) image = (await fetchRemoteImage(inp.imageUrl)).bytes;
+    else throw new HttpError(400, "choose an image to search");
+  }
+  const q = (inp.query ?? "").trim().slice(0, 120);
+  const cacheKey = image ? createHash3("sha256").update(image).digest("hex") : `${inp.marketplace ?? ""}:${q.toLowerCase()}`;
+  const cacheProvider = inp.provider === "apify" ? `apify:${inp.marketplace}` : inp.provider;
+  const [hit] = await db.select(
+    `rights_cache?workspace_id=eq.${ws}&provider=eq.${encodeURIComponent(cacheProvider)}&key=eq.${encodeURIComponent(cacheKey)}&fetched_at=gte.${new Date(Date.now() - s.cache_days * 864e5).toISOString()}&select=result,fetched_at`
+  );
+  const estimate = hit ? 0 : inp.provider === "google_vision" ? visionUnitUsd() : inp.provider === "apify" ? apifyEstimate() : 0;
+  if (estimate > 0) {
+    const spent = await spentThisMonth(db, ws);
+    if (spent + estimate > s.monthly_budget_usd) throw new HttpError(429, `monthly scan budget reached (US$ ${spent.toFixed(2)} of US$ ${s.monthly_budget_usd.toFixed(2)})`);
+  }
+  const [run] = await db.insert("rights_discovery_runs", {
+    workspace_id: ws,
+    provider: inp.provider,
+    query: kind === "keywords" ? q : kind === "image_url" ? String(inp.imageUrl).slice(0, 300) : null,
+    asset_image_id: inp.assetImage?.id ?? null,
+    asset_id: inp.assetImage?.asset_id ?? null,
+    source_kind: kind,
+    started_by: inp.userId,
+    units: 0,
+    trigger_kind: inp.trigger,
+    cached: !!hit
+  });
+  const fail = async (e) => {
+    await db.update("rights_discovery_runs", `id=eq.${run.id}`, { status: "error", error: e instanceof Error ? e.message.slice(0, 300) : "error", finished_at: (/* @__PURE__ */ new Date()).toISOString() });
+    return e;
+  };
+  let found;
+  let summary = {};
+  let units = 0;
+  let cost = 0;
+  let measured = false;
+  if (hit) {
+    found = hit.result.findings;
+    summary = { ...hit.result.summary, cachedFrom: hit.fetched_at };
+  } else {
+    try {
+      if (inp.provider === "mercadolivre") {
+        found = await searchMercadoLivre(q);
+        units = 1;
+      } else if (inp.provider === "apify") {
+        const r = await apifySearch(inp.marketplace, q);
+        found = r.findings;
+        units = 1;
+        if (r.costUsd != null) {
+          cost = r.costUsd;
+          measured = true;
+        } else cost = apifyEstimate();
+        summary = { marketplace: inp.marketplace, apifyRun: r.runId };
+      } else {
+        const r = await visionWebDetection(image, fetch, { logos: kind !== "asset_image" });
+        found = r.findings;
+        summary = { ...r.summary };
+        units = r.units;
+        cost = units * visionUnitUsd();
+      }
+    } catch (e) {
+      throw await fail(e);
+    }
+    await recordProviderUsage(db, ws, inp.provider, units, units ? cost / units : null).catch(() => void 0);
+    await db.insert("rights_cache", { workspace_id: ws, provider: cacheProvider, key: cacheKey, result: { findings: found, summary }, units }, { upsert: "workspace_id,provider,key" }).catch(() => void 0);
+    await db.update("rights_cache", `workspace_id=eq.${ws}&provider=eq.${encodeURIComponent(cacheProvider)}&key=eq.${encodeURIComponent(cacheKey)}`, { result: { findings: found, summary }, units, fetched_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => void 0);
+  }
+  let inserted = [];
+  let seenAgain = 0;
+  try {
+    const seen = /* @__PURE__ */ new Set();
+    const fresh = found.filter((x) => x.url && !seen.has(x.url) && seen.add(x.url));
+    const existing = fresh.length ? new Map((await db.select(`rights_candidates?workspace_id=eq.${ws}&source=eq.${inp.provider}&select=id,url&limit=20000`)).map((r) => [r.url, r.id])) : /* @__PURE__ */ new Map();
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const again = fresh.filter((x) => existing.has(x.url)).map((x) => existing.get(x.url));
+    if (again.length && !hit) {
+      await db.update("rights_candidates", `id=in.(${again.join(",")})`, { last_seen_at: now });
+      seenAgain = again.length;
+    }
+    const rows = fresh.filter((x) => !existing.has(x.url)).map((x) => ({
+      workspace_id: ws,
+      source: inp.provider,
+      url: x.url,
+      title: x.title ?? null,
+      seller: x.seller ?? null,
+      price: x.price ?? null,
+      currency: x.currency ?? null,
+      image_url: x.imageUrl && /^https:\/\//.test(x.imageUrl) ? x.imageUrl : null,
+      raw: x.raw,
+      discovery_run_id: run.id,
+      created_by: inp.userId,
+      last_seen_at: now,
+      match_type: inp.provider === "google_vision" ? MATCH.has(String(x.raw.match)) ? String(x.raw.match) : "page" : "listing",
+      asset_id: inp.assetImage?.asset_id ?? null,
+      asset_image_id: inp.assetImage?.id ?? null
+    }));
+    for (let i = 0; i < rows.length; i += 100) inserted.push(...await db.insert("rights_candidates", rows.slice(i, i + 100)));
+    const ids = [...inserted.map((x) => x.id), ...again];
+    if (ids.length) await applySuggestions(db, ws, ids, await suggestionContext(db, ws));
+  } catch (e) {
+    throw await fail(e);
+  }
+  await db.update("rights_discovery_runs", `id=eq.${run.id}`, {
+    status: "done",
+    results: found.length,
+    units,
+    cost_usd: Math.round(cost * 1e4) / 1e4,
+    cost_measured: measured,
+    summary: { ...summary, newFindings: inserted.length, seenAgain },
+    finished_at: (/* @__PURE__ */ new Date()).toISOString()
+  });
+  if (inp.assetImage) await db.update("rights_assets", `id=eq.${inp.assetImage.asset_id}&workspace_id=eq.${ws}`, { last_scanned_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => void 0);
+  return { runId: run.id, found: found.length, newCandidates: inserted.length, seenAgain, units, cached: !!hit, costUsd: cost, summary };
+}
+async function scheduledImages(db, ws, n) {
+  const [assets, imgs, conf] = await Promise.all([
+    db.select(`rights_assets?workspace_id=eq.${ws}&archived_at=is.null&select=id,priority,last_scanned_at,archived_at`),
+    db.select(`rights_asset_images?workspace_id=eq.${ws}&select=id,asset_id,storage_path&order=created_at.asc`),
+    db.select(`rights_candidates?workspace_id=eq.${ws}&status=in.(confirmed,investigating)&select=asset_id&limit=5000`)
+  ]);
+  const hits = /* @__PURE__ */ new Map();
+  for (const c of conf) if (c.asset_id) hits.set(c.asset_id, (hits.get(c.asset_id) ?? 0) + 1);
+  const pr = (p) => p === "high" ? 0 : p === "normal" ? 1 : 2;
+  const order = [...assets].sort((a, b) => pr(a.priority) - pr(b.priority) || (hits.get(b.id) ?? 0) - (hits.get(a.id) ?? 0) || (a.last_scanned_at ?? "").localeCompare(b.last_scanned_at ?? ""));
+  const firstImg = /* @__PURE__ */ new Map();
+  for (const i of imgs) if (!firstImg.has(i.asset_id)) firstImg.set(i.asset_id, i);
+  return order.map((a) => firstImg.get(a.id)).filter((x) => !!x).slice(0, n);
+}
+
+// src/server/rights/cron.ts
+var weekStart = (weekday, now = /* @__PURE__ */ new Date()) => {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  d.setUTCDate(d.getUTCDate() - (d.getUTCDay() - weekday + 7) % 7);
+  return d;
+};
+async function GET(req) {
+  const secret = process.env.CRON_SECRET;
+  if (secret && req.headers.get("authorization") !== `Bearer ${secret}`) return json({ error: "unauthorized" }, 401);
+  const { url, service } = env();
+  const db = new Db(url, service);
+  const t0 = Date.now();
+  const out = [];
+  const rows = await db.select("rights_settings?weekly_scan=eq.true&select=*");
+  for (const row of rows) {
+    if (Date.now() - t0 > 4e4) break;
+    const ws = row.workspace_id;
+    const enabled = await db.select(`organization_agents?workspace_id=eq.${ws}&agent_id=eq.rights&select=status`);
+    if (!enabled.length || enabled[0].status !== "active") continue;
+    const s = await settingsFor(db, ws);
+    const since = weekStart(s.scan_weekday).toISOString();
+    const done = await db.select(`rights_discovery_runs?workspace_id=eq.${ws}&trigger_kind=eq.scheduled&started_at=gte.${since}&select=id,provider`);
+    const res = { ws, errors: [], runs: 0 };
+    if (s.use_google_vision) {
+      const left = s.images_per_scan - done.filter((d) => d.provider === "google_vision").length;
+      const imgs = left > 0 ? (await scheduledImages(db, ws, s.images_per_scan)).slice(s.images_per_scan - left) : [];
+      for (const img of imgs) {
+        if (Date.now() - t0 > 45e3) break;
+        try {
+          await runScan(db, ws, s, { provider: "google_vision", trigger: "scheduled", userId: null, assetImage: img });
+          res.runs++;
+        } catch (e) {
+          res.errors.push(e instanceof Error ? e.message : String(e));
+          if (/budget|limit/.test(String(e))) break;
+        }
+      }
+    }
+    if (s.use_apify && apifyReady() && Date.now() - t0 < 4e4) {
+      const brand = (await db.select(`rights_assets?workspace_id=eq.${ws}&brand=not.is.null&select=brand&limit=1`))[0]?.brand ?? (await db.one(`workspaces?id=eq.${ws}&select=name`)).name;
+      for (const m of s.apify_marketplaces) {
+        if (done.some((d) => d.provider === "apify") || Date.now() - t0 > 4e4) break;
+        try {
+          await runScan(db, ws, s, { provider: "apify", trigger: "scheduled", userId: null, query: brand, marketplace: m });
+          res.runs++;
+        } catch (e) {
+          res.errors.push(e instanceof Error ? e.message : String(e));
+        }
+      }
+    }
+    out.push(res);
+  }
+  return json({ workspaces: out.length, results: out });
+}
+
+// src/api/rights/[action].ts
+var ACTIONS = { hash: POST, logo: POST2, preserve: POST3, draft: POST4, embed: POST5, catalog: POST6, page: POST7 };
+var nf = () => new Response(JSON.stringify({ error: "not found" }), { status: 404, headers: { "content-type": "application/json" } });
+var action = (req) => new URL(req.url).pathname.split("/").filter(Boolean).pop() ?? "";
+async function POST8(req) {
+  const fn = Object.hasOwn(ACTIONS, action(req)) ? ACTIONS[action(req)] : null;
+  return fn ? fn(req) : nf();
+}
+async function GET2(req) {
+  if (action(req) !== "cron") return nf();
+  try {
+    return await GET(req);
+  } catch (e) {
+    console.error(e);
+    return new Response(JSON.stringify({ error: "internal error" }), { status: 500 });
+  }
 }
 export {
-  POST6 as POST
+  GET2 as GET,
+  POST8 as POST
 };

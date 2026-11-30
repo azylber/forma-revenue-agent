@@ -8,7 +8,15 @@ var providers = () => ({
   ai: Boolean(process.env.ANTHROPIC_API_KEY),
   embeddings: Boolean(process.env.VOYAGE_API_KEY),
   mercadolivre: Boolean(process.env.ML_CLIENT_ID && process.env.ML_CLIENT_SECRET),
-  googleVision: Boolean(process.env.GOOGLE_VISION_API_KEY)
+  googleVision: Boolean(process.env.GOOGLE_VISION_API_KEY),
+  apify: Boolean(process.env.APIFY_TOKEN),
+  apifyMarketplaces: (() => {
+    try {
+      return Object.keys(JSON.parse(process.env.APIFY_ACTORS || "{}"));
+    } catch {
+      return [];
+    }
+  })()
 });
 
 // src/api/agents/status.ts

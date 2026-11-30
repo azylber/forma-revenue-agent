@@ -5,6 +5,7 @@ import { tx } from "../../agents/client";
 import { Icon } from "../icons";
 import { cx } from "../ui";
 import { Badge, base, btn, caseId, CLS, Empty, fmtDate, PageHead, Panel, STATUS, Unavailable, useEnriched, useStore } from "./rights-shared";
+import { AuthorizedList, EnforcementSummary, RepeatOffenders } from "./rights-reports";
 
 export function Sellers() {
   const s = useStore();
@@ -37,9 +38,9 @@ export function Sellers() {
           </table>
         )}
       </Panel>
-      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Unavailable phase={2} title={tx("Inteligência de vendedores e domínios", "Seller and domain intelligence")}>{tx("Histórico por vendedor, vínculo entre anúncios e lista de revendedores autorizados chegam na fase 2. Nada aqui associa domínios ou vendedores diferentes como sendo a mesma entidade.", "Per-seller history, links between listings and an authorized-reseller list arrive in phase 2. Nothing here treats different domains or sellers as the same entity.")}</Unavailable>
-        <Unavailable phase={2} title={tx("Vendedores autorizados", "Authorized sellers")}>{tx("Hoje você marca resultados individuais como autorizados na fila de revisão. Uma lista de vendedores autorizados aplicada automaticamente chega na fase 2.", "Today you mark individual results as authorized in the review queue. An automatically applied authorized-seller list arrives in phase 2.")}</Unavailable>
+      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <RepeatOffenders />
+        <AuthorizedList />
       </div>
     </div>
   );
@@ -65,65 +66,12 @@ export function Notices() {
             </a></li>); })}</ul>
         )}
       </Panel>
-      <div className="mt-6"><Unavailable phase={3} title={tx("Envio assistido e acompanhamento de remoções", "Assisted submission and removal tracking")}>{tx("Pacotes de evidências para envio às plataformas e verificação de que o anúncio foi removido chegam na fase 3. Até lá, nenhum anúncio é marcado como removido.", "Evidence packages for platforms and verification that a listing was removed arrive in phase 3. Until then, no listing is marked as removed.")}</Unavailable></div>
+      <div className="mt-6"><EnforcementSummary /></div>
     </div>
   );
 }
 
-export function Reports() {
-  const rows = useEnriched();
-  const s = useStore();
-  const byCls = (Object.keys(CLS) as (keyof typeof CLS)[]).map((k) => [CLS[k].label(), rows.filter((r) => r.cls === k).length] as const);
-  const byStatus = Object.keys(STATUS).map((k) => [STATUS[k].label(), rows.filter((r) => r.f.status === k).length] as const);
-  return (
-    <div className="mx-auto max-w-5xl" data-testid="reports">
-      <PageHead eyebrow={tx("Análise", "Analysis")} title={tx("Relatórios", "Reports")} sub={tx("Contagens atuais dos seus dados. Relatórios periódicos e exportação chegam na fase 3.", "Current counts from your data. Periodic reports and export arrive in phase 3.")} />
-      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-        {[[tx("Por tipo de correspondência", "By match type"), byCls], [tx("Por status de revisão", "By review status"), byStatus]].map(([t, l]) => (
-          <Panel key={t as string} className="p-5"><h2 className="serif text-[18px]">{t as string}</h2>
-            <dl className="mt-3 grid grid-cols-1 gap-1.5 text-[13.5px]">{(l as readonly (readonly [string, number])[]).map(([k, v]) => <div key={k} className="flex justify-between gap-3 border-b border-r-line/60 pb-1.5"><dt className="text-r-muted">{k}</dt><dd className="font-medium">{s.loaded ? v : "—"}</dd></div>)}</dl></Panel>
-        ))}
-      </div>
-      <div className="mt-6"><Unavailable phase={3} title={tx("Relatórios periódicos e exportação", "Periodic reports and export")}>{tx("Relatórios mensais, exportação em PDF/CSV e pacotes de evidências chegam na fase 3. Nenhuma estimativa de perdas financeiras será apresentada sem dados que a sustentem.", "Monthly reports, PDF/CSV export and evidence packages arrive in phase 3. No estimate of financial losses will be shown without data to support it.")}</Unavailable></div>
-    </div>
-  );
-}
-
-export function Settings() {
-  const s = useStore();
-  const p = s.c.providers;
-  const prov: [string, boolean, string][] = [
-    ["Google Cloud Vision", p.googleVision, tx("Detecção na web (páginas, imagens completas, parciais e semelhantes, entidades) e detecção de logotipos.", "Web detection (pages, full, partial and similar images, entities) and logo detection.")],
-    [tx("Mercado Livre (API oficial)", "Mercado Livre (official API)"), p.mercadolivre, tx("Busca de anúncios por palavras-chave.", "Listing search by keywords.")],
-    [tx("IA (Claude)", "AI (Claude)"), p.ai, tx("Rascunhos de notificação para revisão humana.", "Notice drafts for human review.")],
-    [tx("Embeddings visuais", "Visual embeddings"), p.embeddings, tx("Comparação visual adicional (opcional).", "Additional visual comparison (optional).")],
-  ];
-  return (
-    <div className="mx-auto max-w-4xl" data-testid="settings">
-      <PageHead eyebrow={tx("Organização", "Organization")} title={tx("Configurações", "Settings")} sub={tx("Provedores conectados, consumo do mês e seu papel neste workspace.", "Connected providers, this month's usage and your role in this workspace.")} />
-      <Panel className="mt-6 p-5">
-        <h2 className="serif text-[18px]">{tx("Provedores", "Providers")}</h2>
-        <ul className="mt-3 grid grid-cols-1 gap-2">{prov.map(([n, ok, d]) => (
-          <li key={n} className="flex flex-wrap items-center gap-3 rounded-xl border border-r-line bg-r-bg/50 p-3"><Icon name={ok ? "checkCircle" : "minusCircle"} size={18} className={ok ? "text-r-accent" : "text-r-muted"} />
-            <span className="min-w-0 flex-1"><b className="block text-[14px] font-medium">{n}</b><span className="block text-[12.5px] text-r-muted">{d}</span></span>
-            <Badge tone={ok ? "good" : "muted"}>{ok ? tx("Conectado", "Connected") : tx("Não configurado", "Not configured")}</Badge></li>))}</ul>
-        <p className="mt-3 text-[12.5px] text-r-muted">{tx("As credenciais ficam somente no servidor da Forma e nunca são exibidas no navegador. A equipe Forma conecta novos provedores.", "Credentials live only on Forma's server and are never shown in the browser. The Forma team connects new providers.")}</p>
-      </Panel>
-      <Panel className="mt-4 p-5" data-testid="usage">
-        <h2 className="serif text-[18px]">{tx("Consumo do mês", "This month's usage")}</h2>
-        {s.usage ? <div className="mt-3">
-          <div className="flex justify-between text-[13.5px]"><span>{tx("Varreduras", "Scans")}</span><b>{s.usage.runs} / {s.usage.run_limit}</b></div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-r-bg" role="progressbar" aria-valuemin={0} aria-valuemax={s.usage.run_limit} aria-valuenow={s.usage.runs}><div className="h-full rounded-full bg-r-accent" style={{ width: `${Math.min(100, (s.usage.runs / Math.max(1, s.usage.run_limit)) * 100)}%` }} /></div>
-          <p className="mt-2 text-[12.5px] text-r-muted">{tx(`${s.usage.units} requisições a provedores neste mês. O limite renova no dia 1.`, `${s.usage.units} provider requests this month. The limit resets on the 1st.`)}</p>
-        </div> : <p className="mt-2 text-r-muted">—</p>}
-      </Panel>
-      <Panel className="mt-4 p-5"><h2 className="serif text-[18px]">{tx("Seu acesso", "Your access")}</h2><p className="mt-2 text-[14px]">{tx("Papel", "Role")}: <b>{s.c.role}</b></p>
-        <p className="mt-1 text-[12.5px] text-r-muted">{tx("Leitores veem tudo, mas não fazem varreduras nem decisões. Membros e convites são gerenciados no workspace.", "Viewers see everything but cannot scan or decide. Members and invites are managed in the workspace.")}</p>
-        <a href={`#/workspace?org=${s.c.ws}`} className={cx(btn.line, "mt-3")}>{tx("Abrir workspace", "Open workspace")}</a></Panel>
-      <div className="mt-4"><Unavailable phase={2} title={tx("Monitoramento recorrente", "Recurring monitoring")}>{tx("Varreduras agendadas do catálogo, em segundo plano, chegam na fase 2. Hoje as buscas são feitas sob demanda, uma imagem por vez.", "Scheduled background catalog scans arrive in phase 2. Today searches run on demand, one image at a time.")}</Unavailable></div>
-    </div>
-  );
-}
+export { Reports, Settings } from "./rights-reports";
 
 export function Help() {
   const H = ({ t, children }: { t: string; children: ReactNode }) => <Panel className="p-5"><h2 className="serif text-[18px]">{t}</h2><div className="mt-2 grid grid-cols-1 gap-2 text-[14px] leading-relaxed text-r-muted">{children}</div></Panel>;
@@ -142,8 +90,12 @@ export function Help() {
         <H t={tx("Prioridade", "Priority")}>
           <p>{tx("Pontos: exata 3 · parcial ou marca 2 · semelhante 1; +1 se o anúncio tem preço; +1 se o domínio tem 3 ou mais resultados; +1 se foi encontrado de novo em outra varredura. 4 ou mais = alta, 2–3 = média, abaixo = baixa. Serve para ordenar a fila, não é uma probabilidade.", "Points: exact 3 · partial or brand 2 · similar 1; +1 if the listing has a price; +1 if the domain has 3 or more results; +1 if found again in a later scan. 4 or more = high, 2–3 = medium, below = low. It orders the queue; it is not a probability.")}</p>
         </H>
+        <H t={tx("Tipos de problema", "Problem types")}>
+          <p>{tx("A Forma sugere um tipo a partir de sinais observáveis e uma pessoa confirma: imagem copiada (mesma imagem fora de marketplace), possível falsificação (imagem igual em marketplace com preço muito abaixo do oficial), cópia de design (só parecida), uso da marca (nome ou logotipo da marca em domínio que não é seu) e possível vendedor não autorizado (sua imagem ou marca em marketplace com preço normal).", "Forma suggests a type from observable signals and a person confirms: copied image (same image outside marketplaces), possible counterfeit (same image on a marketplace far below the official price), design copy (only similar), impersonation (brand name or logo on a domain that isn't yours) and potentially unauthorized seller (your image or brand on a marketplace at a normal price).")}</p>
+          <p>{tx("A força dos sinais (fracos, médios, fortes) só ordena a fila. Não é probabilidade de violação.", "Signal strength (weak, medium, strong) only orders the queue. It is not a probability of infringement.")}</p>
+        </H>
         <H t={tx("O que a Forma não faz", "What Forma does not do")}>
-          <p>{tx("Não declara violação com base em semelhança visual, não envia notificações, não marca anúncios como removidos sem verificação, não estima perdas financeiras e não acessa páginas que exigem login ou CAPTCHA.", "It does not declare infringement from visual similarity, send notices, mark listings as removed without verification, estimate financial losses, or access pages behind logins or CAPTCHAs.")}</p>
+          <p>{tx("Não declara violação com base em semelhança visual, não envia notificações, não marca anúncios como removidos sem uma pessoa registrar (e mostra separadamente quando o servidor verificou a página fora do ar), não apresenta estimativas como fato e não acessa páginas que exigem login ou CAPTCHA.", "It does not declare infringement from visual similarity, send notices, mark listings as removed unless a person records it (and shows separately when the server verified the page is down), present estimates as fact, or access pages that require login or CAPTCHA.")}</p>
         </H>
         <H t={tx("Atalhos da fila de revisão", "Review queue shortcuts")}>
           <p><Kbd>J</Kbd>/<Kbd>K</Kbd> {tx("navegar", "move")} · <Kbd>C</Kbd> {tx("confirmar", "confirm")} · <Kbd>D</Kbd> {tx("descartar", "dismiss")} · <Kbd>A</Kbd> {tx("autorizado", "authorized")} · <Kbd>I</Kbd> {tx("investigar", "investigate")} · <Kbd>L</Kbd> {tx("revisar depois", "review later")} · <Kbd>X</Kbd> {tx("selecionar", "select")}</p>

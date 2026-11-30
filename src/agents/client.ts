@@ -3,7 +3,7 @@
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, ApiError } from "../real/supabase";
 import { lumaFromRgba, pdqDihedral, bitsToString, type Pdq } from "../rights/pdq";
 
-export interface Providers { ai: boolean; embeddings: boolean; mercadolivre: boolean; googleVision: boolean }
+export interface Providers { ai: boolean; embeddings: boolean; mercadolivre: boolean; googleVision: boolean; apify?: boolean; apifyMarketplaces?: string[] }
 
 export class AgentClient {
   constructor(readonly ws: string, private token: () => Promise<string>, private f: typeof fetch = fetch.bind(globalThis)) {}
@@ -21,6 +21,10 @@ export class AgentClient {
   async insert<T>(table: string, row: Record<string, unknown>): Promise<T> {
     const r = await this.ok(await this.f(`${SUPABASE_URL}/rest/v1/${table}`, { method: "POST", headers: await this.h({ "content-type": "application/json", prefer: "return=representation" }), body: JSON.stringify({ workspace_id: this.ws, ...row }) }));
     return ((await r.json()) as T[])[0];
+  }
+  /** Insert-or-update on a conflict target (needs both insert and update permission under RLS). */
+  async upsert(table: string, row: Record<string, unknown>, onConflict: string) {
+    await this.ok(await this.f(`${SUPABASE_URL}/rest/v1/${table}?on_conflict=${onConflict}`, { method: "POST", headers: await this.h({ "content-type": "application/json", prefer: "resolution=merge-duplicates,return=minimal" }), body: JSON.stringify({ workspace_id: this.ws, ...row }) }));
   }
   async update(table: string, id: string, patch: Record<string, unknown>) {
     await this.ok(await this.f(`${SUPABASE_URL}/rest/v1/${table}?id=eq.${id}&workspace_id=eq.${this.ws}`, { method: "PATCH", headers: await this.h({ "content-type": "application/json", prefer: "return=minimal" }), body: JSON.stringify(patch) }));

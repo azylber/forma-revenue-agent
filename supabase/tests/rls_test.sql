@@ -507,4 +507,31 @@ select update_prospect((select id from prospects where kind = 'signup'), 'qualif
 select t_ok((select status from prospects where kind = 'signup') = 'qualified', 'staff updates a prospect via RPC');
 select t_err($$select update_prospect((select id from prospects where kind = 'signup'), 'paid', null)$$, 'unknown status is rejected');
 reset role;
+
+-- ───────────── Rights MVP ─────────────
+select t_as('11111111-0000-0000-0000-00000000000a');
+set role authenticated;
+select t_err($$update rights_candidates set suggested_type = 'counterfeit' where id = 'f3000000-0000-0000-0000-000000000001'$$, 'users cannot write the server suggestion');
+select t_err($$update rights_candidates set removed_verified_at = now() where id = 'f3000000-0000-0000-0000-000000000001'$$, 'users cannot claim a server-verified removal');
+update rights_candidates set violation_type = 'counterfeit', clip_similarity = 0.91, clip_model = 'clip-test' where id = 'f3000000-0000-0000-0000-000000000001';
+select t_ok((select violation_type = 'counterfeit' and clip_similarity > 0.9 from rights_candidates where id = 'f3000000-0000-0000-0000-000000000001'), 'a person sets the violation type; the browser stores CLIP similarity');
+select t_ok((select count(*) from rights_events where candidate_id = 'f3000000-0000-0000-0000-000000000001' and kind = 'type_set') = 1, 'violation type decisions land on the timeline');
+insert into rights_candidates (id, workspace_id, source, url, suggested_type, confidence) values ('f3000000-0000-0000-0000-0000000000a9', 'aaaaaaaa-0000-0000-0000-000000000001', 'manual_link', 'https://m.test/1', 'counterfeit', 99);
+select t_ok((select suggested_type is null and confidence is null from rights_candidates where id = 'f3000000-0000-0000-0000-0000000000a9'), 'manual findings cannot pre-fill server signals');
+select t_err($$update rights_investigations set enforcement_status = 'filed' where id = 'f4000000-0000-0000-0000-000000000001'$$, 'a notice must be approved before it is filed');
+update rights_investigations set enforcement_status = 'approved', platform = 'mercadolivre' where id = 'f4000000-0000-0000-0000-000000000001';
+update rights_investigations set enforcement_status = 'filed' where id = 'f4000000-0000-0000-0000-000000000001';
+select t_ok((select filed_at is not null from rights_investigations where id = 'f4000000-0000-0000-0000-000000000001'), 'filing records the date');
+select t_err($$update rights_investigations set removal_check = '{"result":"gone"}' where id = 'f4000000-0000-0000-0000-000000000001'$$, 'removal checks are written by the server only');
+insert into rights_settings (workspace_id, weekly_scan, monthly_budget_usd) values ('aaaaaaaa-0000-0000-0000-000000000001', true, 30);
+select t_ok((select updated_by = '11111111-0000-0000-0000-00000000000a' from rights_settings), 'settings changes are attributed');
+select t_err($$insert into rights_settings (workspace_id) values ('bbbbbbbb-0000-0000-0000-000000000002')$$, 'settings of another tenant cannot be written');
+select t_err($$update rights_settings set monthly_budget_usd = 5000$$, 'budget has a hard ceiling');
+insert into rights_authorized (workspace_id, kind, value) values ('aaaaaaaa-0000-0000-0000-000000000001', 'domain', 'https://www.Revenda-Oficial.com.br/loja');
+select t_ok((select value from rights_authorized) = 'revenda-oficial.com.br', 'authorized domains are normalized');
+select t_err($$select * from rights_cache$$, 'the provider cache is server-only');
+select t_ok((select budget_usd from rights_spend('aaaaaaaa-0000-0000-0000-000000000001')) = 30, 'spend shows the configured budget');
+select t_ok((select count(*) from rights_provider_stats('aaaaaaaa-0000-0000-0000-000000000001')) >= 0, 'provider analytics are readable by members');
+select t_err($$select * from rights_provider_stats('bbbbbbbb-0000-0000-0000-000000000002')$$, 'provider analytics of another tenant are refused');
+reset role;
 select 'ALL RLS TESTS PASSED' as result;

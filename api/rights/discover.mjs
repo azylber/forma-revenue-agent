@@ -138,6 +138,9 @@ async function body(req) {
   }
 }
 
+// src/server/rights/scan.ts
+import { createHash } from "node:crypto";
+
 // src/server/agents/providers.ts
 var mlToken = null;
 async function mlAuth(f) {
@@ -255,114 +258,343 @@ async function fetchRemoteImage(url, f = fetch, maxBytes = 8 * 1024 * 1024) {
   return { bytes, type: type.split(";")[0] };
 }
 
-// src/api/rights/discover.ts
+// src/server/rights/apify.ts
+function apifyActors() {
+  try {
+    const v = JSON.parse(process.env.APIFY_ACTORS || "{}");
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
+var apifyReady = () => Boolean(process.env.APIFY_TOKEN) && Object.keys(apifyActors()).length > 0;
+var fill = (v, q, max) => typeof v === "string" ? v === "{max}" ? max : v.replaceAll("{query}", q) : Array.isArray(v) ? v.map((x) => fill(x, q, max)) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x, q, max)])) : v;
+var pick = (o, keys) => {
+  for (const k of keys) {
+    let v = o;
+    for (const p of k.split(".")) v = v && typeof v === "object" ? v[p] : void 0;
+    if (v != null && v !== "") return v;
+  }
+  return void 0;
+};
+var toNum = (v) => {
+  if (typeof v === "number") return v;
+  if (typeof v !== "string") return void 0;
+  const n = Number(v.replace(/[^\d.,]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? n : void 0;
+};
+function mapApifyItem(x, marketplace) {
+  const url = pick(x, ["url", "link", "productUrl", "itemUrl", "permalink", "product_url"]);
+  if (typeof url !== "string" || !/^https?:\/\//.test(url)) return null;
+  let img = pick(x, ["image", "imageUrl", "thumbnail", "mainImage", "images.0", "image_url", "pictures.0.url", "thumbnailUrl"]);
+  if (img && typeof img === "object") img = img.url ?? img.src;
+  const seller = pick(x, ["seller", "sellerName", "seller.name", "shopName", "shop.name", "store", "storeName", "seller_nickname", "brand"]);
+  return {
+    url: url.replace(/^http:\/\//, "https://"),
+    title: String(pick(x, ["title", "name", "productName", "itemName"]) ?? "").slice(0, 300) || void 0,
+    price: toNum(pick(x, ["price", "price.value", "currentPrice", "salePrice", "priceValue", "price_amount"])),
+    currency: (() => {
+      const c = pick(x, ["currency", "price.currency", "currencyCode"]);
+      return typeof c === "string" ? c.slice(0, 3).toUpperCase() : void 0;
+    })(),
+    seller: typeof seller === "string" ? seller.slice(0, 160) : typeof seller === "object" && seller ? String(seller.name ?? "").slice(0, 160) || void 0 : void 0,
+    imageUrl: typeof img === "string" && /^(https?:)?\/\//.test(img) ? img.replace(/^\/\//, "https://").replace(/^http:\/\//, "https://") : void 0,
+    raw: { marketplace, match: "listing" }
+  };
+}
+async function apifySearch(marketplace, query, max = 30, f = fetch) {
+  const token = process.env.APIFY_TOKEN;
+  const conf = apifyActors()[marketplace];
+  if (!token || !conf?.actor) throw new HttpError(503, "Apify is not configured for this marketplace");
+  const q = query.trim().slice(0, 120);
+  if (q.length < 2) throw new HttpError(400, "search query is too short");
+  const input = fill(conf.input ?? {}, q, max);
+  const act = encodeURIComponent(conf.actor.replace("/", "~"));
+  const start = await f(`https://api.apify.com/v2/acts/${act}/runs?waitForFinish=50&maxItems=${max}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify(input)
+  });
+  if (!start.ok) throw new HttpError(502, `Apify run failed to start (${start.status})`);
+  let run = (await start.json()).data;
+  if (run.status === "RUNNING" || run.status === "READY") {
+    const r = await f(`https://api.apify.com/v2/actor-runs/${run.id}?waitForFinish=5`, { headers: { authorization: `Bearer ${token}` } });
+    if (r.ok) run = (await r.json()).data;
+  }
+  if (run.status !== "SUCCEEDED") throw new HttpError(502, `Apify run did not finish in time (${run.status}); it may still finish on Apify's side`);
+  const items = await f(`https://api.apify.com/v2/datasets/${run.defaultDatasetId}/items?clean=true&limit=${max}`, { headers: { authorization: `Bearer ${token}` } });
+  if (!items.ok) throw new HttpError(502, `Apify results could not be read (${items.status})`);
+  const rows = await items.json();
+  return { findings: rows.map((x) => mapApifyItem(x, marketplace)).filter((x) => !!x), costUsd: typeof run.usageTotalUsd === "number" ? run.usageTotalUsd : null, runId: run.id };
+}
+
+// src/rights/classify.ts
+var MARKETPLACES = /(^|\.)(mercadolivre|mercadolibre|shopee|amazon|magazineluiza|magalu|americanas|aliexpress|shein|temu|olx|enjoei|casasbahia|submarino|carrefour|ebay|etsy|walmart)\./i;
+var isMarketplace = (s) => s.source === "mercadolivre" || s.source === "apify" || !!s.domain && MARKETPLACES.test(s.domain + ".");
+var CLIP_SIMILAR = 0.86;
+var CLIP_STRONG = 0.93;
+var norm = (x) => x.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+function classify(s) {
+  const reasons = [];
+  const own = !!s.domain && (s.officialDomains ?? []).some((d) => s.domain === d || s.domain.endsWith("." + d));
+  if (own) return { type: "unclear", score: 0, reasons: ["official_domain"], level: "low" };
+  const exact = s.match === "full" || s.pdq === "exact_copy" || s.pdq === "same_image" || (s.clip ?? 0) >= 0.97;
+  const partial = !exact && (s.match === "partial" || s.pdq === "possible");
+  const similar = !exact && !partial && (s.match === "similar" || (s.clip ?? 0) >= CLIP_SIMILAR);
+  const b = s.brand ? norm(s.brand) : "";
+  const brandIn = (x) => !!b && b.length >= 3 && !!x && norm(x).includes(b);
+  const brandInDomain = brandIn(s.domain);
+  const brandInText = brandInDomain || brandIn(s.title) || brandIn(s.seller);
+  const market = isMarketplace(s);
+  const ratio = s.price != null && s.officialPrice ? s.price / s.officialPrice : null;
+  const cheap = ratio != null && ratio < 0.6;
+  if (exact) reasons.push("same_image");
+  else if (partial) reasons.push("partial_image");
+  else if (similar) reasons.push("similar_image");
+  if ((s.clip ?? null) != null && s.clip >= CLIP_SIMILAR) reasons.push("clip_similar");
+  if (s.logoMatch) reasons.push("logo_on_found_image");
+  if (brandInDomain) reasons.push("brand_in_domain");
+  else if (brandInText) reasons.push("brand_in_text");
+  if (cheap) reasons.push("price_far_below_official");
+  if (market) reasons.push("marketplace");
+  if (s.repeatDomain) reasons.push("repeat_offender");
+  if (s.seenAgain) reasons.push("seen_again");
+  let type = "unclear";
+  if (market && (exact || partial) && cheap) type = "counterfeit";
+  else if (market && cheap && (brandInText || s.logoMatch)) type = "counterfeit";
+  else if (!market && brandInDomain && (exact || partial || s.logoMatch)) type = "impersonation";
+  else if (market && (exact || partial || brandInText)) type = "unauthorized_seller";
+  else if (exact || partial) type = "copyright";
+  else if (similar) type = "copycat";
+  else if (s.logoMatch || brandInDomain) type = "impersonation";
+  let score = exact ? 50 : partial ? 35 : similar ? 18 : 0;
+  if ((s.clip ?? 0) >= CLIP_STRONG) score += 10;
+  if (s.logoMatch) score += 15;
+  if (brandInDomain) score += 15;
+  else if (brandInText) score += 8;
+  if (cheap) score += 15;
+  if (s.repeatDomain) score += 10;
+  if (s.seenAgain) score += 5;
+  score = Math.min(100, score);
+  return { type, score, reasons, level: score >= 60 ? "high" : score >= 35 ? "medium" : "low" };
+}
+
+// src/server/rights/suggest.ts
+var host = (u) => {
+  try {
+    return u ? new URL(u).hostname.replace(/^www\./, "").toLowerCase() : null;
+  } catch {
+    return null;
+  }
+};
+async function suggestionContext(db, ws) {
+  const [w, assets, authorized, confirmed] = await Promise.all([
+    db.one(`workspaces?id=eq.${ws}&select=name`),
+    db.select(`rights_assets?workspace_id=eq.${ws}&select=id,brand,official_price,official_url,source_url`),
+    db.select(`rights_authorized?workspace_id=eq.${ws}&select=kind,value`),
+    db.select(`rights_candidates?workspace_id=eq.${ws}&status=in.(confirmed,investigating)&select=domain&limit=5000`)
+  ]);
+  const official = [...new Set(assets.flatMap((a) => [host(a.official_url), host(a.source_url)]).filter((x) => !!x))];
+  const brand = assets.find((a) => a.brand)?.brand ?? w.name;
+  return { brand, official, authorized, assets: new Map(assets.map((a) => [a.id, a])), repeat: new Set(confirmed.map((c) => c.domain).filter((x) => !!x)) };
+}
+function isAuthorized(ctx, domain, seller) {
+  return ctx.authorized.some((a) => a.kind === "domain" && !!domain && (domain === a.value || domain.endsWith("." + a.value)) || a.kind === "seller" && !!seller && seller.trim().toLowerCase() === a.value);
+}
+async function applySuggestions(db, ws, ids, ctx) {
+  if (!ids.length) return;
+  const c = ctx ?? await suggestionContext(db, ws);
+  const rows = await db.select(`rights_candidates?workspace_id=eq.${ws}&id=in.(${ids.join(",")})&select=id,source,match_type,domain,title,seller,price,status,asset_id,logo,last_seen_at,created_at,page_meta`);
+  for (const r of rows) {
+    const a = r.asset_id ? c.assets.get(r.asset_id) : void 0;
+    const brand = a?.brand ?? c.brand;
+    const seller = r.seller ?? r.page_meta?.seller ?? null;
+    const res = classify({
+      source: r.source,
+      match: r.match_type,
+      domain: r.domain,
+      title: r.title ?? r.page_meta?.title ?? null,
+      seller,
+      price: r.price ?? r.page_meta?.price ?? null,
+      officialPrice: a?.official_price ?? null,
+      brand,
+      officialDomains: c.official,
+      repeatDomain: !!r.domain && c.repeat.has(r.domain),
+      logoMatch: !!brand && !!r.logo?.logos?.some((l) => l.description.toLowerCase().includes(brand.toLowerCase())),
+      seenAgain: !!r.last_seen_at && new Date(r.last_seen_at).getTime() - new Date(r.created_at).getTime() > 36e5
+    });
+    const patch = { suggested_type: res.type, confidence: res.score, signals: { reasons: res.reasons, level: res.level, at: (/* @__PURE__ */ new Date()).toISOString() } };
+    if (r.status === "new" && isAuthorized(c, r.domain, seller)) {
+      patch.status = "authorized";
+      patch.review_reason = "Lista de vendedores/dom\xEDnios autorizados \xB7 Authorized list";
+    }
+    if (r.status === "new" && res.reasons.includes("official_domain")) {
+      patch.status = "authorized";
+      patch.review_reason = "Dom\xEDnio oficial da marca \xB7 Brand's own domain";
+    }
+    await db.update("rights_candidates", `id=eq.${r.id}&workspace_id=eq.${ws}`, patch);
+  }
+}
+
+// src/server/rights/scan.ts
+var DEFAULT_SETTINGS = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7 };
+async function settingsFor(db, ws) {
+  const [row] = await db.select(`rights_settings?workspace_id=eq.${ws}&select=*`);
+  return { ...DEFAULT_SETTINGS, ...row ?? {}, monthly_budget_usd: Number(row?.monthly_budget_usd ?? DEFAULT_SETTINGS.monthly_budget_usd) };
+}
+var monthStart2 = () => {
+  const d = /* @__PURE__ */ new Date();
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString();
+};
+async function spentThisMonth(db, ws) {
+  const rows = await db.select(`rights_discovery_runs?workspace_id=eq.${ws}&started_at=gte.${monthStart2()}&select=cost_usd`);
+  return rows.reduce((n, r) => n + Number(r.cost_usd ?? 0), 0);
+}
+var visionUnitUsd = () => Number(process.env.GOOGLE_VISION_USD_PER_UNIT ?? process.env.GOOGLE_VISION_USD_PER_REQUEST ?? 35e-4) || 35e-4;
+var apifyEstimate = () => Number(process.env.APIFY_EST_USD_PER_RUN ?? 0.1) || 0.1;
 var MATCH = /* @__PURE__ */ new Set(["full", "partial", "similar", "page"]);
+async function runScan(db, ws, s, inp) {
+  if (inp.provider === "google_vision" && !s.use_google_vision) throw new HttpError(409, "Google Vision is turned off in scan settings");
+  if (inp.provider === "apify" && (!s.use_apify || !apifyReady())) throw new HttpError(409, "Apify is not enabled or not configured");
+  await checkDiscoveryBudget(db, ws);
+  const kind = inp.provider !== "google_vision" ? "keywords" : inp.assetImage ? "asset_image" : inp.uploadPath ? "upload" : "image_url";
+  let image = null;
+  if (inp.provider === "google_vision") {
+    if (inp.assetImage) image = (await db.download(inp.assetImage.storage_path)).bytes;
+    else if (inp.uploadPath) image = (await db.download(inp.uploadPath)).bytes;
+    else if (inp.imageUrl) image = (await fetchRemoteImage(inp.imageUrl)).bytes;
+    else throw new HttpError(400, "choose an image to search");
+  }
+  const q = (inp.query ?? "").trim().slice(0, 120);
+  const cacheKey = image ? createHash("sha256").update(image).digest("hex") : `${inp.marketplace ?? ""}:${q.toLowerCase()}`;
+  const cacheProvider = inp.provider === "apify" ? `apify:${inp.marketplace}` : inp.provider;
+  const [hit] = await db.select(
+    `rights_cache?workspace_id=eq.${ws}&provider=eq.${encodeURIComponent(cacheProvider)}&key=eq.${encodeURIComponent(cacheKey)}&fetched_at=gte.${new Date(Date.now() - s.cache_days * 864e5).toISOString()}&select=result,fetched_at`
+  );
+  const estimate = hit ? 0 : inp.provider === "google_vision" ? visionUnitUsd() : inp.provider === "apify" ? apifyEstimate() : 0;
+  if (estimate > 0) {
+    const spent = await spentThisMonth(db, ws);
+    if (spent + estimate > s.monthly_budget_usd) throw new HttpError(429, `monthly scan budget reached (US$ ${spent.toFixed(2)} of US$ ${s.monthly_budget_usd.toFixed(2)})`);
+  }
+  const [run] = await db.insert("rights_discovery_runs", {
+    workspace_id: ws,
+    provider: inp.provider,
+    query: kind === "keywords" ? q : kind === "image_url" ? String(inp.imageUrl).slice(0, 300) : null,
+    asset_image_id: inp.assetImage?.id ?? null,
+    asset_id: inp.assetImage?.asset_id ?? null,
+    source_kind: kind,
+    started_by: inp.userId,
+    units: 0,
+    trigger_kind: inp.trigger,
+    cached: !!hit
+  });
+  const fail = async (e) => {
+    await db.update("rights_discovery_runs", `id=eq.${run.id}`, { status: "error", error: e instanceof Error ? e.message.slice(0, 300) : "error", finished_at: (/* @__PURE__ */ new Date()).toISOString() });
+    return e;
+  };
+  let found;
+  let summary = {};
+  let units = 0;
+  let cost = 0;
+  let measured = false;
+  if (hit) {
+    found = hit.result.findings;
+    summary = { ...hit.result.summary, cachedFrom: hit.fetched_at };
+  } else {
+    try {
+      if (inp.provider === "mercadolivre") {
+        found = await searchMercadoLivre(q);
+        units = 1;
+      } else if (inp.provider === "apify") {
+        const r = await apifySearch(inp.marketplace, q);
+        found = r.findings;
+        units = 1;
+        if (r.costUsd != null) {
+          cost = r.costUsd;
+          measured = true;
+        } else cost = apifyEstimate();
+        summary = { marketplace: inp.marketplace, apifyRun: r.runId };
+      } else {
+        const r = await visionWebDetection(image, fetch, { logos: kind !== "asset_image" });
+        found = r.findings;
+        summary = { ...r.summary };
+        units = r.units;
+        cost = units * visionUnitUsd();
+      }
+    } catch (e) {
+      throw await fail(e);
+    }
+    await recordProviderUsage(db, ws, inp.provider, units, units ? cost / units : null).catch(() => void 0);
+    await db.insert("rights_cache", { workspace_id: ws, provider: cacheProvider, key: cacheKey, result: { findings: found, summary }, units }, { upsert: "workspace_id,provider,key" }).catch(() => void 0);
+    await db.update("rights_cache", `workspace_id=eq.${ws}&provider=eq.${encodeURIComponent(cacheProvider)}&key=eq.${encodeURIComponent(cacheKey)}`, { result: { findings: found, summary }, units, fetched_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => void 0);
+  }
+  let inserted = [];
+  let seenAgain = 0;
+  try {
+    const seen = /* @__PURE__ */ new Set();
+    const fresh = found.filter((x) => x.url && !seen.has(x.url) && seen.add(x.url));
+    const existing = fresh.length ? new Map((await db.select(`rights_candidates?workspace_id=eq.${ws}&source=eq.${inp.provider}&select=id,url&limit=20000`)).map((r) => [r.url, r.id])) : /* @__PURE__ */ new Map();
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const again = fresh.filter((x) => existing.has(x.url)).map((x) => existing.get(x.url));
+    if (again.length && !hit) {
+      await db.update("rights_candidates", `id=in.(${again.join(",")})`, { last_seen_at: now });
+      seenAgain = again.length;
+    }
+    const rows = fresh.filter((x) => !existing.has(x.url)).map((x) => ({
+      workspace_id: ws,
+      source: inp.provider,
+      url: x.url,
+      title: x.title ?? null,
+      seller: x.seller ?? null,
+      price: x.price ?? null,
+      currency: x.currency ?? null,
+      image_url: x.imageUrl && /^https:\/\//.test(x.imageUrl) ? x.imageUrl : null,
+      raw: x.raw,
+      discovery_run_id: run.id,
+      created_by: inp.userId,
+      last_seen_at: now,
+      match_type: inp.provider === "google_vision" ? MATCH.has(String(x.raw.match)) ? String(x.raw.match) : "page" : "listing",
+      asset_id: inp.assetImage?.asset_id ?? null,
+      asset_image_id: inp.assetImage?.id ?? null
+    }));
+    for (let i = 0; i < rows.length; i += 100) inserted.push(...await db.insert("rights_candidates", rows.slice(i, i + 100)));
+    const ids = [...inserted.map((x) => x.id), ...again];
+    if (ids.length) await applySuggestions(db, ws, ids, await suggestionContext(db, ws));
+  } catch (e) {
+    throw await fail(e);
+  }
+  await db.update("rights_discovery_runs", `id=eq.${run.id}`, {
+    status: "done",
+    results: found.length,
+    units,
+    cost_usd: Math.round(cost * 1e4) / 1e4,
+    cost_measured: measured,
+    summary: { ...summary, newFindings: inserted.length, seenAgain },
+    finished_at: (/* @__PURE__ */ new Date()).toISOString()
+  });
+  if (inp.assetImage) await db.update("rights_assets", `id=eq.${inp.assetImage.asset_id}&workspace_id=eq.${ws}`, { last_scanned_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => void 0);
+  return { runId: run.id, found: found.length, newCandidates: inserted.length, seenAgain, units, cached: !!hit, costUsd: cost, summary };
+}
+
+// src/api/rights/discover.ts
 async function POST(req) {
   return handle(async () => {
     const b = await body(req);
     const ctx = await authorize(req, b.workspaceId, "rights", true);
-    if (b.provider !== "mercadolivre" && b.provider !== "google_vision") throw new HttpError(400, "unknown provider");
-    let kind;
-    let asset = null;
-    let loadImage = null;
-    if (b.provider === "mercadolivre") {
-      if (String(b.query ?? "").trim().length < 2) throw new HttpError(400, "search query is too short");
-      kind = "keywords";
-    } else if (b.assetImageId) {
-      if (!isUuid(b.assetImageId)) throw new HttpError(400, "invalid asset image");
-      asset = await ctx.db.one(`rights_asset_images?id=eq.${b.assetImageId}&workspace_id=eq.${ctx.ws}&select=id,asset_id,storage_path`);
-      assertPath(asset.storage_path, ctx.ws, "rights");
-      const path = asset.storage_path;
-      kind = "asset_image";
-      loadImage = async () => (await ctx.db.download(path)).bytes;
-    } else if (b.uploadPath) {
-      assertPath(b.uploadPath, ctx.ws, "rights");
-      const path = b.uploadPath;
-      kind = "upload";
-      loadImage = async () => (await ctx.db.download(path)).bytes;
-    } else if (b.imageUrl) {
-      const url = String(b.imageUrl);
-      kind = "image_url";
-      loadImage = async () => (await fetchRemoteImage(url)).bytes;
-    } else throw new HttpError(400, "choose an image to search");
-    await checkDiscoveryBudget(ctx.db, ctx.ws);
-    const query = kind === "keywords" ? String(b.query).trim().slice(0, 120) : kind === "image_url" ? String(b.imageUrl).slice(0, 300) : null;
-    const [run] = await ctx.db.insert("rights_discovery_runs", {
-      workspace_id: ctx.ws,
-      provider: b.provider,
-      query,
-      asset_image_id: asset?.id ?? null,
-      asset_id: asset?.asset_id ?? null,
-      source_kind: kind,
-      started_by: ctx.userId,
-      units: 0
-    });
-    const fail = async (e) => {
-      await ctx.db.update("rights_discovery_runs", `id=eq.${run.id}`, { status: "error", error: e instanceof Error ? e.message.slice(0, 300) : "error", finished_at: (/* @__PURE__ */ new Date()).toISOString() });
-      return e;
-    };
-    let found;
-    let summary = {};
-    let units = 1;
-    let image = null;
-    try {
-      if (loadImage) image = await loadImage();
-    } catch (e) {
-      throw await fail(e);
-    }
-    try {
-      if (b.provider === "mercadolivre") found = await searchMercadoLivre(String(b.query));
-      else {
-        const r = await visionWebDetection(image);
-        found = r.findings;
-        summary = { ...r.summary };
-        units = r.units;
-      }
-    } catch (e) {
-      throw await fail(e);
-    }
-    await recordProviderUsage(ctx.db, ctx.ws, b.provider, units, b.provider === "google_vision" ? Number(process.env.GOOGLE_VISION_USD_PER_REQUEST ?? 0) || null : null);
-    let inserted = [];
-    let seenAgain = 0;
-    try {
-      const seen = /* @__PURE__ */ new Set();
-      const fresh = found.filter((x) => x.url && !seen.has(x.url) && seen.add(x.url));
-      const existing = fresh.length ? new Map((await ctx.db.select(`rights_candidates?workspace_id=eq.${ctx.ws}&source=eq.${b.provider}&select=id,url&limit=10000`)).map((r) => [r.url, r.id])) : /* @__PURE__ */ new Map();
-      const now = (/* @__PURE__ */ new Date()).toISOString();
-      const again = fresh.filter((x) => existing.has(x.url)).map((x) => existing.get(x.url));
-      if (again.length) {
-        await ctx.db.update("rights_candidates", `id=in.(${again.join(",")})`, { last_seen_at: now });
-        seenAgain = again.length;
-      }
-      const rows = fresh.filter((x) => !existing.has(x.url)).map((x) => ({
-        workspace_id: ctx.ws,
-        source: b.provider,
-        url: x.url,
-        title: x.title ?? null,
-        seller: x.seller ?? null,
-        price: x.price ?? null,
-        currency: x.currency ?? null,
-        image_url: x.imageUrl ?? null,
-        raw: x.raw,
-        discovery_run_id: run.id,
-        created_by: ctx.userId,
-        last_seen_at: now,
-        match_type: b.provider === "mercadolivre" ? "listing" : MATCH.has(String(x.raw.match)) ? String(x.raw.match) : "page",
-        asset_id: asset?.asset_id ?? null,
-        asset_image_id: asset?.id ?? null
-      }));
-      inserted = rows.length ? await ctx.db.insert("rights_candidates", rows) : [];
-    } catch (e) {
-      throw await fail(e);
-    }
-    await ctx.db.update("rights_discovery_runs", `id=eq.${run.id}`, {
-      status: "done",
-      results: found.length,
-      units,
-      summary: { ...summary, newFindings: inserted.length, seenAgain },
-      finished_at: (/* @__PURE__ */ new Date()).toISOString()
-    });
-    return json({ runId: run.id, found: found.length, newCandidates: inserted.length, seenAgain, units, summary });
+    if (b.provider !== "mercadolivre" && b.provider !== "google_vision" && b.provider !== "apify") throw new HttpError(400, "unknown provider");
+    let assetImage;
+    if (b.provider === "google_vision") {
+      if (b.assetImageId) {
+        if (!isUuid(b.assetImageId)) throw new HttpError(400, "invalid asset image");
+        assetImage = await ctx.db.one(`rights_asset_images?id=eq.${b.assetImageId}&workspace_id=eq.${ctx.ws}&select=id,asset_id,storage_path`);
+        assertPath(assetImage.storage_path, ctx.ws, "rights");
+      } else if (b.uploadPath) assertPath(b.uploadPath, ctx.ws, "rights");
+      else if (!b.imageUrl) throw new HttpError(400, "choose an image to search");
+    } else if (String(b.query ?? "").trim().length < 2) throw new HttpError(400, "search query is too short");
+    if (b.provider === "apify" && !/^[a-z0-9_-]{2,30}$/.test(b.marketplace ?? "")) throw new HttpError(400, "choose a marketplace");
+    const s = await settingsFor(ctx.db, ctx.ws);
+    const r = await runScan(ctx.db, ctx.ws, s, { provider: b.provider, trigger: "manual", userId: ctx.userId, assetImage, uploadPath: b.uploadPath, imageUrl: b.imageUrl, query: b.query, marketplace: b.marketplace });
+    return json(r);
   });
 }
 export {

@@ -10,6 +10,8 @@ import {
   caseId, type Enriched, type Level,
 } from "./rights-shared";
 import { Compare, Layers, Timeline } from "./rights-compare";
+import { ClipBox, PageBox, TypeBox } from "./rights-signals";
+import { VT } from "./rights-shared";
 
 type Decision = "confirmed" | "dismissed" | "authorized" | "later" | "new";
 const REASONS: Record<"confirmed" | "dismissed" | "authorized", () => string[]> = {
@@ -30,7 +32,7 @@ export function Review({ openId }: { openId?: string }) {
   const opened = isUuid(openId) ? rows.find((r) => r.f.id === openId) : undefined;
   const [tab, setTab] = useState(opened?.f.status ?? "new");
   const [cls, setCls] = useState(openId === "exata" ? "exact" : "all");
-  const [src, setSrc] = useState("all"); const [q, setQ] = useState("");
+  const [src, setSrc] = useState("all"); const [q, setQ] = useState(""); const [vt, setVt] = useState("all");
   const [group, setGroup] = useState(false); const [sort, setSort] = useState<"priority" | "date">("priority");
   const [cur, setCur] = useState<string | null>(opened?.f.id ?? null);
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -40,12 +42,12 @@ export function Review({ openId }: { openId?: string }) {
   const counts = useMemo(() => { const m: Record<string, number> = { all: rows.length }; for (const r of rows) m[r.f.status] = (m[r.f.status] ?? 0) + 1; return m; }, [rows]);
   const list = useMemo(() => {
     const ql = q.trim().toLowerCase();
-    const l = rows.filter((r) => (tab === "all" || r.f.status === tab) && (cls === "all" || r.cls === cls) && (src === "all" || r.f.source === src)
+    const l = rows.filter((r) => (tab === "all" || r.f.status === tab) && (cls === "all" || r.cls === cls) && (src === "all" || r.f.source === src) && (vt === "all" || (r.vt ?? r.sug.type) === vt)
       && (!ql || [r.f.title, r.f.domain, r.f.url, r.f.seller].some((v) => v?.toLowerCase().includes(ql))));
     l.sort((x, y) => sort === "date" ? y.f.created_at.localeCompare(x.f.created_at) : rank(y.prio.level) - rank(x.prio.level) || y.f.created_at.localeCompare(x.f.created_at));
     if (group) l.sort((x, y) => (x.f.domain ?? "~").localeCompare(y.f.domain ?? "~"));
     return l;
-  }, [rows, tab, cls, src, q, sort, group]);
+  }, [rows, tab, cls, src, q, sort, group, vt]);
   const current = rows.find((r) => r.f.id === cur) ?? null;
   const idx = list.findIndex((r) => r.f.id === cur);
   const move = (d: number) => { const n = list[Math.min(list.length - 1, Math.max(0, (idx < 0 ? -1 : idx) + d))]; if (n) { setCur(n.f.id); document.getElementById(`row-${n.f.id}`)?.scrollIntoView({ block: "nearest" }); } };
@@ -91,7 +93,9 @@ export function Review({ openId }: { openId?: string }) {
         <select className="h-9 rounded-xl border border-r-line bg-r-bg px-2 text-[13px]" value={cls} onChange={(e) => setCls(e.target.value)} aria-label={tx("Tipo de correspondência", "Match type")} data-testid="filter-class">
           <option value="all">{tx("Todos os tipos", "All types")}</option>{(Object.keys(CLS) as (keyof typeof CLS)[]).map((k) => <option key={k} value={k}>{CLS[k].label()}</option>)}</select>
         <select className="h-9 rounded-xl border border-r-line bg-r-bg px-2 text-[13px]" value={src} onChange={(e) => setSrc(e.target.value)} aria-label={tx("Fonte", "Source")}>
-          <option value="all">{tx("Todas as fontes", "All sources")}</option>{["google_vision", "mercadolivre", "manual_link", "manual_upload"].map((k) => <option key={k} value={k}>{sourceLabel(k)}</option>)}</select>
+          <option value="all">{tx("Todas as fontes", "All sources")}</option>{["google_vision", "mercadolivre", "apify", "manual_link", "manual_upload"].map((k) => <option key={k} value={k}>{sourceLabel(k)}</option>)}</select>
+        <select className="h-9 rounded-xl border border-r-line bg-r-bg px-2 text-[13px]" value={vt} onChange={(e) => setVt(e.target.value)} aria-label={tx("Tipo de problema", "Problem type")} data-testid="filter-type">
+          <option value="all">{tx("Todos os problemas", "All problem types")}</option>{Object.keys(VT).map((k) => <option key={k} value={k}>{VT[k].short()}</option>)}</select>
         <select className="h-9 rounded-xl border border-r-line bg-r-bg px-2 text-[13px]" value={sort} onChange={(e) => setSort(e.target.value as "priority" | "date")} aria-label={tx("Ordenar", "Sort")}>
           <option value="priority">{tx("Prioridade", "Priority")}</option><option value="date">{tx("Mais recentes", "Newest")}</option></select>
         <label className="inline-flex h-9 items-center gap-2 text-[13px] text-r-muted"><input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} className="accent-[#C3C9FF]" /> {tx("Agrupar por domínio", "Group by domain")}</label>
@@ -119,6 +123,7 @@ export function Review({ openId }: { openId?: string }) {
                         <b className="block truncate text-[14px] font-medium">{r.f.title || r.f.domain || r.f.url || tx("Sem título", "Untitled")}</b>
                         <span className="block truncate text-[12.5px] text-r-muted">{[r.f.domain, sourceLabel(r.f.source), fmtDate(r.f.created_at)].filter(Boolean).join(" · ")}</span>
                         <span className="mt-1 flex flex-wrap gap-1"><Badge tone={CLS[r.cls].tone}>{CLS[r.cls].label()}</Badge>
+                          {r.vt ? <Badge tone={VT[r.vt].tone}>{VT[r.vt].short()}</Badge> : r.sug.type !== "unclear" && <Badge tone="muted" title={tx("Sugestão automática", "Automatic suggestion")}>{VT[r.sug.type].short()}?</Badge>}
                           {tab === "all" && <Badge tone={STATUS[r.f.status]?.tone}>{STATUS[r.f.status]?.label()}</Badge>}
                           {r.f.image_url && (dupes.get(r.f.image_url) ?? 0) > 1 && <Badge tone="muted" title={tx("A mesma imagem aparece em outros resultados", "The same image appears in other results")}>{tx("Duplicada", "Duplicate")} ×{dupes.get(r.f.image_url)}</Badge>}</span>
                       </span>
@@ -163,6 +168,7 @@ function Detail({ r, quick, clearQuick, onDecide, busy, onClose }: { r: Enriched
   const [note, setNote] = useState("");
   const a = useAction();
   useEffect(() => { if (quick && quick !== "later" && quick !== "new") { open(quick as never); clearQuick(); } }, [quick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [ptype, setPtype] = useState<string>(f.violation_type ?? (r.sug.type !== "unclear" ? r.sug.type : ""));
   const open = (k: "confirmed" | "dismissed" | "authorized" | "investigate") => { setPending(k); setReason(k === "investigate" ? "" : REASONS[k]()[0]); setNote(""); };
   const existing = s.cases.find((c) => c.candidate_id === f.id || c.id === f.investigation_id);
   const openCases = s.cases.filter((c) => c.status !== "closed" && c.id !== existing?.id);
@@ -194,6 +200,7 @@ function Detail({ r, quick, clearQuick, onDecide, busy, onClose }: { r: Enriched
       </div>
       <div className="scroll-thin grid grid-cols-1 gap-5 p-4 xl:max-h-[calc(100dvh-200px)] xl:overflow-y-auto">
         <Compare r={r} compact />
+        <TypeBox r={r} />
         {canWrite(s.c) && !pending && (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-testid="actions">
             <button className={btn.danger} disabled={busy} onClick={() => open("confirmed")} data-testid="act-confirm"><Icon name="checkCircle" size={16} /> {tx("Confirmar", "Confirm")}</button>
@@ -209,8 +216,12 @@ function Detail({ r, quick, clearQuick, onDecide, busy, onClose }: { r: Enriched
             <p className="text-[13.5px] font-medium">{pending === "confirmed" ? tx("Confirmar correspondência", "Confirm match") : pending === "dismissed" ? tx("Descartar resultado", "Dismiss result") : tx("Marcar como autorizado", "Mark as authorized")}</p>
             <select className={cx(field, "mt-2")} value={reason} onChange={(e) => setReason(e.target.value)} aria-label={tx("Motivo", "Reason")} data-testid="reason">{REASONS[pending]().map((x) => <option key={x}>{x}</option>)}</select>
             {reason === tx("Outro", "Other") && <input className={cx(field, "mt-2")} placeholder={tx("Descreva o motivo", "Describe the reason")} value={note} onChange={(e) => setNote(e.target.value.slice(0, 480))} />}
+            {pending === "confirmed" && <label className="mt-2 block text-[12.5px] text-r-muted">{tx("Tipo de problema", "Problem type")}
+              <select className={cx(field, "mt-1")} value={ptype} onChange={(e) => setPtype(e.target.value)} data-testid="confirm-type">
+                <option value="">{tx("Definir depois", "Decide later")}</option>
+                {(["copyright", "counterfeit", "copycat", "impersonation", "unauthorized_seller"] as const).map((k) => <option key={k} value={k}>{VT[k].label()}</option>)}</select></label>}
             {pending === "confirmed" && <p className="mt-2 text-[12px] text-r-muted">{tx("Confirmar significa que a imagem corresponde ao seu ativo. Não é uma declaração de violação.", "Confirming means the image matches your asset. It is not a statement of infringement.")}</p>}
-            <div className="mt-3 flex gap-2"><button className={btn.primary} disabled={busy} onClick={() => { onDecide([f.id], pending, finalReason); setPending(null); }} data-testid="reason-save">{tx("Salvar decisão", "Save decision")}</button><button className={btn.ghost} onClick={() => setPending(null)}>{tx("Cancelar", "Cancel")}</button></div>
+            <div className="mt-3 flex gap-2"><button className={btn.primary} disabled={busy} onClick={async () => { if (pending === "confirmed" && ptype !== (f.violation_type ?? "")) await s.c.client.update("rights_candidates", f.id, { violation_type: ptype || null }).catch(() => undefined); onDecide([f.id], pending, finalReason); setPending(null); }} data-testid="reason-save">{tx("Salvar decisão", "Save decision")}</button><button className={btn.ghost} onClick={() => setPending(null)}>{tx("Cancelar", "Cancel")}</button></div>
           </div>
         )}
         {pending === "investigate" && (
@@ -225,6 +236,8 @@ function Detail({ r, quick, clearQuick, onDecide, busy, onClose }: { r: Enriched
         )}
         {(a.err || a.msg) && <Note tone={a.err ? "bad" : "good"}>{a.err || a.msg}</Note>}
         <Layers r={r} />
+        <PageBox r={r} />
+        <ClipBox r={r} />
         {s.c.providers.googleVision && canWrite(s.c) && (f.image_url || f.storage_path) && (
           <button className={btn.line} disabled={a.busy} onClick={logo} data-testid="logo-check"><Icon name="tag" size={16} /> {f.logo ? tx("Verificar logotipos novamente", "Check logos again") : tx("Verificar logotipos nesta imagem", "Check logos in this image")} <small className="text-r-muted">· 1 {tx("requisição", "request")}</small></button>
         )}

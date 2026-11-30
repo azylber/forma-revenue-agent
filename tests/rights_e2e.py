@@ -42,7 +42,7 @@ REMOTE = {"https://loja-exemplo.test/img/bolsa.jpg": jpg(ImageOps.mirror(ORIGINA
           "https://blog-exemplo.test/foto.jpg": jpg(photo(99)),
           "https://cdn-exemplo.test/parecida.jpg": jpg(photo(5))}
 
-db = {t: [] for t in ["rights_assets", "rights_asset_images", "rights_candidates", "rights_discovery_runs", "rights_investigations", "rights_drafts", "rights_evidence", "rights_events"]}
+db = {t: [] for t in ["rights_assets", "rights_asset_images", "rights_candidates", "rights_discovery_runs", "rights_investigations", "rights_drafts", "rights_evidence", "rights_events", "rights_settings", "rights_authorized"]}
 storage, log, discover_calls = {}, [], []
 def J(route, body, status=200): return route.fulfill(status=status, body=json.dumps(body), content_type="application/json")
 def now(): return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -71,6 +71,10 @@ def supabase(route, request):
         if "workspace_logo" in url: return J(route, None)
         if "rights_best_matches" in url: return J(route, [matches(c)[0] for c in db["rights_candidates"] if c.get("pdq") and db["rights_asset_images"]])
         if "rights_usage" in url: return J(route, [{"runs": len(db["rights_discovery_runs"]), "units": sum(r["units"] for r in db["rights_discovery_runs"]), "run_limit": 100}])
+        if "rights_spend" in url: return J(route, [{"spent_usd": 0.0035 * len(db["rights_discovery_runs"]), "measured_usd": 0, "estimated_usd": 0.0035 * len(db["rights_discovery_runs"]), "budget_usd": 30, "runs": len(db["rights_discovery_runs"]), "cached_runs": 0}])
+        if "rights_provider_stats" in url:
+            gv = [c for c in db["rights_candidates"] if c["source"] == "google_vision"]
+            return J(route, [{"provider": "google_vision", "findings": len(gv), "unique_findings": len(gv), "overlap": 0, "confirmed": sum(c["status"] in ("confirmed", "investigating") for c in gv), "dismissed": sum(c["status"] in ("dismissed", "authorized") for c in gv), "decided": sum(c["status"] in ("confirmed", "investigating", "dismissed", "authorized") for c in gv), "precision_pct": None, "cost_usd": 0.0035, "cost_per_confirmed": None}] if gv else [])
         if "rights_reviewers" in url: return J(route, [{"user_id": ME, "name": "Dona do Ateliê", "is_me": True}, {"user_id": "bbbbbbbb-0000-0000-0000-000000000002", "name": "Analista", "is_me": False}])
     if url.endswith("/rpc/my_workspaces"): return J(route, [{"id": WS, "name": "Ateliê Teste", "role": "owner", "is_demo": False, "real_sending": False}])
     if "/storage/v1/object/" in url:
@@ -88,6 +92,8 @@ def supabase(route, request):
             for col, val in re.findall(r"[?&](\w+)=eq\.([^&]+)", url):
                 if col != "workspace_id": rows = [r for r in rows if str(r.get(col)) == val]
             return J(route, rows)
+        if m == "POST" and t == "rights_settings":
+            db[t] = [{**(db[t][0] if db[t] else {}), **json.loads(request.post_data), "updated_at": now()}]; return route.fulfill(status=201, body="")
         if m == "POST":
             row = {"id": str(uuid.uuid4()), "created_at": now(), **json.loads(request.post_data)}
             if t == "rights_assets": row.setdefault("archived_at", None); row.setdefault("notes", None)
@@ -96,6 +102,8 @@ def supabase(route, request):
                 row.update(case_number=len(db[t]) + 1, status="open", notes=None, updated_at=now(), assigned_to=ME); row.setdefault("priority", "medium")
                 event("case_opened", row["candidate_id"], row["id"], {"priority": row["priority"]})
             if t == "rights_drafts": row.setdefault("model", None); row.update(status="draft", approved_at=None)
+            if t == "rights_assets": row.setdefault("priority", "normal"); row.setdefault("currency", "BRL"); row.setdefault("last_scanned_at", None)
+            if t == "rights_investigations": row.update(enforcement_status="none", platform=None, filed_at=None, resolved_at=None, removal_check=None)
             if t == "rights_evidence":
                 if row["kind"] in ("screenshot", "file"): ok(re.fullmatch(r"[0-9a-f]{64}", row.get("sha256") or "") is not None, "evidence file recorded with its SHA-256")
                 event("evidence_added", None, row["investigation_id"], {"kind": row["kind"], "sha256": row.get("sha256")})
@@ -165,7 +173,16 @@ def api(route, request):
         for row in [{"kind": "file", "storage_path": path, "sha256": "e" * 64, "mime": "image/jpeg", "bytes": 100, "url": c["image_url"], "note": "Imagem capturada pelo servidor"}, {"kind": "link", "url": c["url"], "note": "Página registrada", "storage_path": None, "sha256": None}]:
             db["rights_evidence"].append({"id": str(uuid.uuid4()), "investigation_id": inv["id"], "created_at": now(), **row}); event("evidence_added", None, inv["id"], {"kind": row["kind"]})
         return J(route, {"saved": 2})
+    if "/api/rights/page" in url:
+        cid = body.get("candidateId") or next(x for x in db["rights_investigations"] if x["id"] == body["investigationId"])["candidate_id"]
+        c = next(x for x in db["rights_candidates"] if x["id"] == cid)
+        c.update(page_meta={"title": c["title"] or "Página", "price": 89.9, "currency": "BRL", "seller": "Loja Exemplo"}, page_checked_at=now(), http_status=200)
+        if body.get("investigationId"):
+            for x in db["rights_investigations"]:
+                if x["id"] == body["investigationId"]: x["removal_check"] = {"at": now(), "status": 200, "result": "online"}
+        return J(route, {"status": 200, "result": "online"})
     if "/api/rights/draft" in url:
+        ok(body.get("platform") in ("website", "mercadolivre", "shopee", "amazon", "magalu", "instagram", "facebook", "tiktok", "google", "other"), "notice draft asks for a specific platform")
         db["rights_drafts"].append({"id": str(uuid.uuid4()), "investigation_id": body["investigationId"], "body": "Prezados, solicitamos a análise do anúncio [link], suspeito de usar a imagem protegida [ativo].", "model": "claude-test", "status": "draft", "approved_at": None, "created_at": now()})
         return J(route, {"id": "d"})
     return J(route, {"error": "nope"}, 404)
@@ -217,15 +234,15 @@ with sync_playwright() as p:
         ok(pg.locator("[data-testid=asset-card]").count() == 1, f"{name}: catalog grid")
         pg.click("[aria-label='Visualização'] >> text=Tabela"); pg.wait_for_timeout(200)
         ok(pg.locator("[data-testid=assets] table tbody tr").count() == 1, f"{name}: catalog table view")
-        ok(pg.locator("[data-testid=unavailable]").count() == 1 and "fase 2" in pg.inner_text("[data-testid=unavailable]"), f"{name}: CSV/URL import shown as phase 2, not simulated")
+        ok(pg.locator("[data-testid=unavailable]").count() == 0 and pg.locator("[data-testid=open-import]").count() == 1 and pg.locator("[data-testid=coverage]").count() == 1, f"{name}: catalog import and monitoring coverage are available")
         if name == "desk": pg.screenshot(path=f"{SHOTS}/assets-table.png", full_page=True)
 
         # Discover: methods enabled only with a provider; cost stated; real call
         pg.goto(f"{R}/ativos/{db['rights_assets'][0]['id']}"); pg.wait_for_selector("[data-testid=search-web]")
         pg.click("[data-testid=search-web]"); pg.wait_for_selector("[data-testid=discover]")
-        ok(pg.locator("[data-testid=method-keywords]").is_disabled() and pg.locator("[data-testid=method-product_url]").is_disabled() and pg.locator("[data-testid=method-brand]").is_disabled(), f"{name}: methods without a working provider are disabled")
+        ok(pg.locator("[data-testid=method-keywords]").is_disabled() and pg.locator("[data-testid=method-marketplace]").is_disabled() and pg.locator("[data-testid=method-brand]").is_disabled(), f"{name}: methods without a working provider are disabled")
         ok(not pg.locator("[data-testid=method-catalog]").is_disabled() and not pg.locator("[data-testid=method-upload]").is_disabled(), f"{name}: Vision-backed methods enabled")
-        ok("2 requisições" in pg.inner_text("[data-testid=search-form]") and "50 resultados" in pg.inner_text("[data-testid=limits]"), f"{name}: request cost and provider limitations stated")
+        ok("1 requisição" in pg.inner_text("[data-testid=search-form]") and "50 resultados" in pg.inner_text("[data-testid=limits]"), f"{name}: request cost and provider limitations stated")
         pg.click("[data-testid=run-search]"); pg.wait_for_timeout(2500)
         ok(len(discover_calls) == 1 and discover_calls[0].get("assetImageId") == img.get("id") and discover_calls[0]["provider"] == "google_vision", f"{name}: one controlled Vision search for the chosen image")
         ok(pg.locator("[data-testid=result-card]").count() == 3, f"{name}: results shown as cards")
@@ -252,6 +269,9 @@ with sync_playwright() as p:
             ok(pg.locator("[role=dialog][aria-modal=true]").count() == 1, "comparison opens fullscreen")
             pg.screenshot(path=f"{SHOTS}/compare-fullscreen.png")
             pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+        ok(pg.locator("[data-testid=type-box]").count() == 1 and "Sugestão" in pg.inner_text("[data-testid=type-box]"), f"{name}: suggested violation type shown as a suggestion")
+        pg.select_option("[data-testid=set-type]", "copyright"); pg.wait_for_timeout(500)
+        ok(any(c.get("violation_type") == "copyright" for c in db["rights_candidates"]), f"{name}: a person sets the violation type")
         # Logo detection as a separate signal
         pg.click("[data-testid=logo-check]"); pg.wait_for_timeout(1200)
         ok("Ateliê (0.71)" in pg.inner_text("[data-testid=layers]"), f"{name}: logo detection shown as its own layer")
@@ -293,6 +313,12 @@ with sync_playwright() as p:
         pg.locator("[data-testid=draft] button", has_text="Salvar").click(); pg.wait_for_timeout(500)
         pg.locator("[data-testid=draft] button", has_text="Aprovar").click(); pg.wait_for_timeout(500)
         ok(db["rights_drafts"][0]["status"] == "approved", f"{name}: notice approved by a person, not sent {db['rights_drafts'][0]['status'], db['rights_drafts'][0]['body'][-50:], [u for _, u in log if 'rights_drafts' in u][-4:]}")
+        pg.wait_for_timeout(700)
+        ok(inv.get("enforcement_status") == "approved", f"{name}: case moves to 'approved' after a person approves the notice ({inv.get('enforcement_status')})")
+        pg.click("[data-testid=mark-filed]"); pg.wait_for_timeout(500)
+        ok(inv.get("enforcement_status") == "filed", f"{name}: a person records the filing")
+        pg.click("[data-testid=recheck]"); pg.wait_for_timeout(700)
+        ok("página ainda no ar" in pg.inner_text("[data-testid=removal-check]"), f"{name}: server page check shown separately")
         tl = pg.inner_text("[data-testid=timeline]")
         ok("Caso aberto" in tl and "Evidência adicionada" in tl, f"{name}: case timeline")
         ok(pg.locator("[data-testid=compare]").count() >= 1, f"{name}: side-by-side comparison in the case")
@@ -308,7 +334,15 @@ with sync_playwright() as p:
         for path, tid in [("/vendedores", "sellers"), ("/notificacoes", "notices-page"), ("/relatorios", "reports"), ("/configuracoes", "settings"), ("/ajuda", "help")]:
             pg.goto(f"{R}{path}"); pg.wait_for_selector(f"[data-testid={tid}]", timeout=5000)
         pg.goto(f"{R}/relatorios"); pg.wait_for_timeout(300)
-        ok("fase 3" in pg.inner_text("[data-testid=reports]") and "perdas financeiras" in pg.inner_text("[data-testid=reports]"), f"{name}: reports are phase 3, no invented losses")
+        rep = pg.inner_text("[data-testid=reports]")
+        ok("Estimativa" in rep and "Premissa: 1 unidade por anúncio" in rep and "confirmadas pelo servidor" in rep, f"{name}: reports separate verified facts from the labelled estimate")
+        pg.goto(f"{R}/configuracoes"); pg.wait_for_selector("[data-testid=save-settings]")
+        if not pg.locator("[data-testid=weekly]").is_checked(): pg.click("[data-testid=weekly]")
+        pg.fill("[data-testid=budget-input]", "25"); pg.click("[data-testid=save-settings]"); pg.wait_for_timeout(500)
+        ok(db["rights_settings"] and db["rights_settings"][0].get("weekly_scan") is True and float(db["rights_settings"][0].get("monthly_budget_usd")) == 25, f"{name}: weekly scan and budget saved ({db['rights_settings'][:1]})")
+        pg.goto(f"{R}/vendedores"); pg.wait_for_selector("[data-testid=auth-value]")
+        pg.fill("[data-testid=auth-value]", f"revenda-{name}.test"); pg.click("[data-testid=auth-add]"); pg.wait_for_timeout(500)
+        ok(any(x.get("value") == f"revenda-{name}.test" for x in db["rights_authorized"]), f"{name}: authorized domain added")
         pg.goto(f"{R}/vendedores"); pg.wait_for_timeout(300)
         ok("loja-exemplo.test" in pg.inner_text("[data-testid=sellers]"), f"{name}: domains aggregated from real findings")
 

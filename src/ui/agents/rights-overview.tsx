@@ -63,6 +63,7 @@ export function Overview() {
           {limit ? <span className="mt-3 block h-1.5 rounded-full bg-r-elev"><span className="block h-1.5 rounded-full bg-[#3BB273]" style={{ width: `${Math.min(100, ((runs ?? 0) / limit) * 100)}%` }} /></span> : null}
         </a>
       </div>
+      <Activity />
       {exact > 0 && <p className="mt-2 text-[12.5px] text-r-muted">{exact} {tx("correspondências exatas aguardando revisão.", "exact matches awaiting review.")}</p>}
 
       {s.loaded && done < steps.length && (
@@ -161,5 +162,28 @@ export function RunRow({ r }: { r: Run }) {
           : `${r.results} ${tx(r.results === 1 ? "resultado" : "resultados", r.results === 1 ? "result" : "results")}${sum.newFindings != null ? ` · ${sum.newFindings} ${tx("novos", "new")}` : ""}${sum.seenAgain ? ` · ${sum.seenAgain} ${tx("já conhecidos", "already known")}` : ""} · ${r.units} ${tx(r.units === 1 ? "requisição" : "requisições", r.units === 1 ? "request" : "requests")}`}
       </p>
     </li>
+  );
+}
+
+/** Detection → confirmation → takedown → monitoring, from the workspace's own records. */
+function Activity() {
+  const s = useStore();
+  const month = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString();
+  const detected = s.findings.filter((f) => f.created_at >= month).length;
+  const confirmed = s.findings.filter((f) => (f.status === "confirmed" || f.status === "investigating")).length;
+  const filed = s.cases.filter((c) => ["filed", "removed", "rejected", "no_response"].includes(c.enforcement_status)).length;
+  const removed = s.cases.filter((c) => c.enforcement_status === "removed");
+  const verified = removed.filter((c) => c.removal_check?.result === "gone").length;
+  const lastSched = s.runs.find((r) => r.trigger_kind === "scheduled");
+  const days = [tx("domingo", "Sunday"), tx("segunda", "Monday"), tx("terça", "Tuesday"), tx("quarta", "Wednesday"), tx("quinta", "Thursday"), tx("sexta", "Friday"), tx("sábado", "Saturday")];
+  const cell = (v: number | string, l: string, sub?: string) => <div className="min-w-0 rounded-2xl border border-r-line bg-r-surface p-4"><b className="block text-[24px] font-medium leading-none tracking-[-0.02em]">{s.loaded ? v : "—"}</b><span className="mt-1.5 block text-[12.5px] text-r-muted">{l}</span>{sub && <span className="mt-1 block text-[11.5px] text-r-muted/80">{sub}</span>}</div>;
+  return (
+    <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-5" data-testid="activity">
+      {cell(detected, tx("detectadas neste mês", "detected this month"))}
+      {cell(confirmed, tx("violações confirmadas", "confirmed violations"))}
+      {cell(filed, tx("notificações enviadas", "notices filed"))}
+      {cell(removed.length, tx("remoções", "removals"), tx(`${verified} verificadas pelo servidor`, `${verified} server-verified`))}
+      {cell(s.settings.weekly_scan ? days[s.settings.scan_weekday] : tx("desligado", "off"), tx("monitoramento semanal", "weekly monitoring"), lastSched ? `${tx("última", "last")}: ${new Date(lastSched.started_at).toLocaleDateString()}` : s.spend ? `US$ ${s.spend.spent_usd.toFixed(2)} / ${s.spend.budget_usd.toFixed(0)}` : undefined)}
+    </div>
   );
 }

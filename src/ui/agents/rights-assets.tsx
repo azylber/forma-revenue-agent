@@ -2,6 +2,7 @@
 // "indexed"; the raw hash stays out of the main UX). Grid and table views, bulk archive, detail panel.
 import { useMemo, useState, type ReactNode } from "react";
 import { extOf, hashImage, sha256Hex, tx } from "../../agents/client";
+import { CatalogImport, Coverage, Monitoring } from "./rights-import";
 import { Icon } from "../icons";
 import { cx } from "../ui";
 import {
@@ -24,6 +25,7 @@ export function Assets({ openId }: { openId?: string }) {
   const [showArchived, setShowArchived] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
   const a = useAction();
   const imgsOf = (id: string) => s.images.filter((i) => i.asset_id === id);
   const findingsOf = useMemo(() => {
@@ -42,8 +44,10 @@ export function Assets({ openId }: { openId?: string }) {
   return (
     <div className="mx-auto max-w-6xl" data-testid="assets-page">
       <PageHead eyebrow={tx("Catálogo", "Catalog")} title={tx("Ativos protegidos", "Protected assets")} sub={tx("Produtos, logotipos e imagens oficiais que a Forma compara com o que aparece na internet.", "Official products, logos and images that Forma compares with what appears online.")}
-        action={canWrite(s.c) && <button className={btn.primary} onClick={() => setAdding(!adding)} data-testid="add-asset"><Icon name="plus" size={17} /> {tx("Novo ativo", "New asset")}</button>} />
+        action={canWrite(s.c) && <><button className={btn.line} onClick={() => setImporting(!importing)} data-testid="open-import"><Icon name="download" size={17} /> {tx("Importar catálogo", "Import catalog")}</button><button className={btn.primary} onClick={() => setAdding(!adding)} data-testid="add-asset"><Icon name="plus" size={17} /> {tx("Novo ativo", "New asset")}</button></>} />
+      {importing && <CatalogImport onClose={() => setImporting(false)} />}
       {adding && <NewAsset onDone={() => setAdding(false)} />}
+      <Coverage />
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <label className="relative min-w-[200px] flex-1"><span className="sr-only">{tx("Buscar ativos", "Search assets")}</span>
           <Icon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-r-muted" />
@@ -107,11 +111,6 @@ export function Assets({ openId }: { openId?: string }) {
               </table>
             </Panel>
           )}
-      </div>
-      <div className="mt-8">
-        <Unavailable phase={2} title={tx("Importar catálogo por CSV, URL ou site", "Import catalog from CSV, URL or website")}>
-          {tx("Por enquanto, cadastre os ativos aqui e envie as imagens oficiais. Importação em massa e monitoramento recorrente do catálogo chegam na fase 2.", "For now, add assets here and upload the official images. Bulk import and recurring catalog monitoring arrive in phase 2.")}
-        </Unavailable>
       </div>
     </div>
   );
@@ -200,6 +199,7 @@ function AssetDetail({ asset, imgs, findings }: { asset: Asset; imgs: AssetImage
             )}
           </ul>
         </Panel>
+        <div className="grid min-w-0 grid-cols-1 gap-6 content-start"><Monitoring asset={asset} />
         <Panel className="p-5">
           <h2 className="serif text-[19px]">{tx("Detalhes", "Details")}</h2>
           <div className="mt-4 grid grid-cols-1 gap-3">
@@ -211,7 +211,7 @@ function AssetDetail({ asset, imgs, findings }: { asset: Asset; imgs: AssetImage
             {canWrite(s.c) && <button className={btn.primary} onClick={save} disabled={a.busy || !dirty || !v.name.trim()}>{tx("Salvar alterações", "Save changes")}</button>}
             <p className="text-[12px] text-r-muted">{tx("Criado em", "Created on")} {fmtDate(asset.created_at)}</p>
           </div>
-        </Panel>
+        </Panel></div>
       </div>
     </div>
   );

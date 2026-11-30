@@ -110,7 +110,7 @@ test("Google Vision errors are explicit (quota, refused key, API error)", async 
   await assert.rejects(() => visionWebDetection(new Uint8Array([1])), /Bad image data/);
 });
 
-test("API: Vision discovery stores findings with match types, refreshes known ones and records 2 units", async () => {
+test("API: Vision discovery on a catalog image stores findings with match types, refreshes known ones and records 1 unit (no logo detection on our own image)", async () => {
   process.env.GOOGLE_VISION_API_KEY = "k";
   const IMG = "22222222-2222-2222-2222-222222222222", ASSET = "33333333-3333-3333-3333-333333333333";
   const writes: { t: string; method: string; url: string; body: unknown }[] = [];
@@ -119,6 +119,9 @@ test("API: Vision discovery stores findings with match types, refreshes known on
     [/organization_agents\?/, () => J([{ limits: { monthly_discovery_runs: 5 } }])],
     [/rights_discovery_runs\?workspace_id/, () => J([])],
     [/rights_asset_images\?id=eq/, () => J([{ id: IMG, asset_id: ASSET, storage_path: `${WS}/rights/a.jpg` }])],
+    [/rest\/v1\/rights_settings\?/, () => J([])], [/rest\/v1\/workspaces\?id/, () => J([{ name: "Acme" }])], [/rest\/v1\/rights_assets\?/, () => J([])], [/rest\/v1\/rights_authorized\?/, () => J([])],
+    [/rest\/v1\/rights_cache/, (c) => (!c.init?.method || c.init.method === "GET" ? J([]) : c.init.method === "PATCH" ? new Response(null, { status: 204 }) : J([], 201))],
+
     [/storage\/v1\/object/, () => new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } })],
     [/vision\.googleapis\.com/, () => J({ responses: [{ webDetection: { pagesWithMatchingImages: [
       { url: "https://known.test/p", fullMatchingImages: [{ url: "https://known.test/i.jpg" }] },
@@ -134,7 +137,7 @@ test("API: Vision discovery stores findings with match types, refreshes known on
   const res = await POST(new Request("https://app.test/x", { method: "POST", headers: { authorization: "Bearer user" }, body: JSON.stringify({ workspaceId: WS, provider: "google_vision", assetImageId: IMG }) }));
   assert.equal(res.status, 200, await res.clone().text());
   const out = await res.json() as { newCandidates: number; seenAgain: number; units: number };
-  assert.deepEqual([out.newCandidates, out.seenAgain, out.units], [1, 1, 2]);
+  assert.deepEqual([out.newCandidates, out.seenAgain, out.units], [1, 1, 1]);
   const cand = (writes.find((w) => w.t === "rights_candidates" && w.method === "POST")!.body as Record<string, unknown>[]);
   assert.equal(cand.length, 1);
   assert.equal(cand[0].url, "https://new.test/p");
@@ -142,10 +145,11 @@ test("API: Vision discovery stores findings with match types, refreshes known on
   assert.equal(cand[0].asset_id, ASSET);
   assert.ok(writes.some((w) => w.t === "rights_candidates" && w.method === "PATCH" && /id=in\.\(44444444/.test(w.url)), "known page gets last_seen_at");
   const usage = writes.find((w) => w.t === "usage_events")!.body as Record<string, unknown>;
-  assert.equal(usage.quantity, 2);
+  assert.equal(usage.quantity, 1);
   const done = writes.filter((w) => w.t === "rights_discovery_runs" && w.method === "PATCH").pop()!.body as Record<string, unknown>;
   assert.equal(done.status, "done");
-  assert.equal(done.units, 2);
+  assert.equal(done.units, 1);
+  assert.ok(Number(done.cost_usd) > 0 && done.cost_measured === false, "estimated cost recorded");
 });
 
 test("API: discovery from an upload must stay inside the workspace folder", async () => {
@@ -201,6 +205,9 @@ test("API: discovery stores candidates with the service role and records usage, 
     [/rights_discovery_runs\?workspace_id/, () => J([])],
     [/oauth\/token/, () => J({ access_token: "tok", expires_in: 21600 })],
     [/sites\/MLB\/search/, () => J({ results: [{ id: "MLB1", title: "Bolsa", price: 10, currency_id: "BRL", permalink: "https://produto.mercadolivre.com.br/MLB-1" }] })],
+    [/rest\/v1\/rights_settings\?/, () => J([])], [/rest\/v1\/workspaces\?id/, () => J([{ name: "Acme" }])], [/rest\/v1\/rights_assets\?/, () => J([])], [/rest\/v1\/rights_authorized\?/, () => J([])],
+    [/rest\/v1\/rights_cache/, (c) => (!c.init?.method || c.init.method === "GET" ? J([]) : c.init.method === "PATCH" ? new Response(null, { status: 204 }) : J([], 201))],
+
     [/rest\/v1\/(rights_discovery_runs|rights_candidates|usage_events)/, (c) => {
       const t = /rest\/v1\/(\w+)/.exec(c.url)![1];
       if (c.init?.method === "PATCH") return new Response(null, { status: 204 });
@@ -225,6 +232,7 @@ test("API: discovery refuses when the monthly limit is used up", async () => {
   mockFetch([
     [/auth\/v1\/user/, () => J({ id: "u1" })], [/rpc\/agent_access/, () => J("owner")],
     [/organization_agents\?/, () => J([{ limits: { monthly_discovery_runs: 1 } }])],
+    [/rest\/v1\/rights_settings\?/, () => J([])],
     [/rights_discovery_runs\?workspace_id/, () => J([{ id: "r1" }])],
   ]);
   const { POST } = await import("../src/api/rights/discover");

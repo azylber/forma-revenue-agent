@@ -9,4 +9,4 @@ psql -d postgres -q -c "create database $DB"
 trap 'psql -d postgres -q -c "drop database if exists $DB" >/dev/null' EXIT
 psql -d "$DB" -q -v ON_ERROR_STOP=1 -f tests/supabase_shim.sql
 for f in migrations/*.sql; do psql -d "$DB" -q -v ON_ERROR_STOP=1 -f "$f"; done
-psql -d "$DB" -q -v ON_ERROR_STOP=1 -tA -f tests/rls_test.sql 2>&1 | grep -E "ok - |FAIL|PASSED" | sed 's/^psql:[^ ]* NOTICE:  //'
+psql -d "$DB" -q -v ON_ERROR_STOP=1 -tA -f tests/rls_test.sql 2>&1 | grep -E "ok - |FAIL|PASSED|ERROR" | sed 's/^psql:[^ ]* NOTICE:  //'

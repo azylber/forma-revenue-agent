@@ -1,0 +1,122 @@
+// One discovery run (manual or scheduled), shared by POST /api/rights/discover and the weekly cron.
+// Cost control: results are cached per image hash / query for `cache_days`; the monthly USD budget is checked
+// before every paid call; the cost of each run is recorded (measured when the provider reports it, otherwise an
+// estimate from the configured unit price). No provider is called that the workspace has not enabled.
+import { createHash } from "node:crypto";
+import { checkDiscoveryBudget, HttpError, recordProviderUsage, type Db } from "../agents/http";
+import { fetchRemoteImage, searchMercadoLivre, visionWebDetection, type Found } from "../agents/providers";
+import { apifyReady, apifySearch } from "./apify";
+import { applySuggestions, suggestionContext } from "./suggest";
+
+export interface Settings { weekly_scan: boolean; scan_weekday: number; images_per_scan: number; monthly_budget_usd: number; use_google_vision: boolean; use_apify: boolean; apify_marketplaces: string[]; cache_days: number }
+export const DEFAULT_SETTINGS: Settings = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7 };
+export async function settingsFor(db: Db, ws: string): Promise<Settings> {
+  const [row] = await db.select<Settings>(`rights_settings?workspace_id=eq.${ws}&select=*`);
+  return { ...DEFAULT_SETTINGS, ...(row ?? {}), monthly_budget_usd: Number(row?.monthly_budget_usd ?? DEFAULT_SETTINGS.monthly_budget_usd) };
+}
+const monthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); };
+export async function spentThisMonth(db: Db, ws: string) {
+  const rows = await db.select<{ cost_usd: number | null }>(`rights_discovery_runs?workspace_id=eq.${ws}&started_at=gte.${monthStart()}&select=cost_usd`);
+  return rows.reduce((n, r) => n + Number(r.cost_usd ?? 0), 0);
+}
+// List price after Google's free tier: Web Detection US$3.50 / 1,000 images. An estimate, recorded as such.
+export const visionUnitUsd = () => Number(process.env.GOOGLE_VISION_USD_PER_UNIT ?? process.env.GOOGLE_VISION_USD_PER_REQUEST ?? 0.0035) || 0.0035;
+const apifyEstimate = () => Number(process.env.APIFY_EST_USD_PER_RUN ?? 0.1) || 0.1;
+const MATCH = new Set(["full", "partial", "similar", "page"]);
+
+export interface ScanInput {
+  provider: "google_vision" | "mercadolivre" | "apify";
+  trigger: "manual" | "scheduled";
+  userId: string | null;
+  assetImage?: { id: string; asset_id: string; storage_path: string };
+  uploadPath?: string; imageUrl?: string; query?: string; marketplace?: string;
+}
+export interface ScanResult { runId: string; found: number; newCandidates: number; seenAgain: number; units: number; cached: boolean; costUsd: number; summary: Record<string, unknown> }
+
+export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): Promise<ScanResult> {
+  if (inp.provider === "google_vision" && !s.use_google_vision) throw new HttpError(409, "Google Vision is turned off in scan settings");
+  if (inp.provider === "apify" && (!s.use_apify || !apifyReady())) throw new HttpError(409, "Apify is not enabled or not configured");
+  await checkDiscoveryBudget(db, ws);
+  const kind = inp.provider !== "google_vision" ? "keywords" : inp.assetImage ? "asset_image" : inp.uploadPath ? "upload" : "image_url";
+  let image: Uint8Array | null = null;
+  if (inp.provider === "google_vision") {
+    if (inp.assetImage) image = (await db.download(inp.assetImage.storage_path)).bytes;
+    else if (inp.uploadPath) image = (await db.download(inp.uploadPath)).bytes;
+    else if (inp.imageUrl) image = (await fetchRemoteImage(inp.imageUrl)).bytes;
+    else throw new HttpError(400, "choose an image to search");
+  }
+  const q = (inp.query ?? "").trim().slice(0, 120);
+  const cacheKey = image ? createHash("sha256").update(image).digest("hex") : `${inp.marketplace ?? ""}:${q.toLowerCase()}`;
+  const cacheProvider = inp.provider === "apify" ? `apify:${inp.marketplace}` : inp.provider;
+  const [hit] = await db.select<{ result: { findings: Found[]; summary: Record<string, unknown> }; fetched_at: string }>(
+    `rights_cache?workspace_id=eq.${ws}&provider=eq.${encodeURIComponent(cacheProvider)}&key=eq.${encodeURIComponent(cacheKey)}&fetched_at=gte.${new Date(Date.now() - s.cache_days * 864e5).toISOString()}&select=result,fetched_at`);
+
+  const estimate = hit ? 0 : inp.provider === "google_vision" ? visionUnitUsd() : inp.provider === "apify" ? apifyEstimate() : 0;
+  if (estimate > 0) {
+    const spent = await spentThisMonth(db, ws);
+    if (spent + estimate > s.monthly_budget_usd) throw new HttpError(429, `monthly scan budget reached (US$ ${spent.toFixed(2)} of US$ ${s.monthly_budget_usd.toFixed(2)})`);
+  }
+  const [run] = await db.insert<{ id: string }>("rights_discovery_runs", {
+    workspace_id: ws, provider: inp.provider, query: kind === "keywords" ? q : kind === "image_url" ? String(inp.imageUrl).slice(0, 300) : null,
+    asset_image_id: inp.assetImage?.id ?? null, asset_id: inp.assetImage?.asset_id ?? null, source_kind: kind, started_by: inp.userId, units: 0,
+    trigger_kind: inp.trigger, cached: !!hit,
+  });
+  const fail = async (e: unknown) => { await db.update("rights_discovery_runs", `id=eq.${run.id}`, { status: "error", error: e instanceof Error ? e.message.slice(0, 300) : "error", finished_at: new Date().toISOString() }); return e; };
+
+  let found: Found[]; let summary: Record<string, unknown> = {}; let units = 0; let cost = 0; let measured = false;
+  if (hit) { found = hit.result.findings; summary = { ...hit.result.summary, cachedFrom: hit.fetched_at }; }
+  else {
+    try {
+      if (inp.provider === "mercadolivre") { found = await searchMercadoLivre(q); units = 1; }
+      else if (inp.provider === "apify") { const r = await apifySearch(inp.marketplace!, q); found = r.findings; units = 1; if (r.costUsd != null) { cost = r.costUsd; measured = true; } else cost = apifyEstimate(); summary = { marketplace: inp.marketplace, apifyRun: r.runId }; }
+      else {
+        // Logo detection on our OWN catalog image tells us nothing about infringements: only Web Detection there.
+        const r = await visionWebDetection(image!, fetch, { logos: kind !== "asset_image" });
+        found = r.findings; summary = { ...r.summary }; units = r.units; cost = units * visionUnitUsd();
+      }
+    } catch (e) { throw await fail(e); }
+    await recordProviderUsage(db, ws, inp.provider, units, units ? cost / units : null).catch(() => undefined);
+    await db.insert("rights_cache", { workspace_id: ws, provider: cacheProvider, key: cacheKey, result: { findings: found, summary }, units }, { upsert: "workspace_id,provider,key" }).catch(() => undefined);
+    // upsert with ignore-duplicates keeps an old row: refresh it explicitly.
+    await db.update("rights_cache", `workspace_id=eq.${ws}&provider=eq.${encodeURIComponent(cacheProvider)}&key=eq.${encodeURIComponent(cacheKey)}`, { result: { findings: found, summary }, units, fetched_at: new Date().toISOString() }).catch(() => undefined);
+  }
+
+  let inserted: { id: string }[] = []; let seenAgain = 0;
+  try {
+    const seen = new Set<string>();
+    const fresh = found.filter((x) => x.url && !seen.has(x.url) && seen.add(x.url));
+    const existing = fresh.length ? new Map((await db.select<{ id: string; url: string }>(`rights_candidates?workspace_id=eq.${ws}&source=eq.${inp.provider}&select=id,url&limit=20000`)).map((r) => [r.url, r.id])) : new Map<string, string>();
+    const now = new Date().toISOString();
+    const again = fresh.filter((x) => existing.has(x.url)).map((x) => existing.get(x.url)!);
+    if (again.length && !hit) { await db.update("rights_candidates", `id=in.(${again.join(",")})`, { last_seen_at: now }); seenAgain = again.length; }
+    const rows = fresh.filter((x) => !existing.has(x.url)).map((x) => ({
+      workspace_id: ws, source: inp.provider, url: x.url, title: x.title ?? null, seller: x.seller ?? null, price: x.price ?? null, currency: x.currency ?? null,
+      image_url: x.imageUrl && /^https:\/\//.test(x.imageUrl) ? x.imageUrl : null, raw: x.raw, discovery_run_id: run.id, created_by: inp.userId, last_seen_at: now,
+      match_type: inp.provider === "google_vision" ? (MATCH.has(String(x.raw.match)) ? String(x.raw.match) : "page") : "listing",
+      asset_id: inp.assetImage?.asset_id ?? null, asset_image_id: inp.assetImage?.id ?? null,
+    }));
+    for (let i = 0; i < rows.length; i += 100) inserted.push(...await db.insert<{ id: string }>("rights_candidates", rows.slice(i, i + 100)));
+    const ids = [...inserted.map((x) => x.id), ...again];
+    if (ids.length) await applySuggestions(db, ws, ids, await suggestionContext(db, ws));
+  } catch (e) { throw await fail(e); }
+  await db.update("rights_discovery_runs", `id=eq.${run.id}`, {
+    status: "done", results: found.length, units, cost_usd: Math.round(cost * 10000) / 10000, cost_measured: measured,
+    summary: { ...summary, newFindings: inserted.length, seenAgain }, finished_at: new Date().toISOString(),
+  });
+  if (inp.assetImage) await db.update("rights_assets", `id=eq.${inp.assetImage.asset_id}&workspace_id=eq.${ws}`, { last_scanned_at: new Date().toISOString() }).catch(() => undefined);
+  return { runId: run.id, found: found.length, newCandidates: inserted.length, seenAgain, units, cached: !!hit, costUsd: cost, summary };
+}
+
+/** Weekly plan: high-priority products first, then products with confirmed violations, then least recently scanned. */
+export async function scheduledImages(db: Db, ws: string, n: number) {
+  const [assets, imgs, conf] = await Promise.all([
+    db.select<{ id: string; priority: string; last_scanned_at: string | null; archived_at: string | null }>(`rights_assets?workspace_id=eq.${ws}&archived_at=is.null&select=id,priority,last_scanned_at,archived_at`),
+    db.select<{ id: string; asset_id: string; storage_path: string }>(`rights_asset_images?workspace_id=eq.${ws}&select=id,asset_id,storage_path&order=created_at.asc`),
+    db.select<{ asset_id: string | null }>(`rights_candidates?workspace_id=eq.${ws}&status=in.(confirmed,investigating)&select=asset_id&limit=5000`),
+  ]);
+  const hits = new Map<string, number>(); for (const c of conf) if (c.asset_id) hits.set(c.asset_id, (hits.get(c.asset_id) ?? 0) + 1);
+  const pr = (p: string) => (p === "high" ? 0 : p === "normal" ? 1 : 2);
+  const order = [...assets].sort((a, b) => pr(a.priority) - pr(b.priority) || (hits.get(b.id) ?? 0) - (hits.get(a.id) ?? 0) || (a.last_scanned_at ?? "").localeCompare(b.last_scanned_at ?? ""));
+  const firstImg = new Map<string, { id: string; asset_id: string; storage_path: string }>(); for (const i of imgs) if (!firstImg.has(i.asset_id)) firstImg.set(i.asset_id, i);
+  return order.map((a) => firstImg.get(a.id)).filter((x): x is { id: string; asset_id: string; storage_path: string } => !!x).slice(0, n);
+}
