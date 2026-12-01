@@ -41,7 +41,8 @@ function parseWebhook(payload) {
       const phoneNumberId = v.metadata?.phone_number_id ?? "";
       for (const m of v.messages ?? []) {
         const text2 = m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? `[${m.type}]`;
-        out.push({ type: "message", phoneNumberId, from: m.from, wamid: m.id, at: ts(m.timestamp), text: text2, kind: m.type, contactName: v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name });
+        const payload2 = m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id ?? m.button?.payload;
+        out.push({ type: "message", phoneNumberId, from: m.from, wamid: m.id, at: ts(m.timestamp), text: text2, kind: m.type, contactName: v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name, ...payload2 ? { payload: payload2 } : {} });
       }
       for (const s of v.statuses ?? []) {
         if (!["sent", "delivered", "read", "failed"].includes(s.status)) continue;
@@ -61,6 +62,674 @@ function parseWebhook(payload) {
     }
   }
   return out;
+}
+
+// src/domain/costs.ts
+function brl(n, decimals = 2) {
+  return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+// src/domain/copilot.ts
+var DIGEST_LABEL = {
+  cada_pedido: "cada pedido",
+  diario: "resumo do dia (\xE0s 20h)",
+  semanal: "resumo da semana (segunda, \xE0s 20h)",
+  alertas: "s\xF3 alertas",
+  nenhum: "nada (resumos desligados)"
+};
+var UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+var norm2 = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w\s]/g, " ").replace(/\s+/g, " ").trim();
+function parseOwnerCommand(text2, payload) {
+  const p = payload?.match(new RegExp(`^(aprovar|pular|ver):(${UUID})$`, "i"));
+  if (p) {
+    const id = p[2].toLowerCase();
+    return p[1].toLowerCase() === "ver" ? { type: "view", campaignId: id } : { type: "decision", decision: p[1].toLowerCase(), campaignId: id };
+  }
+  const n = norm2(text2);
+  if (!n) return { type: "help" };
+  if (/\b(cada|todo|todos os) pedidos?\b|\bpedido a pedido\b/.test(n)) return { type: "digest", digest: "cada_pedido" };
+  if (/\bso (os )?alertas?\b|\bapenas alertas?\b|\bso quando\b/.test(n)) return { type: "digest", digest: "alertas" };
+  if (/\b(resumo )?(semanal|da semana|por semana|toda segunda)\b/.test(n) && /\b(resumo|quero|so|manda|receber|semanal)\b/.test(n) && !/\bquanto\b/.test(n)) return { type: "digest", digest: "semanal" };
+  if (/\b(resumo )?(diario|do dia|da noite|todo dia|por dia|fim do dia)\b/.test(n) && !/\bquanto\b/.test(n)) return { type: "digest", digest: "diario" };
+  if (/\b(desliga|desligar|parar|pare|para|pausa|pausar|nao quero|chega)\b.*\b(resumo|resumos|aviso|avisos|mensagens?)\b|^(parar|pare|desligar|pausar|chega)$/.test(n)) return { type: "digest", digest: "nenhum" };
+  if (/\b(quanto|vendas?|vendi|vendemos|faturamento|faturei|faturou|pedidos?|resultado)\b/.test(n)) {
+    if (/\bontem\b/.test(n)) return { type: "sales", period: "ontem" };
+    if (/\bsemana passada\b|\bultima semana\b/.test(n)) return { type: "sales", period: "semana_passada" };
+    if (/\b(semana|7 dias)\b/.test(n)) return { type: "sales", period: "semana" };
+    if (/\bmes\b/.test(n)) return { type: "sales", period: "mes" };
+    return { type: "sales", period: "hoje" };
+  }
+  if (/^(aprovar|aprova|aprovado|pode mandar|pode enviar|manda|ok aprovar)$/.test(n)) return { type: "approve_only" };
+  if (/\b(pendente|pendentes|campanhas?|aprovar|aprovacao|aprovacoes)\b/.test(n)) return { type: "pending" };
+  return { type: "help" };
+}
+var OFFSET_MS = 3 * 36e5;
+function localDate(now) {
+  return new Date(now.getTime() - OFFSET_MS).toISOString().slice(0, 10);
+}
+var startOfLocalDay = (ymd) => new Date(Date.parse(`${ymd}T00:00:00Z`) + OFFSET_MS);
+var addDays = (ymd, n) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+var localWeekday = (now) => new Date(now.getTime() - OFFSET_MS).getUTCDay();
+function periodRange(period, now) {
+  const today = localDate(now);
+  const wd = localWeekday(now);
+  const monday = addDays(today, -((wd + 6) % 7));
+  switch (period) {
+    case "hoje":
+      return { from: startOfLocalDay(today), to: now, label: "Hoje" };
+    case "ontem":
+      return { from: startOfLocalDay(addDays(today, -1)), to: startOfLocalDay(today), label: "Ontem" };
+    case "semana":
+      return { from: startOfLocalDay(monday), to: now, label: "Esta semana" };
+    case "semana_passada":
+      return { from: startOfLocalDay(addDays(monday, -7)), to: startOfLocalDay(monday), label: "Semana passada" };
+    case "mes":
+      return { from: startOfLocalDay(`${today.slice(0, 7)}-01`), to: now, label: "Este m\xEAs" };
+  }
+}
+function sales(orders, from, to) {
+  let n = 0, revenue = 0;
+  for (const o of orders) {
+    const t = Date.parse(o.orderedAt);
+    if (t >= from.getTime() && t < to.getTime()) {
+      n++;
+      revenue += o.total;
+    }
+  }
+  return { orders: n, revenue: Math.round(revenue * 100) / 100, ticket: n ? Math.round(revenue / n * 100) / 100 : 0 };
+}
+var pct = (a, b) => b > 0 ? Math.round((a - b) / b * 100) : null;
+var signed = (p) => `${p > 0 ? "+" : ""}${p}%`;
+var plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+function salesReply(period, orders, now, lastOrderAt) {
+  const r = periodRange(period, now);
+  const s = sales(orders, r.from, r.to);
+  const span = r.to.getTime() - r.from.getTime();
+  const prevFrom = period === "mes" ? new Date(Date.parse(`${addMonths(localDate(now), -1)}T00:00:00Z`) + OFFSET_MS) : new Date(r.from.getTime() - 7 * 864e5);
+  const prevTo = new Date(prevFrom.getTime() + span);
+  const p = sales(orders, prevFrom, prevTo);
+  const cmpLabel = period === "hoje" || period === "ontem" ? "mesmo dia da semana passada" : period === "mes" ? "mesmo ponto do m\xEAs passado" : "semana anterior";
+  const lines = [`*${r.label}*: ${plural(s.orders, "pedido", "pedidos")} \xB7 ${brl(s.revenue)}`];
+  if (s.orders) lines.push(`Ticket m\xE9dio: ${brl(s.ticket)}`);
+  const d = pct(s.revenue, p.revenue);
+  if (d !== null && p.orders >= 3) lines.push(`${signed(d)} vs ${cmpLabel} (${brl(p.revenue)})`);
+  lines.push(...freshness(lastOrderAt, now));
+  return lines.join("\n");
+}
+function addMonths(ymd, n) {
+  const [y, m] = ymd.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return d.toISOString().slice(0, 10);
+}
+function freshness(lastOrderAt, now) {
+  if (!lastOrderAt) return ["_Ainda n\xE3o tenho pedidos importados. Me manda o relat\xF3rio do seu sistema de vendas._"];
+  const days = Math.floor((now.getTime() - Date.parse(lastOrderAt)) / 864e5);
+  if (days >= 2) return [`_\xDAltimo pedido que tenho \xE9 de ${days} dias atr\xE1s. Me manda o relat\xF3rio mais recente pra eu atualizar._`];
+  return [];
+}
+function approvalRequest(c) {
+  const when = c.scheduledAt ? new Date(Date.parse(c.scheduledAt) - OFFSET_MS).toISOString().replace(/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d).*/, "$3/$2 \xE0s $4:$5") : null;
+  const lines = [`*Campanha pra aprovar:* ${c.name}`];
+  if (c.audience) lines.push(`Para: ${plural(c.audience, "cliente", "clientes")}`);
+  if (when) lines.push(`Quando: ${when}`);
+  if (c.coupon) lines.push(`Cupom: ${c.coupon}`);
+  if (c.estimatedCost) lines.push(`Custo estimado: ${brl(c.estimatedCost)}`);
+  return {
+    body: lines.join("\n").slice(0, 1024),
+    buttons: [{ id: `aprovar:${c.id}`, title: "Aprovar" }, { id: `ver:${c.id}`, title: "Ver mensagem" }, { id: `pular:${c.id}`, title: "Pular" }]
+  };
+}
+function viewMessage(c) {
+  return {
+    body: `*${c.name}*
+
+${c.message}`.slice(0, 1024),
+    buttons: [{ id: `aprovar:${c.id}`, title: "Aprovar" }, { id: `pular:${c.id}`, title: "Pular" }]
+  };
+}
+function decisionReply(name, decision, result) {
+  if (result.ok) {
+    if (decision === "pular") return `Ok, deixei *${name}* de lado (voltou pra rascunho no painel).`;
+    return result.status === "aguardando_meta" ? `Aprovada \u2705 *${name}*. A mensagem ainda precisa ser aprovada pela Meta; sai assim que liberar.` : `Aprovada \u2705 *${name}*. Vai sair no hor\xE1rio programado.`;
+  }
+  switch (result.reason) {
+    case "already_decided":
+      return `*${name}* j\xE1 foi decidida antes (est\xE1 "${result.status ?? "fora da fila"}").`;
+    case "real_sending_off":
+      return `N\xE3o consegui aprovar *${name}*: o envio real ainda est\xE1 desligado neste espa\xE7o. A Forma libera isso com voc\xEA antes do primeiro disparo.`;
+    case "not_found":
+      return "N\xE3o achei essa campanha. Ela pode ter sido apagada no painel.";
+    default:
+      return "N\xE3o consegui registrar sua decis\xE3o. Tenta pelo painel, por favor.";
+  }
+}
+function helpText(digest, ownerName) {
+  return [
+    `${ownerName ? `Oi, ${ownerName}! ` : ""}Sou o copiloto da Forma \u{1F44B}`,
+    `Hoje voc\xEA recebe: *${DIGEST_LABEL[digest]}*.`,
+    "",
+    "Voc\xEA pode me mandar:",
+    "\u2022 *quanto vendi hoje* (ou ontem, essa semana, semana passada, esse m\xEAs)",
+    "\u2022 *pendentes* \u2014 campanhas esperando sua aprova\xE7\xE3o",
+    "\u2022 *resumo di\xE1rio*, *resumo semanal*, *s\xF3 alertas* ou *parar resumos*"
+  ].join("\n");
+}
+function digestChanged(d) {
+  if (d === "cada_pedido") return "Combinado: vou te avisar a cada pedido assim que os pedidos chegarem aqui em tempo real. At\xE9 l\xE1, mando o resumo do dia \xE0s 20h.";
+  if (d === "nenhum") return "Ok, desliguei os resumos. Campanhas pra aprovar continuam chegando. Pra voltar, manda *resumo di\xE1rio*.";
+  return `Combinado: a partir de agora voc\xEA recebe *${DIGEST_LABEL[d]}*.`;
+}
+function noticeLine(text2) {
+  return text2.replace(/[*_]/g, "").replace(/\s*\n+\s*/g, " \xB7 ").replace(/\s{2,}/g, " ").trim().slice(0, 900);
+}
+
+// src/domain/phone.ts
+var VALID_DDD = /* @__PURE__ */ new Set([
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  21,
+  22,
+  24,
+  27,
+  28,
+  31,
+  32,
+  33,
+  34,
+  35,
+  37,
+  38,
+  41,
+  42,
+  43,
+  44,
+  45,
+  46,
+  47,
+  48,
+  49,
+  51,
+  53,
+  54,
+  55,
+  61,
+  62,
+  63,
+  64,
+  65,
+  66,
+  67,
+  68,
+  69,
+  71,
+  73,
+  74,
+  75,
+  77,
+  79,
+  81,
+  82,
+  83,
+  84,
+  85,
+  86,
+  87,
+  88,
+  89,
+  91,
+  92,
+  93,
+  94,
+  95,
+  96,
+  97,
+  98,
+  99
+]);
+function normalizeBrazilPhone(raw) {
+  if (raw === null || raw === void 0 || String(raw).trim() === "") return { ok: false, error: "Telefone vazio" };
+  const original = String(raw).trim();
+  if (original.startsWith("+") && !original.startsWith("+55")) {
+    return { ok: false, error: "N\xFAmero internacional fora do Brasil" };
+  }
+  let d = original.replace(/\D/g, "");
+  let corrected = false;
+  if (d.startsWith("0") && !d.startsWith("055") && (d.length === 13 || d.length === 14)) {
+    d = d.slice(3);
+    corrected = true;
+  } else if (d.startsWith("0") && !d.startsWith("055") && (d.length === 11 || d.length === 12)) {
+    d = d.slice(1);
+    corrected = true;
+  }
+  if (d.startsWith("055")) d = d.slice(1);
+  if (d.startsWith("55") && (d.length === 12 || d.length === 13)) d = d.slice(2);
+  if (d.length !== 10 && d.length !== 11) return { ok: false, error: "Quantidade de d\xEDgitos inv\xE1lida" };
+  const ddd = Number(d.slice(0, 2));
+  if (!VALID_DDD.has(ddd)) return { ok: false, error: `DDD ${d.slice(0, 2)} inv\xE1lido` };
+  let local = d.slice(2);
+  if (local.length === 8) {
+    const first = Number(local[0]);
+    if (first >= 6) {
+      local = "9" + local;
+      corrected = true;
+    } else if (first >= 2 && first <= 5) {
+      return { ok: true, e164: `+55${ddd}${local}`, kind: "fixo", corrected, warning: "Telefone fixo \u2014 pode n\xE3o ter WhatsApp" };
+    } else {
+      return { ok: false, error: "N\xFAmero local inv\xE1lido" };
+    }
+  }
+  if (local.length !== 9 || local[0] !== "9") return { ok: false, error: "Celular deve come\xE7ar com 9" };
+  if (/^(\d)\1+$/.test(local)) return { ok: false, error: "N\xFAmero com d\xEDgitos repetidos" };
+  return { ok: true, e164: `+55${ddd}${local}`, kind: "celular", corrected };
+}
+function toWaId(e164) {
+  return e164.replace(/^\+/, "");
+}
+
+// src/server/crypto.ts
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+function masterKey(raw = process.env.CREDENTIALS_ENCRYPTION_KEY) {
+  if (!raw) throw new Error("CREDENTIALS_ENCRYPTION_KEY n\xE3o configurada");
+  const key = Buffer.from(raw, "base64");
+  if (key.length !== 32) throw new Error("CREDENTIALS_ENCRYPTION_KEY deve ter 32 bytes (base64)");
+  return key;
+}
+function decryptSecret(envelope, workspaceId, rawKey) {
+  const [v, iv, tag, ct] = envelope.split(":");
+  if (v !== "v1" || !iv || !tag || !ct) throw new Error("Formato de segredo inv\xE1lido");
+  const decipher = createDecipheriv("aes-256-gcm", masterKey(rawKey), Buffer.from(iv, "base64"));
+  decipher.setAAD(Buffer.from(`ws:${workspaceId}`));
+  decipher.setAuthTag(Buffer.from(tag, "base64"));
+  return Buffer.concat([decipher.update(Buffer.from(ct, "base64")), decipher.final()]).toString("utf8");
+}
+
+// src/server/agents/http.ts
+var HttpError = class extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+  status;
+};
+var Db = class {
+  constructor(url, key, f = fetch) {
+    this.url = url;
+    this.key = key;
+    this.f = f;
+  }
+  url;
+  key;
+  f;
+  h(extra = {}) {
+    return { apikey: this.key, authorization: `Bearer ${this.key}`, ...extra };
+  }
+  async select(path) {
+    const r = await this.f(`${this.url}/rest/v1/${path}`, { headers: this.h() });
+    if (!r.ok) throw new HttpError(502, `db select failed (${r.status})`);
+    return await r.json();
+  }
+  async one(path) {
+    const rows = await this.select(path);
+    if (!rows.length) throw new HttpError(404, "not found");
+    return rows[0];
+  }
+  async insert(table, rows, opts = {}) {
+    const q = opts.upsert ? `?on_conflict=${opts.upsert}` : "";
+    const r = await this.f(`${this.url}/rest/v1/${table}${q}`, {
+      method: "POST",
+      headers: this.h({ "content-type": "application/json", prefer: `return=representation${opts.upsert ? ",resolution=ignore-duplicates" : ""}` }),
+      body: JSON.stringify(rows)
+    });
+    if (!r.ok) throw new HttpError(502, `db insert failed (${r.status}): ${(await r.text()).slice(0, 200)}`);
+    return await r.json();
+  }
+  async update(table, filter, patch) {
+    const r = await this.f(`${this.url}/rest/v1/${table}?${filter}`, { method: "PATCH", headers: this.h({ "content-type": "application/json", prefer: "return=minimal" }), body: JSON.stringify(patch) });
+    if (!r.ok) throw new HttpError(502, `db update failed (${r.status})`);
+  }
+  async remove(table, filter) {
+    const r = await this.f(`${this.url}/rest/v1/${table}?${filter}`, { method: "DELETE", headers: this.h({ prefer: "return=minimal" }) });
+    if (!r.ok) throw new HttpError(502, `db delete failed (${r.status})`);
+  }
+  async upload(path, bytes, type) {
+    const r = await this.f(`${this.url}/storage/v1/object/agent-files/${path.split("/").map(encodeURIComponent).join("/")}`, {
+      method: "POST",
+      headers: this.h({ "content-type": type, "x-upsert": "false" }),
+      body: bytes
+    });
+    if (!r.ok) throw new HttpError(502, `storage upload failed (${r.status})`);
+  }
+  async download(path) {
+    const r = await this.f(`${this.url}/storage/v1/object/agent-files/${path.split("/").map(encodeURIComponent).join("/")}`, { headers: this.h() });
+    if (!r.ok) throw new HttpError(404, "file not found");
+    return { bytes: new Uint8Array(await r.arrayBuffer()), type: r.headers.get("content-type") ?? "application/octet-stream" };
+  }
+};
+
+// src/server/whatsapp/client.ts
+var MetaApiError = class extends Error {
+  constructor(message, httpStatus, code, subcode, details) {
+    super(message);
+    this.httpStatus = httpStatus;
+    this.code = code;
+    this.subcode = subcode;
+    this.details = details;
+  }
+  httpStatus;
+  code;
+  subcode;
+  details;
+};
+var DEFAULT_GRAPH_VERSION = process.env.META_GRAPH_VERSION ?? "v23.0";
+var WhatsAppCloudClient = class {
+  constructor(creds, fetchFn = fetch) {
+    this.creds = creds;
+    this.fetchFn = fetchFn;
+  }
+  creds;
+  fetchFn;
+  url(path) {
+    return `https://graph.facebook.com/${this.creds.graphVersion ?? DEFAULT_GRAPH_VERSION}/${path}`;
+  }
+  async call(path, method, body) {
+    const res = await this.fetchFn(this.url(path), {
+      method,
+      headers: { authorization: `Bearer ${this.creds.accessToken}`, "content-type": "application/json" },
+      body: body ? JSON.stringify(body) : void 0
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.error) {
+      const e = data.error;
+      throw new MetaApiError(e?.message ?? `HTTP ${res.status}`, res.status, e?.code, e?.error_subcode, e?.error_data?.details);
+    }
+    return data;
+  }
+  /** Business-initiated template message. Marketing messages may only go to opted-in customers (checked before calling). */
+  async sendTemplate(input) {
+    const data = await this.call(`${this.creds.phoneNumberId}/messages`, "POST", {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to: input.toWaId,
+      type: "template",
+      template: {
+        name: input.templateName,
+        language: { code: input.language },
+        components: input.bodyParams.length ? [{ type: "body", parameters: input.bodyParams.map((text2) => ({ type: "text", text: text2 })) }] : []
+      }
+    });
+    return { wamid: data.messages[0].id };
+  }
+  /** Free-form text — only allowed inside the 24h customer service window (checked by caller). */
+  async sendText(toWaId2, body) {
+    const data = await this.call(`${this.creds.phoneNumberId}/messages`, "POST", {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to: toWaId2,
+      type: "text",
+      text: { body, preview_url: false }
+    });
+    return { wamid: data.messages[0].id };
+  }
+  /** Mensagem com até 3 botões de resposta — só dentro da janela de 24h (conferido por quem chama). */
+  async sendButtons(toWaId2, body, buttons) {
+    const data = await this.call(`${this.creds.phoneNumberId}/messages`, "POST", {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to: toWaId2,
+      type: "interactive",
+      interactive: {
+        type: "button",
+        body: { text: body.slice(0, 1024) },
+        action: { buttons: buttons.slice(0, 3).map((b) => ({ type: "reply", reply: { id: b.id.slice(0, 256), title: b.title.slice(0, 20) } })) }
+      }
+    });
+    return { wamid: data.messages[0].id };
+  }
+  async listTemplates() {
+    const data = await this.call(
+      `${this.creds.wabaId}/message_templates?fields=name,status,category,language,components&limit=200`,
+      "GET"
+    );
+    return data.data;
+  }
+  async submitTemplate(t, exampleValues) {
+    const components = [{ type: "BODY", text: t.body, ...exampleValues.length ? { example: { body_text: [exampleValues] } } : {} }];
+    if (t.footer) components.push({ type: "FOOTER", text: t.footer });
+    if (t.buttons?.length) components.push({ type: "BUTTONS", buttons: t.buttons.map((b) => ({ type: b.type === "url" ? "URL" : "QUICK_REPLY", text: b.text })) });
+    return this.call(`${this.creds.wabaId}/message_templates`, "POST", { name: t.name, language: t.language, category: t.category.toUpperCase(), components });
+  }
+  /** Health check used by the connection status screen. */
+  async phoneNumberInfo() {
+    return this.call(`${this.creds.phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier`, "GET");
+  }
+};
+
+// src/server/copilot.ts
+function ownerPhoneOf(waId) {
+  const br = normalizeBrazilPhone(waId);
+  return br.ok ? br.e164 : `+${waId.replace(/\D/g, "")}`;
+}
+var WINDOW_MS = 24 * 36e5 - 5 * 6e4;
+var windowOpen = (s, now) => !!s.lastInboundAt && now.getTime() - Date.parse(s.lastInboundAt) < WINDOW_MS;
+async function say(repo, s, sender, now, kind, body, buttons) {
+  if (!s.ownerPhone) return false;
+  const to = toWaId(s.ownerPhone);
+  if (windowOpen(s, now)) {
+    const r2 = buttons?.length ? await sender.sendButtons(to, body, buttons) : await sender.sendText(to, body);
+    await repo.logOutbound(s.workspaceId, kind, body, r2.wamid);
+    return true;
+  }
+  if (!s.noticeTemplate) {
+    await repo.logOutbound(s.workspaceId, `${kind}:aguardando_janela`, body);
+    return false;
+  }
+  const line = noticeLine(buttons?.length ? `${body}
+Responda *pendentes* pra decidir.` : body);
+  const r = await sender.sendTemplate({ toWaId: to, templateName: s.noticeTemplate, language: s.noticeLanguage, bodyParams: [s.ownerName || "tudo bem", line] });
+  await repo.logOutbound(s.workspaceId, `${kind}:modelo`, line, r.wamid);
+  return true;
+}
+async function handleOwnerMessages(events, repo, now = /* @__PURE__ */ new Date()) {
+  const out = [];
+  for (const e of events) {
+    if (e.type !== "message") continue;
+    out.push(await handleOne(e, repo, now).catch((err) => {
+      console.error("[copilot] inbound", err instanceof Error ? err.message : "erro");
+      return "ignored";
+    }));
+  }
+  return out;
+}
+async function handleOne(e, repo, now) {
+  const ws = await repo.workspaceForPhoneNumber(e.phoneNumberId);
+  if (!ws) return "ignored";
+  const s = await repo.settings(ws);
+  const phone = ownerPhoneOf(e.from);
+  if (!s?.enabled || !s.ownerPhone || s.ownerPhone !== phone) return "ignored";
+  if (!await repo.logInbound(ws, e.wamid, e.text)) return "duplicate";
+  await repo.touchInbound(ws, e.at);
+  const live = { ...s, lastInboundAt: e.at };
+  const sender = await repo.sender(ws);
+  if (!sender) return "handled";
+  const reply = (kind, body, buttons) => say(repo, live, sender, now, kind, body, buttons);
+  const cmd = parseOwnerCommand(e.text, e.payload);
+  switch (cmd.type) {
+    case "decision": {
+      const c = await repo.campaign(ws, cmd.campaignId);
+      if (!c) {
+        await reply("decisao", decisionReply("", cmd.decision, { ok: false, reason: "not_found" }));
+        break;
+      }
+      const r = s.approvals ? await repo.decide(ws, c.id, phone, cmd.decision) : { ok: false, reason: "not_owner" };
+      await reply("decisao", s.approvals ? decisionReply(c.name, cmd.decision, r) : "As aprova\xE7\xF5es pelo WhatsApp est\xE3o desligadas. Aprove pelo painel, por favor.");
+      break;
+    }
+    case "view": {
+      const c = await repo.campaign(ws, cmd.campaignId);
+      if (!c) {
+        await reply("ver", "N\xE3o achei essa campanha. Ela pode ter sido apagada no painel.");
+        break;
+      }
+      const v = viewMessage(c);
+      await reply("ver", v.body, v.buttons);
+      break;
+    }
+    case "approve_only": {
+      const list = s.approvals ? await repo.pending(ws) : [];
+      if (list.length === 1) {
+        const r = await repo.decide(ws, list[0].id, phone, "aprovar");
+        await reply("decisao", decisionReply(list[0].name, "aprovar", r));
+      } else await sendPending(repo, live, sender, now, list);
+      break;
+    }
+    case "pending":
+      await sendPending(repo, live, sender, now, s.approvals ? await repo.pending(ws) : []);
+      break;
+    case "digest": {
+      const ok = await repo.setDigest(ws, phone, cmd.digest);
+      await reply("preferencia", ok ? digestChanged(cmd.digest) : "N\xE3o consegui mudar agora. Tenta de novo daqui a pouco.");
+      break;
+    }
+    case "sales": {
+      const [orders, last] = await Promise.all([repo.orders(ws, new Date(now.getTime() - 70 * 864e5)), repo.lastOrderAt(ws)]);
+      await reply("vendas", salesReply(cmd.period, orders, now, last));
+      break;
+    }
+    default:
+      await reply("ajuda", helpText(s.digest, s.ownerName));
+  }
+  return "handled";
+}
+async function sendPending(repo, s, sender, now, list) {
+  if (!list.length) {
+    await say(repo, s, sender, now, "pendentes", "Nenhuma campanha esperando sua aprova\xE7\xE3o \u{1F44D}");
+    return;
+  }
+  for (const c of list.slice(0, 3)) {
+    const r = approvalRequest(c);
+    await say(repo, s, sender, now, "aprovacao", r.body, r.buttons);
+  }
+  if (list.length > 3) await say(repo, s, sender, now, "pendentes", `E mais ${list.length - 3} no painel.`);
+  await repo.markNotified(s.workspaceId, list.slice(0, 3).map((c) => c.id));
+}
+var fromRow = (r) => ({
+  workspaceId: r.workspace_id,
+  enabled: r.enabled,
+  ownerName: r.owner_name,
+  ownerPhone: r.owner_phone,
+  digest: r.digest,
+  approvals: r.approvals,
+  noticeTemplate: r.notice_template,
+  noticeLanguage: r.notice_language,
+  lastInboundAt: r.last_inbound_at,
+  lastDailyOn: r.last_daily_on,
+  lastWeeklyOn: r.last_weekly_on
+});
+var toCampaign = (r) => ({ id: r.id, name: r.name, message: r.message_body, coupon: r.coupon, scheduledAt: r.scheduled_at, estimatedCost: r.estimated_cost == null ? null : Number(r.estimated_cost) });
+var CAMPAIGN_COLS = "id,name,message_body,coupon,scheduled_at,estimated_cost";
+var enc = encodeURIComponent;
+var DbCopilotRepo = class {
+  constructor(db, url, serviceKey, f = fetch, encryptionKey = process.env.CREDENTIALS_ENCRYPTION_KEY) {
+    this.db = db;
+    this.url = url;
+    this.serviceKey = serviceKey;
+    this.f = f;
+    this.encryptionKey = encryptionKey;
+  }
+  db;
+  url;
+  serviceKey;
+  f;
+  encryptionKey;
+  async rpc(fn, args) {
+    const r = await this.f(`${this.url}/rest/v1/rpc/${fn}`, { method: "POST", headers: { apikey: this.serviceKey, authorization: `Bearer ${this.serviceKey}`, "content-type": "application/json" }, body: JSON.stringify(args) });
+    if (!r.ok) throw new Error(`rpc ${fn} failed (${r.status})`);
+    return await r.json();
+  }
+  async workspaceForPhoneNumber(pnid) {
+    if (!/^\d{5,25}$/.test(pnid)) return null;
+    const rows = await this.db.select(`integrations?provider=eq.whatsapp&status=eq.conectado&config->>phone_number_id=eq.${pnid}&select=workspace_id`);
+    return rows.length === 1 ? rows[0].workspace_id : null;
+  }
+  async settings(ws) {
+    const rows = await this.db.select(`copilot_settings?workspace_id=eq.${ws}&select=*`);
+    return rows[0] ? fromRow(rows[0]) : null;
+  }
+  async enabledWorkspaces() {
+    return (await this.db.select("copilot_settings?enabled=is.true&owner_phone=not.is.null&select=*")).map(fromRow);
+  }
+  async sender(ws) {
+    const [row] = await this.db.select(
+      `integrations?workspace_id=eq.${ws}&provider=eq.whatsapp&status=eq.conectado&select=config,secret_ciphertext`
+    );
+    if (!row?.secret_ciphertext || !row.config?.phone_number_id) return null;
+    const secret = decryptSecret(row.secret_ciphertext, ws, this.encryptionKey);
+    const accessToken = secret.trim().startsWith("{") ? String(JSON.parse(secret).access_token ?? "") : secret.trim();
+    if (!accessToken) return null;
+    return new WhatsAppCloudClient({ wabaId: row.config.waba_id ?? "", phoneNumberId: row.config.phone_number_id, accessToken });
+  }
+  async logInbound(ws, wamid, body) {
+    const rows = await this.db.insert("copilot_messages", { workspace_id: ws, direction: "in", kind: "mensagem", body: body.slice(0, 2e3), wamid }, { upsert: "wamid" });
+    return rows.length > 0;
+  }
+  async logOutbound(ws, kind, body, wamid) {
+    await this.db.insert("copilot_messages", { workspace_id: ws, direction: "out", kind, body: body.slice(0, 2e3), wamid: wamid ?? null });
+  }
+  async touchInbound(ws, at) {
+    await this.db.update("copilot_settings", `workspace_id=eq.${ws}`, { last_inbound_at: at });
+  }
+  async orders(ws, since) {
+    const out = [];
+    for (let page = 0; page < 20; page++) {
+      const rows = await this.db.select(
+        `orders?workspace_id=eq.${ws}&ordered_at=gte.${enc(since.toISOString())}&simulated=is.false&select=ordered_at,total&order=ordered_at.asc&limit=1000&offset=${page * 1e3}`
+      );
+      out.push(...rows.map((r) => ({ orderedAt: r.ordered_at, total: Number(r.total) })));
+      if (rows.length < 1e3) break;
+    }
+    return out;
+  }
+  async lastOrderAt(ws) {
+    const [r] = await this.db.select(`orders?workspace_id=eq.${ws}&simulated=is.false&select=ordered_at&order=ordered_at.desc&limit=1`);
+    return r?.ordered_at;
+  }
+  async pending(ws) {
+    return (await this.db.select(`campaigns?workspace_id=eq.${ws}&status=eq.aguardando_aprovacao&select=${CAMPAIGN_COLS}&order=created_at.asc&limit=20`)).map(toCampaign);
+  }
+  async notified(ws) {
+    const rows = await this.db.select(`copilot_approvals?workspace_id=eq.${ws}&notified_at=not.is.null&select=campaign_id`);
+    return new Set(rows.map((r) => r.campaign_id));
+  }
+  async markNotified(ws, ids) {
+    if (!ids.length) return;
+    const at = (/* @__PURE__ */ new Date()).toISOString();
+    await this.db.insert("copilot_approvals", ids.map((id) => ({ campaign_id: id, workspace_id: ws, notified_at: at })), { upsert: "campaign_id" });
+  }
+  async campaign(ws, id) {
+    const [r] = await this.db.select(`campaigns?workspace_id=eq.${ws}&id=eq.${enc(id)}&select=${CAMPAIGN_COLS}`);
+    return r ? toCampaign(r) : null;
+  }
+  async decide(ws, id, phone, decision) {
+    return this.rpc("copilot_decide", { p_ws: ws, p_campaign: id, p_phone: phone, p_decision: decision });
+  }
+  async setDigest(ws, phone, digest) {
+    return this.rpc("copilot_set_digest", { p_ws: ws, p_phone: phone, p_digest: digest });
+  }
+  async markDigest(ws, field, date) {
+    await this.db.update("copilot_settings", `workspace_id=eq.${ws}`, { [field]: date });
+  }
+};
+function copilotRepoFromEnv(env = process.env, f = fetch) {
+  const url = env.SUPABASE_URL, key = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key || env.COPILOT === "off") return null;
+  return new DbCopilotRepo(new Db(url, key, f), url, key, f, env.CREDENTIALS_ENCRYPTION_KEY);
 }
 
 // src/server/whatsapp/route.ts
@@ -103,7 +772,7 @@ function handleVerify(req, env) {
   const challenge = verifyChallenge(new URL(req.url).searchParams, env.WHATSAPP_VERIFY_TOKEN);
   return challenge ? text(challenge) : text("forbidden", 403);
 }
-async function handleEvent(req, env, store) {
+async function handleEvent(req, env, store, onMessages) {
   if (!env.META_APP_SECRET) return text("not configured", 503);
   const raw = await req.text();
   if (raw.length > 1e6) return text("payload too large", 413);
@@ -114,7 +783,8 @@ async function handleEvent(req, env, store) {
   } catch {
     return text("bad json", 400);
   }
-  const rows = toStored(parseWebhook(payload));
+  const events = parseWebhook(payload);
+  const rows = toStored(events);
   const persist = store ?? (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? supabaseStore(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY) : void 0);
   if (persist) {
     try {
@@ -122,6 +792,14 @@ async function handleEvent(req, env, store) {
     } catch {
       return text("store unavailable", 503);
     }
+  }
+  const messages = events.filter((e) => e.type === "message");
+  if (messages.length) {
+    const hook = onMessages ?? (() => {
+      const repo = copilotRepoFromEnv(env);
+      return repo ? (ev) => handleOwnerMessages(ev, repo) : void 0;
+    })();
+    if (hook) await hook(messages).catch((e) => console.error("[copilot] webhook", e instanceof Error ? e.message : "erro"));
   }
   return text("ok");
 }

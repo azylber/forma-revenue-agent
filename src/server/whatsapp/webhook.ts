@@ -16,7 +16,7 @@ export function verifyChallenge(query: URLSearchParams, verifyToken: string): st
 }
 
 export type WebhookEvent =
-  | { type: "message"; phoneNumberId: string; from: string; wamid: string; at: string; text: string; kind: string; contactName?: string }
+  | { type: "message"; phoneNumberId: string; from: string; wamid: string; at: string; text: string; kind: string; contactName?: string; payload?: string }
   | { type: "status"; phoneNumberId: string; wamid: string; recipient: string; status: "sent" | "delivered" | "read" | "failed"; at: string; errorCode?: number; errorTitle?: string; billable?: boolean; pricingCategory?: string }
   | { type: "template_status"; wabaId: string; templateName: string; event: string; reason?: string };
 
@@ -29,7 +29,7 @@ interface RawPayload {
       value: {
         metadata?: { phone_number_id: string };
         contacts?: { wa_id: string; profile?: { name?: string } }[];
-        messages?: { from: string; id: string; timestamp: string; type: string; text?: { body: string }; button?: { text: string; payload?: string }; interactive?: { button_reply?: { title: string }; list_reply?: { title: string } } }[];
+        messages?: { from: string; id: string; timestamp: string; type: string; text?: { body: string }; button?: { text: string; payload?: string }; interactive?: { button_reply?: { id?: string; title: string }; list_reply?: { id?: string; title: string } } }[];
         statuses?: { id: string; status: string; timestamp: string; recipient_id: string; errors?: { code: number; title: string }[]; pricing?: { billable?: boolean; category?: string } }[];
         event?: string;
         message_template_name?: string;
@@ -56,7 +56,9 @@ export function parseWebhook(payload: unknown): WebhookEvent[] {
       const phoneNumberId = v.metadata?.phone_number_id ?? "";
       for (const m of v.messages ?? []) {
         const text = m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? `[${m.type}]`;
-        out.push({ type: "message", phoneNumberId, from: m.from, wamid: m.id, at: ts(m.timestamp), text, kind: m.type, contactName: v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name });
+        // Botões: o id que nós definimos (interactive) ou o payload do botão de um modelo.
+        const payload = m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id ?? m.button?.payload;
+        out.push({ type: "message", phoneNumberId, from: m.from, wamid: m.id, at: ts(m.timestamp), text, kind: m.type, contactName: v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name, ...(payload ? { payload } : {}) });
       }
       for (const s of v.statuses ?? []) {
         if (!["sent", "delivered", "read", "failed"].includes(s.status)) continue;
