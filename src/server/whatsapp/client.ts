@@ -69,6 +69,19 @@ export class WhatsAppCloudClient {
     return { wamid: data.messages[0].id };
   }
 
+  /** Mensagem com até 3 botões de resposta — só dentro da janela de 24h (conferido por quem chama). */
+  async sendButtons(toWaId: string, body: string, buttons: { id: string; title: string }[]): Promise<{ wamid: string }> {
+    const data = await this.call<{ messages: { id: string }[] }>(`${this.creds.phoneNumberId}/messages`, "POST", {
+      messaging_product: "whatsapp", recipient_type: "individual", to: toWaId, type: "interactive",
+      interactive: {
+        type: "button",
+        body: { text: body.slice(0, 1024) },
+        action: { buttons: buttons.slice(0, 3).map((b) => ({ type: "reply", reply: { id: b.id.slice(0, 256), title: b.title.slice(0, 20) } })) },
+      },
+    });
+    return { wamid: data.messages[0].id };
+  }
+
   async listTemplates(): Promise<{ name: string; status: string; category: string; language: string; components: { type: string; text?: string }[] }[]> {
     const data = await this.call<{ data: { name: string; status: string; category: string; language: string; components: { type: string; text?: string }[] }[] }>(
       `${this.creds.wabaId}/message_templates?fields=name,status,category,language,components&limit=200`, "GET",

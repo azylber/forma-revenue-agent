@@ -12,6 +12,7 @@ import { autoMapColumns, buildImport, IMPORT_FIELDS, type ImportField, type Impo
 import { baseHealth, monthlyRevenueSplit } from "../../domain/insights";
 import { autoMapOrderColumns, buildOrdersImport, ORDER_FIELDS, type OrderField, type OrdersPreview } from "../../domain/orders-import";
 import { computeStats, LIFECYCLE_LABEL } from "../../domain/stats";
+import { normalizeBrazilPhone } from "../../domain/phone";
 import type { Customer, Lifecycle, Order } from "../../domain/types";
 import { readXlsx } from "../../domain/xlsx";
 import { AuthFlow, takeNotice } from "../auth/auth";
@@ -31,7 +32,7 @@ const LC = (l: Lifecycle) => (IS_EN ? LC_EN[l] ?? LIFECYCLE_LABEL[l] : LIFECYCLE
 const FL_EN: Record<string, string> = { nome: "Name", telefone: "Phone (WhatsApp)", consentimento: "Marketing consent", origem_consentimento: "Consent source", ultima_compra: "Last purchase date", total_compras: "Number of purchases", gasto_total: "Total spend (R$)", tags: "Tags", ignorar: "Ignore column", codigo: "Order code", data: "Order date", cliente: "Customer (name)", total: "Total", total_recebido: "Amount received", status: "Status", origem: "Source / channel", tipo: "Type (delivery, pickup…)" };
 const FL = (field: string, label: string) => (IS_EN ? FL_EN[field] ?? label : label);
 const greetingT = (d: Date) => { const g = greeting(d); return IS_EN ? ({ "Bom dia": "Good morning", "Boa tarde": "Good afternoon", "Boa noite": "Good evening" } as Record<string, string>)[g] ?? g : g; };
-const NAV_EN: Record<string, string> = { "Visão geral": "Overview", Clientes: "Customers", Importar: "Import", Equipe: "Team", "Início": "Home" };
+const NAV_EN: Record<string, string> = { "Visão geral": "Overview", Clientes: "Customers", Importar: "Import", Equipe: "Team", Copiloto: "Copilot", "Início": "Home" };
 const ROLE_LABEL: Record<Workspace["role"], string> = { owner: T("Proprietário", "Owner"), admin: T("Administrador", "Admin"), operator: T("Operador", "Operator"), viewer: T("Leitura", "Viewer") };
 const CONSENT: Record<Customer["consent"], { label: string; tone: "good" | "neutral" | "bad" }> = {
   opt_in: { label: T("Autorizado", "Opted in"), tone: "good" }, unknown: { label: T("Sem registro", "No record"), tone: "neutral" }, opt_out: { label: T("Descadastrado", "Opted out"), tone: "bad" },
@@ -85,6 +86,7 @@ const NAV: { id: string; label: string; icon: IconName; write?: boolean; admin?:
   { id: "", label: T("Visão geral", "Overview"), icon: "chart" },
   { id: "clientes", label: T("Clientes", "Customers"), icon: "users" },
   { id: "importar", label: T("Importar", "Import"), icon: "upload", write: true },
+  { id: "copiloto", label: T("Copiloto", "Copilot"), icon: "chat", admin: true },
   { id: "equipe", label: T("Equipe", "Team"), icon: "user", admin: true },
 ];
 
@@ -279,7 +281,7 @@ function WorkspaceList({ api, list, staff, email, onSignOut, onCreated }: { api:
   );
 }
 
-const TITLES: Record<string, string> = { "": T("Visão geral", "Overview"), clientes: T("Clientes", "Customers"), importar: T("Importar planilha", "Import spreadsheet"), equipe: T("Equipe", "Team") };
+const TITLES: Record<string, string> = { "": T("Visão geral", "Overview"), clientes: T("Clientes", "Customers"), importar: T("Importar planilha", "Import spreadsheet"), copiloto: T("Copiloto no WhatsApp", "WhatsApp copilot"), equipe: T("Equipe", "Team") };
 
 function WorkspaceView({ api, list, ws, tab, email, onSignOut }: { api: Api; list: Workspace[]; ws: Workspace; tab: string; email?: string; onSignOut: () => void }) {
   const [customers, setCustomers] = useState<Customer[] | null>(null);
@@ -304,9 +306,9 @@ function WorkspaceView({ api, list, ws, tab, email, onSignOut }: { api: Api; lis
   useEffect(reload, [reload]);
   const canWrite = ws.role !== "viewer";
   const canAdmin = ws.role === "owner" || ws.role === "admin";
-  const section = tab === "importar" && !canWrite ? "" : tab === "equipe" && !canAdmin ? "" : tab in TITLES ? tab : "";
+  const section = tab === "importar" && !canWrite ? "" : (tab === "equipe" || tab === "copiloto") && !canAdmin ? "" : tab in TITLES ? tab : "";
   const toImport = () => navigate(`/conta/${ws.id}/importar`);
-  const actions = canWrite && section !== "importar" ? <span className="hidden sm:block"><Button variant="primary" size="sm" icon="upload" onClick={toImport}>{T("Importar planilha", "Import spreadsheet")}</Button></span> : undefined;
+  const actions = canWrite && section !== "importar" && section !== "copiloto" ? <span className="hidden sm:block"><Button variant="primary" size="sm" icon="upload" onClick={toImport}>{T("Importar planilha", "Import spreadsheet")}</Button></span> : undefined;
   return (
     <RealShell title={TITLES[section]} list={list} ws={ws} section={section} email={email} onSignOut={onSignOut} actions={actions} logo={logo}>
       {locked ? <Callout tone="bad">{T("O agente Revenue não está ativo neste workspace.", "The Revenue agent is not active in this workspace.")} <a className="underline" href={`#/workspace`}>{T("Voltar ao Forma Workspace", "Back to Forma Workspace")}</a></Callout>
@@ -315,6 +317,7 @@ function WorkspaceView({ api, list, ws, tab, email, onSignOut }: { api: Api; lis
         : section === "clientes" ? <CustomerList customers={customers} orders={orders} onImport={canWrite ? toImport : undefined} />
         : section === "importar" ? <ImportHub api={api} wsId={ws.id} customers={customers} orders={orders} onDone={reload} />
         : section === "equipe" ? <Team api={api} ws={ws} />
+        : section === "copiloto" ? <Copilot api={api} ws={ws} />
         : <Overview ws={ws} customers={customers} orders={orders} whatsapp={whatsapp} onImport={canWrite ? toImport : undefined} />}
     </RealShell>
   );
@@ -807,6 +810,113 @@ function Team({ api, ws }: { api: Api; ws: Workspace }) {
         </fieldset>
         <Button type="submit" variant="primary" className="mt-5" disabled={!/\S+@\S+\.\S+/.test(email)}>{T("Adicionar", "Add")}</Button>
         {msg && <div className="mt-4"><Callout tone={msg.tone}>{msg.text}</Callout></div>}
+      </div>
+    </form>
+  );
+}
+
+// ───────────── Copiloto do dono no WhatsApp ─────────────
+type CopilotDigest = "diario" | "semanal" | "alertas" | "nenhum" | "cada_pedido";
+interface CopilotView { enabled: boolean; owner_name: string | null; owner_phone: string | null; digest: CopilotDigest; approvals: boolean; notice_template: string | null; last_inbound_at: string | null; whatsapp: boolean; sent_7d: number }
+
+const DIGESTS: [CopilotDigest, string, string][] = [
+  ["diario", T("Resumo do dia", "Daily summary"), T("Todo dia às 20h: pedidos, faturamento e comparação com a semana passada.", "Every day at 8pm: orders, revenue and comparison with last week.")],
+  ["semanal", T("Resumo da semana", "Weekly summary"), T("Segunda às 20h: a semana anterior, melhor dia e tendência.", "Monday at 8pm: the previous week, best day and trend.")],
+  ["alertas", T("Só alertas", "Alerts only"), T("Só quando algo pede atenção: dia fraco ou campanha parada esperando.", "Only when something needs attention: a slow day or a campaign waiting.")],
+  ["nenhum", T("Nada", "Nothing"), T("Sem resumos. As campanhas para aprovar continuam chegando.", "No summaries. Campaigns to approve still arrive.")],
+];
+
+function Copilot({ api, ws }: { api: Api; ws: Workspace }) {
+  const [v, setV] = useState<CopilotView | null>(null);
+  const [form, setForm] = useState({ enabled: false, owner_name: "", owner_phone: "", digest: "diario" as CopilotDigest, approvals: true, notice_template: "" });
+  const [msg, setMsg] = useState<{ tone: "good" | "bad"; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const isOwner = ws.role === "owner";
+  const load = useCallback(() => {
+    api.rpc<CopilotView>("get_copilot_settings", { p_ws: ws.id }).then((r) => {
+      setV(r);
+      setForm({ enabled: r.enabled, owner_name: r.owner_name ?? "", owner_phone: r.owner_phone ? fmtPhone(r.owner_phone) : "", digest: r.digest === "cada_pedido" ? "diario" : r.digest, approvals: r.approvals, notice_template: r.notice_template ?? "" });
+    }).catch((e) => setMsg({ tone: "bad", text: friendly(e) }));
+  }, [api, ws.id]);
+  useEffect(load, [load]);
+  if (!v) return msg ? <Callout tone="bad">{msg.text}</Callout> : <Loading />;
+
+  const phone = form.owner_phone.trim() ? normalizeBrazilPhone(form.owner_phone) : null;
+  const phoneErr = phone && !phone.ok ? phone.error : phone?.ok && phone.kind === "fixo" ? T("Use um celular com WhatsApp.", "Use a mobile number with WhatsApp.") : "";
+  const tplErr = form.notice_template && !/^[a-z0-9_]{1,512}$/.test(form.notice_template) ? T("Use o nome do modelo como está na Meta (letras minúsculas, números e _).", "Use the template name as in Meta (lowercase, digits and _).") : "";
+  const save = async () => {
+    setMsg(null); setSaving(true);
+    const p: Record<string, unknown> = { digest: form.digest, approvals: form.approvals, notice_template: form.notice_template.trim() };
+    if (isOwner) Object.assign(p, { enabled: form.enabled, owner_name: form.owner_name.trim(), owner_phone: phone?.ok ? phone.e164 : "" });
+    try { await api.rpc("set_copilot_settings", { p_ws: ws.id, p }); setMsg({ tone: "good", text: T("Salvo.", "Saved.") }); load(); }
+    catch (e) {
+      const m = e instanceof Error ? e.message : "";
+      setMsg({ tone: "bad", text: /owner phone before/.test(m) ? T("Informe o WhatsApp do dono antes de ligar o copiloto.", "Add the owner's WhatsApp before turning the copilot on.") : /only the owner/.test(m) ? T("Só o proprietário pode mudar o número ou ligar o copiloto.", "Only the owner can change the number or turn the copilot on.") : friendly(e) });
+    } finally { setSaving(false); }
+  };
+  const windowOpen = !!v.last_inbound_at && Date.now() - Date.parse(v.last_inbound_at) < 24 * 3_600_000;
+
+  return (
+    <form className="grid max-w-3xl gap-5" data-testid="copilot" onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <div className="rounded-3xl border border-line bg-card p-5 sm:p-7">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-[17px] font-semibold">{T("O agente no WhatsApp do dono", "The agent on the owner's WhatsApp")}</h2>
+            <p className="mt-1 text-[13.5px] text-ink/60">{T("O dono recebe os resumos que escolher, pergunta quanto vendeu e aprova campanhas com um toque, sem entrar no painel. As mensagens saem do número oficial da empresa para o celular pessoal do dono.", "The owner gets the summaries they choose, asks how much they sold and approves campaigns with one tap, without opening the dashboard. Messages go from the business's official number to the owner's personal phone.")}</p>
+          </div>
+          <label className={cx("flex shrink-0 items-center gap-2 text-[13px] font-medium", !isOwner && "opacity-60")}>
+            <input type="checkbox" data-testid="copilot-enabled" checked={form.enabled} disabled={!isOwner} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
+            {form.enabled ? T("Ligado", "On") : T("Desligado", "Off")}
+          </label>
+        </div>
+        <div className="mt-4">
+          {!v.whatsapp
+            ? <Callout tone="warn">{T("O WhatsApp oficial ainda não está conectado neste espaço. Dá para deixar tudo configurado; o copiloto começa a falar assim que a conexão for feita.", "The official WhatsApp isn't connected in this space yet. You can set everything up now; the copilot starts talking once it's connected.")}</Callout>
+            : v.enabled && !windowOpen
+              ? <Callout tone="neutral">{T("Peça para o dono mandar um \"oi\" para o número da empresa. O WhatsApp só deixa o agente escrever livremente até 24h depois da última mensagem dele.", "Ask the owner to send a \"hi\" to the business number. WhatsApp only lets the agent write freely up to 24h after their last message.")}</Callout>
+              : v.enabled ? <Callout tone="good">{T(`Conversa ativa. ${v.sent_7d} mensagens enviadas ao dono nos últimos 7 dias.`, `Conversation active. ${v.sent_7d} messages sent to the owner in the last 7 days.`)}</Callout> : null}
+        </div>
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <label className="text-[13px] font-medium">{T("Nome do dono", "Owner's name")}
+            <input className={inputCls + " mt-1.5 !h-11 !rounded-xl"} value={form.owner_name} maxLength={60} disabled={!isOwner} onChange={(e) => setForm({ ...form, owner_name: e.target.value })} placeholder={T("Como o agente chama o dono", "How the agent greets the owner")} />
+          </label>
+          <label className="text-[13px] font-medium">{T("WhatsApp pessoal do dono", "Owner's personal WhatsApp")}
+            <input className={inputCls + " mt-1.5 !h-11 !rounded-xl"} data-testid="copilot-phone" inputMode="tel" value={form.owner_phone} disabled={!isOwner} onChange={(e) => setForm({ ...form, owner_phone: e.target.value })} placeholder="(48) 99999-0000" />
+            {phoneErr ? <span className="mt-1 block text-[12px] font-normal text-bad">{phoneErr}</span> : <span className="mt-1 block text-[12px] font-normal text-ink/50">{T("Só este número aprova campanhas e muda os avisos. Não use o número da empresa.", "Only this number approves campaigns and changes alerts. Don't use the business number.")}</span>}
+          </label>
+        </div>
+        {!isOwner && <p className="mt-3 text-[12.5px] text-ink/55">{T("Só o proprietário muda o número e liga ou desliga o copiloto.", "Only the owner changes the number and turns the copilot on or off.")}</p>}
+      </div>
+
+      <div className="rounded-3xl border border-line bg-card p-5 sm:p-7">
+        <h2 className="text-[17px] font-semibold">{T("O que o dono recebe", "What the owner receives")}</h2>
+        <p className="mt-1 text-[13.5px] text-ink/60">{T("Ele também pode mudar pelo WhatsApp, escrevendo por exemplo \"só alertas\" ou \"resumo semanal\".", "They can also change it on WhatsApp by writing e.g. \"só alertas\" or \"resumo semanal\".")}</p>
+        <fieldset className="mt-4 grid gap-2 sm:grid-cols-2">
+          <legend className="sr-only">{T("Resumos", "Summaries")}</legend>
+          {DIGESTS.map(([d, label, hint]) => (
+            <label key={d} className={cx("flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 text-[13px]", form.digest === d ? "border-brand/50 bg-sage-soft" : "border-line hover:border-ink/20")}>
+              <input type="radio" name="digest" className="mt-0.5" data-testid={`digest-${d}`} checked={form.digest === d} onChange={() => setForm({ ...form, digest: d })} />
+              <span><span className="block font-medium">{label}</span><span className="text-ink/55">{hint}</span></span>
+            </label>
+          ))}
+        </fieldset>
+        <p className="mt-3 text-[12.5px] text-ink/55">{T("Os números vêm dos pedidos importados. Aviso a cada pedido fica disponível quando os pedidos chegarem em tempo real.", "Numbers come from imported orders. A notice per order becomes available once orders arrive in real time.")}</p>
+        <label className="mt-5 flex items-start gap-3 rounded-xl border border-line px-3.5 py-3 text-[13px]">
+          <input type="checkbox" className="mt-0.5" data-testid="copilot-approvals" checked={form.approvals} onChange={(e) => setForm({ ...form, approvals: e.target.checked })} />
+          <span><span className="block font-medium">{T("Pedir aprovação de campanhas pelo WhatsApp", "Ask for campaign approval on WhatsApp")}</span><span className="text-ink/55">{T("Cada campanha chega com Aprovar, Ver mensagem e Pular. A trava de envio real continua valendo.", "Each campaign arrives with Approve, See message and Skip. The real-sending lock still applies.")}</span></span>
+        </label>
+      </div>
+
+      <details className="rounded-3xl border border-line bg-card p-5 sm:p-7">
+        <summary className="cursor-pointer text-[15px] font-semibold">{T("Avisos fora da janela de 24h (avançado)", "Notices outside the 24h window (advanced)")}</summary>
+        <p className="mt-2 text-[13px] text-ink/60">{T("Se o dono não falou com o número da empresa nas últimas 24h, o WhatsApp só aceita um modelo aprovado pela Meta. Crie um modelo de utilidade com o texto \"Olá, {{1}}! {{2}}\" e informe o nome dele aqui. Sem modelo, o aviso espera o dono escrever.", "If the owner hasn't messaged the business number in the last 24h, WhatsApp only accepts a Meta-approved template. Create a utility template with the text \"Olá, {{1}}! {{2}}\" and enter its name here. Without one, the notice waits for the owner to write.")}</p>
+        <input className={inputCls + " mt-3 !h-11 !rounded-xl font-mono"} value={form.notice_template} onChange={(e) => setForm({ ...form, notice_template: e.target.value })} placeholder="forma_copiloto_aviso" aria-label={T("Nome do modelo", "Template name")} />
+        {tplErr && <span className="mt-1 block text-[12px] text-bad">{tplErr}</span>}
+      </details>
+
+      <div className="flex items-center gap-3">
+        <Button type="submit" variant="primary" disabled={saving || !!phoneErr || !!tplErr || (isOwner && form.enabled && !phone?.ok)}>{saving ? T("Salvando…", "Saving…") : T("Salvar", "Save")}</Button>
+        {msg && <span className={cx("text-[13px]", msg.tone === "good" ? "text-good" : "text-bad")}>{msg.text}</span>}
       </div>
     </form>
   );

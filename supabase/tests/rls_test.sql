@@ -534,4 +534,47 @@ select t_ok((select budget_usd from rights_spend('aaaaaaaa-0000-0000-0000-000000
 select t_ok((select count(*) from rights_provider_stats('aaaaaaaa-0000-0000-0000-000000000001')) >= 0, 'provider analytics are readable by members');
 select t_err($$select * from rights_provider_stats('bbbbbbbb-0000-0000-0000-000000000002')$$, 'provider analytics of another tenant are refused');
 reset role;
+
+-- ───────────── Copiloto do dono (Revenue) ─────────────
+insert into workspace_members values ('aaaaaaaa-0000-0000-0000-000000000001', '11111111-0000-0000-0000-00000000000d', 'admin');
+insert into campaigns (id, workspace_id, name, objective, status, created_by, segment_rule, template_id, message_body, simulated) values
+  ('e0000000-0000-0000-0000-0000000000c1', 'aaaaaaaa-0000-0000-0000-000000000001', 'Copiloto simulada', 'reativacao', 'aguardando_aprovacao', 'agente', '{}', 'd0000000-0000-0000-0000-000000000001', 'Oi {{1}}', true),
+  ('e0000000-0000-0000-0000-0000000000c2', 'aaaaaaaa-0000-0000-0000-000000000001', 'Copiloto real', 'reativacao', 'aguardando_aprovacao', 'agente', '{}', 'd0000000-0000-0000-0000-000000000001', 'Oi {{1}}', false),
+  ('e0000000-0000-0000-0000-0000000000c3', 'aaaaaaaa-0000-0000-0000-000000000001', 'Copiloto pular', 'reativacao', 'aguardando_aprovacao', 'agente', '{}', 'd0000000-0000-0000-0000-000000000001', 'Oi {{1}}', false);
+set role authenticated;
+select t_as('11111111-0000-0000-0000-00000000000b');
+select t_err($$select set_copilot_settings('aaaaaaaa-0000-0000-0000-000000000001', '{"digest":"semanal"}')$$, 'operators cannot change the copilot');
+select t_as('11111111-0000-0000-0000-00000000000d');
+select t_err($$select set_copilot_settings('aaaaaaaa-0000-0000-0000-000000000001', '{"owner_phone":"+5548999990000"}')$$, 'admins cannot set the owner phone');
+select t_ok((select (set_copilot_settings('aaaaaaaa-0000-0000-0000-000000000001', '{"digest":"semanal"}')).digest) = 'semanal', 'admins can choose what the owner receives');
+select t_as('11111111-0000-0000-0000-00000000000a');
+select t_err($$select set_copilot_settings('aaaaaaaa-0000-0000-0000-000000000001', '{"enabled":true}')$$, 'the copilot needs the owner phone before turning on');
+select t_ok((select (set_copilot_settings('aaaaaaaa-0000-0000-0000-000000000001', '{"owner_phone":"+55 (48) 99999-0000","enabled":true,"owner_name":"Marcos"}')).owner_phone) = '+5548999990000', 'the owner sets the phone and turns it on');
+select t_err($$select set_copilot_settings('aaaaaaaa-0000-0000-0000-000000000001', '{"digest":"toda hora"}')$$, 'unknown digest is rejected');
+select t_ok((select count(*) from copilot_settings) = 1, 'owner reads the copilot settings');
+select t_ok((get_copilot_settings('aaaaaaaa-0000-0000-0000-000000000001'))->>'whatsapp' = 'true', 'the settings screen shows the WhatsApp connection');
+select t_as('11111111-0000-0000-0000-00000000000c');
+select t_ok((select count(*) from copilot_settings) = 0, 'viewers do not see the owner phone');
+select t_err($$select get_copilot_settings('aaaaaaaa-0000-0000-0000-000000000001')$$, 'viewers cannot read the copilot screen');
+select t_as('22222222-0000-0000-0000-00000000000a');
+select t_ok((select count(*) from copilot_settings) = 0, 'other tenants do not see the copilot');
+select t_err($$select set_copilot_settings('aaaaaaaa-0000-0000-0000-000000000001', '{"digest":"diario"}')$$, 'other tenants cannot change the copilot');
+select t_as('11111111-0000-0000-0000-00000000000a');
+select t_err($$select copilot_decide('aaaaaaaa-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-0000000000c1', '+5548999990000', 'aprovar')$$, 'users cannot call the WhatsApp decision directly');
+select t_err($$insert into copilot_messages (workspace_id, direction, kind) values ('aaaaaaaa-0000-0000-0000-000000000001', 'in', 'x')$$, 'users cannot write the copilot conversation');
+reset role;
+select t_as(null, 'service_role');
+set role service_role;
+select t_ok((copilot_decide('aaaaaaaa-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-0000000000c1', '+5521965652329', 'aprovar'))->>'reason' = 'not_owner', 'a different phone cannot approve');
+select t_ok((copilot_decide('aaaaaaaa-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-0000000000c3', '+5548999990000', 'pular'))->>'status' = 'rascunho', 'skipping returns the campaign to draft');
+select t_ok((copilot_decide('aaaaaaaa-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-0000000000c2', '+5548999990000', 'aprovar'))->>'reason' = 'real_sending_off', 'WhatsApp approval respects the real-sending lock');
+select t_ok((copilot_decide('aaaaaaaa-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-0000000000c1', '+5548999990000', 'aprovar'))->>'status' = 'agendada', 'the owner approves from WhatsApp');
+select t_ok((copilot_decide('aaaaaaaa-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-0000000000c1', '+5548999990000', 'aprovar'))->>'reason' = 'already_decided', 'a repeated tap does not approve twice');
+select t_ok((copilot_decide('bbbbbbbb-0000-0000-0000-000000000002', 'e0000000-0000-0000-0000-0000000000c2', '+5548999990000', 'aprovar'))->>'reason' = 'not_owner', 'another workspace cannot decide this campaign');
+select t_ok(copilot_set_digest('aaaaaaaa-0000-0000-0000-000000000001', '+5548999990000', 'alertas'), 'the owner changes the digest from WhatsApp');
+select t_ok(not copilot_set_digest('aaaaaaaa-0000-0000-0000-000000000001', '+5521965652329', 'nenhum'), 'other phones cannot change the digest');
+reset role;
+select t_ok((select note from campaign_events where campaign_id = 'e0000000-0000-0000-0000-0000000000c1' order by id desc limit 1) = 'aprovada pelo WhatsApp do dono', 'the approval is recorded as coming from WhatsApp');
+select t_ok((select count(*) from audit_logs where action = 'copilot_aprovar') = 1, 'WhatsApp approvals are audited');
+select t_ok((select decision from copilot_approvals where campaign_id = 'e0000000-0000-0000-0000-0000000000c3') = 'pular', 'decisions are kept per campaign');
 select 'ALL RLS TESTS PASSED' as result;

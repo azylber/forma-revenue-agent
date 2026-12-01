@@ -51,6 +51,10 @@
     {
       "path": "/api/rights/cron",
       "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/copilot/cron",
+      "schedule": "0 23 * * *"
     }
   ]
 }

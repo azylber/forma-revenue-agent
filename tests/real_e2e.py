@@ -25,6 +25,13 @@ def handle(route, request):
         return route.fulfill(status=200, body=json.dumps({"access_token": tok, "refresh_token": "r0", "expires_in": 3600, "user": {"email": db["otp"]}}), content_type="application/json")
     if url.endswith("/rpc/my_workspaces"):
         return route.fulfill(status=200, body=json.dumps([WS]), content_type="application/json")
+    if url.endswith("/rpc/get_copilot_settings"):
+        return route.fulfill(status=200, body=json.dumps(db.get("copilot") or {"enabled": False, "owner_name": None, "owner_phone": None, "digest": "diario", "approvals": True, "notice_template": None, "last_inbound_at": None, "whatsapp": False, "sent_7d": 0}), content_type="application/json")
+    if url.endswith("/rpc/set_copilot_settings"):
+        p = json.loads(request.post_data)["p"]
+        db["copilot_saved"] = p
+        db["copilot"] = {"enabled": p.get("enabled", False), "owner_name": p.get("owner_name"), "owner_phone": p.get("owner_phone"), "digest": p["digest"], "approvals": p["approvals"], "notice_template": p.get("notice_template") or None, "last_inbound_at": None, "whatsapp": False, "sent_7d": 0}
+        return route.fulfill(status=200, body=json.dumps(db["copilot"]), content_type="application/json")
     if url.endswith("/rpc/is_agency_staff"):
         return route.fulfill(status=200, body="true", content_type="application/json")
     if url.endswith("/rpc/import_customers"):
@@ -64,7 +71,7 @@ ORDERS = "Código;Data Abertura;Status;Colaborador;Cliente;Tipo;Data Fechamento;
 with sync_playwright() as p:
     b = p.chromium.launch()
     for name, vp in [("desk", {"width": 1280, "height": 900}), ("mob", {"width": 390, "height": 844})]:
-        db.update(customers=[], imports=0, otp=None, orders={})
+        db.update(customers=[], imports=0, otp=None, orders={}, copilot=None, copilot_saved=None)
         ctx = b.new_context(viewport=vp)
         ctx.route(f"{SB}/**", handle)
         pg = ctx.new_page(); errs = []
@@ -107,6 +114,18 @@ with sync_playwright() as p:
         cell = pg.locator("[data-testid=real-customers] tbody tr").first.locator("td").nth(0).inner_text()
         ok("•" in cell, f"{name}: phones masked by default ({cell})")
         pg.screenshot(path=f"/tmp/real-customers-{name}.png")
+        pg.goto(f"{BASE}/#/conta/{WS['id']}/copiloto"); pg.wait_for_selector("[data-testid=copilot]", timeout=8000)
+        body = pg.inner_text("[data-testid=copilot]")
+        ok("ainda não está conectado" in body, f"{name}: copilot explains WhatsApp is not connected yet")
+        pg.fill("[data-testid=copilot-phone]", "(48) 3333-0000"); pg.wait_for_timeout(100)
+        ok("celular" in pg.inner_text("[data-testid=copilot]").lower(), f"{name}: landline rejected for the owner phone")
+        pg.fill("[data-testid=copilot-phone]", "(48) 99999-0000"); pg.check("[data-testid=copilot-enabled]")
+        pg.check("[data-testid=digest-alertas]"); pg.click("button:has-text('Salvar')"); pg.wait_for_timeout(500)
+        saved = db.get("copilot_saved") or {}
+        ok(saved.get("owner_phone") == "+5548999990000" and saved.get("enabled") is True and saved.get("digest") == "alertas", f"{name}: owner saves phone, turns on and picks alerts ({saved})")
+        ok("Salvo" in pg.inner_text("[data-testid=copilot]"), f"{name}: save confirmed")
+        ok(pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), f"{name}: copilot screen has no horizontal overflow")
+        pg.screenshot(path=f"/tmp/real-copilot-{name}.png", full_page=True)
         store = pg.evaluate("JSON.stringify(Object.assign({}, localStorage))")
         leaks = [k for k, v in json.loads(store).items() if "Pessoa Teste" in v or "+552198" in v]
         ok(not leaks, f"{name}: no customer data in localStorage {leaks}")

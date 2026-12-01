@@ -5,13 +5,19 @@
 import { createHash } from "node:crypto";
 import { parseWebhook, verifyChallenge, verifySignature, type WebhookEvent } from "./webhook";
 import { isOptOut } from "../../domain/optout";
+import { copilotRepoFromEnv, handleOwnerMessages } from "../copilot";
 
 export interface WebhookEnv {
   WHATSAPP_VERIFY_TOKEN?: string;
   META_APP_SECRET?: string;
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
+  CREDENTIALS_ENCRYPTION_KEY?: string;
+  COPILOT?: string;
 }
+
+/** Recebe as mensagens já validadas e guardadas (o copiloto do dono responde às dele). */
+export type MessageHook = (events: WebhookEvent[]) => Promise<unknown>;
 
 export interface StoredEvent {
   event_key: string;
@@ -64,18 +70,25 @@ export function handleVerify(req: Request, env: WebhookEnv): Response {
   return challenge ? text(challenge) : text("forbidden", 403);
 }
 
-export async function handleEvent(req: Request, env: WebhookEnv, store?: EventStore): Promise<Response> {
+export async function handleEvent(req: Request, env: WebhookEnv, store?: EventStore, onMessages?: MessageHook): Promise<Response> {
   if (!env.META_APP_SECRET) return text("not configured", 503);
   const raw = await req.text();
   if (raw.length > 1_000_000) return text("payload too large", 413);
   if (!verifySignature(raw, req.headers.get("x-hub-signature-256"), env.META_APP_SECRET)) return text("invalid signature", 401);
   let payload: unknown;
   try { payload = JSON.parse(raw); } catch { return text("bad json", 400); }
-  const rows = toStored(parseWebhook(payload));
+  const events = parseWebhook(payload);
+  const rows = toStored(events);
   const persist = store ?? (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? supabaseStore(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY) : undefined);
   if (persist) {
     // A 5xx makes Meta retry later; the dedupe key makes the retry safe.
     try { await persist(rows); } catch { return text("store unavailable", 503); }
+  }
+  // Só depois de guardar: mensagens do dono cadastrado viram comandos do copiloto (deduplicadas pelo wamid).
+  const messages = events.filter((e) => e.type === "message");
+  if (messages.length) {
+    const hook = onMessages ?? ((): MessageHook | undefined => { const repo = copilotRepoFromEnv(env as Record<string, string | undefined>); return repo ? (ev) => handleOwnerMessages(ev, repo) : undefined; })();
+    if (hook) await hook(messages).catch((e) => console.error("[copilot] webhook", e instanceof Error ? e.message : "erro"));
   }
   return text("ok");
 }
