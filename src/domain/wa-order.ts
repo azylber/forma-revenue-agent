@@ -4,7 +4,7 @@
 export interface MenuItem { name: string; price: number; was?: number; weight?: string; category: string; tags: string[]; url?: string }
 export interface Picked { id: string; qty: number }
 export interface OrderLine { id: string; name: string; qty: number; unit: number; total: number }
-export type Payment = "pix" | "cartao_entrega";
+export type Payment = "pix" | "cartao_entrega" | "outro";
 export interface OrderData {
   lines: OrderLine[];
   subtotal: number;
@@ -40,7 +40,7 @@ export function priceOrder(menu: MenuItem[], picked: Picked[]): { lines: OrderLi
   return { lines, subtotal, freeDelivery: subtotal >= FREE_DELIVERY_FROM, dropped };
 }
 
-export const PAYMENT_LABEL: Record<Payment, string> = { pix: "Pix", cartao_entrega: "Cartão na entrega (maquininha)" };
+export const PAYMENT_LABEL: Record<Payment, string> = { pix: "Pix", cartao_entrega: "Cartão na entrega (maquininha)", outro: "Outra forma (ver observações)" };
 
 /** Resumo que vai para o cliente, sempre com os números calculados acima. */
 export function orderSummary(o: OrderData): string {

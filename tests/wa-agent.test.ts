@@ -116,6 +116,15 @@ test("pedido confirmado e completo vai para a equipe, com aviso", async () => {
   assert.match(st.notices[0], /Pagamento: Pix/);
 });
 
+test("outra forma de pagamento fecha o pedido com a observação para a equipe", async () => {
+  const { st, repo } = fakeRepo();
+  const b = brainOf({ reply: "Anotado!", cart: [{ id: "P1", qty: 2 }], name: "Ana", address: "Rua B, 2", payment: "outro", notes: "dinheiro, troco para R$ 100", stage: "confirmado" });
+  assert.deepEqual(await handleCustomerMessages([msg("vou pagar em dinheiro")], repo, b.brain, NOW), ["order"]);
+  assert.match(st.sent[0], /Pagamento: Outra forma \(ver observações\)/);
+  assert.match(st.sent[0], /Obs\.: dinheiro, troco para R\$ 100/);
+  assert.match(st.notices[0], /dinheiro, troco/);
+});
+
 test("confirmado sem endereço não fecha o pedido", async () => {
   const { st, repo } = fakeRepo();
   const b = brainOf({ reply: "Me passa o endereço?", cart: [{ id: "P1", qty: 1 }], name: "Ana", payment: "pix", stage: "confirmado" });
@@ -177,6 +186,7 @@ test("instruções: cardápio com códigos, sem total feito pela IA, recado da e
   assert.match(s, /não escreva subtotal nem total/);
   assert.match(s, /Sexta não entregamos em Niterói/);
   assert.match(s, /Pix/);
+  assert.match(s, /"outro"/, "opção de outra forma de pagamento");
   assert.match(systemPrompt([], { catalogClient: null, teamNote: null }), /cardápio indisponível/);
 });
 

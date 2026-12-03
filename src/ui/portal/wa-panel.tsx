@@ -19,7 +19,7 @@ interface Status {
 interface Line { name: string; qty: number; total: number }
 interface Conv {
   id: string; wa_id: string; contact_name: string | null; status: "bot" | "human" | "closed" | "optout";
-  order_data: { lines: Line[]; subtotal: number; freeDelivery: boolean; name?: string; address?: string; payment?: "pix" | "cartao_entrega"; notes?: string } | null;
+  order_data: { lines: Line[]; subtotal: number; freeDelivery: boolean; name?: string; address?: string; payment?: "pix" | "cartao_entrega" | "outro"; notes?: string } | null;
   order_status: "building" | "ready" | "handed_off" | null; handoff_reason: string | null; last_inbound_at: string | null; last_message_at: string;
 }
 interface Msg { id: number; direction: "in" | "out"; author: "customer" | "agent" | "team" | "system"; body: string | null; kind: string; at: string }
@@ -121,7 +121,7 @@ function Agent({ ctx, st, manage, call, reload }: { ctx: PageCtx; st: Status; ma
   return (
     <section className={cx(card, "p-5 sm:p-6")} data-testid="wa-agent">
       <h2 className="serif text-[20px]">{L(ctx, "Atendimento automático", "Automatic replies")}</h2>
-      <p className="mt-1 text-[13.5px] text-[#4A4A47]">{L(ctx, "O agente responde com o cardápio e as informações do seu site, monta o pedido com os preços do catálogo, pergunta a forma de pagamento (Pix ou cartão na entrega) e passa para a equipe fechar.", "The agent answers from your menu and site, builds the order with catalog prices, asks for payment (Pix or card on delivery) and hands it to your team.")}</p>
+      <p className="mt-1 text-[13.5px] text-[#4A4A47]">{L(ctx, "O agente responde com o cardápio e as informações do seu site, monta o pedido com os preços do catálogo, pergunta a forma de pagamento (Pix, cartão na entrega ou outra) e passa para a equipe fechar.", "The agent answers from your menu and site, builds the order with catalog prices, asks for payment (Pix or card on delivery) and hands it to your team.")}</p>
       {!st.settings.catalog && <p className="mt-3 rounded-2xl bg-[#f6ecd9] px-4 py-3 text-[13.5px] text-[#5c4413]">{L(ctx, "Este workspace ainda não tem cardápio sincronizado; o atendimento só liga depois disso.", "No synced menu yet.")}</p>}
       <div role="radiogroup" aria-label={L(ctx, "Modo", "Mode")} className="mt-4 grid gap-2 sm:grid-cols-3">
         {opts.map(([k, label, sub]) => <button key={k} role="radio" aria-checked={mode === k} disabled={!manage} onClick={() => setMode(k)} data-testid={`wa-mode-${k}`}
@@ -184,7 +184,7 @@ function Conversations({ ctx, role, call }: { ctx: PageCtx; role: string; call: 
   );
 }
 
-const PAY: Record<string, [string, string]> = { pix: ["Pix", "Pix"], cartao_entrega: ["Na entrega (maquininha)", "On delivery (card)"] };
+const PAY: Record<string, [string, string]> = { pix: ["Pix", "Pix"], cartao_entrega: ["Na entrega (maquininha)", "On delivery (card)"], outro: ["Outra forma de pagamento", "Other payment"] };
 
 function Thread({ ctx, conv, role, call, back, changed }: { ctx: PageCtx; conv: Conv; role: string; call: Call; back: () => void; changed: () => void }) {
   const [msgs, setMsgs] = useState<Msg[] | null>(null);

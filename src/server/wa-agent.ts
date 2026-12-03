@@ -108,7 +108,7 @@ COMO FECHAR UM PEDIDO PELO WHATSAPP
 1. Ajude a escolher (sugira pratos do cardápio conforme o que a pessoa pede: low carb, vegano, sem glúten etc.).
 2. Mantenha em "cart" o carrinho COMPLETO e atual, usando os códigos do cardápio (P1, P2…). Se o cliente tirar ou mudar algo, devolva o carrinho já corrigido.
 3. Peça o nome e o endereço de entrega (rua, número, complemento e bairro).
-4. Pergunte a forma de pagamento: *Pix* (a equipe manda a chave na hora) ou *na entrega* (o entregador leva a maquininha de cartão). Use payment="pix" ou "cartao_entrega". Se a pessoa quiser pagar na entrega com dinheiro ou vale, use "cartao_entrega" e explique em notes (ex.: "dinheiro, troco para R$ 100").
+4. Pergunte a forma de pagamento: *Pix* (a equipe manda a chave na hora), *cartão na entrega* (o entregador leva a maquininha) ou *outra forma*. Use payment="pix", "cartao_entrega" ou "outro". Com "outro", pergunte qual é e escreva em notes (ex.: "dinheiro, troco para R$ 100", "vale-refeição Alelo"); se for uma forma que a empresa não aceita, diga que a equipe confirma.
 5. Quando tiver carrinho, nome, endereço e pagamento e o cliente confirmar, marque stage="confirmado" e diga que o pedido foi anotado e que a equipe vai confirmar por aqui o dia/horário da entrega${lam ? " (entregas em até 2 dias úteis)" : ""}${lam ? " e, se for Pix, mandar a chave" : ""}.
 - stage: "conversa" (dúvidas), "montando" (pedido em andamento), "confirmado" (cliente confirmou tudo).
 - Entrega: grátis a partir de R$ 150; abaixo disso a taxa depende do CEP e a equipe confirma.${lam ? " Para Niterói há pedido mínimo e prazo diferente: avise que a equipe confirma." : ""}
@@ -131,7 +131,7 @@ export const TOOL = {
       cart: { type: "array", description: "Carrinho completo e atual. Vazio se não houver pedido.", items: { type: "object", properties: { id: { type: "string", description: "Código do cardápio, ex.: P3" }, qty: { type: "integer", minimum: 1 } }, required: ["id", "qty"] } },
       name: { type: ["string", "null"], description: "Nome do cliente, se já informado." },
       address: { type: ["string", "null"], description: "Endereço de entrega completo, se já informado." },
-      payment: { type: ["string", "null"], enum: ["pix", "cartao_entrega", null] },
+      payment: { type: ["string", "null"], enum: ["pix", "cartao_entrega", "outro", null] },
       notes: { type: ["string", "null"], description: "Observações para a equipe (troco, horário preferido etc.)." },
       stage: { type: "string", enum: ["conversa", "montando", "confirmado"] },
       handoff: { type: "boolean", description: "true quando uma pessoa da equipe precisa assumir." },
@@ -244,7 +244,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const order: OrderData = {
     lines: priced.lines, subtotal: priced.subtotal, freeDelivery: priced.freeDelivery,
     name: clip(turn.name, 80) ?? prev?.name, address: clip(turn.address, 240) ?? prev?.address,
-    payment: turn.payment === "pix" || turn.payment === "cartao_entrega" ? turn.payment : prev?.payment,
+    payment: turn.payment === "pix" || turn.payment === "cartao_entrega" || turn.payment === "outro" ? turn.payment : prev?.payment,
     notes: clip(turn.notes, 300) ?? prev?.notes,
   };
   const reply = (turn.reply ?? "").trim().slice(0, 3000) || "Pode me contar um pouco mais?";
