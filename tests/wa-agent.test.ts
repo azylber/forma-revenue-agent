@@ -187,6 +187,9 @@ test("instruções: cardápio com códigos, sem total feito pela IA, recado da e
   assert.match(s, /Sexta não entregamos em Niterói/);
   assert.match(s, /Pix/);
   assert.match(s, /"outro"/, "opção de outra forma de pagamento");
+  assert.match(s, /peça desculpas/);
+  assert.match(s, /PERGUNTE se ele gostaria de falar com uma pessoa/);
+  assert.match(s, /ofereceu falar com a equipe e o cliente aceitou/);
   assert.match(systemPrompt([], { catalogClient: null, teamNote: null }), /cardápio indisponível/);
 });
 
