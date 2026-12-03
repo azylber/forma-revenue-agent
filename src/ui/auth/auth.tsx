@@ -31,8 +31,9 @@ const redirect = () => `${location.origin}/`;
 const wide = () => typeof matchMedia !== "undefined" && matchMedia("(min-width: 1024px)").matches;
 
 // ───────────── layout ─────────────
+const SITE_URL = "https://agentsbyforma.com";
 function Logo({ className }: { className?: string }) {
-  return <span className={cx("serif font-semibold tracking-[-0.035em] text-[#0E1014]", className)}>forma<span className="text-[#8F98FF]">.</span></span>;
+  return <a href={SITE_URL} aria-label="Forma" data-testid="auth-logo" className={cx("serif font-semibold tracking-[-0.035em] text-[#0E1014] hover:opacity-80", className)}>forma<span className="text-[#8F98FF]">.</span></a>;
 }
 
 function LangSwitch({ lang, setLang, t, dark }: { lang: Lang; setLang: (l: Lang) => void; t: AuthT; dark?: boolean }) {
@@ -54,9 +55,9 @@ export function AuthLayout({ children, lang, setLang, t }: { children: ReactNode
         <Wave className="absolute -bottom-[14%] -left-[8%] h-[66%] w-[72%] -rotate-[10deg] text-[#8F98FF] opacity-80" n={40} />
       </div>
       {/* Desktop: brand column */}
-      <aside className="relative hidden lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16" aria-hidden="true">
+      <aside className="relative hidden lg:flex lg:flex-col lg:justify-between lg:items-start lg:p-12 xl:p-16">
         <Logo className="relative text-[44px] leading-none" />
-        <div className="relative max-w-[30rem] pb-[16vh]">
+        <div className="relative max-w-[30rem] pb-[16vh]" aria-hidden="true">
           <p className="serif text-[46px] font-normal leading-[1.08] tracking-[-0.025em] xl:text-[54px]">{t("brand.headline")}</p>
           <span className="mt-8 block h-[2px] w-16 rounded-full bg-[#b7c99a]" />
         </div>
@@ -90,7 +91,7 @@ function TeamLayout({ title, sub, children, lang, setLang, t }: { title: string;
         <LangSwitch dark lang={lang} setLang={setLang} t={t} />
       </header>
       <main className="relative mx-auto flex w-full max-w-[520px] flex-col items-center px-5 pb-[max(32px,env(safe-area-inset-bottom))] pt-[120px] text-center sm:pt-[190px] lg:pt-[240px]">
-        <span className="text-[44px] font-semibold leading-none tracking-[-0.045em] sm:text-[52px]">forma<span className="text-[#8F98FF]">.</span></span>
+        <a href={SITE_URL} aria-label="Forma" data-testid="auth-logo" className="text-[44px] font-semibold leading-none tracking-[-0.045em] hover:opacity-80 sm:text-[52px]">forma<span className="text-[#8F98FF]">.</span></a>
         <h1 className="mt-4 text-[34px] font-semibold leading-[1.05] tracking-[-0.035em] outline-none sm:text-[44px]" tabIndex={-1} data-autofocus-heading>{title}</h1>
         {sub && <p className="mt-3 max-w-[460px] text-[16px] leading-relaxed text-white/80">{sub}</p>}
         <section className="mt-7 w-full rounded-[22px] bg-[#F1EEE7] p-6 text-left text-[#0E1014] shadow-[0_30px_80px_rgba(0,0,0,.45)] sm:p-8">{children}</section>

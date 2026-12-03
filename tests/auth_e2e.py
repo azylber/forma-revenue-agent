@@ -62,6 +62,8 @@ try:
             check(f"{w}: nothing pre-flagged as invalid", pg.locator("[aria-invalid=true]").count() == 0)
             check(f"{w}: lands on sign-in (no catalog, no header login button)", pg.locator("[data-testid=screen-login]").count() == 1 and pg.locator("text=Agentes Forma").count() == 0 and pg.locator("text=Como funciona").count() == 0)
             check(f"{w}: no horizontal overflow", pg.evaluate("document.documentElement.scrollWidth") <= w)
+            logos = pg.locator("[data-testid=auth-logo]:visible")
+            check(f"{w}: logo links to the website", logos.count() >= 1 and all(logos.nth(i).get_attribute("href") == "https://agentsbyforma.com" for i in range(logos.count())))
             box = pg.locator("[data-testid=auth-submit]").bounding_box()
             check(f"{w}: primary button ≥54px tall", box["height"] >= 53)
             if h >= 667: check(f"{w}: primary action visible without scrolling", box["y"] + box["height"] <= h)
@@ -149,6 +151,7 @@ try:
             st["invites"] = [{"workspace_name": "SEG Engenharia", "role": "owner"}]
             fresh(pg, B + f"#access_token={jwt('pai@seg.com.br')}&refresh_token=r1&expires_in=3600&token_type=bearer&type=invite")
             check(f"{name}: invitation screen", "#/convite" in pg.url and pg.locator("h1").inner_text() == "Bem-vindo à Forma")
+            check(f"{name}: invite logo links to the website", pg.locator("[data-testid=auth-logo]").first.get_attribute("href") == "https://agentsbyforma.com")
             check(f"{name}: company verified by the database", "SEG Engenharia" in pg.locator("[data-testid=invite-company]").inner_text())
             check(f"{name}: e-mail shown read-only", pg.input_value("#auth-email-ro") == "pai@seg.com.br")
             pg.screenshot(path=f"{SHOTS}/invite-{name}.png")
