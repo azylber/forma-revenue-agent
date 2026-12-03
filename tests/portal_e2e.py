@@ -1,7 +1,7 @@
 """E2E of Forma Workspace (#/workspace) + Forma Control (#/admin) in demo mode — the 10-step vertical slice,
 plus language switch, reports, integrations, notifications and desktop/mobile screenshots.
 usage: python3 tests/portal_e2e.py [screenshot_dir]"""
-import os, subprocess, sys, time
+import os, re, subprocess, sys, time
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "dist")
@@ -79,10 +79,28 @@ try:
         go(pg, "#/workspace/sales?demo=1&org=demo-leve", 900)
         check("sales. page primary metrics", all(pg.locator(f"[data-testid=site-page] [data-testid=m-{k}]").count() == 1 for k in ["orders_prepared", "cart_value", "conversation_to_whatsapp"]))
         check("sales. funnel denominator stated", "% of conversations started" in pg.inner_text("[data-testid=site-funnel]"))
-        check("sales. tabs", all(pg.locator(f"[data-testid=site-tab-{k}]").count() == 1 for k in ["overview", "orders", "catalog", "config"]))
+        check("sales. tabs", all(pg.locator(f"[data-testid=site-tab-{k}]").count() == 1 for k in ["overview", "whatsapp", "orders", "catalog", "config"]))
         pg.click("[data-testid=site-tab-orders]"); check("Prepared orders are anonymous and not sales", "not completed sales" in pg.inner_text("[data-testid=site-orders]").lower())
         pg.click("[data-testid=site-tab-catalog]"); check("Catalog shows next sync", "Next sync" in pg.inner_text("[data-testid=site-menu]"))
         pg.click("[data-testid=site-tab-config]"); check("Customers don't see the install snippet (Forma installs it)", "chat-widget.js" not in pg.inner_text("[data-testid=site-page]"))
+        # sales. → WhatsApp (fictional demo)
+        pg.click("[data-testid=site-tab-whatsapp]"); pg.wait_for_timeout(300)
+        check("WhatsApp: connected number shown", "+55 11 99999-0000" in pg.inner_text("[data-testid=wa-connected]"))
+        check("WhatsApp: token never shown back", pg.locator("[data-testid=wa-token]").count() == 0)
+        check("WhatsApp: test mode selected", pg.get_attribute("[data-testid=wa-mode-test]", "aria-checked") == "true")
+        pg.click("[data-testid=wa-mode-live]")
+        check("WhatsApp: turning on for everyone warns first", pg.locator("[data-testid=wa-live-warning]").count() == 1)
+        pg.click("[data-testid=wa-mode-test]")
+        check("WhatsApp: conversations listed", pg.locator("[data-testid=wa-conversations] li").count() == 2)
+        pg.click("[data-testid=wa-filter-team]"); pg.wait_for_timeout(150)
+        check("WhatsApp: filter shows only conversations with the team", pg.locator("[data-testid=wa-conversations] li").count() == 1)
+        pg.click("[data-testid=wa-conv-c1]"); pg.wait_for_timeout(300)
+        check("WhatsApp: handed-off order with server-priced subtotal", re.search(r"R\$\s?176[.,]00", pg.inner_text("[data-testid=wa-order]")) is not None)
+        check("WhatsApp: thread shows agent and customer messages", pg.locator("[data-testid=wa-thread] .whitespace-pre-wrap").count() == 4)
+        pg.fill("[data-testid=wa-reply]", "Oi Mariana, segue a chave Pix: (demo)"); pg.click("[data-testid=wa-send]"); pg.wait_for_timeout(300)
+        check("WhatsApp: team reply appears in the thread", "segue a chave Pix" in pg.inner_text("[data-testid=wa-thread]"))
+        pg.click("[data-testid=wa-return]"); pg.wait_for_timeout(300)
+        check("WhatsApp: conversation can go back to the agent", pg.locator("[data-testid=wa-take]").count() == 1)
         go(pg, "#/workspace/site?demo=1&org=demo-leve", 900)
         check("Old site. link opens the sales. page", pg.locator("[data-testid=site-page]").count() == 1)
         pg.screenshot(path=f"{SHOTS}/site-desktop.png", full_page=True)

@@ -11,9 +11,10 @@ import { cx } from "../ui";
 import { usePortal } from "./context";
 import { card, How, L, METRICS, rolling, variation } from "./impact-ui";
 import type { PageCtx } from "./workspace-pages";
+import { WaPanel } from "./wa-panel";
 
 const SNIPPET = '<script src="https://app.agentsbyforma.com/chat-widget.js" defer></script>';
-type Tab = "overview" | "orders" | "catalog" | "config";
+type Tab = "overview" | "whatsapp" | "orders" | "catalog" | "config";
 
 /** Next daily refresh: 06:00 in Brasília (the cron runs at 09:00 UTC). */
 function nextRefresh() {
@@ -39,7 +40,7 @@ export function SitePage({ ctx, word }: { ctx: PageCtx; word: ReactNode }) {
   const tz = org.timezone;
   const installed = Boolean(d?.last_seen || d?.last_event);
   const m = (id: string) => d?.metrics.find((x) => x.id === id);
-  const tabs: [Tab, string][] = [["overview", L(ctx, "Visão geral", "Overview")], ["orders", L(ctx, "Conversas e pedidos", "Conversations and orders")], ["catalog", L(ctx, "Catálogo", "Catalog")], ["config", L(ctx, "Configurações", "Settings")]];
+  const tabs: [Tab, string][] = [["overview", L(ctx, "Visão geral", "Overview")], ["whatsapp", "WhatsApp"], ["orders", L(ctx, "Pedidos do site", "Site orders")], ["catalog", L(ctx, "Catálogo", "Catalog")], ["config", L(ctx, "Configurações", "Settings")]];
   const F = d?.funnel;
   const base = F?.interacted ?? 0;
   const steps: [string, number][] = F ? [[L(ctx, "Conversas iniciadas", "Conversations started"), F.interacted], [L(ctx, "Produtos adicionados", "Products added"), F.products], [L(ctx, "Pedidos montados", "Orders built"), F.built], [L(ctx, "Cliques para WhatsApp", "WhatsApp clicks"), F.whatsapp]] : [];
@@ -71,7 +72,8 @@ export function SitePage({ ctx, word }: { ctx: PageCtx; word: ReactNode }) {
         {tabs.map(([k, label]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} data-testid={`site-tab-${k}`} className={cx("min-h-[46px] shrink-0 border-b-2 text-[14.5px]", tab === k ? "border-[#0E1014] font-medium" : "border-transparent text-[#5B5B57]")}>{label}</button>)}
       </div>
 
-      {d === undefined ? <p className="mt-6 text-[14px] text-[#5B5B57]" role="status">{L(ctx, "Carregando…", "Loading…")}</p>
+      {tab === "whatsapp" ? <div className="mt-5"><WaPanel ctx={ctx} /></div>
+        : d === undefined ? <p className="mt-6 text-[14px] text-[#5B5B57]" role="status">{L(ctx, "Carregando…", "Loading…")}</p>
         : d === null ? <p className={cx(card, "mt-6 p-6 text-[14.5px]")}>{err ? L(ctx, "Não foi possível carregar os dados agora.", "Couldn't load the data right now.") : L(ctx, "O assistente ainda não foi configurado para o seu site. A equipe Forma faz a configuração com você.", "The assistant isn't set up for your site yet.")}</p>
         : <div className="mt-5 grid gap-5">
           {tab === "overview" && <>

@@ -163,6 +163,15 @@ export class LivePortal implements PortalActions {
   async overview(orgId: string, days: number) { return this.api.rpc<Overview>("workspace_overview", { p_ws: orgId, p_days: days }); }
   async impact(orgId: string, from: string, to: string) { return this.api.rpc<Impact>("workspace_impact", { p_ws: orgId, p_from: from, p_to: to }); }
   async siteDashboard(orgId: string, from: string, to: string) { return this.api.rpc<SiteDashboard | null>("site_dashboard", { p_ws: orgId, p_from: from, p_to: to }); }
+  async whatsapp<T>(orgId: string, action: string, query: Record<string, string> = {}, post?: Record<string, unknown>): Promise<T> {
+    const auth = { authorization: `Bearer ${await this.token()}` };
+    const r = post
+      ? await fetch(`/api/whatsapp/${encodeURIComponent(action)}`, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ ...post, ws: orgId }) })
+      : await fetch(`/api/whatsapp/${encodeURIComponent(action)}?${new URLSearchParams({ ...query, ws: orgId })}`, { headers: auth });
+    const j = (await r.json().catch(() => ({}))) as { error?: string };
+    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    return j as T;
+  }
   async logCommercial(orgId: string, agentId: string | null, event: "agent_viewed" | "demo_opened" | "bundle_viewed") { await this.api.rpc("log_commercial_event", { p_ws: orgId, p_agent: agentId, p_event: event }).catch(() => undefined); }
   async markRead(orgId: string, ids?: string[]) { await this.api.rpc("mark_notifications_read", { p_ws: orgId, p_ids: ids ?? null }); await this.load(); }
   async addBilling(orgId: string, r: Omit<BillingRecord, "id" | "orgId" | "createdAt">) {

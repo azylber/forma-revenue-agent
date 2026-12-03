@@ -96,7 +96,8 @@ function assertPath(path, ws, folder) {
 var DEFAULTS = { monthly_ai_usd: 25, monthly_discovery_runs: 100, monthly_ai_calls: 300 };
 async function limitsFor(db, ws, agent) {
   const rows = await db.select(`organization_agents?workspace_id=eq.${ws}&agent_id=eq.${agent}&select=limits`);
-  return { ...DEFAULTS, ...rows[0]?.limits ?? {} };
+  const base = agent === "sales" ? { ...DEFAULTS, monthly_ai_usd: 40, monthly_ai_calls: 5e3 } : DEFAULTS;
+  return { ...base, ...rows[0]?.limits ?? {} };
 }
 var monthStart = () => {
   const d = /* @__PURE__ */ new Date();

@@ -292,6 +292,25 @@ export class DemoPortal implements PortalActions {
         { at: ago(9), value: 291.6, items: [{ id: "c", name: "Pacote Leve Clássicos (10 pratos)", qty: 1, price: 291.6 }] }],
       menu: { status: "ok", fetched_at: ago(6), checked_at: ago(6), products: 47, problems: [], changes: [] }, illustrative: true };
   }
+  // Sales → WhatsApp (fictional): a connected number in test mode and two conversations.
+  private wa = demoWhatsApp();
+  async whatsapp<T>(_orgId: string, action: string, query: Record<string, string> = {}, post?: Record<string, unknown>): Promise<T> {
+    const w = this.wa, now = new Date().toISOString();
+    if (!post) {
+      if (action === "status") return { role: "owner", connection: w.connection, settings: w.settings, notifyOwner: false, illustrative: true } as T;
+      if (action === "conversations") return { conversations: w.conversations } as T;
+      if (action === "messages") return { messages: w.messages.filter((m) => m.conversation === query.conv) } as T;
+      throw new Error("not found");
+    }
+    if (action === "settings") { w.settings = { ...w.settings, mode: post.mode as "off", testNumbers: (post.testNumbers as string[]) ?? [], teamNote: (post.teamNote as string) || null }; return { ok: true } as T; }
+    if (action === "connect") { w.connection = { ...w.connection, status: "conectado" }; return { ok: true } as T; }
+    if (action === "disconnect") { w.connection = { status: "desconectado" }; w.settings.mode = "off"; return { ok: true } as T; }
+    const c = w.conversations.find((x) => x.id === post.conv);
+    if (!c) throw new Error("not found");
+    if (action === "conversation") { c.status = post.status as string; return { ok: true } as T; }
+    if (action === "reply") { w.messages.push({ id: w.messages.length + 1, conversation: c.id, direction: "out", author: "team", body: String(post.text), kind: "text", at: now }); c.status = "human"; c.last_message_at = now; return { ok: true } as T; }
+    throw new Error("not found");
+  }
   async logCommercial() { /* demo: nothing is recorded */ }
   async openAgent(orgId: string, agentId: string) {
     const ok = (this.state.entitlements[orgId] ?? []).some((e) => e.agentId === agentId && e.status === "active");
@@ -325,4 +344,23 @@ export class DemoPortal implements PortalActions {
     const exists = s.catalog.some((c) => c.id === a.id);
     this.commit({ ...s, catalog: exists ? s.catalog.map((c) => (c.id === a.id ? a : c)) : [...s.catalog, { ...a, health: "not_operational" }], audit: this.log({ action: exists ? "agent.registry_updated" : "agent.registered", target: a.id }, s) });
   }
+}
+
+function demoWhatsApp() {
+  const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+  const order = { lines: [{ id: "P1", name: "Sopa Detox de legumes", qty: 4, unit: 20, total: 80 }, { id: "P2", name: "Carne com abobrinha, purê de inhame e brócolis", qty: 3, unit: 32, total: 96 }], subtotal: 176, freeDelivery: true, name: "Mariana", address: "Rua Exemplo, 100 — Tijuca", payment: "pix" };
+  const msgs: [string, "in" | "out", string, string, number][] = [
+    ["c1", "in", "customer", "Oi! Vocês têm opções low carb?", 42], ["c1", "out", "agent", "Oi, Mariana! Temos sim: a Carne com abobrinha, purê de inhame e brócolis (R$ 32) e a Sopa Detox de legumes (R$ 20) são low carb. Quer montar um pedido?", 41],
+    ["c1", "in", "customer", "Quero 4 sopas e 3 carnes. Entrega na Rua Exemplo, 100, Tijuca. Pago no Pix", 30], ["c1", "out", "agent", "Pedido anotado! A equipe confirma o dia da entrega e manda a chave Pix por aqui.\n\n*Resumo do pedido*\n4x Sopa Detox de legumes — R$ 80,00\n3x Carne com abobrinha, purê de inhame e brócolis — R$ 96,00\nSubtotal: *R$ 176,00*\nEntrega: grátis (pedido a partir de R$ 150,00)", 29],
+    ["c2", "in", "customer", "Vocês entregam em Niterói?", 8], ["c2", "out", "agent", "Entregamos sim! Para Niterói há pedido mínimo e prazo diferente; a equipe confirma os detalhes por aqui. Quer ver o cardápio?", 7],
+  ];
+  return {
+    connection: { status: "conectado", displayPhone: "+55 11 99999-0000", verifiedName: "Leve à Mesa (demo)", phoneNumberId: "100000000000000", wabaId: "200000000000000", quality: "GREEN", lastCheckedAt: ago(60 * 24), lastError: null } as Record<string, unknown>,
+    settings: { mode: "test" as "off" | "test" | "live", testNumbers: ["+5511999990000"], teamNote: null as string | null, catalog: true },
+    conversations: [
+      { id: "c1", wa_id: "5521988880000", contact_name: "Mariana", status: "human", order_data: order, order_status: "handed_off", handoff_reason: "pedido confirmado", handoff_at: ago(29), last_inbound_at: ago(30), last_message_at: ago(29) },
+      { id: "c2", wa_id: "5521977770000", contact_name: "Rafael", status: "bot", order_data: null, order_status: null, handoff_reason: null, handoff_at: null, last_inbound_at: ago(8), last_message_at: ago(7) },
+    ] as ({ id: string; status: string; last_message_at: string } & Record<string, unknown>)[],
+    messages: msgs.map(([conversation, direction, author, body, m], i) => ({ id: i + 1, conversation, direction, author, body, kind: "text", at: ago(m) })) as { id: number; conversation: string; direction: string; author: string; body: string; kind: string; at: string }[],
+  };
 }

@@ -41,6 +41,9 @@
     },
     "api/rights/*.mjs": {
       "maxDuration": 60
+    },
+    "api/whatsapp/*.mjs": {
+      "maxDuration": 60
     }
   },
   "crons": [

@@ -10,7 +10,7 @@ export const json = (body: unknown, status = 200) =>
 
 export class HttpError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 
-export type AgentId = "rights" | "contract-intelligence";
+export type AgentId = "rights" | "contract-intelligence" | "sales";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (s: unknown): s is string => typeof s === "string" && UUID.test(s);
 
@@ -97,7 +97,9 @@ const DEFAULTS = { monthly_ai_usd: 25, monthly_discovery_runs: 100, monthly_ai_c
 
 export async function limitsFor(db: Db, ws: string, agent: AgentId) {
   const rows = await db.select<{ limits: Limits }>(`organization_agents?workspace_id=eq.${ws}&agent_id=eq.${agent}&select=limits`);
-  return { ...DEFAULTS, ...(rows[0]?.limits ?? {}) };
+  // The WhatsApp attendant makes one call per customer message, so it gets a higher call cap by default.
+  const base = agent === "sales" ? { ...DEFAULTS, monthly_ai_usd: 40, monthly_ai_calls: 5000 } : DEFAULTS;
+  return { ...base, ...(rows[0]?.limits ?? {}) };
 }
 const monthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); };
 

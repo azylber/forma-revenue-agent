@@ -1,0 +1,154 @@
+// Painel Sales → WhatsApp (servidor). Toda chamada confere o usuário e o papel no workspace.
+// - status / conversations / messages: qualquer membro com o agente Sales ativo;
+// - connect / disconnect / settings: owner ou admin (o token do System User é criptografado aqui e nunca volta ao navegador);
+// - reply / conversation: owner, admin ou operator. Resposta da equipe só dentro da janela de 24h do cliente.
+import { authorize, body, HttpError, handle, json, type Ctx } from "./agents/http";
+import { encryptSecret } from "./crypto";
+import { MetaApiError, WhatsAppCloudClient } from "./whatsapp/client";
+import { normalizeBrazilPhone } from "../domain/phone";
+import { catalogClientOf, chunks, type ConvStatus } from "./wa-agent";
+import { copilotRepoFromEnv } from "./copilot";
+
+const WINDOW_MS = 24 * 3_600_000 - 5 * 60_000;
+const MANAGE = ["owner", "admin"];
+const OPERATE = ["owner", "admin", "operator"];
+const need = (c: Ctx, roles: string[]) => { if (!roles.includes(c.role)) throw new HttpError(403, "your role can't do this"); };
+const isId = (s: unknown) => typeof s === "string" && /^\d{5,25}$/.test(s);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const audit = (c: Ctx, action: string, data: Record<string, unknown> = {}) =>
+  c.db.insert("audit_logs", { workspace_id: c.ws, actor_id: c.userId, actor_type: "user", action, target: "whatsapp", data }).catch(() => undefined);
+
+interface IntegrationRow { status: string; config: { phone_number_id?: string; waba_id?: string; display_phone?: string; verified_name?: string; quality?: string }; last_checked_at: string | null; last_error: string | null }
+interface SettingsRow { mode: "off" | "test" | "live"; test_numbers: string[]; team_note: string | null; catalog_client: string | null }
+
+async function settingsOf(c: Ctx): Promise<SettingsRow> {
+  const [r] = await c.db.select<SettingsRow>(`wa_agent_settings?workspace_id=eq.${c.ws}&select=mode,test_numbers,team_note,catalog_client`);
+  return r ?? { mode: "off", test_numbers: [], team_note: null, catalog_client: null };
+}
+
+export function panelGET(req: Request, action: string): Promise<Response> {
+  return handle(async () => {
+    const q = new URL(req.url).searchParams;
+    const c = await authorize(req, q.get("ws"), "sales", false);
+    if (action === "status") {
+      const [i] = await c.db.select<IntegrationRow>(`integrations?workspace_id=eq.${c.ws}&provider=eq.whatsapp&select=status,config,last_checked_at,last_error`);
+      const s = await settingsOf(c);
+      const catalog = s.catalog_client ?? await catalogClientOf(c.db, c.ws);
+      const copilot = await copilotRepoFromEnv({ ...process.env, COPILOT: "on" })?.settings(c.ws).catch(() => null);
+      return json({
+        role: c.role,
+        connection: i ? { status: i.status, phoneNumberId: i.config.phone_number_id ?? null, wabaId: i.config.waba_id ?? null, displayPhone: i.config.display_phone ?? null, verifiedName: i.config.verified_name ?? null, quality: i.config.quality ?? null, lastCheckedAt: i.last_checked_at, lastError: i.last_error } : { status: "desconectado" },
+        settings: { mode: s.mode, testNumbers: s.test_numbers, teamNote: s.team_note, catalog: Boolean(catalog) },
+        notifyOwner: Boolean(copilot?.enabled && copilot.ownerPhone),
+      });
+    }
+    if (action === "conversations") {
+      const rows = await c.db.select(`wa_conversations?workspace_id=eq.${c.ws}&select=id,wa_id,contact_name,status,order_data,order_status,handoff_reason,handoff_at,last_inbound_at,last_message_at&order=last_message_at.desc&limit=60`);
+      return json({ conversations: rows });
+    }
+    if (action === "messages") {
+      const conv = q.get("conv");
+      if (!conv || !UUID.test(conv)) throw new HttpError(400, "invalid conversation");
+      const rows = await c.db.select(`wa_messages?workspace_id=eq.${c.ws}&conversation_id=eq.${conv}&select=id,direction,author,body,kind,at&order=at.asc,id.asc&limit=300`);
+      return json({ messages: rows });
+    }
+    throw new HttpError(404, "not found");
+  });
+}
+
+export function panelPOST(req: Request, action: string, f: typeof fetch = fetch): Promise<Response> {
+  return handle(async () => {
+    const b = await body<Record<string, unknown>>(req);
+    const c = await authorize(req, b.ws, "sales", true, f);
+
+    if (action === "connect") {
+      need(c, MANAGE);
+      const token = typeof b.token === "string" ? b.token.trim() : "";
+      if (!isId(b.phoneNumberId) || !isId(b.wabaId)) throw new HttpError(400, "Phone Number ID e WhatsApp Business Account ID são só números.");
+      if (token.length < 30 || token.length > 1000 || /\s/.test(token)) throw new HttpError(400, "Token inválido. Cole o token gerado para o usuário do sistema.");
+      const client = new WhatsAppCloudClient({ phoneNumberId: b.phoneNumberId as string, wabaId: b.wabaId as string, accessToken: token }, f as never);
+      let info;
+      try { info = await client.phoneNumberInfo(); }
+      catch (e) {
+        const m = e instanceof MetaApiError ? e.message : "não consegui falar com a Meta";
+        await audit(c, "whatsapp_connect_failed", { reason: m.slice(0, 200) });
+        throw new HttpError(400, `A Meta recusou: ${m.slice(0, 200)}`);
+      }
+      const row = {
+        workspace_id: c.ws, provider: "whatsapp", status: "conectado", secret_ciphertext: encryptSecret(token, c.ws),
+        config: { phone_number_id: b.phoneNumberId, waba_id: b.wabaId, display_phone: info.display_phone_number, verified_name: info.verified_name, quality: info.quality_rating ?? null },
+        last_checked_at: new Date().toISOString(), last_error: null,
+      };
+      const [cur] = await c.db.select<{ workspace_id: string }>(`integrations?workspace_id=eq.${c.ws}&provider=eq.whatsapp&select=workspace_id`);
+      if (cur) await c.db.update("integrations", `workspace_id=eq.${c.ws}&provider=eq.whatsapp`, row); else await c.db.insert("integrations", row);
+      const [s] = await c.db.select(`wa_agent_settings?workspace_id=eq.${c.ws}&select=workspace_id`);
+      if (!s) await c.db.insert("wa_agent_settings", { workspace_id: c.ws, mode: "off", updated_by: c.userId });
+      await audit(c, "whatsapp_connected", { phone: info.display_phone_number });
+      return json({ ok: true, displayPhone: info.display_phone_number, verifiedName: info.verified_name });
+    }
+
+    if (action === "disconnect") {
+      need(c, MANAGE);
+      await c.db.update("integrations", `workspace_id=eq.${c.ws}&provider=eq.whatsapp`, { status: "desconectado", secret_ciphertext: null, last_checked_at: new Date().toISOString() });
+      await c.db.update("wa_agent_settings", `workspace_id=eq.${c.ws}`, { mode: "off", updated_at: new Date().toISOString(), updated_by: c.userId });
+      await audit(c, "whatsapp_disconnected");
+      return json({ ok: true });
+    }
+
+    if (action === "settings") {
+      need(c, MANAGE);
+      const mode = b.mode;
+      if (mode !== "off" && mode !== "test" && mode !== "live") throw new HttpError(400, "invalid mode");
+      const raw = Array.isArray(b.testNumbers) ? b.testNumbers : [];
+      if (raw.length > 10) throw new HttpError(400, "No máximo 10 números de teste.");
+      const nums: string[] = [];
+      for (const x of raw) {
+        const p = normalizeBrazilPhone(String(x));
+        if (!p.ok) throw new HttpError(400, `Número de teste inválido: ${String(x).slice(0, 30)}`);
+        if (!nums.includes(p.e164)) nums.push(p.e164);
+      }
+      if (mode === "test" && !nums.length) throw new HttpError(400, "Inclua pelo menos um número de teste.");
+      if (mode !== "off") {
+        const [i] = await c.db.select<{ status: string }>(`integrations?workspace_id=eq.${c.ws}&provider=eq.whatsapp&select=status`);
+        if (i?.status !== "conectado") throw new HttpError(400, "Conecte o WhatsApp antes de ligar o atendimento.");
+        if (!(await catalogClientOf(c.db, c.ws))) throw new HttpError(400, "Este workspace ainda não tem cardápio sincronizado.");
+      }
+      const note = typeof b.teamNote === "string" ? b.teamNote.trim().slice(0, 2000) || null : null;
+      const row = { mode, test_numbers: nums, team_note: note, updated_at: new Date().toISOString(), updated_by: c.userId };
+      const [cur] = await c.db.select(`wa_agent_settings?workspace_id=eq.${c.ws}&select=workspace_id`);
+      if (cur) await c.db.update("wa_agent_settings", `workspace_id=eq.${c.ws}`, row); else await c.db.insert("wa_agent_settings", { workspace_id: c.ws, ...row });
+      await audit(c, "whatsapp_agent_settings", { mode, test_numbers: nums.length });
+      return json({ ok: true, mode, testNumbers: nums, teamNote: note });
+    }
+
+    if (action === "conversation") {
+      need(c, OPERATE);
+      const status = b.status as ConvStatus;
+      if (typeof b.conv !== "string" || !UUID.test(b.conv)) throw new HttpError(400, "invalid conversation");
+      if (!["bot", "human", "closed"].includes(status)) throw new HttpError(400, "invalid status");
+      await c.db.one(`wa_conversations?workspace_id=eq.${c.ws}&id=eq.${b.conv}&select=id`);
+      await c.db.update("wa_conversations", `workspace_id=eq.${c.ws}&id=eq.${b.conv}`, { status, ...(status === "bot" ? { handoff_reason: null, handoff_at: null } : {}), ...(status === "human" ? { handoff_reason: "assumida pela equipe", handoff_at: new Date().toISOString() } : {}) });
+      return json({ ok: true });
+    }
+
+    if (action === "reply") {
+      need(c, OPERATE);
+      const text = typeof b.text === "string" ? b.text.trim() : "";
+      if (typeof b.conv !== "string" || !UUID.test(b.conv)) throw new HttpError(400, "invalid conversation");
+      if (!text || text.length > 4000) throw new HttpError(400, "Escreva uma mensagem (até 4000 caracteres).");
+      const conv = await c.db.one<{ id: string; wa_id: string; last_inbound_at: string | null; status: string }>(`wa_conversations?workspace_id=eq.${c.ws}&id=eq.${b.conv}&select=id,wa_id,last_inbound_at,status`);
+      if (!conv.last_inbound_at || Date.now() - Date.parse(conv.last_inbound_at) > WINDOW_MS) throw new HttpError(409, "Passaram 24h desde a última mensagem do cliente. A Meta só permite responder depois que ele escrever de novo.");
+      const sender = await copilotRepoFromEnv({ ...process.env, COPILOT: "on" }, f)?.sender(c.ws);
+      if (!sender) throw new HttpError(400, "WhatsApp não conectado.");
+      for (const part of chunks(text)) {
+        const r = await sender.sendText(conv.wa_id, part);
+        await c.db.insert("wa_messages", { workspace_id: c.ws, conversation_id: conv.id, direction: "out", author: "team", body: part, wamid: r.wamid });
+      }
+      // Quem responde pela equipe assume a conversa: o agente para de responder até ser devolvido.
+      await c.db.update("wa_conversations", `id=eq.${conv.id}`, { last_message_at: new Date().toISOString(), ...(conv.status === "bot" ? { status: "human", handoff_reason: "assumida pela equipe", handoff_at: new Date().toISOString() } : {}) });
+      return json({ ok: true });
+    }
+
+    throw new HttpError(404, "not found");
+  });
+}

@@ -1,11 +1,12 @@
 // Live WhatsApp webhook route (framework-free, Web Request/Response).
 // GET  -> Meta verification handshake (hub.challenge).
 // POST -> signature check (X-Hub-Signature-256, App Secret) -> parse -> durable, deduped store.
-// This route never sends messages. Processing (statuses, replies, opt-outs) runs in the worker.
+// After storing, the owner copilot and the customer attendant (Sales → WhatsApp) answer the messages meant for them.
 import { createHash } from "node:crypto";
 import { parseWebhook, verifyChallenge, verifySignature, type WebhookEvent } from "./webhook";
 import { isOptOut } from "../../domain/optout";
 import { copilotRepoFromEnv, handleOwnerMessages } from "../copilot";
+import { claudeBrain, handleCustomerMessages, waRepoFromEnv } from "../wa-agent";
 
 export interface WebhookEnv {
   WHATSAPP_VERIFY_TOKEN?: string;
@@ -14,6 +15,7 @@ export interface WebhookEnv {
   SUPABASE_SERVICE_ROLE_KEY?: string;
   CREDENTIALS_ENCRYPTION_KEY?: string;
   COPILOT?: string;
+  WA_AGENT?: string;
 }
 
 /** Recebe as mensagens já validadas e guardadas (o copiloto do dono responde às dele). */
@@ -70,7 +72,7 @@ export function handleVerify(req: Request, env: WebhookEnv): Response {
   return challenge ? text(challenge) : text("forbidden", 403);
 }
 
-export async function handleEvent(req: Request, env: WebhookEnv, store?: EventStore, onMessages?: MessageHook): Promise<Response> {
+export async function handleEvent(req: Request, env: WebhookEnv, store?: EventStore, onMessages?: MessageHook, onCustomer?: MessageHook): Promise<Response> {
   if (!env.META_APP_SECRET) return text("not configured", 503);
   const raw = await req.text();
   if (raw.length > 1_000_000) return text("payload too large", 413);
@@ -89,6 +91,9 @@ export async function handleEvent(req: Request, env: WebhookEnv, store?: EventSt
   if (messages.length) {
     const hook = onMessages ?? ((): MessageHook | undefined => { const repo = copilotRepoFromEnv(env as Record<string, string | undefined>); return repo ? (ev) => handleOwnerMessages(ev, repo) : undefined; })();
     if (hook) await hook(messages).catch((e) => console.error("[copilot] webhook", e instanceof Error ? e.message : "erro"));
+    // Depois: mensagens de clientes vão para o atendente (que ignora o número do dono e respeita o modo do workspace).
+    const agent = onCustomer ?? ((): MessageHook | undefined => { const repo = waRepoFromEnv(env as Record<string, string | undefined>); return repo ? (ev) => handleCustomerMessages(ev, repo, claudeBrain) : undefined; })();
+    if (agent) await agent(messages).catch((e) => console.error("[wa-agent] webhook", e instanceof Error ? e.message : "erro"));
   }
   return text("ok");
 }

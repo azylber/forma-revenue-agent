@@ -126,3 +126,17 @@ export async function write(system: string, prompt: string, f: FetchFn = fetch) 
   const { content, usage } = await call({ max_tokens: 1500, system, messages: [{ role: "user", content: prompt }] }, f);
   return { text: content.filter((b) => b.type === "text").map((b) => b.text).join("").trim(), usage };
 }
+
+/** One structured turn: the model must answer by calling `tool` (forced), so the reply is always valid JSON. */
+export async function structuredTurn<T>(input: { system: string; messages: { role: "user" | "assistant"; content: string }[]; tool: { name: string; description: string; input_schema: Record<string, unknown> }; maxTokens?: number }, f: FetchFn = fetch): Promise<{ data: T; usage: Usage }> {
+  const { content, usage } = await call({
+    max_tokens: input.maxTokens ?? 1200,
+    system: [{ type: "text", text: input.system, cache_control: { type: "ephemeral" } }],
+    messages: input.messages,
+    tools: [input.tool],
+    tool_choice: { type: "tool", name: input.tool.name },
+  }, f);
+  const use = (content as unknown as { type: string; name?: string; input?: unknown }[]).find((b) => b.type === "tool_use" && b.name === input.tool.name);
+  if (!use?.input) throw new HttpError(502, "AI returned no structured answer");
+  return { data: use.input as T, usage };
+}

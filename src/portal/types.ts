@@ -93,6 +93,8 @@ export interface PortalActions {
   overview(orgId: string, days: number): Promise<Overview>;
   impact(orgId: string, from: string, to: string): Promise<Impact>;
   siteDashboard(orgId: string, from: string, to: string): Promise<SiteDashboard | null>;
+  /** Sales → WhatsApp panel. GET when `post` is absent (query params), POST otherwise. */
+  whatsapp<T = unknown>(orgId: string, action: string, query?: Record<string, string>, post?: Record<string, unknown>): Promise<T>;
   logCommercial(orgId: string, agentId: string | null, event: "agent_viewed" | "demo_opened" | "bundle_viewed"): Promise<void>;
 }
 
