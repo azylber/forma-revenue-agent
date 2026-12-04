@@ -302,7 +302,8 @@ export class DemoPortal implements PortalActions {
       if (action === "messages") return { messages: w.messages.filter((m) => m.conversation === query.conv) } as T;
       throw new Error("not found");
     }
-    if (action === "settings") { w.settings = { ...w.settings, mode: post.mode as "off", testNumbers: (post.testNumbers as string[]) ?? [], teamNote: (post.teamNote as string) || null }; return { ok: true } as T; }
+    if (action === "settings") { w.settings = { ...w.settings, mode: post.mode as "off", testNumbers: (post.testNumbers as string[]) ?? [], teamNote: (post.teamNote as string) || null, teamPhone: (post.teamPhone as string) || null }; return { ok: true } as T; }
+    if (action === "team-template") { w.settings.teamTemplate = "aviso_atendimento_forma"; w.settings.teamTemplateStatus = "pendente"; return { ok: true, status: "pendente" } as T; }
     if (action === "connect") { w.connection = { ...w.connection, status: "conectado" }; return { ok: true } as T; }
     if (action === "disconnect") { w.connection = { status: "desconectado" }; w.settings.mode = "off"; return { ok: true } as T; }
     const c = w.conversations.find((x) => x.id === post.conv);
@@ -356,7 +357,7 @@ function demoWhatsApp() {
   ];
   return {
     connection: { status: "conectado", displayPhone: "+55 11 99999-0000", verifiedName: "Leve à Mesa (demo)", phoneNumberId: "100000000000000", wabaId: "200000000000000", quality: "GREEN", lastCheckedAt: ago(60 * 24), lastError: null } as Record<string, unknown>,
-    settings: { mode: "test" as "off" | "test" | "live", testNumbers: ["+5511999990000"], teamNote: null as string | null, catalog: true },
+    settings: { mode: "test" as "off" | "test" | "live", testNumbers: ["+5511999990000"], teamNote: null as string | null, catalog: true, teamPhone: null as string | null, teamTemplate: null as string | null, teamTemplateStatus: null as string | null },
     conversations: [
       { id: "c1", wa_id: "5521988880000", contact_name: "Mariana", status: "human", order_data: order, order_status: "handed_off", handoff_reason: "pedido confirmado", handoff_at: ago(29), last_inbound_at: ago(30), last_message_at: ago(29) },
       { id: "c2", wa_id: "5521977770000", contact_name: "Rafael", status: "bot", order_data: null, order_status: null, handoff_reason: null, handoff_at: null, last_inbound_at: ago(8), last_message_at: ago(7) },

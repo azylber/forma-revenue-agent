@@ -4,7 +4,8 @@
 // - reply / conversation: owner, admin ou operator. Resposta da equipe só dentro da janela de 24h do cliente.
 import { authorize, body, HttpError, handle, json, type Ctx } from "./agents/http";
 import { encryptSecret } from "./crypto";
-import { MetaApiError, WhatsAppCloudClient } from "./whatsapp/client";
+import { mapTemplateStatus, MetaApiError, WhatsAppCloudClient } from "./whatsapp/client";
+import { decryptSecret } from "./crypto";
 import { normalizeBrazilPhone } from "../domain/phone";
 import { catalogClientOf, chunks, type ConvStatus } from "./wa-agent";
 import { copilotRepoFromEnv } from "./copilot";
@@ -19,11 +20,21 @@ const audit = (c: Ctx, action: string, data: Record<string, unknown> = {}) =>
   c.db.insert("audit_logs", { workspace_id: c.ws, actor_id: c.userId, actor_type: "user", action, target: "whatsapp", data }).catch(() => undefined);
 
 interface IntegrationRow { status: string; config: { phone_number_id?: string; waba_id?: string; display_phone?: string; verified_name?: string; quality?: string }; last_checked_at: string | null; last_error: string | null }
-interface SettingsRow { mode: "off" | "test" | "live"; test_numbers: string[]; team_note: string | null; catalog_client: string | null }
+interface SettingsRow { mode: "off" | "test" | "live"; test_numbers: string[]; team_note: string | null; catalog_client: string | null; team_phone: string | null; team_template: string | null; team_template_status: string | null }
+
+export const TEAM_TEMPLATE = "aviso_atendimento_forma";
+export const teamTemplateBody = (business: string) => `${business.slice(0, 60)}: novo aviso do atendimento no WhatsApp, {{1}}. Responda pelo painel da Forma.`;
+
+/** Cliente da Meta com o token guardado (só no servidor). */
+async function metaClient(c: Ctx, f: typeof fetch = fetch) {
+  const [i] = await c.db.select<{ status: string; config: { phone_number_id?: string; waba_id?: string; verified_name?: string }; secret_ciphertext: string | null }>(`integrations?workspace_id=eq.${c.ws}&provider=eq.whatsapp&select=status,config,secret_ciphertext`);
+  if (i?.status !== "conectado" || !i.secret_ciphertext || !i.config.phone_number_id || !i.config.waba_id) throw new HttpError(400, "Conecte o WhatsApp primeiro.");
+  return { client: new WhatsAppCloudClient({ phoneNumberId: i.config.phone_number_id, wabaId: i.config.waba_id, accessToken: decryptSecret(i.secret_ciphertext, c.ws).trim() }, f as never), business: i.config.verified_name || "Atendimento" };
+}
 
 async function settingsOf(c: Ctx): Promise<SettingsRow> {
-  const [r] = await c.db.select<SettingsRow>(`wa_agent_settings?workspace_id=eq.${c.ws}&select=mode,test_numbers,team_note,catalog_client`);
-  return r ?? { mode: "off", test_numbers: [], team_note: null, catalog_client: null };
+  const [r] = await c.db.select<SettingsRow>(`wa_agent_settings?workspace_id=eq.${c.ws}&select=mode,test_numbers,team_note,catalog_client,team_phone,team_template,team_template_status`);
+  return r ?? { mode: "off", test_numbers: [], team_note: null, catalog_client: null, team_phone: null, team_template: null, team_template_status: null };
 }
 
 export function panelGET(req: Request, action: string): Promise<Response> {
@@ -34,11 +45,19 @@ export function panelGET(req: Request, action: string): Promise<Response> {
       const [i] = await c.db.select<IntegrationRow>(`integrations?workspace_id=eq.${c.ws}&provider=eq.whatsapp&select=status,config,last_checked_at,last_error`);
       const s = await settingsOf(c);
       const catalog = s.catalog_client ?? await catalogClientOf(c.db, c.ws);
+      // Modelo do aviso esperando a Meta: confere o status (falha aqui não impede o painel de abrir).
+      if (s.team_template && s.team_template_status === "pendente") {
+        try {
+          const { client } = await metaClient(c);
+          const t = (await client.listTemplates()).find((x) => x.name === s.team_template);
+          if (t) { s.team_template_status = mapTemplateStatus(t.status); await c.db.update("wa_agent_settings", `workspace_id=eq.${c.ws}`, { team_template_status: s.team_template_status }); }
+        } catch { /* fica pendente */ }
+      }
       const copilot = await copilotRepoFromEnv({ ...process.env, COPILOT: "on" })?.settings(c.ws).catch(() => null);
       return json({
         role: c.role,
         connection: i ? { status: i.status, phoneNumberId: i.config.phone_number_id ?? null, wabaId: i.config.waba_id ?? null, displayPhone: i.config.display_phone ?? null, verifiedName: i.config.verified_name ?? null, quality: i.config.quality ?? null, lastCheckedAt: i.last_checked_at, lastError: i.last_error } : { status: "desconectado" },
-        settings: { mode: s.mode, testNumbers: s.test_numbers, teamNote: s.team_note, catalog: Boolean(catalog) },
+        settings: { mode: s.mode, testNumbers: s.test_numbers, teamNote: s.team_note, catalog: Boolean(catalog), teamPhone: s.team_phone, teamTemplate: s.team_template, teamTemplateStatus: s.team_template_status },
         notifyOwner: Boolean(copilot?.enabled && copilot.ownerPhone),
       });
     }
@@ -114,11 +133,37 @@ export function panelPOST(req: Request, action: string, f: typeof fetch = fetch)
         if (!(await catalogClientOf(c.db, c.ws))) throw new HttpError(400, "Este workspace ainda não tem cardápio sincronizado.");
       }
       const note = typeof b.teamNote === "string" ? b.teamNote.trim().slice(0, 2000) || null : null;
-      const row = { mode, test_numbers: nums, team_note: note, updated_at: new Date().toISOString(), updated_by: c.userId };
+      let teamPhone: string | null = null;
+      if (typeof b.teamPhone === "string" && b.teamPhone.trim()) {
+        const p = normalizeBrazilPhone(b.teamPhone);
+        if (!p.ok) throw new HttpError(400, `WhatsApp de quem atende inválido: ${b.teamPhone.slice(0, 30)}`);
+        teamPhone = p.e164;
+      }
+      const row = { mode, test_numbers: nums, team_note: note, team_phone: teamPhone, updated_at: new Date().toISOString(), updated_by: c.userId };
       const [cur] = await c.db.select(`wa_agent_settings?workspace_id=eq.${c.ws}&select=workspace_id`);
       if (cur) await c.db.update("wa_agent_settings", `workspace_id=eq.${c.ws}`, row); else await c.db.insert("wa_agent_settings", { workspace_id: c.ws, ...row });
       await audit(c, "whatsapp_agent_settings", { mode, test_numbers: nums.length });
-      return json({ ok: true, mode, testNumbers: nums, teamNote: note });
+      return json({ ok: true, mode, testNumbers: nums, teamNote: note, teamPhone });
+    }
+
+    if (action === "team-template") {
+      need(c, MANAGE);
+      const { client, business } = await metaClient(c, f);
+      let status: string;
+      try {
+        const r = await client.submitTemplate({ id: TEAM_TEMPLATE, name: TEAM_TEMPLATE, language: "pt_BR", category: "utility", status: "pendente", body: teamTemplateBody(business), variables: [] }, ["pedido de Ana, R$ 64,00"]);
+        status = mapTemplateStatus(r.status ?? "PENDING");
+      } catch (e) {
+        // Já existe na conta: usa o status de lá.
+        const t = (await client.listTemplates().catch(() => [])).find((x) => x.name === TEAM_TEMPLATE);
+        if (!t) throw new HttpError(400, `A Meta recusou o modelo: ${(e instanceof Error ? e.message : "erro").slice(0, 200)}`);
+        status = mapTemplateStatus(t.status);
+      }
+      const [cur] = await c.db.select(`wa_agent_settings?workspace_id=eq.${c.ws}&select=workspace_id`);
+      const patch = { team_template: TEAM_TEMPLATE, team_template_status: status, updated_at: new Date().toISOString(), updated_by: c.userId };
+      if (cur) await c.db.update("wa_agent_settings", `workspace_id=eq.${c.ws}`, patch); else await c.db.insert("wa_agent_settings", { workspace_id: c.ws, mode: "off", ...patch });
+      await audit(c, "whatsapp_team_template", { status });
+      return json({ ok: true, status });
     }
 
     if (action === "conversation") {

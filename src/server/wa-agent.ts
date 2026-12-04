@@ -19,7 +19,11 @@ import { copilotRepoFromEnv, say, type Sender } from "./copilot";
 import type { WebhookEvent } from "./whatsapp/webhook";
 
 export type Mode = "off" | "test" | "live";
-export interface WaSettings { workspaceId: string; mode: Mode; testNumbers: string[]; catalogClient: string | null; teamNote: string | null }
+export interface WaSettings {
+  workspaceId: string; mode: Mode; testNumbers: string[]; catalogClient: string | null; teamNote: string | null;
+  /** Quem atende recebe os avisos (modelo aprovado pela Meta); sem isso, o aviso vai para o dono (copiloto), se ligado. */
+  teamPhone?: string | null; teamTemplate?: string | null; teamTemplateStatus?: string | null;
+}
 export type ConvStatus = "bot" | "human" | "closed" | "optout";
 export interface Conversation {
   id: string; workspaceId: string; waId: string; contactName: string | null; status: ConvStatus;
@@ -46,7 +50,8 @@ export interface WaRepo {
   sender(ws: string): Promise<Pick<Sender, "sendText"> | null>;
   budgetOk(ws: string): Promise<boolean>;
   recordUsage(ws: string, model: string, input: number, output: number): Promise<void>;
-  notifyTeam(ws: string, text: string): Promise<void>;
+  /** text: aviso completo (copiloto); short: uma linha, sem quebras (parâmetro do modelo da Meta). */
+  notifyTeam(ws: string, text: string, short: string): Promise<void>;
 }
 
 export interface Turn {
@@ -224,7 +229,9 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     await repo.update(c.id, { status: "human", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...(order ? { order_data: order, order_status: "handed_off" } : {}) });
     await send(order ? "agent" : "system", body);
     const who = c.contactName || phone;
-    await repo.notifyTeam(ws, order ? `🛒 ${teamSummary(order, who)}\n\nResponda pelo painel da Forma (Sales → WhatsApp).` : `🙋 ${who} precisa de atendimento no WhatsApp: ${reason}.\nResponda pelo painel da Forma (Sales → WhatsApp).`).catch(() => undefined);
+    await repo.notifyTeam(ws,
+      order ? `🛒 ${teamSummary(order, who)}\n\nResponda pelo painel da Forma (Sales → WhatsApp).` : `🙋 ${who} precisa de atendimento no WhatsApp: ${reason}.\nResponda pelo painel da Forma (Sales → WhatsApp).`,
+      order ? `pedido de ${who}, ${brl(order.subtotal)}` : `${who} pediu para falar com a equipe`).catch(() => undefined);
   };
 
   if (!(await repo.budgetOk(ws))) { await handOff("limite mensal de IA atingido", FIXED.fallback); return "handoff"; }
@@ -293,9 +300,11 @@ export class DbWaRepo implements WaRepo {
   }
   workspaceForPhoneNumber(pnid: string) { return this.copilot ? this.copilot.workspaceForPhoneNumber(pnid) : Promise.resolve(null); }
   async settings(ws: string): Promise<WaSettings | null> {
-    const [r] = await this.db.select<{ mode: Mode; test_numbers: string[]; catalog_client: string | null; team_note: string | null }>(`wa_agent_settings?workspace_id=eq.${ws}&select=mode,test_numbers,catalog_client,team_note`);
+    const [r] = await this.db.select<{ mode: Mode; test_numbers: string[]; catalog_client: string | null; team_note: string | null; team_phone: string | null; team_template: string | null; team_template_status: string | null }>(
+      `wa_agent_settings?workspace_id=eq.${ws}&select=mode,test_numbers,catalog_client,team_note,team_phone,team_template,team_template_status`);
     if (!r) return null;
-    return { workspaceId: ws, mode: r.mode, testNumbers: r.test_numbers ?? [], catalogClient: r.catalog_client ?? await catalogClientOf(this.db, ws), teamNote: r.team_note };
+    return { workspaceId: ws, mode: r.mode, testNumbers: r.test_numbers ?? [], catalogClient: r.catalog_client ?? await catalogClientOf(this.db, ws), teamNote: r.team_note,
+      teamPhone: r.team_phone, teamTemplate: r.team_template, teamTemplateStatus: r.team_template_status };
   }
   async copilotOwnerPhone(ws: string) {
     const s = await this.copilot?.settings(ws);
@@ -329,8 +338,17 @@ export class DbWaRepo implements WaRepo {
   sender(ws: string) { return this.copilot ? this.copilot.sender(ws) : Promise.resolve(null); }
   async budgetOk(ws: string) { try { await checkAiBudget(this.db, ws, "sales"); return true; } catch { return false; } }
   recordUsage(ws: string, model: string, input: number, output: number) { return recordLlmUsage(this.db, ws, "sales", model, input, output, "whatsapp"); }
-  async notifyTeam(ws: string, text: string) {
+  async notifyTeam(ws: string, text: string, short: string) {
     if (!this.copilot) return;
+    const s0 = await this.settings(ws);
+    if (s0?.teamPhone) {
+      // Quem atende recebe o aviso pelo modelo aprovado; sem modelo aprovado ainda, o aviso fica só no painel.
+      if (s0.teamTemplate && s0.teamTemplateStatus === "aprovado") {
+        const sender = await this.copilot.sender(ws);
+        if (sender) await sender.sendTemplate({ toWaId: s0.teamPhone.replace(/\D/g, ""), templateName: s0.teamTemplate, language: "pt_BR", bodyParams: [short.replace(/\s+/g, " ").slice(0, 200)] });
+      }
+      return;
+    }
     const s = await this.copilot.settings(ws);
     if (!s?.enabled || !s.ownerPhone) return;
     const sender = await this.copilot.sender(ws);

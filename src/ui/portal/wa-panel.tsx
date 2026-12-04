@@ -12,7 +12,7 @@ type Mode = "off" | "test" | "live";
 interface Status {
   role: string;
   connection: { status: string; displayPhone?: string | null; verifiedName?: string | null; phoneNumberId?: string | null; wabaId?: string | null; quality?: string | null; lastError?: string | null };
-  settings: { mode: Mode; testNumbers: string[]; teamNote: string | null; catalog: boolean };
+  settings: { mode: Mode; testNumbers: string[]; teamNote: string | null; catalog: boolean; teamPhone?: string | null; teamTemplate?: string | null; teamTemplateStatus?: string | null };
   notifyOwner: boolean;
   illustrative?: boolean;
 }
@@ -104,12 +104,19 @@ function Agent({ ctx, st, manage, call, reload }: { ctx: PageCtx; st: Status; ma
   const [mode, setMode] = useState<Mode>(st.settings.mode);
   const [nums, setNums] = useState(st.settings.testNumbers.join("\n"));
   const [note, setNote] = useState(st.settings.teamNote ?? "");
+  const [team, setTeam] = useState(st.settings.teamPhone ?? "");
+  const [tpl, setTpl] = useState<{ busy: boolean; err: string }>({ busy: false, err: "" });
+  const createTemplate = async () => {
+    setTpl({ busy: true, err: "" });
+    try { await call("team-template", undefined, {}); setTpl({ busy: false, err: "" }); reload(); }
+    catch (e) { setTpl({ busy: false, err: e instanceof Error ? e.message : String(e) }); }
+  };
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const dirty = mode !== st.settings.mode || nums.trim() !== st.settings.testNumbers.join("\n") || note.trim() !== (st.settings.teamNote ?? "");
+  const dirty = mode !== st.settings.mode || nums.trim() !== st.settings.testNumbers.join("\n") || note.trim() !== (st.settings.teamNote ?? "") || team.trim() !== (st.settings.teamPhone ?? "");
   const save = async () => {
     setBusy(true); setMsg(null);
-    try { await call("settings", undefined, { mode, testNumbers: nums.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean), teamNote: note }); setMsg({ ok: true, text: L(ctx, "Salvo.", "Saved.") }); reload(); }
+    try { await call("settings", undefined, { mode, testNumbers: nums.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean), teamNote: note, teamPhone: team }); setMsg({ ok: true, text: L(ctx, "Salvo.", "Saved.") }); reload(); }
     catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
     finally { setBusy(false); }
   };
@@ -136,11 +143,23 @@ function Agent({ ctx, st, manage, call, reload }: { ctx: PageCtx; st: Status; ma
         <label className="grid gap-1 text-[13px]">{L(ctx, "Recado para o agente (opcional)", "Note for the agent (optional)")}
           <textarea className={cx(input, "min-h-[92px]")} disabled={!manage} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} placeholder={L(ctx, "Ex.: nesta semana não entregamos no sábado.", "E.g. no Saturday deliveries this week.")} data-testid="wa-note" /></label>
       </div>
+      <div className="mt-4 grid gap-2 rounded-2xl border border-[#e0e2d7] bg-white p-4" data-testid="wa-team">
+        <label className="grid gap-1 text-[13px]">{L(ctx, "WhatsApp de quem atende (recebe aviso de pedido fechado e de cliente pedindo uma pessoa)", "Attendant's WhatsApp (gets order and handoff alerts)")}
+          <input className={input} disabled={!manage} value={team} onChange={(e) => setTeam(e.target.value)} placeholder="(21) 99999-0000" inputMode="tel" data-testid="wa-team-phone" /></label>
+        <div className="flex flex-wrap items-center gap-2 text-[13px]">
+          <span className="text-[#4A4250]">{L(ctx, "Modelo do aviso na Meta:", "Alert template at Meta:")}</span>
+          <b className={cx("rounded-full px-2.5 py-0.5 text-[12px] font-medium", st.settings.teamTemplateStatus === "aprovado" ? "bg-[#E6E8FF] text-[#2B35C2]" : st.settings.teamTemplateStatus === "rejeitado" ? "bg-[#f6e4e0] text-[#a33a2c]" : "bg-[#f0efe8] text-[#5B5B57]")} data-testid="wa-team-template">
+            {st.settings.teamTemplateStatus === "aprovado" ? L(ctx, "aprovado", "approved") : st.settings.teamTemplateStatus === "pendente" ? L(ctx, "em análise", "in review") : st.settings.teamTemplateStatus === "rejeitado" ? L(ctx, "recusado", "rejected") : L(ctx, "não criado", "not created")}</b>
+          {manage && st.settings.teamTemplateStatus !== "aprovado" && st.settings.teamTemplateStatus !== "pendente" && <button disabled={tpl.busy} onClick={createTemplate} className="min-h-[36px] rounded-full border border-[#d6d8cc] px-3.5 text-[13px]" data-testid="wa-create-template">{tpl.busy ? L(ctx, "Enviando…", "Sending…") : L(ctx, "Criar modelo de aviso", "Create alert template")}</button>}
+        </div>
+        <p className="text-[12.5px] text-[#5B5B57]">{L(ctx, "A Meta só deixa a empresa mandar a primeira mensagem com um modelo aprovado (costuma levar minutos). Até lá, os avisos aparecem só aqui no painel.", "Meta only allows the first message with an approved template (usually minutes). Until then, alerts show only here.")}</p>
+        {tpl.err && <p className="text-[13px] text-[#a33a2c]" role="alert">{tpl.err}</p>}
+      </div>
       {manage && <div className="mt-4 flex flex-wrap items-center gap-3">
         <button disabled={busy || !dirty} onClick={save} className="min-h-[44px] rounded-full bg-[#0E1014] px-5 text-[14px] font-medium text-white disabled:opacity-40" data-testid="wa-save">{busy ? L(ctx, "Salvando…", "Saving…") : L(ctx, "Salvar", "Save")}</button>
         {msg && <span className={cx("text-[13.5px]", msg.ok ? "text-[#3f6b2e]" : "text-[#a33a2c]")} role="status">{msg.text}</span>}
       </div>}
-      <p className="mt-4 text-[12.5px] text-[#5B5B57]">{st.notifyOwner ? L(ctx, "Pedidos fechados e pedidos de atendimento também chegam no WhatsApp do dono (copiloto do Revenue).", "Orders and handoffs are also sent to the owner's WhatsApp.") : L(ctx, "Pedidos fechados e pedidos de atendimento aparecem aqui em “Conversas”. Para receber aviso no seu WhatsApp, ligue o copiloto do dono no agente Revenue.", "Orders and handoffs appear below. Turn on the owner copilot in Revenue to get WhatsApp alerts.")}</p>
+      {!st.settings.teamPhone && st.notifyOwner && <p className="mt-4 text-[12.5px] text-[#5B5B57]">{L(ctx, "Sem WhatsApp de quem atende, os avisos vão para o dono (copiloto do Revenue).", "Without an attendant number, alerts go to the owner (Revenue copilot).")}</p>}
     </section>
   );
 }

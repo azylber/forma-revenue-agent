@@ -61,6 +61,25 @@ test("modo: números de teste válidos e obrigatórios no modo teste", async () 
   assert.equal((await panelPOST(req({ ws: WS, mode: "off" }), "settings", world("viewer").f)).status, 403);
 });
 
+test("aviso para quem atende: número válido e modelo criado na Meta com o token guardado", async () => {
+  assert.equal((await panelPOST(req({ ws: WS, mode: "off", teamPhone: "123" }), "settings", world().f)).status, 400);
+  const w = world("owner", { ok: true, body: { id: "tpl1", status: "PENDING" } });
+  // integração conectada com o token criptografado
+  const { encryptSecret } = await import("../src/server/crypto");
+  const enc = encryptSecret(TOKEN, WS);
+  const f = (async (u: string | URL, init?: RequestInit) => {
+    const url = String(u);
+    if (url.includes("/integrations") && (init?.method ?? "GET") === "GET") return new Response(JSON.stringify([{ status: "conectado", config: { phone_number_id: "1434990769705482", waba_id: "1657558879431994", verified_name: "Leve à Mesa" }, secret_ciphertext: enc }]), { status: 200 });
+    if (url.includes("graph.facebook.com")) { assert.equal(new Headers(init?.headers).get("authorization"), `Bearer ${TOKEN}`); const b = JSON.parse(String(init?.body)); assert.equal(b.category, "UTILITY"); assert.match(b.components[0].text, /^Leve à Mesa: .*\{\{1\}\}.*painel da Forma\.$/); }
+    return w.f(u, init);
+  }) as typeof fetch;
+  const r = await panelPOST(req({ ws: WS }), "team-template", f);
+  assert.equal(r.status, 200);
+  assert.equal(((await r.json()) as { status: string }).status, "pendente");
+  assert.ok(w.writes.some((x) => x.url.includes("/wa_agent_settings") && (x.body as { team_template: string }).team_template === "aviso_atendimento_forma"));
+  assert.equal((await panelPOST(req({ ws: WS }), "team-template", world("operator").f)).status, 403);
+});
+
 test("resposta da equipe fora da janela de 24h é bloqueada", async () => {
   const r = await panelPOST(req({ ws: WS, conv: CONV, text: "Oi!" }), "reply", world("operator").f);
   assert.equal(r.status, 409);
