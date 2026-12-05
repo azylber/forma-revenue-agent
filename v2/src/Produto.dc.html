@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@1,8..60,400&family=Sometype+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-html{scroll-behavior:smooth}body{margin:0;background:#0E1014}
+html{scroll-behavior:smooth}body{margin:0;background:#F9F4F1}
 a{color:inherit;text-decoration:none}a:hover{opacity:.85}
 .dots{background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1px);background-size:22px 22px}
 .dotsL{background-image:radial-gradient(rgba(14,16,20,.07) 1px,transparent 1px);background-size:22px 22px}
@@ -25,11 +25,11 @@ a{color:inherit;text-decoration:none}a:hover{opacity:.85}
 input,select,textarea{font:inherit}.field{display:flex;flex-direction:column;gap:6px;font-size:14px}.field input,.field select,.field textarea{min-height:48px;padding:0 14px;border-radius:12px;border:1px solid rgba(14,16,20,.18);background:#fff;color:#0E1014}.field textarea{padding:12px 14px;min-height:120px}
 </style>
 <style>
-.pnl .rp{opacity:.25}.pnl:hover .rp,.pnl:focus-within .rp{animation:rise .5s cubic-bezier(.2,.7,.2,1) both;opacity:1}.pnl:hover .rp:nth-child(2){animation-delay:.12s}.pnl:hover .rp:nth-child(3){animation-delay:.24s}.pnl:hover .rp:nth-child(4){animation-delay:.36s}.pnl:hover .rp:nth-child(5){animation-delay:.48s}
-.pnl{transition:transform .3s,box-shadow .3s}.pnl:hover{transform:translateY(-4px);box-shadow:0 24px 60px rgba(14,16,20,.12)}
+.tile{transition:transform .25s,box-shadow .25s}.tile:hover{transform:translateY(-3px);box-shadow:0 18px 40px rgba(14,16,20,.08)}
+@media (max-width:860px){.dash-side{display:none!important}}
 </style>
 </helmet>
-<div onMouseMove="{{move}}" style="font-family:'Host Grotesk',Inter,system-ui,sans-serif;color:#0E1014;background:#F1EEE7;min-height:100vh">
+<div onMouseMove="{{move}}" style="font-family:'Host Grotesk',Inter,system-ui,sans-serif;color:#0E1014;background:#F9F4F1;min-height:100vh;overflow-x:hidden">
 <div class="curtain" aria-hidden="true"><span style="font-size:34px;font-weight:600;letter-spacing:-0.03em;color:#F1EEE7">forma<span style="color:{{accentSoft}}">.</span></span></div>
 <span class="cur" ref="{{setCur}}" aria-hidden="true"></span>
 <nav style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:22px clamp(20px,4vw,56px)">
@@ -43,44 +43,123 @@ input,select,textarea{font:inherit}.field{display:flex;flex-direction:column;gap
     <a href="Cadastro.dc.html" style="display:inline-flex;align-items:center;min-height:42px;padding:0 18px;border-radius:999px;background:{{accent}};color:#fff;font-weight:500">{{t.start}}</a>
   </div>
 </nav>
-<section class="dotsL" style="background:#F1EEE7;color:#0E1014;padding:40px clamp(20px,4vw,56px) 110px">
-  <div class="rise" style="max-width:1240px;margin:0 auto">
-    <span class="mono" style="display:inline-flex;padding:7px 14px;border-radius:999px;background:rgba(14,16,20,.06);font-size:12.5px">{{t.eyebrow}}</span>
-    <h1 style="margin:20px 0 0;font-size:clamp(52px,7vw,104px);font-weight:500;line-height:.92;letter-spacing:-0.045em">{{t.h1a}}<br><span class="serif" style="color:{{accent}}">{{t.h1b}}</span></h1>
-    <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:center;margin-top:20px"><p style="margin:0;max-width:560px;font-size:18px;line-height:1.5;color:#4a4a47">{{t.lead}}</p><a href="Cadastro.dc.html" style="display:inline-flex;align-items:center;min-height:50px;padding:0 22px;border-radius:999px;background:#0E1014;color:#fff;font-weight:500">{{t.start}} →</a></div>
-    <div class="mono" style="margin-top:44px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#4a4a47">{{t.hover}} · {{t.demo}}</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:16px;margin-top:14px">
-      <article class="pnl" tabindex="0" style="border-radius:24px;background:#fff;padding:24px;display:flex;flex-direction:column;gap:14px;min-height:360px">
-        <div style="display:flex;gap:12px;align-items:baseline"><span class="mono" style="font-size:12px;color:{{accent}}">01</span><h3 style="margin:0;font-size:22px;font-weight:600;letter-spacing:-0.02em">{{t.p1}}</h3></div>
-        <p style="margin:0;color:#3b3b38;line-height:1.45">{{t.p1d}}</p>
-        <div style="margin-top:auto;border-radius:16px;background:#F6F4EE;padding:14px;display:flex;flex-direction:column;gap:8px;font-size:13.5px"><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span><b>Vera</b> · revenue.</span><span class="mono" style="font-size:11px;color:#2f6b3a">42</span></div><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span><b>Leo</b> · sales.</span><span class="mono" style="font-size:11px;color:#2f6b3a">86</span></div><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span><b>Ivo</b> · rights.</span><span class="mono" style="font-size:11px;color:#2f6b3a">5</span></div></div>
-      </article>
-      <article class="pnl" tabindex="0" style="border-radius:24px;background:#fff;padding:24px;display:flex;flex-direction:column;gap:14px;min-height:360px">
-        <div style="display:flex;gap:12px;align-items:baseline"><span class="mono" style="font-size:12px;color:{{accent}}">02</span><h3 style="margin:0;font-size:22px;font-weight:600;letter-spacing:-0.02em">{{t.p2}}</h3></div>
-        <p style="margin:0;color:#3b3b38;line-height:1.45">{{t.p2d}}</p>
-        <div style="margin-top:auto;border-radius:16px;background:#F6F4EE;padding:14px;display:flex;flex-direction:column;gap:8px;font-size:13.5px"><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span>WhatsApp oficial</span><span class="mono" style="font-size:11px">enviar · ler</span></div><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span>Seu site</span><span class="mono" style="font-size:11px">ler</span></div><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span>Planilha de clientes</span><span class="mono" style="font-size:11px">ler</span></div></div>
-      </article>
-      <article class="pnl" tabindex="0" style="border-radius:24px;background:#fff;padding:24px;display:flex;flex-direction:column;gap:14px;min-height:360px">
-        <div style="display:flex;gap:12px;align-items:baseline"><span class="mono" style="font-size:12px;color:{{accent}}">03</span><h3 style="margin:0;font-size:22px;font-weight:600;letter-spacing:-0.02em">{{t.p3}}</h3></div>
-        <p style="margin:0;color:#3b3b38;line-height:1.45">{{t.p3d}}</p>
-        <div style="margin-top:auto;border-radius:16px;background:#F6F4EE;padding:14px;display:flex;flex-direction:column;gap:8px;font-size:13.5px"><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span><b>Vera</b> · Campanha "Sentimos sua falta"</span><span class="mono" style="font-size:11px;color:#2a33a8">aguarda</span></div><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span><b>Ivo</b> · Notificar site com 3 fotos</span><span class="mono" style="font-size:11px;color:#14684a">aprovado</span></div></div>
-      </article>
-      <article class="pnl" tabindex="0" style="border-radius:24px;background:#fff;padding:24px;display:flex;flex-direction:column;gap:14px;min-height:360px">
-        <div style="display:flex;gap:12px;align-items:baseline"><span class="mono" style="font-size:12px;color:{{accent}}">04</span><h3 style="margin:0;font-size:22px;font-weight:600;letter-spacing:-0.02em">{{t.p4}}</h3></div>
-        <p style="margin:0;color:#3b3b38;line-height:1.45">{{t.p4d}}</p>
-        <div style="margin-top:auto;border-radius:16px;background:#F6F4EE;padding:14px;display:flex;flex-direction:column;gap:8px;font-size:13.5px"><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span>Leo · pedido montado</span><span class="mono" style="font-size:11px">09:12</span></div><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span>Leo · levado ao WhatsApp</span><span class="mono" style="font-size:11px">09:13</span></div><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span>Vera · campanha pronta</span><span class="mono" style="font-size:11px">09:20</span></div><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span>Você · aprovou</span><span class="mono" style="font-size:11px">09:31</span></div></div>
-      </article>
-      <article class="pnl" tabindex="0" style="border-radius:24px;background:#fff;padding:24px;display:flex;flex-direction:column;gap:14px;min-height:360px">
-        <div style="display:flex;gap:12px;align-items:baseline"><span class="mono" style="font-size:12px;color:{{accent}}">05</span><h3 style="margin:0;font-size:22px;font-weight:600;letter-spacing:-0.02em">{{t.p5}}</h3></div>
-        <p style="margin:0;color:#3b3b38;line-height:1.45">{{t.p5d}}</p>
-        <div style="margin-top:auto;border-radius:16px;background:#F6F4EE;padding:14px;display:flex;flex-direction:column;gap:8px;font-size:13.5px"><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span>Clientes que responderam</span><b>42</b></div><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span>Pedidos preparados</span><b>86</b></div><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span>Horas economizadas</span><b>não disponível</b></div></div>
-      </article>
-      <article class="pnl" tabindex="0" style="border-radius:24px;background:#fff;padding:24px;display:flex;flex-direction:column;gap:14px;min-height:360px">
-        <div style="display:flex;gap:12px;align-items:baseline"><span class="mono" style="font-size:12px;color:{{accent}}">06</span><h3 style="margin:0;font-size:22px;font-weight:600;letter-spacing:-0.02em">{{t.p6}}</h3></div>
-        <p style="margin:0;color:#3b3b38;line-height:1.45">{{t.p6d}}</p>
-        <div style="margin-top:auto;border-radius:16px;background:#F6F4EE;padding:14px;display:flex;flex-direction:column;gap:8px;font-size:13.5px"><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span>Dados separados por empresa</span><span class="mono" style="font-size:11px">✓</span></div><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span>Acesso só de quem você convidar</span><span class="mono" style="font-size:11px">✓</span></div><div class="rp" style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:#fff"><span>Seguimos a LGPD</span><span class="mono" style="font-size:11px">✓</span></div></div>
-      </article>
+<section style="position:relative;padding:28px clamp(20px,4vw,56px) 0">
+  <div style="max-width:1240px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:24px;align-items:end">
+    <div class="rise" style="padding-bottom:64px">
+      <span style="display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:rgba(14,16,20,.06);font-size:13px;font-weight:500"><span style="width:6px;height:6px;border-radius:50%;background:#0E1014"></span>{{t.eyebrow}}</span>
+      <h1 style="margin:20px 0 0;font-size:clamp(48px,6.4vw,92px);font-weight:600;line-height:.95;letter-spacing:-0.045em">{{t.h1a}}<br><span class="serif" style="color:{{accent}};letter-spacing:-0.03em">{{t.h1b}}</span></h1>
+      <p style="margin:22px 0 0;max-width:500px;font-size:18px;line-height:1.5;color:#3b3b38">{{t.lead}}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:22px;align-items:center;margin-top:30px">
+        <a href="https://app.agentsbyforma.com/#/workspace?demo=1" style="display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 24px;border-radius:999px;background:#0E1014;color:#fff;font-weight:500">{{t.ctaWs}} <span aria-hidden="true">→</span></a>
+        <a href="https://app.agentsbyforma.com/#/workspace?demo=1" style="display:inline-flex;align-items:center;gap:12px">
+          <span style="width:46px;height:46px;border-radius:50%;border:1.5px solid #0E1014;display:grid;place-items:center" aria-hidden="true"><svg width="14" height="16" viewBox="0 0 14 16"><path d="M1 1.5v13l12-6.5z" fill="#0E1014"></path></svg></span>
+          <span style="display:flex;flex-direction:column;line-height:1.25"><b style="font-weight:600;font-size:15px">{{t.demoBtn}}</b><span style="font-size:13px;color:#5b5b57">{{t.demoSub}}</span></span>
+        </a>
+      </div>
     </div>
+    <div style="position:relative;align-self:end">
+      <img src="/assets/v2/product-hero.webp" alt="{{t.heroAlt}}" width="1092" height="616" style="display:block;width:118%;max-width:none;margin-left:-6%;height:auto;-webkit-mask-image:linear-gradient(to bottom,#000 82%,transparent);mask-image:linear-gradient(to bottom,#000 82%,transparent)">
+    </div>
+  </div>
+</section>
+
+<section aria-label="{{t.dashLabel}}" style="position:relative;padding:0 clamp(20px,4vw,56px);margin-top:-28px">
+  <div class="rise" style="max-width:1100px;margin:0 auto;border-radius:28px;background:#F4F2F7;padding:14px;box-shadow:0 40px 80px -30px rgba(14,16,20,.28),0 0 0 1px rgba(14,16,20,.05)">
+    <div style="display:flex;gap:14px">
+      <aside class="dash-side" style="width:200px;flex:none;padding:12px 8px;display:flex;flex-direction:column;gap:6px;font-size:14px">
+        <span style="font-size:22px;font-weight:600;letter-spacing:-0.02em;padding:0 8px 10px">forma.</span>
+        <div style="border-radius:12px;background:#fff;padding:8px 12px;margin-bottom:10px;border:1px solid rgba(14,16,20,.06)"><span style="display:block;font-size:11.5px;color:#6b6b66">Workspace</span><b style="font-weight:600;font-size:13.5px">{{t.wsName}}</b></div>
+        <sc-for list="{{side}}" as="s" hint-placeholder-count="7"><span style="{{s.style}}">{{s.label}}<sc-if value="{{s.badge}}" hint-placeholder-val="{{false}}"><span style="margin-left:auto;min-width:22px;height:20px;border-radius:999px;background:#E3E4FF;color:#2a33a8;font-size:11.5px;display:grid;place-items:center">2</span></sc-if></span></sc-for>
+      </aside>
+      <div style="flex:1;min-width:0;border-radius:20px;background:#fff;padding:22px;display:flex;flex-direction:column;gap:16px">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:flex-start">
+          <div><b style="display:block;font-size:20px;font-weight:600;letter-spacing:-0.02em">{{t.hello}}</b><span style="font-size:13.5px;color:#5b5b57">{{t.helloSub}}</span></div>
+          <span style="display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:#EEF7EE;color:#1f5e2b;font-size:12.5px;font-weight:500"><span style="width:7px;height:7px;border-radius:50%;background:#2f9a4a"></span>{{t.running}}</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px">
+          <sc-for list="{{kpis}}" as="k" hint-placeholder-count="4"><div style="border-radius:16px;border:1px solid rgba(14,16,20,.08);padding:14px 16px;display:flex;flex-direction:column;gap:4px"><span style="color:{{accent}};font-size:18px" aria-hidden="true">{{k.icon}}</span><b style="font-size:26px;font-weight:600;letter-spacing:-0.02em">{{k.v}}</b><span style="font-size:13px;color:#3b3b38">{{k.label}}</span><span style="font-size:12.5px;color:{{k.noteColor}}">{{k.note}}</span></div></sc-for>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px">
+          <div style="border-radius:16px;border:1px solid rgba(14,16,20,.08);padding:14px 16px">
+            <b style="font-size:14.5px;font-weight:600">{{t.activity}}</b>
+            <div style="display:flex;flex-direction:column;gap:2px;margin-top:8px">
+              <sc-for list="{{acts}}" as="a" hint-placeholder-count="3"><div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid rgba(14,16,20,.06);font-size:13px"><img src="{{a.img}}" alt="" width="28" height="28" style="width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none"><span style="flex:1"><b style="font-weight:600">{{a.who}}</b> {{a.what}}</span><span style="color:#6b6b66;font-size:12px;white-space:nowrap">{{a.when}}</span></div></sc-for>
+            </div>
+          </div>
+          <div style="border-radius:16px;border:1px solid rgba(14,16,20,.08);padding:14px 16px">
+            <b style="font-size:14.5px;font-weight:600">{{t.pending}}</b>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+              <sc-for list="{{approvals}}" as="p" hint-placeholder-count="2"><div style="display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:#F7F6F2;font-size:13px"><span style="width:32px;height:32px;border-radius:10px;background:#E3E4FF;color:#2a33a8;display:grid;place-items:center;flex:none" aria-hidden="true">{{p.icon}}</span><span style="flex:1;min-width:0"><b style="display:block;font-weight:600">{{p.title}}</b><span style="font-size:12px;color:#5b5b57">{{p.sub}}</span></span><span style="width:30px;height:30px;border-radius:8px;background:#fff;border:1px solid rgba(14,16,20,.1);display:grid;place-items:center" aria-hidden="true">×</span><span style="width:30px;height:30px;border-radius:8px;background:#2f9a4a;color:#fff;display:grid;place-items:center" aria-hidden="true">✓</span></div></sc-for>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="mono" style="max-width:1100px;margin:12px auto 0;font-size:11.5px;color:#6b6b66;text-align:right">{{t.demo}}</p>
+</section>
+
+<section style="padding:96px clamp(20px,4vw,56px) 40px">
+  <div style="max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start">
+    <div style="padding-top:8px;flex:1 1 300px;min-width:0">
+      <span class="mono" style="font-size:12px;letter-spacing:.14em;text-transform:uppercase">{{t.allEyebrow}}</span>
+      <h2 style="margin:12px 0 0;font-size:clamp(34px,3.6vw,50px);font-weight:600;line-height:1.02;letter-spacing:-0.035em">{{t.allH}}</h2>
+      <p style="margin:16px 0 0;font-size:16.5px;line-height:1.5;color:#3b3b38;max-width:380px">{{t.allP}}</p>
+    </div>
+    <div style="flex:2 1 560px;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px">
+      <article class="tile" style="grid-row:span 2;border-radius:22px;background:#E6E2FB;padding:22px;display:flex;flex-direction:column;gap:10px;overflow:hidden;position:relative;min-height:240px">
+        <span style="color:{{accent}}" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"></path><path d="m3 13 9 5 9-5"></path></svg></span>
+        <h3 style="margin:0;font-size:21px;font-weight:600;letter-spacing:-0.02em">{{t.f1}}</h3>
+        <p style="margin:0;font-size:14.5px;line-height:1.45;color:#2b2b29">{{t.f1d}}</p>
+        <div aria-hidden="true" style="margin-top:auto;margin-right:-40px;margin-bottom:-30px;border-radius:16px 0 0 0;background:#fff;padding:14px 16px;box-shadow:0 10px 30px rgba(14,16,20,.08);transform:rotate(-3deg) translateY(8px)"><span style="display:block;font-size:11.5px;color:#6b6b66">Workspace</span><b style="font-weight:600;font-size:14px">{{t.wsName}}</b><span style="display:block;margin-top:10px;padding:8px 10px;border-radius:10px;background:#EEF0FF;color:#2a33a8;font-size:13px;font-weight:500">{{t.sOverview}}</span></div>
+      </article>
+      <sc-for list="{{feats}}" as="f" hint-placeholder-count="4"><article class="tile" style="border-radius:22px;background:#fff;border:1px solid rgba(14,16,20,.07);padding:20px;display:flex;flex-direction:column;gap:8px"><span style="display:flex;align-items:center;gap:10px"><span style="color:{{accent}};font-size:22px;line-height:1" aria-hidden="true">{{f.icon}}</span><h3 style="margin:0;font-size:18.5px;font-weight:600;letter-spacing:-0.02em">{{f.title}}</h3></span><p style="margin:0;font-size:14px;line-height:1.45;color:#3b3b38">{{f.desc}}</p></article></sc-for>
+    </div>
+  </div>
+</section>
+
+<section style="padding:40px clamp(20px,4vw,56px) 64px">
+  <div style="max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:28px;align-items:center">
+    <div style="flex:1 1 300px;min-width:0">
+      <span class="mono" style="font-size:12px;letter-spacing:.14em;text-transform:uppercase">{{t.intEyebrow}}</span>
+      <h2 style="margin:12px 0 0;font-size:clamp(32px,3.2vw,44px);font-weight:600;line-height:1.04;letter-spacing:-0.035em">{{t.intH1}} <span class="serif" style="color:{{accent}}">{{t.intH2}}</span></h2>
+      <p style="margin:14px 0 0;font-size:16px;line-height:1.5;color:#3b3b38;max-width:360px">{{t.intP}}</p>
+    </div>
+    <div style="flex:2 1 560px;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:12px">
+      <sc-for list="{{ints}}" as="i" hint-placeholder-count="6"><a href="Integracoes.dc.html" class="tile" style="border-radius:18px;background:#fff;border:1px solid rgba(14,16,20,.07);padding:18px 10px 14px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center"><span style="{{i.tile}}" aria-hidden="true">{{i.code}}</span><b style="font-size:14px;font-weight:600">{{i.name}}</b><span style="font-size:11.5px;color:{{i.statusColor}}">{{i.status}}</span></a></sc-for>
+    </div>
+  </div>
+</section>
+
+<section style="padding:0 clamp(12px,2vw,28px) 80px">
+  <div style="max-width:1320px;margin:0 auto;border-radius:30px;background:#16171B;color:#F1EEE7;padding:clamp(28px,3.6vw,48px);display:flex;flex-wrap:wrap;gap:32px;align-items:center">
+    <div style="padding-right:8px;flex:1 1 300px;min-width:0">
+      <span class="mono" style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:rgba(241,238,231,.75)">{{t.ctrlEyebrow}}</span>
+      <h2 style="margin:12px 0 0;font-size:clamp(30px,3vw,42px);font-weight:600;line-height:1.05;letter-spacing:-0.035em">{{t.ctrlH}}</h2>
+      <p style="margin:14px 0 0;font-size:16px;line-height:1.5;color:rgba(241,238,231,.8)">{{t.ctrlP}}</p>
+    </div>
+    <div style="flex:2 1 520px;min-width:0;border-radius:22px;background:#fff;color:#0E1014;padding:16px;display:flex;flex-wrap:wrap;gap:16px;align-items:center">
+      <img src="/assets/v2/product-campaign.webp" alt="" width="176" height="192" style="width:88px;height:96px;border-radius:14px;object-fit:cover;flex:none">
+      <div style="flex:1 1 260px;min-width:0">
+        <b style="display:block;font-size:17px;font-weight:600;letter-spacing:-0.01em">{{t.campTitle}}</b>
+        <span style="font-size:13px;color:#5b5b57">Vera · {{t.campSub}}</span>
+        <p style="margin:10px 0 0;padding:10px 12px;border-radius:12px;background:#F4F2EE;font-size:13.5px;line-height:1.45;color:#2b2b29">{{t.campMsg}}</p>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;flex:0 0 160px">
+        <button onClick="{{reject}}" style="min-height:44px;border-radius:999px;border:1px solid rgba(14,16,20,.18);background:#fff;font:inherit;font-weight:500;cursor:pointer">{{t.reject}}</button>
+        <button onClick="{{approve}}" style="min-height:44px;border-radius:999px;border:0;background:{{accent}};color:#fff;font:inherit;font-weight:500;cursor:pointer">{{approveLabel}}</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section style="position:relative;overflow:hidden;padding:32px clamp(20px,4vw,56px) 110px;text-align:center">
+  <div aria-hidden="true" style="position:absolute;left:-160px;bottom:-200px;width:clamp(240px,30vw,420px);height:clamp(240px,30vw,420px);border-radius:50%;background:#E9DDFB"></div>
+  <div aria-hidden="true" style="position:absolute;right:-160px;bottom:-200px;width:clamp(240px,30vw,420px);height:clamp(240px,30vw,420px);border-radius:50%;background:#E3D5FC"></div>
+  <div style="position:relative">
+    <h2 style="margin:0;font-size:clamp(30px,3.4vw,46px);font-weight:600;letter-spacing:-0.035em">{{t.endH}}</h2>
+    <p style="margin:12px auto 0;max-width:560px;font-size:16.5px;color:#3b3b38">{{t.endP}}</p>
+    <a href="Cadastro.dc.html" style="margin-top:26px;display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 34px;border-radius:999px;background:{{accent}};color:#fff;font-weight:500;font-size:16.5px">{{t.endCta}} <span aria-hidden="true">→</span></a>
   </div>
 </section>
 <footer style="background:#0E1014;color:#F1EEE7;border-top:1px solid rgba(255,255,255,.08);padding:56px clamp(20px,4vw,56px) 36px">
@@ -96,33 +175,64 @@ input,select,textarea{font:inherit}.field{display:flex;flex-direction:column;gap
 </footer>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#3F4CF2","options":["#3F4CF2","#2F6B3A","#C2410C","#0E1014"]},"$preview":{"width":1440,"height":1500}}'>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#3F4CF2","options":["#3F4CF2","#2F6B3A","#C2410C","#0E1014"]},"$preview":{"width":1440,"height":3300}}'>
 class Component extends DCLogic {
-  constructor(p) { super(p); this.state = { lang: 'pt', step: 0 }; }
+  constructor(p) { super(p); this.state = { lang: 'pt', decision: null }; }
   pickLang(l, remember) { if (remember) { try { localStorage.setItem('forma-lang', l); } catch (e) {} } this.setState({ lang: l }); }
   componentDidMount() {
     let l = null; try { l = localStorage.getItem('forma-lang'); } catch (e) {}
     if (!l) { const prefs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'pt']).map((x) => String(x).toLowerCase().slice(0, 2)); l = prefs.find((x) => x === 'pt' || x === 'en' || x === 'es') || 'en'; }
     this.pickLang(l, false);
-    this.t = setInterval(() => this.setState({ step: this.state.step + 1 }), 1300);
   }
-  componentWillUnmount() { clearInterval(this.t); }
   renderVals() {
     const accent = this.props.accent ?? '#3F4CF2';
     const soft = { '#3F4CF2': '#C3C9FF', '#2F6B3A': '#C5DDB4', '#C2410C': '#F8CDB0', '#0E1014': '#E4E0D6' }[accent] || '#E4E0D6';
-    const st = this.state, L = st.lang, step = st.step;
-    const T = {"pt": {"navAgents": "Agentes", "navHow": "Como funciona", "navPrice": "Preços", "navContact": "Contato", "navProduct": "Produto", "navInt": "Integrações", "navAbout": "Sobre", "signIn": "Entrar", "cta": "Falar com a Forma", "start": "Começar", "fProd": "Produto", "fCo": "Empresa", "fPriv": "Privacidade", "fTerms": "Termos", "demo": "Demonstração ilustrativa · dados fictícios", "eyebrow": "● Produto", "h1a": "Uma plataforma para", "h1b": "todos os agentes.", "lead": "Contrate agentes, acompanhe o que eles fazem e aprove o que importa, tudo num só lugar: o seu Workspace na Forma.", "hover": "Passe o mouse num painel para ver de novo", "p1": "Workspace", "p1d": "Todos os seus agentes e resultados numa tela só.", "p2": "Acessos", "p2d": "Cada agente usa só o que você liberou. Dá para tirar a qualquer momento.", "p3": "Aprovações", "p3d": "Campanhas e notificações esperam o seu ok. Sempre.", "p4": "Histórico", "p4d": "Cada passo de cada agente fica registrado, com horário.", "p5": "Resultados medidos", "p5d": "Só números que conseguimos medir. O resto aparece como \"não disponível\".", "p6": "Seus dados, só seus", "p6d": "Cada empresa vê apenas os próprios dados. LGPD."}, "en": {"navAgents": "Agents", "navHow": "How it works", "navPrice": "Pricing", "navContact": "Contact", "navProduct": "Product", "navInt": "Integrations", "navAbout": "About", "signIn": "Sign in", "cta": "Talk to Forma", "start": "Get started", "fProd": "Product", "fCo": "Company", "fPriv": "Privacy", "fTerms": "Terms", "demo": "Illustrative demo · fictional data", "eyebrow": "● Product", "h1a": "One platform for", "h1b": "every agent.", "lead": "Hire agents, follow what they do and approve what matters, all in one place: your Forma Workspace.", "hover": "Hover a panel to replay it", "p1": "Workspace", "p1d": "All your agents and results on one screen.", "p2": "Access", "p2d": "Each agent only uses what you allow. Take it back any time.", "p3": "Approvals", "p3d": "Campaigns and notices wait for your ok. Always.", "p4": "History", "p4d": "Every step of every agent is logged, with a timestamp.", "p5": "Measured results", "p5d": "Only numbers we can measure. The rest shows as \"not available\".", "p6": "Your data, only yours", "p6d": "Each company only sees its own data. LGPD."}, "es": {"navAgents": "Agentes", "navHow": "Cómo funciona", "navPrice": "Precios", "navContact": "Contacto", "navProduct": "Producto", "navInt": "Integraciones", "navAbout": "Nosotros", "signIn": "Entrar", "cta": "Hablar con Forma", "start": "Empezar", "fProd": "Producto", "fCo": "Empresa", "fPriv": "Privacidad", "fTerms": "Términos", "demo": "Demostración ilustrativa · datos ficticios", "eyebrow": "● Producto", "h1a": "Una plataforma para", "h1b": "todos los agentes.", "lead": "Contrata agentes, sigue lo que hacen y aprueba lo importante, todo en un solo lugar: tu Workspace en Forma.", "hover": "Pasa el mouse sobre un panel para repetirlo", "p1": "Workspace", "p1d": "Todos tus agentes y resultados en una pantalla.", "p2": "Accesos", "p2d": "Cada agente usa solo lo que permites. Puedes quitarlo cuando quieras.", "p3": "Aprobaciones", "p3d": "Campañas y avisos esperan tu ok. Siempre.", "p4": "Historial", "p4d": "Cada paso de cada agente queda registrado, con horario.", "p5": "Resultados medidos", "p5d": "Solo números que podemos medir. El resto aparece como \"no disponible\".", "p6": "Tus datos, solo tuyos", "p6d": "Cada empresa ve solo sus datos. LGPD."}};
-    const tr = (pt, en, es) => (L === 'en' ? en : L === 'es' ? es : pt);
-    const C = {"revenue": "#8E6BC4", "sales": "#D9744F", "rights": "#5A86C8", "contracts": "#6E9A5A", "support": "#D8955A", "knowledge": "#3E9C9A", "operations": "#B3803A"}, IMG = {"revenue": "/_blob/a3a2f77aa2cffacba084f36208e07f33", "sales": "/_blob/69fc3f678d9f8db62d0d73267ea6183a", "rights": "/_blob/73fb15cdd416faad93be8c640fcfa1e9", "contracts": "/_blob/19075be5eca19806eae055c431cf64aa", "support": "/_blob/5dc0cbfec7aba9c414095c0f93d15c35", "knowledge": "/assets/v2/agent-ella.webp", "operations": "/assets/v2/agent-adrian.webp"}, PERSONA = {"revenue": "Vera", "sales": "Leo", "rights": "Ivo", "contracts": "Clara", "support": "Nina", "knowledge": "Ella", "operations": "Adrian"};
+    const st = this.state, L = st.lang;
+    const T = {"pt": {"navAgents": "Agentes", "navHow": "Como funciona", "navPrice": "Preços", "navContact": "Contato", "navProduct": "Produto", "navInt": "Integrações", "navAbout": "Sobre", "signIn": "Entrar", "cta": "Falar com a Forma", "start": "Começar", "fProd": "Produto", "fCo": "Empresa", "fPriv": "Privacidade", "fTerms": "Termos", "demo": "Demonstração ilustrativa · dados fictícios", "eyebrow": "Produto", "h1a": "Uma plataforma para", "h1b": "todos os agentes.", "lead": "Contrate agentes, acompanhe o que eles fazem e aprove o que importa. Tudo em um só lugar: seu Workspace na Forma.", "ctaWs": "Conheça o Workspace", "demoBtn": "Ver demonstração", "demoSub": "Interativa, com dados fictícios", "heroAlt": "Equipe da Forma com casacos da marca", "dashLabel": "Exemplo do Workspace", "wsName": "Minha Empresa", "hello": "Boa tarde, Marina.", "helloSub": "Seus agentes já estão trabalhando.", "running": "4 agentes em operação", "activity": "Atividade recente", "pending": "Aprovações pendentes (2)", "sOverview": "Visão geral", "sAgents": "Agentes", "sCampaigns": "Campanhas", "sApprovals": "Aprovações", "sResults": "Resultados", "sInt": "Integrações", "sSettings": "Configurações", "k1": "Pedidos preparados", "k1n": "+24% vs. período anterior", "k2": "Respostas de clientes", "k2n": "+18%", "k3": "Campanhas para aprovação", "k3n": "esperando você", "k4": "Cópias de fotos encontradas", "k4n": "notificações prontas", "a1": "preparou uma campanha de reativação.", "a2": "montou 86 pedidos e levou ao WhatsApp.", "a3": "encontrou 3 cópias das suas fotos.", "now": "Agora", "m2": "2 min", "m5": "5 min", "p1t": "Campanha “Retomada de inverno”", "p1s": "Vera · 420 clientes", "p2t": "Notificação de remoção", "p2s": "Ivo · site com 3 fotos suas", "allEyebrow": "Tudo em um só lugar", "allH": "Operação, resultados e controle.", "allP": "Um Workspace completo para acompanhar seus agentes, aprovar ações, medir resultados e manter tudo sob controle.", "f1": "Workspace", "f1d": "Acompanhe todos os seus agentes, resultados e atividades em tempo real.", "f2": "Resultados", "f2d": "Acompanhe o que cada agente entrega para o seu negócio.", "f3": "Aprovações", "f3d": "Revise e aprove campanhas, mensagens e outras ações.", "f4": "Acessos", "f4d": "Defina quem pode ver, editar e aprovar cada informação.", "f5": "Histórico", "f5d": "Consulte tudo o que foi feito, com data, hora e responsável.", "intEyebrow": "Conecte uma vez", "intH1": "Integrações que ampliam o", "intH2": "resultado.", "intP": "Conecte as ferramentas do seu negócio e deixe seus agentes trabalharem com os dados certos.", "live": "Disponível", "soon": "Em breve", "more": "E muito mais", "moreS": "Ver todas", "sheets": "Planilhas", "ctrlEyebrow": "Você sempre tem a palavra final", "ctrlH": "Permissões, aprovações e total visibilidade.", "ctrlP": "Cada agente opera dentro dos acessos e limites que você define. Revise, aprove e acompanhe tudo com transparência.", "campTitle": "Campanha “Retomada de inverno”", "campSub": "Receita e relacionamento", "campMsg": "Olá! Sentimos sua falta. Preparamos uma condição especial para você voltar a cuidar do seu bem-estar…", "reject": "Rejeitar", "approve": "Aprovar e enviar", "approved": "Aprovada ✓", "rejected": "Rejeitada", "endH": "Pronto para colocar seus agentes em ação?", "endP": "Crie seu Workspace, contrate os agentes que fazem sentido para o seu negócio.", "endCta": "Começar agora"}, "en": {"navAgents": "Agents", "navHow": "How it works", "navPrice": "Pricing", "navContact": "Contact", "navProduct": "Product", "navInt": "Integrations", "navAbout": "About", "signIn": "Sign in", "cta": "Talk to Forma", "start": "Get started", "fProd": "Product", "fCo": "Company", "fPriv": "Privacy", "fTerms": "Terms", "demo": "Illustrative demo · fictional data", "eyebrow": "Product", "h1a": "One platform for", "h1b": "every agent.", "lead": "Hire agents, follow what they do and approve what matters. All in one place: your Forma Workspace.", "ctaWs": "Explore the Workspace", "demoBtn": "See the demo", "demoSub": "Interactive, fictional data", "heroAlt": "Forma team wearing branded jackets", "dashLabel": "Workspace example", "wsName": "My Company", "hello": "Good afternoon, Marina.", "helloSub": "Your agents are already at work.", "running": "4 agents running", "activity": "Recent activity", "pending": "Pending approvals (2)", "sOverview": "Overview", "sAgents": "Agents", "sCampaigns": "Campaigns", "sApprovals": "Approvals", "sResults": "Results", "sInt": "Integrations", "sSettings": "Settings", "k1": "Orders prepared", "k1n": "+24% vs. previous period", "k2": "Customer replies", "k2n": "+18%", "k3": "Campaigns to approve", "k3n": "waiting for you", "k4": "Photo copies found", "k4n": "notices ready", "a1": "prepared a win-back campaign.", "a2": "built 86 orders and sent them to WhatsApp.", "a3": "found 3 copies of your photos.", "now": "Now", "m2": "2 min", "m5": "5 min", "p1t": "“Winter comeback” campaign", "p1s": "Vera · 420 customers", "p2t": "Takedown notice", "p2s": "Ivo · site with 3 of your photos", "allEyebrow": "All in one place", "allH": "Operations, results and control.", "allP": "A complete Workspace to follow your agents, approve actions, measure results and keep everything under control.", "f1": "Workspace", "f1d": "Follow all your agents, results and activity in real time.", "f2": "Results", "f2d": "See what each agent delivers for your business.", "f3": "Approvals", "f3d": "Review and approve campaigns, messages and other actions.", "f4": "Access", "f4d": "Decide who can view, edit and approve each piece of information.", "f5": "History", "f5d": "Look up everything that was done, with date, time and owner.", "intEyebrow": "Connect once", "intH1": "Integrations that grow your", "intH2": "results.", "intP": "Connect your business tools and let your agents work with the right data.", "live": "Available", "soon": "Coming soon", "more": "And more", "moreS": "See all", "sheets": "Spreadsheets", "ctrlEyebrow": "You always have the final say", "ctrlH": "Permissions, approvals and full visibility.", "ctrlP": "Each agent works within the access and limits you set. Review, approve and follow everything transparently.", "campTitle": "“Winter comeback” campaign", "campSub": "Revenue and relationships", "campMsg": "Hi! We miss you. We prepared a special offer so you can get back to taking care of yourself…", "reject": "Reject", "approve": "Approve and send", "approved": "Approved ✓", "rejected": "Rejected", "endH": "Ready to put your agents to work?", "endP": "Create your Workspace and hire the agents that make sense for your business.", "endCta": "Get started now"}, "es": {"navAgents": "Agentes", "navHow": "Cómo funciona", "navPrice": "Precios", "navContact": "Contacto", "navProduct": "Producto", "navInt": "Integraciones", "navAbout": "Nosotros", "signIn": "Entrar", "cta": "Hablar con Forma", "start": "Empezar", "fProd": "Producto", "fCo": "Empresa", "fPriv": "Privacidad", "fTerms": "Términos", "demo": "Demostración ilustrativa · datos ficticios", "eyebrow": "Producto", "h1a": "Una plataforma para", "h1b": "todos los agentes.", "lead": "Contrata agentes, sigue lo que hacen y aprueba lo importante. Todo en un solo lugar: tu Workspace en Forma.", "ctaWs": "Conoce el Workspace", "demoBtn": "Ver demostración", "demoSub": "Interactiva, con datos ficticios", "heroAlt": "Equipo de Forma con chaquetas de la marca", "dashLabel": "Ejemplo del Workspace", "wsName": "Mi Empresa", "hello": "Buenas tardes, Marina.", "helloSub": "Tus agentes ya están trabajando.", "running": "4 agentes en operación", "activity": "Actividad reciente", "pending": "Aprobaciones pendientes (2)", "sOverview": "Resumen", "sAgents": "Agentes", "sCampaigns": "Campañas", "sApprovals": "Aprobaciones", "sResults": "Resultados", "sInt": "Integraciones", "sSettings": "Configuración", "k1": "Pedidos preparados", "k1n": "+24% vs. período anterior", "k2": "Respuestas de clientes", "k2n": "+18%", "k3": "Campañas por aprobar", "k3n": "esperándote", "k4": "Copias de fotos encontradas", "k4n": "avisos listos", "a1": "preparó una campaña de reactivación.", "a2": "armó 86 pedidos y los llevó a WhatsApp.", "a3": "encontró 3 copias de tus fotos.", "now": "Ahora", "m2": "2 min", "m5": "5 min", "p1t": "Campaña “Regreso de invierno”", "p1s": "Vera · 420 clientes", "p2t": "Aviso de retiro", "p2s": "Ivo · sitio con 3 de tus fotos", "allEyebrow": "Todo en un solo lugar", "allH": "Operación, resultados y control.", "allP": "Un Workspace completo para seguir a tus agentes, aprobar acciones, medir resultados y mantener todo bajo control.", "f1": "Workspace", "f1d": "Sigue a todos tus agentes, resultados y actividades en tiempo real.", "f2": "Resultados", "f2d": "Mira lo que cada agente entrega a tu negocio.", "f3": "Aprobaciones", "f3d": "Revisa y aprueba campañas, mensajes y otras acciones.", "f4": "Accesos", "f4d": "Define quién puede ver, editar y aprobar cada información.", "f5": "Historial", "f5d": "Consulta todo lo que se hizo, con fecha, hora y responsable.", "intEyebrow": "Conecta una vez", "intH1": "Integraciones que amplían el", "intH2": "resultado.", "intP": "Conecta las herramientas de tu negocio y deja que tus agentes trabajen con los datos correctos.", "live": "Disponible", "soon": "Pronto", "more": "Y mucho más", "moreS": "Ver todas", "sheets": "Planillas", "ctrlEyebrow": "Siempre tienes la última palabra", "ctrlH": "Permisos, aprobaciones y total visibilidad.", "ctrlP": "Cada agente opera dentro de los accesos y límites que defines. Revisa, aprueba y sigue todo con transparencia.", "campTitle": "Campaña “Regreso de invierno”", "campSub": "Ingresos y relación", "campMsg": "¡Hola! Te extrañamos. Preparamos una condición especial para que vuelvas a cuidar tu bienestar…", "reject": "Rechazar", "approve": "Aprobar y enviar", "approved": "Aprobada ✓", "rejected": "Rechazada", "endH": "¿Listo para poner a tus agentes en acción?", "endP": "Crea tu Workspace y contrata los agentes que tienen sentido para tu negocio.", "endCta": "Empezar ahora"}};
+    const t = T[L] || T.pt;
     const navOn = 'padding:8px 14px;border-radius:999px;background:rgba(14,16,20,.1);font-weight:500', navOff = 'padding:8px 14px';
-    const vals = {};
-    return Object.assign({
-      accent, accentSoft: soft, t: T[L] || T.pt,
+    const IMG = { vera: '/_blob/a3a2f77aa2cffacba084f36208e07f33', leo: '/_blob/69fc3f678d9f8db62d0d73267ea6183a', ivo: '/_blob/73fb15cdd416faad93be8c640fcfa1e9' };
+    const sideOn = 'display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px;background:#E6E5FB;color:#2a33a8;font-weight:500', sideOff = 'display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px';
+    const tileB = (bg, fg) => 'width:48px;height:48px;border-radius:14px;display:grid;place-items:center;font-size:13px;font-weight:700;letter-spacing:.02em;background:' + bg + ';color:' + (fg || '#fff');
+    const live = (on) => ({ status: on ? t.live : t.soon, statusColor: on ? '#1f6b2e' : '#6b6b66' });
+    return {
+      accent, accentSoft: soft, t,
       navStyle: { produto: navOn, agentes: navOff, integracoes: navOff, precos: navOff, contato: navOff },
       langs: ['pt', 'en', 'es'].map((x) => ({ code: x.toUpperCase(), on: String(x === L), pick: () => this.pickLang(x, true), style: 'min-height:30px;min-width:38px;padding:0 8px;border:0;border-radius:999px;font:inherit;cursor:pointer;' + (x === L ? 'background:#0E1014;color:#fff' : 'background:transparent;color:inherit') })),
+      side: [t.sOverview, t.sAgents, t.sCampaigns, t.sApprovals, t.sResults, t.sInt, t.sSettings].map((label, i) => ({ label, style: i === 0 ? sideOn : sideOff, badge: i === 3 })),
+      kpis: [
+        { icon: '▮▮', v: '86', label: t.k1, note: t.k1n, noteColor: '#1f7a35' },
+        { icon: '✉', v: '42', label: t.k2, note: t.k2n, noteColor: '#1f7a35' },
+        { icon: '✓', v: '2', label: t.k3, note: t.k3n, noteColor: '#5b5b57' },
+        { icon: '◎', v: '3', label: t.k4, note: t.k4n, noteColor: '#5b5b57' },
+      ],
+      acts: [
+        { img: IMG.vera, who: 'Vera', what: t.a1, when: t.now },
+        { img: IMG.leo, who: 'Leo', what: t.a2, when: t.m2 },
+        { img: IMG.ivo, who: 'Ivo', what: t.a3, when: t.m5 },
+      ],
+      approvals: [
+        { icon: '✦', title: t.p1t, sub: t.p1s },
+        { icon: '✎', title: t.p2t, sub: t.p2s },
+      ],
+      feats: [
+        { icon: '▮▮', title: t.f2, desc: t.f2d }, { icon: '✓', title: t.f3, desc: t.f3d },
+        { icon: '⚇', title: t.f4, desc: t.f4d }, { icon: '◷', title: t.f5, desc: t.f5d },
+      ],
+      ints: [
+        Object.assign({ code: 'WA', name: 'WhatsApp', tile: tileB('#25D366', '#0E1014') }, live(true)),
+        Object.assign({ code: 'XLS', name: t.sheets, tile: tileB('#1D6F42') }, live(true)),
+        Object.assign({ code: 'HU', name: 'HubSpot', tile: tileB('#FF7A59') }, live(false)),
+        Object.assign({ code: 'SA', name: 'Salesforce', tile: tileB('#00A1E0') }, live(false)),
+        Object.assign({ code: 'SL', name: 'Slack', tile: tileB('#4A154B') }, live(false)),
+        { code: '+', name: t.more, tile: tileB('#F1EEE7', '#0E1014'), status: t.moreS, statusColor: accent },
+      ],
+      approveLabel: st.decision === 'ok' ? t.approved : st.decision === 'no' ? t.rejected : t.approve,
+      approve: () => this.setState({ decision: 'ok' }),
+      reject: () => this.setState({ decision: 'no' }),
       move: (e) => { if (this.cur) this.cur.style.transform = 'translate(' + e.clientX + 'px,' + e.clientY + 'px)'; },
       setCur: (el) => { this.cur = el; },
-    }, vals);
+    };
   }
 }
 </script>
