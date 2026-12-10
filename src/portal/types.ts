@@ -93,6 +93,10 @@ export interface PortalActions {
   overview(orgId: string, days: number): Promise<Overview>;
   impact(orgId: string, from: string, to: string): Promise<Impact>;
   siteDashboard(orgId: string, from: string, to: string): Promise<SiteDashboard | null>;
+  /** Modelos aplicados por empresa (só equipe da Forma). */
+  flows(): Promise<WorkspaceFlow[]>;
+  applyFlow(orgId: string, templateId: string, version: number, params: Record<string, unknown>, status: "active" | "paused"): Promise<void>;
+  setFlowStatus(id: string, status: WorkspaceFlow["status"]): Promise<void>;
   /** Sales → WhatsApp panel. GET when `post` is absent (query params), POST otherwise. */
   whatsapp<T = unknown>(orgId: string, action: string, query?: Record<string, string>, post?: Record<string, unknown>): Promise<T>;
   logCommercial(orgId: string, agentId: string | null, event: "agent_viewed" | "demo_opened" | "bundle_viewed"): Promise<void>;
@@ -100,6 +104,8 @@ export interface PortalActions {
 
 export const isStaff = (me: Me) => Boolean(me.staff);
 export const roleIn = (me: Me, orgId: string) => me.memberships.find((m) => m.orgId === orgId)?.role;
+export interface WorkspaceFlow { id: string; orgId: string; templateId: string; version: number; params: Record<string, unknown>; status: "active" | "paused" | "archived"; updatedAt: string }
+
 export const activeAgents = (s: Snapshot, orgId: string) => (s.entitlements[orgId] ?? []).filter((e) => e.status === "active");
 
 /** Catalog card state for a customer: what the card shows and which CTA it gets. */

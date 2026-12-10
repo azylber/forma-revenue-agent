@@ -7,7 +7,8 @@ import { encryptSecret } from "./crypto";
 import { mapTemplateStatus, MetaApiError, WhatsAppCloudClient } from "./whatsapp/client";
 import { decryptSecret } from "./crypto";
 import { normalizeBrazilPhone } from "../domain/phone";
-import { catalogClientOf, chunks, type ConvStatus } from "./wa-agent";
+import { attendantFlowOf, catalogClientOf, chunks, type ConvStatus } from "./wa-agent";
+import { parseMenu } from "../domain/flow-templates";
 import { copilotRepoFromEnv } from "./copilot";
 
 const WINDOW_MS = 24 * 3_600_000 - 5 * 60_000;
@@ -37,6 +38,11 @@ async function settingsOf(c: Ctx): Promise<SettingsRow> {
   return r ?? { mode: "off", test_numbers: [], team_note: null, catalog_client: null, team_phone: null, team_template: null, team_template_status: null };
 }
 
+async function hasFlowMenu(c: Ctx) {
+  const f = await attendantFlowOf(c.db, c.ws);
+  return f?.status === "active" && typeof f.params.menu === "string" && parseMenu(f.params.menu).items.length > 0;
+}
+
 export function panelGET(req: Request, action: string): Promise<Response> {
   return handle(async () => {
     const q = new URL(req.url).searchParams;
@@ -44,7 +50,7 @@ export function panelGET(req: Request, action: string): Promise<Response> {
     if (action === "status") {
       const [i] = await c.db.select<IntegrationRow>(`integrations?workspace_id=eq.${c.ws}&provider=eq.whatsapp&select=status,config,last_checked_at,last_error`);
       const s = await settingsOf(c);
-      const catalog = s.catalog_client ?? await catalogClientOf(c.db, c.ws);
+      const catalog = s.catalog_client ?? await catalogClientOf(c.db, c.ws) ?? (await hasFlowMenu(c) ? "modelo" : null);
       // Modelo do aviso esperando a Meta: confere o status (falha aqui não impede o painel de abrir).
       if (s.team_template && s.team_template_status === "pendente") {
         try {
@@ -130,7 +136,7 @@ export function panelPOST(req: Request, action: string, f: typeof fetch = fetch)
       if (mode !== "off") {
         const [i] = await c.db.select<{ status: string }>(`integrations?workspace_id=eq.${c.ws}&provider=eq.whatsapp&select=status`);
         if (i?.status !== "conectado") throw new HttpError(400, "Conecte o WhatsApp antes de ligar o atendimento.");
-        if (!(await catalogClientOf(c.db, c.ws))) throw new HttpError(400, "Este workspace ainda não tem cardápio sincronizado.");
+        if (!(await catalogClientOf(c.db, c.ws)) && !(await hasFlowMenu(c))) throw new HttpError(400, "Este workspace ainda não tem cardápio: sincronize o do site ou preencha no modelo de atendente.");
       }
       const note = typeof b.teamNote === "string" ? b.teamNote.trim().slice(0, 2000) || null : null;
       let teamPhone: string | null = null;

@@ -2,7 +2,7 @@
 // (RLS + checks inside each function); this file only shapes data for the UI.
 // Staff (agency_staff) get Forma Control data; customers get only their own workspaces.
 import { CATALOG } from "./catalog";
-import type { ActivationRequest, AgentMetric, Impact, Overview, SiteDashboard, AgentUpdate, AuditEntry, BillingRecord, CatalogAgent, Currency, EntStatus, ImpactReport, Integration, Invite, NewWorkspace, Notification, Org, PortalActions, Role, Snapshot, StaffRole, UsageEvent } from "./types";
+import type { WorkspaceFlow, ActivationRequest, AgentMetric, Impact, Overview, SiteDashboard, AgentUpdate, AuditEntry, BillingRecord, CatalogAgent, Currency, EntStatus, ImpactReport, Integration, Invite, NewWorkspace, Notification, Org, PortalActions, Role, Snapshot, StaffRole, UsageEvent } from "./types";
 import { Api, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "../real/supabase";
 
 type Row = Record<string, unknown>;
@@ -163,6 +163,14 @@ export class LivePortal implements PortalActions {
   async overview(orgId: string, days: number) { return this.api.rpc<Overview>("workspace_overview", { p_ws: orgId, p_days: days }); }
   async impact(orgId: string, from: string, to: string) { return this.api.rpc<Impact>("workspace_impact", { p_ws: orgId, p_from: from, p_to: to }); }
   async siteDashboard(orgId: string, from: string, to: string) { return this.api.rpc<SiteDashboard | null>("site_dashboard", { p_ws: orgId, p_from: from, p_to: to }); }
+  async flows(): Promise<WorkspaceFlow[]> {
+    const rows = await this.api.rpc<Row[]>("admin_flows");
+    return rows.map((r) => ({ id: String(r.id), orgId: String(r.workspace_id), templateId: String(r.template_id), version: n(r.template_version), params: (r.params as Record<string, unknown>) ?? {}, status: r.status as WorkspaceFlow["status"], updatedAt: String(r.updated_at) }));
+  }
+  async applyFlow(orgId: string, templateId: string, version: number, params: Record<string, unknown>, status: "active" | "paused") {
+    await this.api.rpc("admin_apply_flow", { p_ws: orgId, p_template: templateId, p_version: version, p_params: params, p_status: status });
+  }
+  async setFlowStatus(id: string, status: WorkspaceFlow["status"]) { await this.api.rpc("admin_set_flow_status", { p_id: id, p_status: status }); }
   async whatsapp<T>(orgId: string, action: string, query: Record<string, string> = {}, post?: Record<string, unknown>): Promise<T> {
     const auth = { authorization: `Bearer ${await this.token()}` };
     const r = post

@@ -4,7 +4,7 @@
 // Demo-only catalog note: to demonstrate multi-agent layouts, Support and Knowledge run here as
 // "early access pilots". In the real registry they stay "coming soon" until they ship.
 import { CATALOG } from "./catalog";
-import type { AgentImpact, AgentUpdate, AttentionItem, Impact, ImpactMetric, Overview, SiteDashboard, OverviewMetric, RecentItem, AuditEntry, BillingRecord, CatalogAgent, Currency, EntStatus, NewWorkspace, Org, PortalActions, Role, Snapshot, UsageEvent } from "./types";
+import type { WorkspaceFlow, AgentImpact, AgentUpdate, AttentionItem, Impact, ImpactMetric, Overview, SiteDashboard, OverviewMetric, RecentItem, AuditEntry, BillingRecord, CatalogAgent, Currency, EntStatus, NewWorkspace, Org, PortalActions, Role, Snapshot, UsageEvent } from "./types";
 
 const KEY = "forma-portal-demo-v1";
 export type DemoViewer = { kind: "staff" } | { kind: "customer"; orgId: string };
@@ -292,6 +292,16 @@ export class DemoPortal implements PortalActions {
         { at: ago(9), value: 291.6, items: [{ id: "c", name: "Pacote Leve Clássicos (10 pratos)", qty: 1, price: 291.6 }] }],
       menu: { status: "ok", fetched_at: ago(6), checked_at: ago(6), products: 47, problems: [], changes: [] }, illustrative: true };
   }
+  // Modelos (fictional): Leve à Mesa (demo) já usa o atendente.
+  private flowList: WorkspaceFlow[] = [];
+  async flows() { return this.flowList.map((f) => ({ ...f })); }
+  async applyFlow(orgId: string, templateId: string, version: number, params: Record<string, unknown>, status: "active" | "paused") {
+    const cur = this.flowList.find((f) => f.orgId === orgId && f.templateId === templateId);
+    const at = new Date().toISOString();
+    if (cur) Object.assign(cur, { version, params, status, updatedAt: at });
+    else this.flowList.push({ id: `flow-${this.flowList.length + 1}`, orgId, templateId, version, params, status, updatedAt: at });
+  }
+  async setFlowStatus(id: string, status: WorkspaceFlow["status"]) { const f = this.flowList.find((x) => x.id === id); if (f) { f.status = status; f.updatedAt = new Date().toISOString(); } }
   // Sales → WhatsApp (fictional): a connected number in test mode and two conversations.
   private wa = demoWhatsApp();
   async whatsapp<T>(_orgId: string, action: string, query: Record<string, string> = {}, post?: Record<string, unknown>): Promise<T> {

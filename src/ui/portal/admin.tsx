@@ -11,6 +11,7 @@ import { AgentWord, Wave } from "./art";
 import { DemoBar, usePortal } from "./context";
 import { LogoField } from "./logo";
 import { FunnelView, type FunnelRow } from "./site-funnel";
+import { Models } from "./admin-models";
 import { Api, loadSession, saveSession, signOut } from "../../real/supabase";
 
 const FOREST = "#0E1014";
@@ -20,7 +21,7 @@ const fmtMoney = (byCur: Record<string, number>, digits = 0) => Object.keys(byCu
 const fmtDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 const fmtDT = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-const NAV: [string, string, IconName][] = [["", "Overview", "home"], ["workspaces", "Workspaces", "building"], ["prospects", "Prospects", "mail"], ["agents", "Agents", "grid"], ["billing", "Plans & Billing", "card"], ["usage", "Usage & Costs", "chart"], ["integrations", "Integrations", "link"], ["activity", "Activity Log", "history"], ["settings", "Settings", "settings"]];
+const NAV: [string, string, IconName][] = [["", "Overview", "home"], ["workspaces", "Workspaces", "building"], ["models", "Modelos", "grid"], ["prospects", "Prospects", "mail"], ["agents", "Agents", "grid"], ["billing", "Plans & Billing", "card"], ["usage", "Usage & Costs", "chart"], ["integrations", "Integrations", "link"], ["activity", "Activity Log", "history"], ["settings", "Settings", "settings"]];
 
 export function Control({ sub, query }: { sub: string[]; query: URLSearchParams }) {
   const { snap } = usePortal();
@@ -33,6 +34,7 @@ export function Control({ sub, query }: { sub: string[]; query: URLSearchParams 
     section === "workspaces" && id ? <WorkspaceDetail ctx={ctx} id={id} tab={tab ?? "overview"} />
     : section === "workspaces" ? <Workspaces ctx={ctx} />
     : section === "new" ? <AddWorkspace ctx={ctx} />
+    : section === "models" ? <Models snap={snap} />
     : section === "agents" ? <Agents ctx={ctx} />
     : section === "billing" ? <Billing ctx={ctx} />
     : section === "usage" ? <Usage ctx={ctx} />
