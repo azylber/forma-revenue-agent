@@ -58,11 +58,12 @@ function Connection({ ctx, st, manage, call, reload }: { ctx: PageCtx; st: Statu
   const connected = c.status === "conectado";
   const [open, setOpen] = useState(!connected);
   const [f, setF] = useState({ phoneNumberId: "", wabaId: c.wabaId ?? "", token: "", pin: "" });
+  const [showPin, setShowPin] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const submit = async () => {
     setBusy(true); setMsg(null);
-    try { await call("connect", undefined, f); setF({ ...f, token: "", pin: "" }); setOpen(false); setMsg({ ok: true, text: L(ctx, "WhatsApp conectado.", "WhatsApp connected.") }); reload(); }
+    try { await call("connect", undefined, f); setF({ ...f, token: "", pin: "" }); setShowPin(false); setOpen(false); setMsg({ ok: true, text: L(ctx, "WhatsApp conectado.", "WhatsApp connected.") }); reload(); }
     catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
     finally { setBusy(false); }
   };
@@ -86,7 +87,12 @@ function Connection({ ctx, st, manage, call, reload }: { ctx: PageCtx; st: Statu
           <p className="text-[13.5px] text-[#4A4A47]">{L(ctx, "O ID da conta do WhatsApp está no endereço da tela business.facebook.com → Configurações → Contas do WhatsApp (o número depois de “selected_asset_id=”). O token é o do usuário do sistema, com whatsapp_business_messaging, whatsapp_business_management e validade “Nunca”. O PIN de 6 dígitos é escolhido por você: ele registra o número na API e protege o número (guarde-o).", "The WhatsApp account ID is in the address of Business settings → WhatsApp accounts (after “selected_asset_id=”). Use a System User token with whatsapp_business_messaging and whatsapp_business_management, expiring “Never”. Choose a 6-digit PIN: it registers the number with the API and protects it (keep it).")}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1 text-[13px]">{L(ctx, "ID da conta do WhatsApp", "WhatsApp account ID")}<input className={input} inputMode="numeric" value={f.wabaId} onChange={(e) => setF({ ...f, wabaId: e.target.value.replace(/\D/g, "") })} data-testid="wa-waba" /></label>
-            <label className="grid gap-1 text-[13px]">{L(ctx, "PIN de 6 dígitos", "6-digit PIN")}<input className={input} inputMode="numeric" type="password" autoComplete="off" maxLength={6} value={f.pin} onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, "").slice(0, 6) })} data-testid="wa-pin" /></label>
+            <label className="grid gap-1 text-[13px]">{L(ctx, "PIN de 6 dígitos", "6-digit PIN")}
+              <span className="relative block">
+                <input className={cx(input, "w-full pr-11")} inputMode="numeric" type={showPin ? "text" : "password"} autoComplete="off" maxLength={6} value={f.pin} onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, "").slice(0, 6) })} data-testid="wa-pin" />
+                <button type="button" onClick={() => setShowPin(!showPin)} className="absolute right-1 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-[#5B5B57] hover:bg-[#f0efe8]" aria-label={showPin ? L(ctx, "Esconder PIN", "Hide PIN") : L(ctx, "Mostrar PIN", "Show PIN")} aria-pressed={showPin} data-testid="wa-pin-toggle"><Icon name={showPin ? "eyeOff" : "eye"} size={17} /></button>
+              </span>
+            </label>
             <label className="grid gap-1 text-[13px] sm:col-span-2">{L(ctx, "Phone Number ID (só se a conta tiver mais de um número)", "Phone Number ID (only if the account has more than one number)")}<input className={input} inputMode="numeric" value={f.phoneNumberId} onChange={(e) => setF({ ...f, phoneNumberId: e.target.value.replace(/\D/g, "") })} data-testid="wa-pnid" /></label>
           </div>
           <label className="grid gap-1 text-[13px]">{L(ctx, "Token do usuário do sistema", "System user token")}<input className={input} type="password" autoComplete="off" spellCheck={false} value={f.token} onChange={(e) => setF({ ...f, token: e.target.value.trim() })} data-testid="wa-token" /></label>
