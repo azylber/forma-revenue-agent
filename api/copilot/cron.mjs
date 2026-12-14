@@ -204,17 +204,26 @@ var Db = class {
 
 // src/server/whatsapp/client.ts
 var MetaApiError = class extends Error {
-  constructor(message, httpStatus, code, subcode, details) {
+  constructor(message, httpStatus, code, subcode, details, userMessage, traceId) {
     super(message);
     this.httpStatus = httpStatus;
     this.code = code;
     this.subcode = subcode;
     this.details = details;
+    this.userMessage = userMessage;
+    this.traceId = traceId;
   }
   httpStatus;
   code;
   subcode;
   details;
+  userMessage;
+  traceId;
+  /** Texto completo para mostrar a quem conecta (sem dados secretos): mensagem, explicação da Meta, detalhes e códigos. */
+  get full() {
+    const codes = [this.code != null ? `c\xF3digo ${this.code}` : "", this.subcode != null ? `subc\xF3digo ${this.subcode}` : ""].filter(Boolean).join(", ");
+    return [this.message, this.userMessage, this.details, codes && `(${codes})`, this.traceId && `trace ${this.traceId}`].filter(Boolean).join(" \u2014 ");
+  }
 };
 var DEFAULT_GRAPH_VERSION = process.env.META_GRAPH_VERSION ?? "v23.0";
 var WhatsAppCloudClient = class {
@@ -236,7 +245,7 @@ var WhatsAppCloudClient = class {
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.error) {
       const e = data.error;
-      throw new MetaApiError(e?.message ?? `HTTP ${res.status}`, res.status, e?.code, e?.error_subcode, e?.error_data?.details);
+      throw new MetaApiError(e?.message ?? `HTTP ${res.status}`, res.status, e?.code, e?.error_subcode, e?.error_data?.details, [e?.error_user_title, e?.error_user_msg].filter(Boolean).join(": ") || void 0, e?.fbtrace_id);
     }
     return data;
   }

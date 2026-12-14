@@ -17,8 +17,13 @@ export type FetchLike = (url: string, init?: { method?: string; headers?: Record
 }>;
 
 export class MetaApiError extends Error {
-  constructor(message: string, readonly httpStatus: number, readonly code?: number, readonly subcode?: number, readonly details?: string) {
+  constructor(message: string, readonly httpStatus: number, readonly code?: number, readonly subcode?: number, readonly details?: string, readonly userMessage?: string, readonly traceId?: string) {
     super(message);
+  }
+  /** Texto completo para mostrar a quem conecta (sem dados secretos): mensagem, explicação da Meta, detalhes e códigos. */
+  get full(): string {
+    const codes = [this.code != null ? `código ${this.code}` : "", this.subcode != null ? `subcódigo ${this.subcode}` : ""].filter(Boolean).join(", ");
+    return [this.message, this.userMessage, this.details, codes && `(${codes})`, this.traceId && `trace ${this.traceId}`].filter(Boolean).join(" — ");
   }
 }
 
@@ -37,10 +42,10 @@ export class WhatsAppCloudClient {
       headers: { authorization: `Bearer ${this.creds.accessToken}`, "content-type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
     });
-    const data = (await res.json().catch(() => ({}))) as { error?: { message: string; code?: number; error_subcode?: number; error_data?: { details?: string } } } & T;
+    const data = (await res.json().catch(() => ({}))) as { error?: { message: string; code?: number; error_subcode?: number; error_user_title?: string; error_user_msg?: string; fbtrace_id?: string; error_data?: { details?: string } } } & T;
     if (!res.ok || data.error) {
       const e = data.error;
-      throw new MetaApiError(e?.message ?? `HTTP ${res.status}`, res.status, e?.code, e?.error_subcode, e?.error_data?.details);
+      throw new MetaApiError(e?.message ?? `HTTP ${res.status}`, res.status, e?.code, e?.error_subcode, e?.error_data?.details, [e?.error_user_title, e?.error_user_msg].filter(Boolean).join(": ") || undefined, e?.fbtrace_id);
     }
     return data;
   }

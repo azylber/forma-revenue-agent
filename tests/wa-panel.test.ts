@@ -38,7 +38,7 @@ function metaWorld(o: { numbers?: unknown[]; registerOk?: boolean; subscribeOk?:
     if (url.startsWith("https://graph.facebook.com")) {
       calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : null });
       assert.equal(new Headers(init?.headers).get("authorization"), `Bearer ${TOKEN}`);
-      if (url.includes("/phone_numbers")) { assert.ok(!url.includes("fields="), "lista só com os campos padrão"); return o.listError ? res(400, { error: { message: "Invalid OAuth access token", code: 190 } }) : res(200, { data: (numbers as { status?: string }[]).map(({ status: _s, ...n }) => n) }); }
+      if (url.includes("/phone_numbers")) { assert.ok(!url.includes("fields="), "lista só com os campos padrão"); return o.listError ? res(400, { error: { message: "Invalid parameter", code: 100, error_subcode: 33, error_user_msg: "Sem permissão para esta conta do WhatsApp", fbtrace_id: "Abc123" } }) : res(200, { data: (numbers as { status?: string }[]).map(({ status: _s, ...n }) => n) }); }
       if (url.includes("?fields=status")) { const id = url.split("/").pop()!.split("?")[0]; const n = (numbers as { id: string; status?: string }[]).find((x) => x.id === id); return res(200, { id, status: n?.status }); }
       if (url.endsWith("/register")) return o.registerOk === false ? res(400, { error: { message: "Two-step verification PIN mismatch" } }) : res(200, { success: true });
       if (url.endsWith("/subscribed_apps")) return o.subscribeOk === false ? res(400, { error: { message: "Permissions error" } }) : res(200, { success: true });
@@ -114,7 +114,9 @@ test("conectar: conta com vários números pede o Phone Number ID; token recusad
   const bad = metaWorld({ listError: true });
   const r3 = await panelPOST(req({ ws: WS, wabaId: WABA, token: TOKEN, pin: "123456" }), "connect", bad.f);
   assert.equal(r3.status, 400);
-  assert.match(((await r3.json()) as { error: string }).error, /Invalid OAuth/);
+  const e3 = ((await r3.json()) as { error: string }).error;
+  assert.match(e3, /Invalid parameter — Sem permissão para esta conta do WhatsApp — \(código 100, subcódigo 33\) — trace Abc123/);
+  assert.ok(!e3.includes(TOKEN));
   assert.ok(!bad.writes.some((x) => x.url.includes("/integrations")));
 
   assert.equal((await panelPOST(req({ ws: WS, wabaId: WABA, token: TOKEN, pin: "123456" }), "connect", metaWorld({ role: "operator" }).f)).status, 403);

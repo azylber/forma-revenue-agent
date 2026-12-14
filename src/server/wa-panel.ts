@@ -96,9 +96,9 @@ export function panelPOST(req: Request, action: string, f: typeof fetch = fetch)
       if (pin && !/^\d{6}$/.test(pin)) throw new HttpError(400, "O PIN tem 6 dígitos.");
       const wabaId = b.wabaId as string;
       const fail = async (step: string, e: unknown): Promise<never> => {
-        const m = e instanceof MetaApiError ? [e.message, e.details].filter(Boolean).join(" — ") : "não consegui falar com a Meta";
-        await audit(c, "whatsapp_connect_failed", { step, reason: m.slice(0, 300) });
-        throw new HttpError(400, `A Meta recusou (${step}): ${m.slice(0, 200)}`);
+        const m = e instanceof MetaApiError ? e.full : "não consegui falar com a Meta";
+        await audit(c, "whatsapp_connect_failed", { step, reason: m.slice(0, 600) });
+        throw new HttpError(400, `A Meta recusou (${step}): ${m.slice(0, 500)}`);
       };
       // 1) Acha o número na conta (o cliente não precisa procurar o Phone Number ID).
       let numbers: Awaited<ReturnType<WhatsAppCloudClient["listPhoneNumbers"]>> = [];
