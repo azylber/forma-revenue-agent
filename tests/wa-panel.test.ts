@@ -27,30 +27,98 @@ function world(role = "owner", meta: { ok: boolean; body: unknown } = { ok: true
 const req = (body: unknown) => new Request("https://app.test/api/whatsapp/x", { method: "POST", headers: { authorization: "Bearer t", "content-type": "application/json" }, body: JSON.stringify(body) });
 const TOKEN = "EAA" + "x".repeat(60);
 
-test("conectar: testa na Meta, guarda o token criptografado e não devolve o token", async () => {
-  const w = world();
-  const r = await panelPOST(req({ ws: WS, phoneNumberId: "1434990769705482", wabaId: "1657558879431994", token: TOKEN }), "connect", w.f);
+// Meta falsa por rota: lista de números, registro e inscrição do app.
+function metaWorld(o: { numbers?: unknown[]; registerOk?: boolean; subscribeOk?: boolean; role?: string; listError?: boolean } = {}) {
+  const base = world(o.role ?? "owner");
+  const calls: { method: string; url: string; body: unknown }[] = [];
+  const numbers = o.numbers ?? [{ id: "900000000000001", display_phone_number: "+55 21 99764-5409", verified_name: "Leve à Mesa", status: "PENDING" }];
+  const f = (async (u: string | URL, init?: RequestInit) => {
+    const url = String(u), method = init?.method ?? "GET";
+    const res = (status: number, b: unknown) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+    if (url.startsWith("https://graph.facebook.com")) {
+      calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : null });
+      assert.equal(new Headers(init?.headers).get("authorization"), `Bearer ${TOKEN}`);
+      if (url.includes("/phone_numbers")) return o.listError ? res(400, { error: { message: "Invalid OAuth access token", code: 190 } }) : res(200, { data: numbers });
+      if (url.endsWith("/register")) return o.registerOk === false ? res(400, { error: { message: "Two-step verification PIN mismatch" } }) : res(200, { success: true });
+      if (url.endsWith("/subscribed_apps")) return o.subscribeOk === false ? res(400, { error: { message: "Permissions error" } }) : res(200, { success: true });
+      return res(404, { error: { message: "unexpected" } });
+    }
+    return base.f(u, init);
+  }) as typeof fetch;
+  return { f, writes: base.writes, calls };
+}
+const WABA = "1987437699332113";
+
+test("conectar: acha o número pela conta, registra com o PIN, liga o app e guarda o token criptografado", async () => {
+  const w = metaWorld();
+  const r = await panelPOST(req({ ws: WS, wabaId: WABA, token: TOKEN, pin: "123456" }), "connect", w.f);
   const j = await r.json() as Record<string, unknown>;
-  assert.equal(r.status, 200);
+  assert.equal(r.status, 200, JSON.stringify(j));
   assert.equal(j.displayPhone, "+55 21 99764-5409");
-  assert.ok(!JSON.stringify(j).includes(TOKEN));
+  assert.equal(j.registered, true);
+  assert.ok(!JSON.stringify(j).includes(TOKEN) && !JSON.stringify(j).includes("123456"));
+  const reg = w.calls.find((x) => x.url.endsWith("/900000000000001/register"))!;
+  assert.deepEqual(reg.body, { messaging_product: "whatsapp", pin: "123456" });
+  assert.ok(w.calls.some((x) => x.method === "POST" && x.url.endsWith(`/${WABA}/subscribed_apps`)), "liga o app à conta");
   const integ = w.writes.find((x) => x.url.includes("/integrations"))!.body as { secret_ciphertext: string; status: string; config: Record<string, unknown> };
   assert.equal(integ.status, "conectado");
+  assert.equal(integ.config.phone_number_id, "900000000000001");
+  assert.equal(integ.config.waba_id, WABA);
+  assert.ok(!JSON.stringify(integ).includes("123456"), "o PIN não é guardado");
   assert.ok(!JSON.stringify(integ.config).includes(TOKEN), "o token não vai para o config");
   assert.equal(decryptSecret(integ.secret_ciphertext, WS), TOKEN);
   assert.ok(w.writes.some((x) => x.url.includes("/wa_agent_settings") && (x.body as { mode: string }).mode === "off"), "começa desligado");
   assert.ok(w.writes.some((x) => x.url.includes("/audit_logs")));
 });
 
-test("conectar: token recusado pela Meta não é salvo; operador não conecta", async () => {
-  const bad = world("owner", { ok: false, body: { error: { message: "Invalid OAuth access token", code: 190 } } });
-  const r = await panelPOST(req({ ws: WS, phoneNumberId: "1434990769705482", wabaId: "1657558879431994", token: TOKEN }), "connect", bad.f);
+test("conectar: sem PIN só passa se o número já está conectado; PIN recusado num número pendente não salva", async () => {
+  const noPin = metaWorld();
+  const r1 = await panelPOST(req({ ws: WS, wabaId: WABA, token: TOKEN }), "connect", noPin.f);
+  assert.equal(r1.status, 400);
+  assert.match(((await r1.json()) as { error: string }).error, /PIN/);
+  assert.ok(!noPin.writes.some((x) => x.url.includes("/integrations")));
+
+  const already = metaWorld({ numbers: [{ id: "900000000000001", display_phone_number: "+55 21 99764-5409", verified_name: "Leve à Mesa", status: "CONNECTED" }] });
+  const r2 = await panelPOST(req({ ws: WS, wabaId: WABA, token: TOKEN }), "connect", already.f);
+  assert.equal(r2.status, 200);
+  assert.ok(!already.calls.some((x) => x.url.endsWith("/register")), "sem PIN não tenta registrar");
+  assert.ok(already.calls.some((x) => x.url.endsWith("/subscribed_apps")));
+
+  const badPin = metaWorld({ registerOk: false });
+  const r3 = await panelPOST(req({ ws: WS, wabaId: WABA, token: TOKEN, pin: "111111" }), "connect", badPin.f);
+  assert.equal(r3.status, 400);
+  assert.match(((await r3.json()) as { error: string }).error, /registrar o número/);
+  assert.ok(!badPin.writes.some((x) => x.url.includes("/integrations")));
+
+  const noSub = metaWorld({ subscribeOk: false });
+  const r4 = await panelPOST(req({ ws: WS, wabaId: WABA, token: TOKEN, pin: "123456" }), "connect", noSub.f);
+  assert.equal(r4.status, 400);
+  assert.match(((await r4.json()) as { error: string }).error, /ligar a conta ao app/);
+  assert.ok(!noSub.writes.some((x) => x.url.includes("/integrations")));
+});
+
+test("conectar: conta com vários números pede o Phone Number ID; token recusado não salva; validações", async () => {
+  const two = [{ id: "900000000000001", display_phone_number: "+55 21 99764-5409", verified_name: "A", status: "PENDING" }, { id: "900000000000002", display_phone_number: "+55 21 90000-0000", verified_name: "B", status: "PENDING" }];
+  const many = metaWorld({ numbers: two });
+  const r = await panelPOST(req({ ws: WS, wabaId: WABA, token: TOKEN, pin: "123456" }), "connect", many.f);
   assert.equal(r.status, 400);
-  assert.match(((await r.json()) as { error: string }).error, /Invalid OAuth/);
+  assert.match(((await r.json()) as { error: string }).error, /900000000000002/);
+  const pick = metaWorld({ numbers: two });
+  const r2 = await panelPOST(req({ ws: WS, wabaId: WABA, phoneNumberId: "900000000000002", token: TOKEN, pin: "123456" }), "connect", pick.f);
+  assert.equal(r2.status, 200);
+  assert.ok(pick.calls.some((x) => x.url.endsWith("/900000000000002/register")));
+  const wrong = metaWorld({ numbers: two });
+  assert.equal((await panelPOST(req({ ws: WS, wabaId: WABA, phoneNumberId: "123456789", token: TOKEN, pin: "123456" }), "connect", wrong.f)).status, 400);
+
+  const bad = metaWorld({ listError: true });
+  const r3 = await panelPOST(req({ ws: WS, wabaId: WABA, token: TOKEN, pin: "123456" }), "connect", bad.f);
+  assert.equal(r3.status, 400);
+  assert.match(((await r3.json()) as { error: string }).error, /Invalid OAuth/);
   assert.ok(!bad.writes.some((x) => x.url.includes("/integrations")));
-  const op = world("operator");
-  assert.equal((await panelPOST(req({ ws: WS, phoneNumberId: "1", wabaId: "2", token: TOKEN }), "connect", op.f)).status, 403);
-  assert.equal((await panelPOST(req({ ws: WS, phoneNumberId: "abc", wabaId: "2", token: TOKEN }), "connect", world().f)).status, 400);
+
+  assert.equal((await panelPOST(req({ ws: WS, wabaId: WABA, token: TOKEN, pin: "123456" }), "connect", metaWorld({ role: "operator" }).f)).status, 403);
+  assert.equal((await panelPOST(req({ ws: WS, wabaId: "abc", token: TOKEN, pin: "123456" }), "connect", metaWorld().f)).status, 400);
+  assert.equal((await panelPOST(req({ ws: WS, wabaId: WABA, token: TOKEN, pin: "12a4" }), "connect", metaWorld().f)).status, 400);
 });
 
 test("modo: números de teste válidos e obrigatórios no modo teste", async () => {

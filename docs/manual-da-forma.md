@@ -61,7 +61,7 @@ dados desconhecidos são descartados; toda aplicação, edição e mudança de s
    webhook `https://app.agentsbyforma.com/api/whatsapp/webhook` com o campo **messages** ativo.
 2. Usuário do sistema na Meta com acesso ao app e à conta do WhatsApp → token permanente (validade "Nunca") com
    `whatsapp_business_messaging` e `whatsapp_business_management`.
-3. No app do cliente: **Sales → WhatsApp** → colar Phone Number ID, WABA ID e token → **Testar e conectar**.
+3. No app do cliente: **Sales → WhatsApp** → colar o ID da conta do WhatsApp (o número depois de `selected_asset_id=` em Configurações → Contas do WhatsApp), o token do usuário do sistema e um PIN de 6 dígitos → **Testar e conectar**. A Forma acha o número da conta, registra o número na Cloud API com o PIN e inscreve o app nos webhooks da conta (sem isso as mensagens não chegam). O PIN não é guardado: anote-o. Phone Number ID só se a conta tiver mais de um número.
 4. Modo **Teste** com o seu celular → conversar → só então **Ligado para todos**.
 5. Opcional: WhatsApp de quem atende + **Criar modelo de aviso** (a Meta aprova em minutos).
 

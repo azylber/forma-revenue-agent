@@ -96,6 +96,24 @@ export class WhatsAppCloudClient {
     return this.call(`${this.creds.wabaId}/message_templates`, "POST", { name: t.name, language: t.language, category: t.category.toUpperCase(), components });
   }
 
+  /** Números da conta do WhatsApp (para achar o Phone Number ID sem pedir ao cliente). */
+  async listPhoneNumbers(): Promise<{ id: string; display_phone_number: string; verified_name: string; quality_rating?: string; status?: string; platform_type?: string }[]> {
+    const data = await this.call<{ data: { id: string; display_phone_number: string; verified_name: string; quality_rating?: string; status?: string; platform_type?: string }[] }>(
+      `${this.creds.wabaId}/phone_numbers?fields=id,display_phone_number,verified_name,quality_rating,status,platform_type&limit=50`, "GET",
+    );
+    return data.data ?? [];
+  }
+
+  /** Registra o número na Cloud API (só é possível por API). O PIN vira a verificação em duas etapas do número. */
+  async registerNumber(pin: string): Promise<void> {
+    await this.call(`${this.creds.phoneNumberId}/register`, "POST", { messaging_product: "whatsapp", pin });
+  }
+
+  /** Inscreve o app nos webhooks desta conta do WhatsApp — sem isso as mensagens não chegam. */
+  async subscribeApp(): Promise<void> {
+    await this.call(`${this.creds.wabaId}/subscribed_apps`, "POST");
+  }
+
   /** Health check used by the connection status screen. */
   async phoneNumberInfo(): Promise<{ display_phone_number: string; verified_name: string; quality_rating?: string; messaging_limit_tier?: string }> {
     return this.call(`${this.creds.phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier`, "GET");
