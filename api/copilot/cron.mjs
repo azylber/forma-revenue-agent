@@ -294,6 +294,22 @@ var WhatsAppCloudClient = class {
     if (t.buttons?.length) components.push({ type: "BUTTONS", buttons: t.buttons.map((b) => ({ type: b.type === "url" ? "URL" : "QUICK_REPLY", text: b.text })) });
     return this.call(`${this.creds.wabaId}/message_templates`, "POST", { name: t.name, language: t.language, category: t.category.toUpperCase(), components });
   }
+  /** Números da conta do WhatsApp (para achar o Phone Number ID sem pedir ao cliente). */
+  async listPhoneNumbers() {
+    const data = await this.call(
+      `${this.creds.wabaId}/phone_numbers?fields=id,display_phone_number,verified_name,quality_rating,status,platform_type&limit=50`,
+      "GET"
+    );
+    return data.data ?? [];
+  }
+  /** Registra o número na Cloud API (só é possível por API). O PIN vira a verificação em duas etapas do número. */
+  async registerNumber(pin) {
+    await this.call(`${this.creds.phoneNumberId}/register`, "POST", { messaging_product: "whatsapp", pin });
+  }
+  /** Inscreve o app nos webhooks desta conta do WhatsApp — sem isso as mensagens não chegam. */
+  async subscribeApp() {
+    await this.call(`${this.creds.wabaId}/subscribed_apps`, "POST");
+  }
   /** Health check used by the connection status screen. */
   async phoneNumberInfo() {
     return this.call(`${this.creds.phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier`, "GET");

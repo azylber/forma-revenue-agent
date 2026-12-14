@@ -588,6 +588,22 @@ var WhatsAppCloudClient = class {
     if (t.buttons?.length) components.push({ type: "BUTTONS", buttons: t.buttons.map((b) => ({ type: b.type === "url" ? "URL" : "QUICK_REPLY", text: b.text })) });
     return this.call(`${this.creds.wabaId}/message_templates`, "POST", { name: t.name, language: t.language, category: t.category.toUpperCase(), components });
   }
+  /** Números da conta do WhatsApp (para achar o Phone Number ID sem pedir ao cliente). */
+  async listPhoneNumbers() {
+    const data = await this.call(
+      `${this.creds.wabaId}/phone_numbers?fields=id,display_phone_number,verified_name,quality_rating,status,platform_type&limit=50`,
+      "GET"
+    );
+    return data.data ?? [];
+  }
+  /** Registra o número na Cloud API (só é possível por API). O PIN vira a verificação em duas etapas do número. */
+  async registerNumber(pin) {
+    await this.call(`${this.creds.phoneNumberId}/register`, "POST", { messaging_product: "whatsapp", pin });
+  }
+  /** Inscreve o app nos webhooks desta conta do WhatsApp — sem isso as mensagens não chegam. */
+  async subscribeApp() {
+    await this.call(`${this.creds.wabaId}/subscribed_apps`, "POST");
+  }
   /** Health check used by the connection status screen. */
   async phoneNumberInfo() {
     return this.call(`${this.creds.phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier`, "GET");
@@ -1591,23 +1607,51 @@ function panelPOST(req, action2, f = fetch) {
     if (action2 === "connect") {
       need(c, MANAGE);
       const token = typeof b.token === "string" ? b.token.trim() : "";
-      if (!isId(b.phoneNumberId) || !isId(b.wabaId)) throw new HttpError(400, "Phone Number ID e WhatsApp Business Account ID s\xE3o s\xF3 n\xFAmeros.");
+      const pin = typeof b.pin === "string" ? b.pin.trim() : "";
+      const pnidIn = typeof b.phoneNumberId === "string" ? b.phoneNumberId.trim() : "";
+      if (!isId(b.wabaId) || pnidIn && !isId(pnidIn)) throw new HttpError(400, "O ID da conta do WhatsApp (e o Phone Number ID, se informado) s\xE3o s\xF3 n\xFAmeros.");
       if (token.length < 30 || token.length > 1e3 || /\s/.test(token)) throw new HttpError(400, "Token inv\xE1lido. Cole o token gerado para o usu\xE1rio do sistema.");
-      const client = new WhatsAppCloudClient({ phoneNumberId: b.phoneNumberId, wabaId: b.wabaId, accessToken: token }, f);
-      let info;
-      try {
-        info = await client.phoneNumberInfo();
-      } catch (e) {
+      if (pin && !/^\d{6}$/.test(pin)) throw new HttpError(400, "O PIN tem 6 d\xEDgitos.");
+      const wabaId = b.wabaId;
+      const fail = async (step, e) => {
         const m = e instanceof MetaApiError ? e.message : "n\xE3o consegui falar com a Meta";
-        await audit(c, "whatsapp_connect_failed", { reason: m.slice(0, 200) });
-        throw new HttpError(400, `A Meta recusou: ${m.slice(0, 200)}`);
+        await audit(c, "whatsapp_connect_failed", { step, reason: m.slice(0, 200) });
+        throw new HttpError(400, `A Meta recusou (${step}): ${m.slice(0, 200)}`);
+      };
+      let numbers = [];
+      try {
+        numbers = await new WhatsAppCloudClient({ phoneNumberId: pnidIn, wabaId, accessToken: token }, f).listPhoneNumbers();
+      } catch (e) {
+        await fail("ler os n\xFAmeros da conta", e);
+      }
+      const num = pnidIn ? numbers.find((n) => n.id === pnidIn) : numbers.length === 1 ? numbers[0] : void 0;
+      if (!num) {
+        if (!numbers.length) throw new HttpError(400, "Essa conta do WhatsApp n\xE3o tem nenhum n\xFAmero. Confira o ID da conta.");
+        throw new HttpError(400, pnidIn ? "Esse Phone Number ID n\xE3o \xE9 dessa conta do WhatsApp." : `Essa conta tem ${numbers.length} n\xFAmeros. Informe o Phone Number ID de qual usar: ${numbers.map((n) => `${n.display_phone_number} (${n.id})`).join(", ").slice(0, 300)}`);
+      }
+      const client = new WhatsAppCloudClient({ phoneNumberId: num.id, wabaId, accessToken: token }, f);
+      let registered = false;
+      if (pin) {
+        try {
+          await client.registerNumber(pin);
+          registered = true;
+        } catch (e) {
+          if (num.status !== "CONNECTED") await fail("registrar o n\xFAmero", e);
+        }
+      } else if (num.status !== "CONNECTED") {
+        throw new HttpError(400, "Esse n\xFAmero ainda n\xE3o est\xE1 registrado na API. Informe um PIN de 6 d\xEDgitos para registrar.");
+      }
+      try {
+        await client.subscribeApp();
+      } catch (e) {
+        await fail("ligar a conta ao app", e);
       }
       const row = {
         workspace_id: c.ws,
         provider: "whatsapp",
         status: "conectado",
         secret_ciphertext: encryptSecret(token, c.ws),
-        config: { phone_number_id: b.phoneNumberId, waba_id: b.wabaId, display_phone: info.display_phone_number, verified_name: info.verified_name, quality: info.quality_rating ?? null },
+        config: { phone_number_id: num.id, waba_id: wabaId, display_phone: num.display_phone_number, verified_name: num.verified_name, quality: num.quality_rating ?? null },
         last_checked_at: (/* @__PURE__ */ new Date()).toISOString(),
         last_error: null
       };
@@ -1616,8 +1660,8 @@ function panelPOST(req, action2, f = fetch) {
       else await c.db.insert("integrations", row);
       const [s] = await c.db.select(`wa_agent_settings?workspace_id=eq.${c.ws}&select=workspace_id`);
       if (!s) await c.db.insert("wa_agent_settings", { workspace_id: c.ws, mode: "off", updated_by: c.userId });
-      await audit(c, "whatsapp_connected", { phone: info.display_phone_number });
-      return json({ ok: true, displayPhone: info.display_phone_number, verifiedName: info.verified_name });
+      await audit(c, "whatsapp_connected", { phone: num.display_phone_number, registered });
+      return json({ ok: true, displayPhone: num.display_phone_number, verifiedName: num.verified_name, registered });
     }
     if (action2 === "disconnect") {
       need(c, MANAGE);
