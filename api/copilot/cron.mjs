@@ -294,13 +294,15 @@ var WhatsAppCloudClient = class {
     if (t.buttons?.length) components.push({ type: "BUTTONS", buttons: t.buttons.map((b) => ({ type: b.type === "url" ? "URL" : "QUICK_REPLY", text: b.text })) });
     return this.call(`${this.creds.wabaId}/message_templates`, "POST", { name: t.name, language: t.language, category: t.category.toUpperCase(), components });
   }
-  /** Números da conta do WhatsApp (para achar o Phone Number ID sem pedir ao cliente). */
+  /** Números da conta do WhatsApp (campos padrão da Meta: id, display_phone_number, verified_name, quality_rating). */
   async listPhoneNumbers() {
-    const data = await this.call(
-      `${this.creds.wabaId}/phone_numbers?fields=id,display_phone_number,verified_name,quality_rating,status,platform_type&limit=50`,
-      "GET"
-    );
+    const data = await this.call(`${this.creds.wabaId}/phone_numbers`, "GET");
     return data.data ?? [];
+  }
+  /** Status do número na Meta (ex.: CONNECTED). */
+  async numberStatus() {
+    const d = await this.call(`${this.creds.phoneNumberId}?fields=status`, "GET");
+    return d.status;
   }
   /** Registra o número na Cloud API (só é possível por API). O PIN vira a verificação em duas etapas do número. */
   async registerNumber(pin) {

@@ -96,12 +96,16 @@ export class WhatsAppCloudClient {
     return this.call(`${this.creds.wabaId}/message_templates`, "POST", { name: t.name, language: t.language, category: t.category.toUpperCase(), components });
   }
 
-  /** Números da conta do WhatsApp (para achar o Phone Number ID sem pedir ao cliente). */
-  async listPhoneNumbers(): Promise<{ id: string; display_phone_number: string; verified_name: string; quality_rating?: string; status?: string; platform_type?: string }[]> {
-    const data = await this.call<{ data: { id: string; display_phone_number: string; verified_name: string; quality_rating?: string; status?: string; platform_type?: string }[] }>(
-      `${this.creds.wabaId}/phone_numbers?fields=id,display_phone_number,verified_name,quality_rating,status,platform_type&limit=50`, "GET",
-    );
+  /** Números da conta do WhatsApp (campos padrão da Meta: id, display_phone_number, verified_name, quality_rating). */
+  async listPhoneNumbers(): Promise<{ id: string; display_phone_number: string; verified_name: string; quality_rating?: string }[]> {
+    const data = await this.call<{ data: { id: string; display_phone_number: string; verified_name: string; quality_rating?: string }[] }>(`${this.creds.wabaId}/phone_numbers`, "GET");
     return data.data ?? [];
+  }
+
+  /** Status do número na Meta (ex.: CONNECTED). */
+  async numberStatus(): Promise<string | undefined> {
+    const d = await this.call<{ status?: string }>(`${this.creds.phoneNumberId}?fields=status`, "GET");
+    return d.status;
   }
 
   /** Registra o número na Cloud API (só é possível por API). O PIN vira a verificação em duas etapas do número. */

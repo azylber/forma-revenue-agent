@@ -38,7 +38,8 @@ function metaWorld(o: { numbers?: unknown[]; registerOk?: boolean; subscribeOk?:
     if (url.startsWith("https://graph.facebook.com")) {
       calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : null });
       assert.equal(new Headers(init?.headers).get("authorization"), `Bearer ${TOKEN}`);
-      if (url.includes("/phone_numbers")) return o.listError ? res(400, { error: { message: "Invalid OAuth access token", code: 190 } }) : res(200, { data: numbers });
+      if (url.includes("/phone_numbers")) { assert.ok(!url.includes("fields="), "lista só com os campos padrão"); return o.listError ? res(400, { error: { message: "Invalid OAuth access token", code: 190 } }) : res(200, { data: (numbers as { status?: string }[]).map(({ status: _s, ...n }) => n) }); }
+      if (url.includes("?fields=status")) { const id = url.split("/").pop()!.split("?")[0]; const n = (numbers as { id: string; status?: string }[]).find((x) => x.id === id); return res(200, { id, status: n?.status }); }
       if (url.endsWith("/register")) return o.registerOk === false ? res(400, { error: { message: "Two-step verification PIN mismatch" } }) : res(200, { success: true });
       if (url.endsWith("/subscribed_apps")) return o.subscribeOk === false ? res(400, { error: { message: "Permissions error" } }) : res(200, { success: true });
       return res(404, { error: { message: "unexpected" } });

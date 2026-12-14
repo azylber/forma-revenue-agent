@@ -96,8 +96,8 @@ export function panelPOST(req: Request, action: string, f: typeof fetch = fetch)
       if (pin && !/^\d{6}$/.test(pin)) throw new HttpError(400, "O PIN tem 6 dígitos.");
       const wabaId = b.wabaId as string;
       const fail = async (step: string, e: unknown): Promise<never> => {
-        const m = e instanceof MetaApiError ? e.message : "não consegui falar com a Meta";
-        await audit(c, "whatsapp_connect_failed", { step, reason: m.slice(0, 200) });
+        const m = e instanceof MetaApiError ? [e.message, e.details].filter(Boolean).join(" — ") : "não consegui falar com a Meta";
+        await audit(c, "whatsapp_connect_failed", { step, reason: m.slice(0, 300) });
         throw new HttpError(400, `A Meta recusou (${step}): ${m.slice(0, 200)}`);
       };
       // 1) Acha o número na conta (o cliente não precisa procurar o Phone Number ID).
@@ -110,12 +110,13 @@ export function panelPOST(req: Request, action: string, f: typeof fetch = fetch)
         throw new HttpError(400, pnidIn ? "Esse Phone Number ID não é dessa conta do WhatsApp." : `Essa conta tem ${numbers.length} números. Informe o Phone Number ID de qual usar: ${numbers.map((n) => `${n.display_phone_number} (${n.id})`).join(", ").slice(0, 300)}`);
       }
       const client = new WhatsAppCloudClient({ phoneNumberId: num.id, wabaId, accessToken: token }, f as never);
+      const numStatus = await client.numberStatus().catch(() => undefined);
       // 2) Registra o número na Cloud API. Sem PIN só segue se a Meta já mostra o número conectado.
       let registered = false;
       if (pin) {
         try { await client.registerNumber(pin); registered = true; }
-        catch (e) { if (num.status !== "CONNECTED") await fail("registrar o número", e); }
-      } else if (num.status !== "CONNECTED") {
+        catch (e) { if (numStatus !== "CONNECTED") await fail("registrar o número", e); }
+      } else if (numStatus !== "CONNECTED") {
         throw new HttpError(400, "Esse número ainda não está registrado na API. Informe um PIN de 6 dígitos para registrar.");
       }
       // 3) Liga a conta ao app, para as mensagens chegarem no webhook.

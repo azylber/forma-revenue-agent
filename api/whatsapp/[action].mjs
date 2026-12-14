@@ -588,13 +588,15 @@ var WhatsAppCloudClient = class {
     if (t.buttons?.length) components.push({ type: "BUTTONS", buttons: t.buttons.map((b) => ({ type: b.type === "url" ? "URL" : "QUICK_REPLY", text: b.text })) });
     return this.call(`${this.creds.wabaId}/message_templates`, "POST", { name: t.name, language: t.language, category: t.category.toUpperCase(), components });
   }
-  /** Números da conta do WhatsApp (para achar o Phone Number ID sem pedir ao cliente). */
+  /** Números da conta do WhatsApp (campos padrão da Meta: id, display_phone_number, verified_name, quality_rating). */
   async listPhoneNumbers() {
-    const data = await this.call(
-      `${this.creds.wabaId}/phone_numbers?fields=id,display_phone_number,verified_name,quality_rating,status,platform_type&limit=50`,
-      "GET"
-    );
+    const data = await this.call(`${this.creds.wabaId}/phone_numbers`, "GET");
     return data.data ?? [];
+  }
+  /** Status do número na Meta (ex.: CONNECTED). */
+  async numberStatus() {
+    const d = await this.call(`${this.creds.phoneNumberId}?fields=status`, "GET");
+    return d.status;
   }
   /** Registra o número na Cloud API (só é possível por API). O PIN vira a verificação em duas etapas do número. */
   async registerNumber(pin) {
@@ -1614,8 +1616,8 @@ function panelPOST(req, action2, f = fetch) {
       if (pin && !/^\d{6}$/.test(pin)) throw new HttpError(400, "O PIN tem 6 d\xEDgitos.");
       const wabaId = b.wabaId;
       const fail = async (step, e) => {
-        const m = e instanceof MetaApiError ? e.message : "n\xE3o consegui falar com a Meta";
-        await audit(c, "whatsapp_connect_failed", { step, reason: m.slice(0, 200) });
+        const m = e instanceof MetaApiError ? [e.message, e.details].filter(Boolean).join(" \u2014 ") : "n\xE3o consegui falar com a Meta";
+        await audit(c, "whatsapp_connect_failed", { step, reason: m.slice(0, 300) });
         throw new HttpError(400, `A Meta recusou (${step}): ${m.slice(0, 200)}`);
       };
       let numbers = [];
@@ -1630,15 +1632,16 @@ function panelPOST(req, action2, f = fetch) {
         throw new HttpError(400, pnidIn ? "Esse Phone Number ID n\xE3o \xE9 dessa conta do WhatsApp." : `Essa conta tem ${numbers.length} n\xFAmeros. Informe o Phone Number ID de qual usar: ${numbers.map((n) => `${n.display_phone_number} (${n.id})`).join(", ").slice(0, 300)}`);
       }
       const client = new WhatsAppCloudClient({ phoneNumberId: num.id, wabaId, accessToken: token }, f);
+      const numStatus = await client.numberStatus().catch(() => void 0);
       let registered = false;
       if (pin) {
         try {
           await client.registerNumber(pin);
           registered = true;
         } catch (e) {
-          if (num.status !== "CONNECTED") await fail("registrar o n\xFAmero", e);
+          if (numStatus !== "CONNECTED") await fail("registrar o n\xFAmero", e);
         }
-      } else if (num.status !== "CONNECTED") {
+      } else if (numStatus !== "CONNECTED") {
         throw new HttpError(400, "Esse n\xFAmero ainda n\xE3o est\xE1 registrado na API. Informe um PIN de 6 d\xEDgitos para registrar.");
       }
       try {
