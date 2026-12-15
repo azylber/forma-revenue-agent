@@ -87,6 +87,28 @@ export class WhatsAppCloudClient {
     return { wamid: data.messages[0].id };
   }
 
+  /** Foto por link público (https), com legenda — só dentro da janela de 24h (conferido por quem chama). */
+  async sendImage(toWaId: string, link: string, caption?: string): Promise<{ wamid: string }> {
+    const data = await this.call<{ messages: { id: string }[] }>(`${this.creds.phoneNumberId}/messages`, "POST", {
+      messaging_product: "whatsapp", recipient_type: "individual", to: toWaId, type: "image",
+      image: { link, ...(caption ? { caption: caption.slice(0, 1024) } : {}) },
+    });
+    return { wamid: data.messages[0].id };
+  }
+
+  /** Lista de opções (até 10 linhas) — só dentro da janela de 24h (conferido por quem chama). */
+  async sendList(toWaId: string, body: string, button: string, rows: { id: string; title: string; description?: string }[]): Promise<{ wamid: string }> {
+    const data = await this.call<{ messages: { id: string }[] }>(`${this.creds.phoneNumberId}/messages`, "POST", {
+      messaging_product: "whatsapp", recipient_type: "individual", to: toWaId, type: "interactive",
+      interactive: {
+        type: "list",
+        body: { text: body.slice(0, 1024) },
+        action: { button: button.slice(0, 20), sections: [{ title: button.slice(0, 24), rows: rows.slice(0, 10).map((r) => ({ id: r.id.slice(0, 200), title: r.title.slice(0, 24), ...(r.description ? { description: r.description.slice(0, 72) } : {}) })) }] },
+      },
+    });
+    return { wamid: data.messages[0].id };
+  }
+
   async listTemplates(): Promise<{ name: string; status: string; category: string; language: string; components: { type: string; text?: string }[] }[]> {
     const data = await this.call<{ data: { name: string; status: string; category: string; language: string; components: { type: string; text?: string }[] }[] }>(
       `${this.creds.wabaId}/message_templates?fields=name,status,category,language,components&limit=200`, "GET",

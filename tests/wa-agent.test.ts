@@ -207,3 +207,70 @@ test("mensagens longas são divididas no limite do WhatsApp", () => {
   assert.ok(parts.length >= 3);
   assert.ok(parts.every((p) => p.length <= 4000));
 });
+
+test("cardápio com fotos: até 5 fotos com nome e preço (sem código), só de pratos com foto; lista de categorias quando pedida", async () => {
+  const { menuCategories, photoCaption, pickPhotos } = await import("../src/server/wa-agent");
+  const menu: MenuItem[] = [
+    { name: "Frango ao mel", price: 32, category: "frango", tags: ["sem_gluten"], weight: "400g", image: "https://cdn.awsli.com.br/300x300/a.jpg" },
+    { name: "Strogonoff de frango", price: 32, category: "frango", tags: [], image: "https://cdn.awsli.com.br/300x300/b.jpg" },
+    { name: "Frango sem foto", price: 30, category: "frango", tags: [] },
+    { name: "Sopa Detox", price: 20, category: "cremes_sopas", tags: ["vegano"], image: "https://cdn.awsli.com.br/300x300/c.jpg" },
+  ];
+  assert.deepEqual(pickPhotos(menu, ["P1", "p2", "P3", "P1", "P99", "x", 4]).map((m) => m.name), ["Frango ao mel", "Strogonoff de frango"], "ignora sem foto, repetidos e códigos inválidos");
+  assert.equal(pickPhotos(menu, Array(10).fill("P1").map((_, i) => `P${(i % 2) + 1}`)).length, 2);
+  const cap = photoCaption(menu[0]);
+  assert.equal(cap, "*Frango ao mel*\nR$ 32,00 · 400g · sem glúten".replace("R$ ", cap.includes("R$ ") ? "R$ " : "R$ "));
+  assert.ok(!/P\d/.test(cap), "legenda sem código interno");
+  assert.deepEqual(menuCategories(menu).map((c) => [c.title, c.count]), [["Frango", 3], ["Cremes e sopas", 1]]);
+
+  // fluxo: pede categoria → lista; escolhe → texto curto + fotos
+  const { st, repo } = fakeRepo();
+  const images: { link: string; caption?: string }[] = [];
+  const lists: { body: string; rows: { id: string; title: string }[] }[] = [];
+  repo.menu = async () => menu;
+  repo.sender = async () => ({
+    sendText: async (_to, body) => { st.sent.push(body); return { wamid: `t${st.sent.length}` }; },
+    sendImage: async (_to, link, caption) => { images.push({ link, caption }); return { wamid: `i${images.length}` }; },
+    sendList: async (_to, body, _btn, rows) => { lists.push({ body, rows }); return { wamid: `l${lists.length}` }; },
+  });
+  const b = brainOf({ reply: "Claro! Qual tipo de prato você procura?", ask_category: true, photos: [] }, { reply: "Separei algumas opções de frango 👇 Qual você quer?", photos: ["P1", "P2", "P3"], ask_category: false });
+  assert.deepEqual(await handleCustomerMessages([msg("quero ver o cardápio")], repo, b.brain, NOW), ["replied"]);
+  assert.equal(lists.length, 1);
+  assert.equal(lists[0].body, "Claro! Qual tipo de prato você procura?");
+  assert.deepEqual(lists[0].rows.map((r) => r.title), ["Frango", "Cremes e sopas"]);
+  assert.equal(st.sent.length, 0, "a resposta vai dentro da lista, sem texto duplicado");
+  assert.deepEqual(await handleCustomerMessages([msg("Frango", undefined, { kind: "interactive" })], repo, b.brain, NOW), ["replied"]);
+  assert.deepEqual(st.sent, ["Separei algumas opções de frango 👇 Qual você quer?"]);
+  assert.deepEqual(images.map((i) => i.link), ["https://cdn.awsli.com.br/300x300/a.jpg", "https://cdn.awsli.com.br/300x300/b.jpg"]);
+  assert.ok(images.every((i) => i.caption && !/P\d/.test(i.caption)));
+  assert.ok(st.history.some((h) => h.author === "agent" && h.body.startsWith("[foto] Frango ao mel")), "fotos ficam no histórico da conversa");
+});
+
+test("cardápio com fotos: sem suporte a foto/lista, cai para texto; foto que falha não derruba a resposta", async () => {
+  const menu: MenuItem[] = [{ name: "Frango ao mel", price: 32, category: "frango", tags: [], image: "https://cdn.awsli.com.br/a.jpg" }, { name: "Sopa", price: 20, category: "cremes_sopas", tags: [] }];
+  const plain = fakeRepo();
+  plain.repo.menu = async () => menu;
+  const b1 = brainOf({ reply: "Qual tipo você procura?", ask_category: true, photos: ["P1"] });
+  assert.deepEqual(await handleCustomerMessages([msg("cardápio")], plain.repo, b1.brain, NOW), ["replied"]);
+  assert.deepEqual(plain.st.sent, ["Qual tipo você procura?"]);
+  const broken = fakeRepo();
+  broken.repo.menu = async () => menu;
+  broken.repo.sender = async () => ({ sendText: async (_to, body) => { broken.st.sent.push(body); return { wamid: "t" }; }, sendImage: async () => { throw new Error("media fail"); } });
+  const b2 = brainOf({ reply: "Olha essa opção 👇", photos: ["P1"] });
+  assert.deepEqual(await handleCustomerMessages([msg("frango")], broken.repo, b2.brain, NOW), ["replied"]);
+  assert.deepEqual(broken.st.sent, ["Olha essa opção 👇"]);
+});
+
+test("instruções: mensagens curtas, sem códigos para o cliente, fotos marcadas no cardápio", () => {
+  const p = systemPrompt([{ name: "Frango ao mel", price: 32, category: "frango", tags: [], image: "https://cdn.awsli.com.br/a.jpg" }], { catalogClient: "leveamesa", teamNote: null });
+  assert.match(p, /Nunca escreva códigos para o cliente/);
+  assert.match(p, /Nunca mande o cardápio inteiro em texto/);
+  assert.match(p, /P1 \| Frango ao mel \| .* \| foto/);
+  assert.match(p, /leveamesa\.com\.br/);
+});
+
+test("instruções: sem fotos no cardápio, sugere até 5 pratos em texto e não promete fotos", () => {
+  const p = systemPrompt([{ name: "Frango ao mel", price: 32, category: "frango", tags: [] }], { catalogClient: "leveamesa", teamNote: null });
+  assert.match(p, /sugira no máximo 5 pratos/);
+  assert.doesNotMatch(p, /Separei algumas opções/);
+});

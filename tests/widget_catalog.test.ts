@@ -145,3 +145,14 @@ test("API: funnel counter accepts only known steps from known sites and never st
     { p_client: "leveamesa", p_visit: null, p_event: "loaded", p_items: null },
   ]);
 });
+
+test("catálogo: guarda a foto de cada prato (CDN da Loja Integrada), inclusive com carregamento preguiçoso", async () => {
+  const { productImage, parseCategoryPage: parse } = await import("../src/server/widget/leveamesa");
+  const { PAGES_HTML: pages } = await import("./fixtures/leveamesa_pages");
+  const frango = parse(pages["/frango"], "frango");
+  assert.equal(frango[0].image, "https://cdn.awsli.com.br/300x300/1734/1734370/produto/86125497/foto-86125497.jpg");
+  assert.ok(frango.every((p) => p.image?.startsWith("https://cdn.awsli.com.br/")));
+  assert.equal(productImage('<img src="https://cdn.awsli.com.br/production/static/img/produto-sem-imagem.gif" data-src="https://cdn.awsli.com.br/300x300/1/2/produto/3/a.jpg">'), "https://cdn.awsli.com.br/300x300/1/2/produto/3/a.jpg");
+  assert.equal(productImage('<img src="https://evil.example/x.jpg">'), undefined, "só a CDN da loja");
+  assert.equal(productImage("<div>sem foto</div>"), undefined);
+});

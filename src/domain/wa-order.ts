@@ -1,7 +1,7 @@
 // Pedido montado no WhatsApp: o modelo só escolhe produtos (por código) e quantidades; preço, subtotal e
 // regra de frete são calculados aqui, a partir do catálogo publicado pela empresa. Nada de conta feita por IA.
 
-export interface MenuItem { name: string; price: number; was?: number; weight?: string; category: string; tags: string[]; url?: string }
+export interface MenuItem { name: string; price: number; was?: number; weight?: string; category: string; tags: string[]; url?: string; image?: string }
 export interface Picked { id: string; qty: number }
 export interface OrderLine { id: string; name: string; qty: number; unit: number; total: number }
 export type Payment = "pix" | "cartao_entrega" | "outro";

@@ -5,7 +5,7 @@ const item = ([id, label, slug, price, was, unavailable]: Item, cat: string) => 
 <li class="span3">
 <div class="listagem-item prod-id-${id}  prod-cat-7745204 prod-cat-${cat}" data-id="${id}">
   <a href="https://www.leveamesa.com.br/${slug}" class="produto-sobrepor" title="${label}"></a>
-  <div class="imagem-produto has-zoom"><img src="https://cdn.awsli.com.br/300x300/x.jpg?v=1" class="imagem-principal" /></div>
+  <div class="imagem-produto has-zoom"><img src="https://cdn.awsli.com.br/300x300/1734/1734370/produto/${id}/foto-${id}.jpg" alt="${label}" class="imagem-principal" /></div>
   <div class="info-produto">
     <a href="https://www.leveamesa.com.br/${slug}" class="nome-produto cor-secundaria">
       ${label}

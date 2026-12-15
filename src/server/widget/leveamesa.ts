@@ -5,7 +5,7 @@
 
 export type Tag = "vegano" | "vegetariano" | "sem_gluten" | "sem_lactose" | "low_carb";
 export type Category = "carnes" | "frango" | "cremes_sopas" | "vegetarianos" | "pacotes";
-export interface CatalogProduct { id: string; name: string; price: number; was?: number; weight?: string; category: Category; tags: Tag[]; url: string }
+export interface CatalogProduct { id: string; name: string; price: number; was?: number; weight?: string; category: Category; tags: Tag[]; url: string; image?: string }
 export interface Catalog { products: CatalogProduct[]; fetchedAt: string; source: string }
 
 export const SITE = "https://www.leveamesa.com.br";
@@ -45,6 +45,17 @@ export function cleanName(label: string): { name: string; weight?: string } {
   return { name: s.trim(), weight: w?.[1].replace(/\s/g, "") };
 }
 
+/** Foto do produto na CDN da Loja Integrada (src ou data-src, para páginas com carregamento preguiçoso). */
+export function productImage(block: string): string | undefined {
+  for (const tag of block.match(/<img\b[^>]*>/g) ?? []) {
+    for (const attr of ["data-src", "data-original", "src"]) {
+      const v = new RegExp(`\\s${attr}="(https://cdn\\.awsli\\.com\\.br/[^"\\s]+)"`).exec(tag)?.[1];
+      if (v && !/sem-imagem|placeholder|\.gif(\?|$)/i.test(v)) return decode(v);
+    }
+  }
+  return undefined;
+}
+
 export function parseCategoryPage(html: string, category: Category): CatalogProduct[] {
   const blocks = html.split(/<div[^>]+class="listagem-item\b/).slice(1);
   const out: CatalogProduct[] = [];
@@ -63,7 +74,7 @@ export function parseCategoryPage(html: string, category: Category): CatalogProd
     // Available items carry their own add-to-cart link; unavailable ones don't.
     if (!price || !label || !b.includes(`/carrinho/produto/${id}/adicionar`)) continue;
     const { name, weight } = cleanName(label);
-    out.push({ id, name, price, ...(promo && was && was > promo ? { was } : {}), ...(weight ? { weight } : {}), category, tags: tagsFrom(label, category), url: href ?? SITE + PAGES.find(([, c]) => c === category)![0] });
+    out.push({ id, name, price, ...(promo && was && was > promo ? { was } : {}), ...(weight ? { weight } : {}), category, tags: tagsFrom(label, category), url: href ?? SITE + PAGES.find(([, c]) => c === category)![0], ...(productImage(b) ? { image: productImage(b) } : {}) });
   }
   return out;
 }

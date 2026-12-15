@@ -109,6 +109,15 @@ function cleanName(label) {
   s = s.replace(/\s*\(([^)]*)\)\s*$/, (m, inner) => /free|low carb|vegan|vegetarian|sem gluten|sem glúten|sem lactose/i.test(inner) ? "" : m);
   return { name: s.trim(), weight: w?.[1].replace(/\s/g, "") };
 }
+function productImage(block) {
+  for (const tag of block.match(/<img\b[^>]*>/g) ?? []) {
+    for (const attr of ["data-src", "data-original", "src"]) {
+      const v = new RegExp(`\\s${attr}="(https://cdn\\.awsli\\.com\\.br/[^"\\s]+)"`).exec(tag)?.[1];
+      if (v && !/sem-imagem|placeholder|\.gif(\?|$)/i.test(v)) return decode(v);
+    }
+  }
+  return void 0;
+}
 function parseCategoryPage(html, category) {
   const blocks = html.split(/<div[^>]+class="listagem-item\b/).slice(1);
   const out = [];
@@ -125,7 +134,7 @@ function parseCategoryPage(html, category) {
     const price = promo ?? was;
     if (!price || !label || !b.includes(`/carrinho/produto/${id}/adicionar`)) continue;
     const { name, weight } = cleanName(label);
-    out.push({ id, name, price, ...promo && was && was > promo ? { was } : {}, ...weight ? { weight } : {}, category, tags: tagsFrom(label, category), url: href ?? SITE + PAGES.find(([, c]) => c === category)[0] });
+    out.push({ id, name, price, ...promo && was && was > promo ? { was } : {}, ...weight ? { weight } : {}, category, tags: tagsFrom(label, category), url: href ?? SITE + PAGES.find(([, c]) => c === category)[0], ...productImage(b) ? { image: productImage(b) } : {} });
   }
   return out;
 }
