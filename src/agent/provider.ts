@@ -1,6 +1,7 @@
 // LLM provider abstraction. Each workspace brings its own key (BYOK) so it pays for its own AI usage.
 // Keys are decrypted server-side only (see server/crypto.ts) and never sent to the browser.
 import { AGENT_INTENT_JSON_SCHEMA } from "./schema";
+import { strictSchema } from "./strict-schema";
 
 export interface LlmUsage {
   provider: string;
@@ -45,7 +46,7 @@ export class AnthropicProvider implements LlmProvider {
   readonly name = "anthropic" as const;
   constructor(private apiKey: string, readonly model = "claude-sonnet-5-5", private fetchFn: FetchLike = fetch as unknown as FetchLike) {}
   async interpret(system: string, user: string) {
-    // Forced tool call = structured output.
+    // Saída estruturada (output_config.format): os modelos atuais não aceitam tool_choice forçado.
     const res = await this.fetchFn("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": this.apiKey, "anthropic-version": "2023-06-01" },
@@ -54,15 +55,14 @@ export class AnthropicProvider implements LlmProvider {
         max_tokens: 1024,
         system,
         messages: [{ role: "user", content: user }],
-        tools: [{ name: "agent_intent", description: "Structured interpretation of the owner's request", input_schema: AGENT_INTENT_JSON_SCHEMA }],
-        tool_choice: { type: "tool", name: "agent_intent" },
+        output_config: { format: { type: "json_schema", schema: strictSchema(AGENT_INTENT_JSON_SCHEMA) } },
       }),
     });
     if (!res.ok) throw new Error(`Anthropic ${res.status}: ${(await res.text()).slice(0, 200)}`);
-    const data = (await res.json()) as { content: { type: string; input?: unknown }[]; usage?: { input_tokens: number; output_tokens: number } };
-    const tool = data.content.find((c) => c.type === "tool_use");
+    const data = (await res.json()) as { content: { type: string; text?: string }[]; usage?: { input_tokens: number; output_tokens: number } };
+    const text = data.content.filter((c) => c.type === "text").map((c) => c.text ?? "").join("").trim();
     return {
-      json: JSON.stringify(tool?.input ?? {}),
+      json: text || "{}",
       usage: { provider: this.name, model: this.model, inputTokens: data.usage?.input_tokens ?? 0, outputTokens: data.usage?.output_tokens ?? 0 },
     };
   }

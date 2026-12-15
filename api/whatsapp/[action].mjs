@@ -1048,6 +1048,38 @@ function parseMenu(text2) {
   return { items, bad };
 }
 
+// src/agent/strict-schema.ts
+function strictSchema(node) {
+  if (Array.isArray(node)) return node.map(strictSchema);
+  if (!node || typeof node !== "object") return node;
+  const src = node;
+  const out = {};
+  const notes = [];
+  for (const [k, v] of Object.entries(src)) {
+    if (["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength", "maxItems", "pattern", "format"].includes(k)) {
+      notes.push(`${k}: ${JSON.stringify(v)}`);
+      continue;
+    }
+    if (k === "minItems" && typeof v === "number" && v > 1) {
+      notes.push(`minItems: ${v}`);
+      continue;
+    }
+    if (k === "enum" && Array.isArray(v) && v.includes(null)) {
+      notes.push(`valores: ${v.map((x) => JSON.stringify(x)).join(", ")}`);
+      continue;
+    }
+    if (k === "properties" && v && typeof v === "object") {
+      out[k] = Object.fromEntries(Object.entries(v).map(([pk, pv]) => [pk, strictSchema(pv)]));
+      continue;
+    }
+    out[k] = strictSchema(v);
+  }
+  const isObject = out.type === "object" || Array.isArray(out.type) && out.type.includes("object") || "properties" in out;
+  if (isObject) out.additionalProperties = false;
+  if (notes.length) out.description = [out.description, `(${notes.join("; ")})`].filter(Boolean).join(" ");
+  return out;
+}
+
 // src/server/agents/claude.ts
 var claudeModel = () => process.env.CLAUDE_MODEL || "claude-sonnet-5-5";
 async function call(body2, f) {
@@ -1071,17 +1103,25 @@ async function call(body2, f) {
   const u = d.usage ?? { input_tokens: 0, output_tokens: 0 };
   return { content: d.content, usage: { input: u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), output: u.output_tokens }, stop: d.stop_reason };
 }
+function parseStructured(content) {
+  const text2 = content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("").trim();
+  if (!text2) throw new HttpError(502, "AI returned no structured answer");
+  try {
+    return JSON.parse(text2);
+  } catch {
+    throw new HttpError(502, "AI returned invalid JSON");
+  }
+}
 async function structuredTurn(input, f = fetch) {
   const { content, usage } = await call({
     max_tokens: input.maxTokens ?? 1200,
-    system: [{ type: "text", text: input.system, cache_control: { type: "ephemeral" } }],
+    system: [{ type: "text", text: `${input.system}
+
+Responda somente com o JSON pedido (${input.tool.description})`, cache_control: { type: "ephemeral" } }],
     messages: input.messages,
-    tools: [input.tool],
-    tool_choice: { type: "tool", name: input.tool.name }
+    output_config: { format: { type: "json_schema", schema: strictSchema(input.tool.input_schema) } }
   }, f);
-  const use = content.find((b) => b.type === "tool_use" && b.name === input.tool.name);
-  if (!use?.input) throw new HttpError(502, "AI returned no structured answer");
-  return { data: use.input, usage };
+  return { data: parseStructured(content), usage };
 }
 
 // src/server/wa-agent.ts

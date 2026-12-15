@@ -5,6 +5,8 @@
 import { HttpError } from "./http";
 
 type FetchFn = typeof fetch;
+import { strictSchema } from "../../agent/strict-schema";
+export { strictSchema };
 export const claudeModel = () => process.env.CLAUDE_MODEL || "claude-sonnet-5-5";
 export const claudeConfigured = () => Boolean(process.env.ANTHROPIC_API_KEY);
 
@@ -132,16 +134,23 @@ export async function write(system: string, prompt: string, f: FetchFn = fetch) 
   return { text: content.filter((b) => b.type === "text").map((b) => b.text).join("").trim(), usage };
 }
 
-/** One structured turn: the model must answer by calling `tool` (forced), so the reply is always valid JSON. */
+/** Lê o JSON devolvido no bloco de texto de uma saída estruturada. */
+export function parseStructured<T>(content: { type: string; text?: string }[]): T {
+  const text = content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("").trim();
+  if (!text) throw new HttpError(502, "AI returned no structured answer");
+  try { return JSON.parse(text) as T; } catch { throw new HttpError(502, "AI returned invalid JSON"); }
+}
+
+/**
+ * One structured turn: a resposta vem sempre num JSON que segue o esquema (saídas estruturadas,
+ * output_config.format). Os modelos atuais não aceitam tool_choice forçado.
+ */
 export async function structuredTurn<T>(input: { system: string; messages: { role: "user" | "assistant"; content: string }[]; tool: { name: string; description: string; input_schema: Record<string, unknown> }; maxTokens?: number }, f: FetchFn = fetch): Promise<{ data: T; usage: Usage }> {
   const { content, usage } = await call({
     max_tokens: input.maxTokens ?? 1200,
-    system: [{ type: "text", text: input.system, cache_control: { type: "ephemeral" } }],
+    system: [{ type: "text", text: `${input.system}\n\nResponda somente com o JSON pedido (${input.tool.description})`, cache_control: { type: "ephemeral" } }],
     messages: input.messages,
-    tools: [input.tool],
-    tool_choice: { type: "tool", name: input.tool.name },
+    output_config: { format: { type: "json_schema", schema: strictSchema(input.tool.input_schema) } },
   }, f);
-  const use = (content as unknown as { type: string; name?: string; input?: unknown }[]).find((b) => b.type === "tool_use" && b.name === input.tool.name);
-  if (!use?.input) throw new HttpError(502, "AI returned no structured answer");
-  return { data: use.input as T, usage };
+  return { data: parseStructured<T>(content), usage };
 }

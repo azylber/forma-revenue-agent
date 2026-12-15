@@ -138,9 +138,12 @@ test("provider adapters send structured-output requests and parse usage", async 
   assert.equal(r1.usage.inputTokens, 10);
   assert.equal((calls[0].body.response_format as { type: string }).type, "json_schema");
   assert.equal(calls[0].headers.authorization, "Bearer sk-test");
-  const an = new AnthropicProvider("ak-test", "claude-test", fake({ content: [{ type: "tool_use", input: { kind: "listar_oportunidades" } }], usage: { input_tokens: 7, output_tokens: 3 } }));
+  const an = new AnthropicProvider("ak-test", "claude-test", fake({ content: [{ type: "text", text: '{"kind":"listar_oportunidades"}' }], usage: { input_tokens: 7, output_tokens: 3 } }));
   const r2 = await an.interpret("sys", "user");
   assert.deepEqual(JSON.parse(r2.json), { kind: "listar_oportunidades" });
-  assert.deepEqual(calls[1].body.tool_choice, { type: "tool", name: "agent_intent" });
+  assert.equal(calls[1].body.tool_choice, undefined, "modelos atuais não aceitam tool_choice forçado");
+  const fmt = (calls[1].body.output_config as { format: { type: string; schema: { additionalProperties: boolean } } }).format;
+  assert.equal(fmt.type, "json_schema");
+  assert.equal(fmt.schema.additionalProperties, false);
   assert.equal(calls[1].headers["x-api-key"], "ak-test");
 });
