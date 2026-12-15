@@ -134,11 +134,15 @@ export async function write(system: string, prompt: string, f: FetchFn = fetch) 
   return { text: content.filter((b) => b.type === "text").map((b) => b.text).join("").trim(), usage };
 }
 
-/** Lê o JSON devolvido no bloco de texto de uma saída estruturada. */
+/** Lê o JSON devolvido no bloco de texto de uma saída estruturada (tolera cercas ```json e texto em volta). */
 export function parseStructured<T>(content: { type: string; text?: string }[]): T {
   const text = content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("").trim();
   if (!text) throw new HttpError(502, "AI returned no structured answer");
-  try { return JSON.parse(text) as T; } catch { throw new HttpError(502, "AI returned invalid JSON"); }
+  const unfenced = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  try { return JSON.parse(unfenced) as T; } catch { /* tenta o maior trecho entre chaves */ }
+  const a = unfenced.indexOf("{"), b = unfenced.lastIndexOf("}");
+  if (a >= 0 && b > a) { try { return JSON.parse(unfenced.slice(a, b + 1)) as T; } catch { /* inválido */ } }
+  throw new HttpError(502, `AI returned invalid JSON (${text.length} chars)`);
 }
 
 /**
@@ -146,11 +150,12 @@ export function parseStructured<T>(content: { type: string; text?: string }[]): 
  * output_config.format). Os modelos atuais não aceitam tool_choice forçado.
  */
 export async function structuredTurn<T>(input: { system: string; messages: { role: "user" | "assistant"; content: string }[]; tool: { name: string; description: string; input_schema: Record<string, unknown> }; maxTokens?: number }, f: FetchFn = fetch): Promise<{ data: T; usage: Usage }> {
-  const { content, usage } = await call({
+  const { content, usage, stop } = await call({
     max_tokens: input.maxTokens ?? 1200,
     system: [{ type: "text", text: `${input.system}\n\nResponda somente com o JSON pedido (${input.tool.description})`, cache_control: { type: "ephemeral" } }],
     messages: input.messages,
     output_config: { format: { type: "json_schema", schema: strictSchema(input.tool.input_schema) } },
   }, f);
+  if (stop === "max_tokens") throw new HttpError(502, `AI answer cut at max_tokens (${input.maxTokens ?? 1200})`);
   return { data: parseStructured<T>(content), usage };
 }

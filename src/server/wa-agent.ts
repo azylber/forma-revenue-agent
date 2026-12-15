@@ -427,4 +427,4 @@ export function waRepoFromEnv(env: Record<string, string | undefined> = process.
   return new DbWaRepo(new Db(url, key, f), env, f);
 }
 
-export const claudeBrain: Brain = (input) => structuredTurn<Turn>({ ...input, tool: TOOL, maxTokens: 1200 });
+export const claudeBrain: Brain = (input) => structuredTurn<Turn>({ ...input, tool: TOOL, maxTokens: 3000 });

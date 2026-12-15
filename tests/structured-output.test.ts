@@ -38,4 +38,8 @@ test("structuredTurn: erro da Anthropic traz o motivo; texto que não é JSON vi
   await assert.rejects(structuredTurn({ system: "s", messages: [{ role: "user", content: "oi" }], tool: TOOL }, bad), /400 \(invalid_request_error: nope\)/);
   const notJson = (async () => new Response(JSON.stringify({ content: [{ type: "text", text: "olá" }] }), { status: 200 })) as typeof fetch;
   await assert.rejects(structuredTurn({ system: "s", messages: [{ role: "user", content: "oi" }], tool: TOOL }, notJson), /invalid JSON/);
+  const cut = (async () => new Response(JSON.stringify({ content: [{ type: "text", text: '{"reply":"Nosso card' }], stop_reason: "max_tokens" }), { status: 200 })) as typeof fetch;
+  await assert.rejects(structuredTurn({ system: "s", messages: [{ role: "user", content: "oi" }], tool: TOOL }, cut), /max_tokens/);
+  const fenced = (async () => new Response(JSON.stringify({ content: [{ type: "text", text: '```json\n{"reply":"Oi","cart":[],"stage":"conversa","handoff":false}\n```' }], stop_reason: "end_turn" }), { status: 200 })) as typeof fetch;
+  assert.equal((await structuredTurn<{ reply: string }>({ system: "s", messages: [{ role: "user", content: "oi" }], tool: TOOL }, fenced)).data.reply, "Oi");
 });

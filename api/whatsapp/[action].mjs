@@ -1104,16 +1104,24 @@ async function call(body2, f) {
   return { content: d.content, usage: { input: u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), output: u.output_tokens }, stop: d.stop_reason };
 }
 function parseStructured(content) {
-  const text2 = content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("").trim();
+  const text2 = content.filter((b2) => b2.type === "text").map((b2) => b2.text ?? "").join("").trim();
   if (!text2) throw new HttpError(502, "AI returned no structured answer");
+  const unfenced = text2.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   try {
-    return JSON.parse(text2);
+    return JSON.parse(unfenced);
   } catch {
-    throw new HttpError(502, "AI returned invalid JSON");
   }
+  const a = unfenced.indexOf("{"), b = unfenced.lastIndexOf("}");
+  if (a >= 0 && b > a) {
+    try {
+      return JSON.parse(unfenced.slice(a, b + 1));
+    } catch {
+    }
+  }
+  throw new HttpError(502, `AI returned invalid JSON (${text2.length} chars)`);
 }
 async function structuredTurn(input, f = fetch) {
-  const { content, usage } = await call({
+  const { content, usage, stop } = await call({
     max_tokens: input.maxTokens ?? 1200,
     system: [{ type: "text", text: `${input.system}
 
@@ -1121,6 +1129,7 @@ Responda somente com o JSON pedido (${input.tool.description})`, cache_control: 
     messages: input.messages,
     output_config: { format: { type: "json_schema", schema: strictSchema(input.tool.input_schema) } }
   }, f);
+  if (stop === "max_tokens") throw new HttpError(502, `AI answer cut at max_tokens (${input.maxTokens ?? 1200})`);
   return { data: parseStructured(content), usage };
 }
 
@@ -1515,7 +1524,7 @@ function waRepoFromEnv(env2 = process.env, f = fetch) {
   if (!url || !key || env2.WA_AGENT === "off") return null;
   return new DbWaRepo(new Db(url, key, f), env2, f);
 }
-var claudeBrain = (input) => structuredTurn({ ...input, tool: TOOL, maxTokens: 1200 });
+var claudeBrain = (input) => structuredTurn({ ...input, tool: TOOL, maxTokens: 3e3 });
 
 // src/server/whatsapp/route.ts
 function eventKey(e) {
