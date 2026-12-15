@@ -148,6 +148,8 @@ export const convRef = (id: string) => `#${id.replace(/[^a-z0-9]/gi, "").slice(0
 export function personHandoffText(ref: string, reason: string | null, name: string | null | undefined): string {
   return [`Olá! Vim do atendimento automático e preciso falar com alguém da equipe (${ref}).`, reason ? `Assunto: ${reason}.` : "", name ? `Nome: ${name}.` : ""].filter(Boolean).join(" ");
 }
+/** Primeira linha da mensagem pronta, para a equipe saber que veio do agente. */
+export const forwardedTag = (business: string | null) => `🤖 *Encaminhado pelo atendente virtual${business ? ` da ${business}` : ""}*`;
 export const waLink = (digits: string, text: string) => `https://wa.me/${digits}?text=${encodeURIComponent(text.slice(0, 1500))}`;
 
 /** Com fotos no cardápio, a IA escolhe as fotos; sem fotos, lista poucos pratos em texto curto. */
@@ -376,7 +378,8 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       await repo.update(c.id, { status: "bot", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...(order ? { order_data: order, order_status: "handed_off" } : {}) });
       if (kind !== "fallback") await send("agent", body);
       const ref = convRef(c.id);
-      const prefill = order ? orderHandoffText(order, ref) : personHandoffText(ref, kind === "person" ? reason : null, c.orderData?.name ?? c.contactName);
+      const business = typeof s.flow?.params?.businessName === "string" && s.flow.params.businessName.trim() ? s.flow.params.businessName.trim() : s.catalogClient === "leveamesa" ? BUSINESS.name : null;
+      const prefill = `${forwardedTag(business)}\n${order ? orderHandoffText(order, ref) : personHandoffText(ref, kind === "person" ? reason : null, c.orderData?.name ?? c.contactName)}`;
       const ctaBody = kind === "order" ? FIXED.orderLink : kind === "fallback" ? FIXED.fallbackLink : FIXED.personLink;
       const label = kind === "order" ? "Enviar para a equipe" : "Falar com a equipe";
       const url = waLink(human, prefill);

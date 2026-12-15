@@ -299,7 +299,7 @@ test("atendimento humano pelo WhatsApp principal: pedido fechado manda botão co
   const u = new URL(ctas[0].url);
   assert.equal(u.origin + u.pathname, "https://wa.me/5521968757990", "WhatsApp principal da Leve à Mesa");
   const text = u.searchParams.get("text")!;
-  assert.match(text, /^Olá! Quero confirmar meu pedido \(#C1\):/);
+  assert.match(text, /^🤖 \*Encaminhado pelo atendente virtual da Leve à Mesa\*\nOlá! Quero confirmar meu pedido \(#C1\):/);
   assert.match(text, /1x Carne com abobrinha — R\$\s?32,00/);
   assert.match(text, /Nome: Ana\nEndereço: Rua A, 1\nPagamento: Cartão na entrega/);
   assert.equal(st.conv.status, "bot", "não trava com a equipe");
@@ -326,7 +326,7 @@ test("atendimento humano pelo WhatsApp principal: pedido de pessoa leva o assunt
   assert.deepEqual(await handleCustomerMessages([msg("quero falar com alguém")], a.repo, b.brain, NOW), ["handoff"]);
   assert.deepEqual(a.st.sent, ["Claro, vou te passar o contato da equipe 😊"]);
   assert.equal(a.ctas[0].label, "Falar com a equipe");
-  assert.equal(new URL(a.ctas[0].url).searchParams.get("text"), "Olá! Vim do atendimento automático e preciso falar com alguém da equipe (#C1). Assunto: quer trocar um prato do pedido de ontem. Nome: Ana.");
+  assert.equal(new URL(a.ctas[0].url).searchParams.get("text"), "🤖 *Encaminhado pelo atendente virtual da Leve à Mesa*\nOlá! Vim do atendimento automático e preciso falar com alguém da equipe (#C1). Assunto: quer trocar um prato do pedido de ontem. Nome: Ana.");
   assert.equal(a.st.conv.status, "bot");
 
   const f = mk();

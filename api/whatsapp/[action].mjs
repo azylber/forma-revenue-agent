@@ -1243,6 +1243,7 @@ var convRef = (id) => `#${id.replace(/[^a-z0-9]/gi, "").slice(0, 4).toUpperCase(
 function personHandoffText(ref, reason, name) {
   return [`Ol\xE1! Vim do atendimento autom\xE1tico e preciso falar com algu\xE9m da equipe (${ref}).`, reason ? `Assunto: ${reason}.` : "", name ? `Nome: ${name}.` : ""].filter(Boolean).join(" ");
 }
+var forwardedTag = (business) => `\u{1F916} *Encaminhado pelo atendente virtual${business ? ` da ${business}` : ""}*`;
 var waLink = (digits, text2) => `https://wa.me/${digits}?text=${encodeURIComponent(text2.slice(0, 1500))}`;
 function photoRule(menu) {
   return menu.some((m) => m.image) ? `escolha at\xE9 5 pratos que combinam, s\xF3 entre os marcados com "foto", e coloque os c\xF3digos em "photos". O sistema manda cada foto com nome e pre\xE7o, ent\xE3o na resposta s\xF3 diga algo curto como "Separei algumas op\xE7\xF5es de frango \u{1F447}" e pergunte qual ele quer, sem repetir nomes e pre\xE7os.` : `sugira no m\xE1ximo 5 pratos que combinam, um por linha, s\xF3 com nome e pre\xE7o, e pergunte qual ele quer. Deixe "photos" vazio.`;
@@ -1476,7 +1477,9 @@ Responda pelo painel da Forma (Sales \u2192 WhatsApp).`,
       await repo.update(c.id, { status: "bot", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...order2 ? { order_data: order2, order_status: "handed_off" } : {} });
       if (kind !== "fallback") await send("agent", body2);
       const ref = convRef(c.id);
-      const prefill = order2 ? orderHandoffText(order2, ref) : personHandoffText(ref, kind === "person" ? reason : null, c.orderData?.name ?? c.contactName);
+      const business = typeof s.flow?.params?.businessName === "string" && s.flow.params.businessName.trim() ? s.flow.params.businessName.trim() : s.catalogClient === "leveamesa" ? BUSINESS.name : null;
+      const prefill = `${forwardedTag(business)}
+${order2 ? orderHandoffText(order2, ref) : personHandoffText(ref, kind === "person" ? reason : null, c.orderData?.name ?? c.contactName)}`;
       const ctaBody = kind === "order" ? FIXED.orderLink : kind === "fallback" ? FIXED.fallbackLink : FIXED.personLink;
       const label = kind === "order" ? "Enviar para a equipe" : "Falar com a equipe";
       const url = waLink(human, prefill);
