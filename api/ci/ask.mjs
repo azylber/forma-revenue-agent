@@ -149,7 +149,15 @@ async function call(body2, f) {
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({ model: claudeModel(), ...body2 })
   });
-  if (!res.ok) throw new HttpError(502, `AI provider error ${res.status}`);
+  if (!res.ok) {
+    let why = "";
+    try {
+      const e = await res.json();
+      why = [e.error?.type, e.error?.message].filter(Boolean).join(": ").slice(0, 300);
+    } catch {
+    }
+    throw new HttpError(502, `AI provider error ${res.status}${why ? ` (${why})` : ""} [model ${claudeModel()}]`);
+  }
   const d = await res.json();
   const u = d.usage ?? { input_tokens: 0, output_tokens: 0 };
   return { content: d.content, usage: { input: u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), output: u.output_tokens }, stop: d.stop_reason };

@@ -20,7 +20,12 @@ async function call(body: Record<string, unknown>, f: FetchFn): Promise<{ conten
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({ model: claudeModel(), ...body }),
   });
-  if (!res.ok) throw new HttpError(502, `AI provider error ${res.status}`);
+  if (!res.ok) {
+    // Motivo devolvido pela Anthropic (tipo e mensagem; nunca a chave nem o conteúdo enviado).
+    let why = "";
+    try { const e = (await res.json()) as { error?: { type?: string; message?: string } }; why = [e.error?.type, e.error?.message].filter(Boolean).join(": ").slice(0, 300); } catch { /* sem corpo */ }
+    throw new HttpError(502, `AI provider error ${res.status}${why ? ` (${why})` : ""} [model ${claudeModel()}]`);
+  }
   const d = (await res.json()) as { content: Block[]; usage?: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }; stop_reason: string };
   const u = d.usage ?? { input_tokens: 0, output_tokens: 0 };
   return { content: d.content, usage: { input: u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), output: u.output_tokens }, stop: d.stop_reason };
