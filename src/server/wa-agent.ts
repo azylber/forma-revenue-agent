@@ -319,6 +319,11 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     c = { ...c, status: "bot", orderData: null, orderStatus: null, handoffAt: null };
   }
   if (c.status === "optout") return "stored";
+  // Pedido anterior já foi passado para a equipe: uma conversa nova começa com o carrinho vazio.
+  if (c.orderStatus === "handed_off") {
+    await repo.update(c.id, { order_data: null, order_status: null, handoff_reason: null, handoff_at: null });
+    c = { ...c, orderData: null, orderStatus: null, handoffAt: null };
+  }
 
   const sender = await repo.sender(ws);
   if (!sender) return "stored";
@@ -357,6 +362,8 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     return "handoff";
   }
 
+  // Só sinais da decisão (sem texto do cliente), para entender o comportamento em produção.
+  console.info("[wa-agent] turn", JSON.stringify({ stage: turn.stage, handoff: !!turn.handoff, ask_category: turn.ask_category ?? null, photos: Array.isArray(turn.photos) ? turn.photos.length : null, cart: Array.isArray(turn.cart) ? turn.cart.length : null }));
   const freeFrom = freeFromOf(s);
   const priced = priceOrder(menu, Array.isArray(turn.cart) ? turn.cart : [], freeFrom);
   const prev = c.orderData;

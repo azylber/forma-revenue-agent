@@ -1400,6 +1400,10 @@ async function handleOne2(e, repo, brain, now) {
     c = { ...c, status: "bot", orderData: null, orderStatus: null, handoffAt: null };
   }
   if (c.status === "optout") return "stored";
+  if (c.orderStatus === "handed_off") {
+    await repo.update(c.id, { order_data: null, order_status: null, handoff_reason: null, handoff_at: null });
+    c = { ...c, orderData: null, orderStatus: null, handoffAt: null };
+  }
   const sender = await repo.sender(ws);
   if (!sender) return "stored";
   const send = async (author, body2) => {
@@ -1446,6 +1450,7 @@ Responda pelo painel da Forma (Sales \u2192 WhatsApp).`,
     await handOff("o agente n\xE3o conseguiu responder", FIXED.fallback);
     return "handoff";
   }
+  console.info("[wa-agent] turn", JSON.stringify({ stage: turn.stage, handoff: !!turn.handoff, ask_category: turn.ask_category ?? null, photos: Array.isArray(turn.photos) ? turn.photos.length : null, cart: Array.isArray(turn.cart) ? turn.cart.length : null }));
   const freeFrom = freeFromOf(s);
   const priced = priceOrder(menu, Array.isArray(turn.cart) ? turn.cart : [], freeFrom);
   const prev = c.orderData;

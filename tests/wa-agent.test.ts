@@ -274,3 +274,13 @@ test("instruções: sem fotos no cardápio, sugere até 5 pratos em texto e não
   assert.match(p, /sugira no máximo 5 pratos/);
   assert.doesNotMatch(p, /Separei algumas opções/);
 });
+
+test("pedido já passado para a equipe: ao voltar para o agente, o carrinho começa vazio (sem resumo antigo)", async () => {
+  const old: OrderData = { ...priceOrder(MENU, [{ id: "P2", qty: 1 }]), name: "Ana", address: "Rua A, 1", payment: "pix" };
+  const { st, repo } = fakeRepo({}, { status: "bot", orderData: old, orderStatus: "handed_off", handoffAt: NOW.toISOString() });
+  const b = brainOf({ reply: "Claro! Qual tipo de prato você procura?", ask_category: true });
+  assert.deepEqual(await handleCustomerMessages([msg("me mostra o cardápio")], repo, b.brain, NOW), ["replied"]);
+  assert.deepEqual(st.sent, ["Claro! Qual tipo de prato você procura?"], "sem o resumo do pedido anterior");
+  assert.match(b.calls[0].messages.at(-1)!.content, /carrinho: vazio/);
+  assert.ok(st.patches.some((p) => p.order_data === null && p.order_status === null));
+});
