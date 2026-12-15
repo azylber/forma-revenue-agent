@@ -301,6 +301,17 @@ var WhatsAppCloudClient = class {
     });
     return { wamid: data.messages[0].id };
   }
+  /** Mensagem com um botão que abre um link (cta_url) — só dentro da janela de 24h (conferido por quem chama). */
+  async sendCta(toWaId2, body, displayText, url) {
+    const data = await this.call(`${this.creds.phoneNumberId}/messages`, "POST", {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to: toWaId2,
+      type: "interactive",
+      interactive: { type: "cta_url", body: { text: body.slice(0, 1024) }, action: { name: "cta_url", parameters: { display_text: displayText.slice(0, 20), url } } }
+    });
+    return { wamid: data.messages[0].id };
+  }
   /** Lista de opções (até 10 linhas) — só dentro da janela de 24h (conferido por quem chama). */
   async sendList(toWaId2, body, button, rows) {
     const data = await this.call(`${this.creds.phoneNumberId}/messages`, "POST", {

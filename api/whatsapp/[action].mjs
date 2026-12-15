@@ -595,6 +595,17 @@ var WhatsAppCloudClient = class {
     });
     return { wamid: data.messages[0].id };
   }
+  /** Mensagem com um botão que abre um link (cta_url) — só dentro da janela de 24h (conferido por quem chama). */
+  async sendCta(toWaId2, body2, displayText, url) {
+    const data = await this.call(`${this.creds.phoneNumberId}/messages`, "POST", {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to: toWaId2,
+      type: "interactive",
+      interactive: { type: "cta_url", body: { text: body2.slice(0, 1024) }, action: { name: "cta_url", parameters: { display_text: displayText.slice(0, 20), url } } }
+    });
+    return { wamid: data.messages[0].id };
+  }
   /** Lista de opções (até 10 linhas) — só dentro da janela de 24h (conferido por quem chama). */
   async sendList(toWaId2, body2, button, rows) {
     const data = await this.call(`${this.creds.phoneNumberId}/messages`, "POST", {
@@ -925,6 +936,17 @@ function teamSummary(o, contact) {
     o.notes ? `Obs.: ${o.notes}` : ""
   ].filter(Boolean).join("\n");
 }
+function orderHandoffText(o, ref) {
+  return [
+    `Ol\xE1! Quero confirmar meu pedido (${ref}):`,
+    ...o.lines.map((l) => `${l.qty}x ${l.name} \u2014 ${brl2(l.total)}`),
+    `Subtotal: ${brl2(o.subtotal)}${o.freeDelivery ? " \xB7 Entrega gr\xE1tis" : " \xB7 Taxa de entrega a confirmar"}`,
+    o.name ? `Nome: ${o.name}` : "",
+    o.address ? `Endere\xE7o: ${o.address}` : "",
+    o.payment ? `Pagamento: ${PAYMENT_LABEL[o.payment]}` : "",
+    o.notes ? `Obs.: ${o.notes}` : ""
+  ].filter(Boolean).join("\n");
+}
 var sameCart = (a, b) => JSON.stringify((a ?? []).map((l) => [l.id, l.qty])) === JSON.stringify(b.map((l) => [l.id, l.qty]));
 var orderComplete = (o) => o.lines.length > 0 && !!o.name?.trim() && !!o.address?.trim() && !!o.payment;
 
@@ -1165,7 +1187,10 @@ var ATTENDANT_TEMPLATE = "atendente-whatsapp";
 var FIXED = {
   optout: "Combinado, n\xE3o vou mais te mandar mensagens por aqui. Se quiser fazer um pedido depois, \xE9 s\xF3 escrever. \u{1F642}",
   media: "Por enquanto eu s\xF3 consigo ler mensagens de texto \u{1F642} Pode me escrever o que voc\xEA precisa?",
-  fallback: "Vou chamar algu\xE9m da equipe para te responder por aqui, s\xF3 um instante. \u{1F64F}"
+  fallback: "Vou chamar algu\xE9m da equipe para te responder por aqui, s\xF3 um instante. \u{1F64F}",
+  fallbackLink: "Tive um probleminha aqui e n\xE3o consegui te responder \u{1F615} Pra n\xE3o te deixar esperando, toque no bot\xE3o e fale com a nossa equipe no WhatsApp principal.",
+  orderLink: "Pra confirmar o dia da entrega, toque no bot\xE3o e envie a mensagem que j\xE1 est\xE1 pronta pra nossa equipe.",
+  personLink: "Toque no bot\xE3o pra falar com a nossa equipe no WhatsApp principal. A mensagem j\xE1 vai com o resumo da conversa."
 };
 var STRICT_OPT_OUT = /* @__PURE__ */ new Set(["sair", "parar", "stop", "descadastrar", "unsubscribe", "parar promocoes", "parar mensagens"]);
 var OPT_OUT_PHRASES2 = [/nao (quero|desejo) (mais )?receber (mensagens|promocoes)/, /parar de receber/, /(me )?(tira|tire|remova|remove) (da|dessa|desta) lista/, /para de (me )?mandar mensage/, /nao me mand(e|a) mais mensage/];
@@ -1208,6 +1233,17 @@ function pickPhotos(menu, codes) {
   }
   return out;
 }
+function humanWhatsappOf(s) {
+  const raw = s.flow?.params ? typeof s.flow.params.humanWhatsapp === "string" ? s.flow.params.humanWhatsapp : "" : s.catalogClient === "leveamesa" ? BUSINESS.whatsapp : "";
+  if (!raw.trim()) return null;
+  const p2 = normalizeBrazilPhone(raw);
+  return p2.ok ? p2.e164.replace(/\D/g, "") : null;
+}
+var convRef = (id) => `#${id.replace(/[^a-z0-9]/gi, "").slice(0, 4).toUpperCase()}`;
+function personHandoffText(ref, reason, name) {
+  return [`Ol\xE1! Vim do atendimento autom\xE1tico e preciso falar com algu\xE9m da equipe (${ref}).`, reason ? `Assunto: ${reason}.` : "", name ? `Nome: ${name}.` : ""].filter(Boolean).join(" ");
+}
+var waLink = (digits, text2) => `https://wa.me/${digits}?text=${encodeURIComponent(text2.slice(0, 1500))}`;
 function photoRule(menu) {
   return menu.some((m) => m.image) ? `escolha at\xE9 5 pratos que combinam, s\xF3 entre os marcados com "foto", e coloque os c\xF3digos em "photos". O sistema manda cada foto com nome e pre\xE7o, ent\xE3o na resposta s\xF3 diga algo curto como "Separei algumas op\xE7\xF5es de frango \u{1F447}" e pergunte qual ele quer, sem repetir nomes e pre\xE7os.` : `sugira no m\xE1ximo 5 pratos que combinam, um por linha, s\xF3 com nome e pre\xE7o, e pergunte qual ele quer. Deixe "photos" vazio.`;
 }
@@ -1221,6 +1257,7 @@ function systemPrompt(menu, s) {
   const p2 = s.flow?.params;
   if (p2) return flowPrompt(menu, p2, s.teamNote);
   const lam = s.catalogClient === "leveamesa";
+  const human = humanWhatsappOf(s);
   const facts = lam ? FAQS.filter((f) => f.id !== "como_pedir" && f.id !== "pagamento").map((f) => `- ${f.answer}`).join("\n") : "";
   const name = lam ? BUSINESS.name : "a empresa";
   return `Voc\xEA \xE9 o atendente virtual de ${name} no WhatsApp. Fale em portugu\xEAs do Brasil, com simpatia e frases curtas, como uma pessoa da equipe escreveria no WhatsApp (sem t\xEDtulos, no m\xE1ximo um emoji por mensagem, *negrito* s\xF3 quando ajudar).
@@ -1238,7 +1275,7 @@ COMO MOSTRAR O CARD\xC1PIO
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}${lam ? ` Se ele quiser ver tudo, mande o link ${BUSINESS.site}.` : ""}
 - Se o cliente j\xE1 disse o prato que quer, n\xE3o mande fotos nem lista: siga com o pedido.
 QUANDO CHAMAR A EQUIPE
-- Se o cliente pedir para falar com uma pessoa (atendente, humano, algu\xE9m da equipe): diga com gentileza que algu\xE9m da equipe vai continuar por aqui e marque handoff=true.
+- Se o cliente pedir para falar com uma pessoa (atendente, humano, algu\xE9m da equipe): ${human ? "diga com gentileza que vai passar o contato da equipe (o sistema manda logo abaixo um bot\xE3o para o WhatsApp da equipe, com o resumo da conversa)" : "diga com gentileza que algu\xE9m da equipe vai continuar por aqui"}, marque handoff=true e escreva em handoff_reason, em uma frase curta, o que o cliente precisa.
 - Se o cliente reclamar, relatar problema com um pedido, pedir troca ou cancelamento de pedido j\xE1 feito, ou perguntar algo que n\xE3o est\xE1 nas informa\xE7\xF5es abaixo: entenda o que ele disse, pe\xE7a desculpas de forma sincera e espec\xEDfica (sem frases prontas), diga o que voc\xEA pode ou n\xE3o fazer e PERGUNTE se ele gostaria de falar com uma pessoa da equipe. Nesse caso N\xC3O marque handoff ainda.
 - Se na sua mensagem anterior voc\xEA ofereceu falar com a equipe e o cliente aceitou (ex.: "sim", "quero", "pode chamar"), marque handoff=true. Se ele recusou, siga ajudando no que puder.
 
@@ -1247,7 +1284,7 @@ COMO FECHAR UM PEDIDO PELO WHATSAPP
 2. Mantenha em "cart" o carrinho COMPLETO e atual, usando os c\xF3digos do card\xE1pio (P1, P2\u2026). Se o cliente tirar ou mudar algo, devolva o carrinho j\xE1 corrigido.
 3. Pe\xE7a o nome e o endere\xE7o de entrega (rua, n\xFAmero, complemento e bairro).
 4. Pergunte a forma de pagamento: *Pix* (a equipe manda a chave na hora), *cart\xE3o na entrega* (o entregador leva a maquininha) ou *outra forma*. Use payment="pix", "cartao_entrega" ou "outro". Com "outro", pergunte qual \xE9 e escreva em notes (ex.: "dinheiro, troco para R$ 100", "vale-refei\xE7\xE3o Alelo"); se for uma forma que a empresa n\xE3o aceita, diga que a equipe confirma.
-5. Quando tiver carrinho, nome, endere\xE7o e pagamento e o cliente confirmar, marque stage="confirmado" e diga que o pedido foi anotado e que a equipe vai confirmar por aqui o dia/hor\xE1rio da entrega${lam ? " (entregas em at\xE9 2 dias \xFAteis)" : ""}${lam ? " e, se for Pix, mandar a chave" : ""}.
+5. Quando tiver carrinho, nome, endere\xE7o e pagamento e o cliente confirmar, marque stage="confirmado" e diga que o pedido foi anotado${human ? ", que logo abaixo vai um bot\xE3o para enviar o pedido \xE0 equipe no WhatsApp principal e que a equipe confirma l\xE1 o dia/hor\xE1rio da entrega" : " e que a equipe vai confirmar por aqui o dia/hor\xE1rio da entrega"}${lam ? " (entregas em at\xE9 2 dias \xFAteis)" : ""}${lam ? " e, se for Pix, mandar a chave" : ""}.
 - stage: "conversa" (d\xFAvidas), "montando" (pedido em andamento), "confirmado" (cliente confirmou tudo).
 - Entrega: gr\xE1tis a partir de R$ 150; abaixo disso a taxa depende do CEP e a equipe confirma.${lam ? " Para Niter\xF3i h\xE1 pedido m\xEDnimo e prazo diferente: avise que a equipe confirma." : ""}
 
@@ -1263,6 +1300,7 @@ CARD\xC1PIO (c\xF3digo | prato | pre\xE7o | peso | etiquetas | foto)
 ${menu.length ? menuText(menu) : "(card\xE1pio indispon\xEDvel agora: n\xE3o monte pedidos; diga que a equipe vai ajudar e marque handoff=true)"}`;
 }
 function flowPrompt(menu, p2, panelNote) {
+  const human = humanWhatsappOf({ flow: { status: "active", params: p2 }, catalogClient: null });
   const txt = (k) => typeof p2[k] === "string" ? p2[k].trim() : "";
   const name = txt("businessName") || "a empresa";
   const pays = (Array.isArray(p2.payments) ? p2.payments : []).map((v) => PAYMENT_OPTIONS.find((o) => o.value === v)?.label).filter(Boolean);
@@ -1286,7 +1324,7 @@ COMO MOSTRAR O CARD\xC1PIO
 - Se o cliente j\xE1 disse o prato que quer, n\xE3o mande fotos nem lista: siga com o pedido.
 
 QUANDO CHAMAR A EQUIPE
-- Se o cliente pedir para falar com uma pessoa (atendente, humano, algu\xE9m da equipe): diga com gentileza que algu\xE9m da equipe vai continuar por aqui e marque handoff=true.
+- Se o cliente pedir para falar com uma pessoa (atendente, humano, algu\xE9m da equipe): ${human ? "diga com gentileza que vai passar o contato da equipe (o sistema manda logo abaixo um bot\xE3o para o WhatsApp da equipe, com o resumo da conversa)" : "diga com gentileza que algu\xE9m da equipe vai continuar por aqui"}, marque handoff=true e escreva em handoff_reason, em uma frase curta, o que o cliente precisa.
 - Se o cliente reclamar, relatar problema com um pedido, pedir troca ou cancelamento de pedido j\xE1 feito, ou perguntar algo que n\xE3o est\xE1 nas informa\xE7\xF5es abaixo: entenda o que ele disse, pe\xE7a desculpas de forma sincera e espec\xEDfica (sem frases prontas), diga o que voc\xEA pode ou n\xE3o fazer e PERGUNTE se ele gostaria de falar com uma pessoa da equipe. Nesse caso N\xC3O marque handoff ainda.
 - Se na sua mensagem anterior voc\xEA ofereceu falar com a equipe e o cliente aceitou (ex.: "sim", "quero", "pode chamar"), marque handoff=true. Se ele recusou, siga ajudando no que puder.
 
@@ -1295,7 +1333,7 @@ COMO FECHAR UM PEDIDO
 2. Mantenha em "cart" o carrinho COMPLETO e atual, usando os c\xF3digos do card\xE1pio (P1, P2\u2026).
 3. Pe\xE7a o nome e o endere\xE7o de entrega.
 4. Pergunte a forma de pagamento entre as aceitas: ${pays.join("; ") || "a equipe confirma"}. Use payment="pix" para Pix, "cartao_entrega" para cart\xE3o na entrega e "outro" para as demais, escrevendo o detalhe em notes.
-5. Quando tiver carrinho, nome, endere\xE7o e pagamento e o cliente confirmar, marque stage="confirmado" e diga que o pedido foi anotado e que a equipe vai confirmar os detalhes por aqui.
+5. Quando tiver carrinho, nome, endere\xE7o e pagamento e o cliente confirmar, marque stage="confirmado" e diga que o pedido foi anotado${human ? " e que logo abaixo vai um bot\xE3o para enviar o pedido \xE0 equipe no WhatsApp principal, onde ela confirma os detalhes" : " e que a equipe vai confirmar os detalhes por aqui"}.
 - stage: "conversa" (d\xFAvidas), "montando" (pedido em andamento), "confirmado" (cliente confirmou tudo).
 - Entrega: ${free != null ? `gr\xE1tis a partir de R$ ${free.toFixed(2).replace(".", ",")}; abaixo disso, ` : ""}siga as regras de entrega abaixo; se a taxa depender do endere\xE7o, a equipe confirma.
 
@@ -1421,11 +1459,10 @@ async function handleOne2(e, repo, brain, now) {
     await send("system", FIXED.media);
     return "replied";
   }
-  const handOff = async (reason, body2, order2) => {
-    await repo.update(c.id, { status: "human", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...order2 ? { order_data: order2, order_status: "handed_off" } : {} });
-    await send(order2 ? "agent" : "system", body2);
+  const human = humanWhatsappOf(s);
+  const notify = (reason, order2) => {
     const who = c.contactName || phone;
-    await repo.notifyTeam(
+    return repo.notifyTeam(
       ws,
       order2 ? `\u{1F6D2} ${teamSummary(order2, who)}
 
@@ -1434,8 +1471,33 @@ Responda pelo painel da Forma (Sales \u2192 WhatsApp).`,
       order2 ? `pedido de ${who}, ${brl2(order2.subtotal)}` : `${who} pediu para falar com a equipe`
     ).catch(() => void 0);
   };
+  const handOff = async (reason, body2, order2, kind = order2 ? "order" : "person") => {
+    if (human && sender.sendCta) {
+      await repo.update(c.id, { status: "bot", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...order2 ? { order_data: order2, order_status: "handed_off" } : {} });
+      if (kind !== "fallback") await send("agent", body2);
+      const ref = convRef(c.id);
+      const prefill = order2 ? orderHandoffText(order2, ref) : personHandoffText(ref, kind === "person" ? reason : null, c.orderData?.name ?? c.contactName);
+      const ctaBody = kind === "order" ? FIXED.orderLink : kind === "fallback" ? FIXED.fallbackLink : FIXED.personLink;
+      const label = kind === "order" ? "Enviar para a equipe" : "Falar com a equipe";
+      const url = waLink(human, prefill);
+      try {
+        const r = await sender.sendCta(e.from, ctaBody, label, url);
+        await repo.logOutbound(c, "system", `${ctaBody}
+[bot\xE3o: ${label} \u2192 WhatsApp principal]`, r.wamid);
+      } catch (err) {
+        console.error("[wa-agent] cta", err instanceof Error ? err.message : "erro");
+        await send("system", `${ctaBody}
+${url}`);
+      }
+      await notify(reason, order2);
+      return;
+    }
+    await repo.update(c.id, { status: "human", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...order2 ? { order_data: order2, order_status: "handed_off" } : {} });
+    await send(order2 ? "agent" : "system", body2);
+    await notify(reason, order2);
+  };
   if (!await repo.budgetOk(ws)) {
-    await handOff("limite mensal de IA atingido", FIXED.fallback);
+    await handOff("limite mensal de IA atingido", FIXED.fallback, void 0, "fallback");
     return "handoff";
   }
   const menu = await repo.menu(s.catalogClient, s.flow);
@@ -1447,7 +1509,7 @@ Responda pelo painel da Forma (Sales \u2192 WhatsApp).`,
     await repo.recordUsage(ws, claudeModel(), r.usage.input, r.usage.output).catch(() => void 0);
   } catch (err) {
     console.error("[wa-agent] ai", err instanceof Error ? err.message : "erro");
-    await handOff("o agente n\xE3o conseguiu responder", FIXED.fallback);
+    await handOff("o agente n\xE3o conseguiu responder", FIXED.fallback, void 0, "fallback");
     return "handoff";
   }
   console.info("[wa-agent] turn", JSON.stringify({ stage: turn.stage, handoff: !!turn.handoff, ask_category: turn.ask_category ?? null, photos: Array.isArray(turn.photos) ? turn.photos.length : null, cart: Array.isArray(turn.cart) ? turn.cart.length : null }));

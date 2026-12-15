@@ -56,6 +56,7 @@ export const TEMPLATES: FlowTemplate[] = [
       { key: "delivery", label: "Entrega: áreas, prazos e taxas", type: "textarea", required: true, max: 1200, placeholder: "Ex.: Entregamos no Rio e em Niterói, em até 2 dias úteis. Taxa conforme o CEP." },
       { key: "freeDeliveryFrom", label: "Entrega grátis a partir de (R$)", type: "number", help: "Deixe vazio se não houver.", default: null },
       { key: "hours", label: "Horário de atendimento", type: "text", max: 160, placeholder: "Ex.: Segunda a sexta, 9h às 18h" },
+      { key: "humanWhatsapp", label: "WhatsApp principal da empresa (atendimento humano)", type: "text", max: 30, placeholder: "Ex.: (21) 96875-7990", help: "Pedido fechado ou cliente pedindo uma pessoa: o agente manda um botão que abre a conversa com esse número, com o resumo já escrito." },
       { key: "menu", label: "Cardápio (se a empresa não tiver catálogo sincronizado)", type: "menu", max: 20000,
         help: "Um item por linha: Nome | preço | etiquetas. Ex.: Sopa detox | 20,00 | vegano, sem glúten" },
       { key: "faqs", label: "Perguntas frequentes", type: "faq", max: 30, help: "Pergunta e resposta, como a empresa responderia." },

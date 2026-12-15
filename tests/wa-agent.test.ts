@@ -284,3 +284,69 @@ test("pedido já passado para a equipe: ao voltar para o agente, o carrinho come
   assert.match(b.calls[0].messages.at(-1)!.content, /carrinho: vazio/);
   assert.ok(st.patches.some((p) => p.order_data === null && p.order_status === null));
 });
+
+test("atendimento humano pelo WhatsApp principal: pedido fechado manda botão com o pedido escrito e a conversa segue com o agente", async () => {
+  const { st, repo } = fakeRepo();
+  const ctas: { body: string; label: string; url: string }[] = [];
+  repo.sender = async () => ({
+    sendText: async (_to, body) => { st.sent.push(body); return { wamid: `t${st.sent.length}` }; },
+    sendCta: async (_to, body, label, url) => { ctas.push({ body, label, url }); return { wamid: `c${ctas.length}` }; },
+  });
+  const b = brainOf({ reply: "Pedido anotado, Ana! 😊", cart: [{ id: "P2", qty: 1 }], name: "Ana", address: "Rua A, 1", payment: "cartao_entrega", stage: "confirmado" });
+  assert.deepEqual(await handleCustomerMessages([msg("confirmo")], repo, b.brain, NOW), ["order"]);
+  assert.equal(ctas.length, 1);
+  assert.equal(ctas[0].label, "Enviar para a equipe");
+  const u = new URL(ctas[0].url);
+  assert.equal(u.origin + u.pathname, "https://wa.me/5521968757990", "WhatsApp principal da Leve à Mesa");
+  const text = u.searchParams.get("text")!;
+  assert.match(text, /^Olá! Quero confirmar meu pedido \(#C1\):/);
+  assert.match(text, /1x Carne com abobrinha — R\$\s?32,00/);
+  assert.match(text, /Nome: Ana\nEndereço: Rua A, 1\nPagamento: Cartão na entrega/);
+  assert.equal(st.conv.status, "bot", "não trava com a equipe");
+  assert.equal(st.conv.orderStatus, "handed_off");
+  assert.equal(st.notices.length, 1, "o painel continua sabendo");
+  // próxima mensagem: o agente responde, com carrinho novo
+  const b2 = brainOf({ reply: "Oi de novo! Quer pedir mais alguma coisa?" });
+  assert.deepEqual(await handleCustomerMessages([msg("oi")], repo, b2.brain, NOW), ["replied"]);
+  assert.match(b2.calls[0].messages.at(-1)!.content, /carrinho: vazio/);
+});
+
+test("atendimento humano pelo WhatsApp principal: pedido de pessoa leva o assunto; falha da IA manda o botão; sem botão vira link em texto", async () => {
+  const mk = (failCta = false) => {
+    const w = fakeRepo();
+    const ctas: { body: string; label: string; url: string }[] = [];
+    w.repo.sender = async () => ({
+      sendText: async (_to, body) => { w.st.sent.push(body); return { wamid: "t" }; },
+      sendCta: async (_to, body, label, url) => { if (failCta) throw new Error("cta"); ctas.push({ body, label, url }); return { wamid: "c" }; },
+    });
+    return { ...w, ctas };
+  };
+  const a = mk();
+  const b = brainOf({ reply: "Claro, vou te passar o contato da equipe 😊", handoff: true, handoff_reason: "quer trocar um prato do pedido de ontem" });
+  assert.deepEqual(await handleCustomerMessages([msg("quero falar com alguém")], a.repo, b.brain, NOW), ["handoff"]);
+  assert.deepEqual(a.st.sent, ["Claro, vou te passar o contato da equipe 😊"]);
+  assert.equal(a.ctas[0].label, "Falar com a equipe");
+  assert.equal(new URL(a.ctas[0].url).searchParams.get("text"), "Olá! Vim do atendimento automático e preciso falar com alguém da equipe (#C1). Assunto: quer trocar um prato do pedido de ontem. Nome: Ana.");
+  assert.equal(a.st.conv.status, "bot");
+
+  const f = mk();
+  const broken: Brain = async () => { throw new Error("AI provider error 400"); };
+  assert.deepEqual(await handleCustomerMessages([msg("oi")], f.repo, broken, NOW), ["handoff"]);
+  assert.equal(f.st.sent.length, 0, "na falha vai só o botão");
+  assert.equal(f.ctas[0].body, FIXED.fallbackLink);
+  assert.doesNotMatch(new URL(f.ctas[0].url).searchParams.get("text")!, /Assunto/, "falha técnica não vira assunto");
+
+  const t = mk(true);
+  await handleCustomerMessages([msg("quero falar com alguém")], t.repo, brainOf({ reply: "Claro!", handoff: true, handoff_reason: "dúvida" }).brain, NOW);
+  assert.match(t.st.sent.at(-1)!, /https:\/\/wa\.me\/5521968757990\?text=/, "sem botão, manda o link em texto");
+});
+
+test("WhatsApp principal: vem do modelo da empresa; inválido ou vazio mantém a equipe no painel", async () => {
+  const { humanWhatsappOf } = await import("../src/server/wa-agent");
+  assert.equal(humanWhatsappOf({ catalogClient: "leveamesa", flow: null }), "5521968757990");
+  assert.equal(humanWhatsappOf({ catalogClient: null, flow: { status: "active", params: { humanWhatsapp: "(11) 98888-7777" } } }), "5511988887777");
+  assert.equal(humanWhatsappOf({ catalogClient: null, flow: { status: "active", params: { humanWhatsapp: "123" } } }), null);
+  assert.equal(humanWhatsappOf({ catalogClient: null, flow: null }), null);
+  const p = systemPrompt(MENU, { catalogClient: "leveamesa", teamNote: null });
+  assert.match(p, /botão para o WhatsApp da equipe/);
+});

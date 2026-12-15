@@ -96,6 +96,15 @@ export class WhatsAppCloudClient {
     return { wamid: data.messages[0].id };
   }
 
+  /** Mensagem com um botão que abre um link (cta_url) — só dentro da janela de 24h (conferido por quem chama). */
+  async sendCta(toWaId: string, body: string, displayText: string, url: string): Promise<{ wamid: string }> {
+    const data = await this.call<{ messages: { id: string }[] }>(`${this.creds.phoneNumberId}/messages`, "POST", {
+      messaging_product: "whatsapp", recipient_type: "individual", to: toWaId, type: "interactive",
+      interactive: { type: "cta_url", body: { text: body.slice(0, 1024) }, action: { name: "cta_url", parameters: { display_text: displayText.slice(0, 20), url } } },
+    });
+    return { wamid: data.messages[0].id };
+  }
+
   /** Lista de opções (até 10 linhas) — só dentro da janela de 24h (conferido por quem chama). */
   async sendList(toWaId: string, body: string, button: string, rows: { id: string; title: string; description?: string }[]): Promise<{ wamid: string }> {
     const data = await this.call<{ messages: { id: string }[] }>(`${this.creds.phoneNumberId}/messages`, "POST", {

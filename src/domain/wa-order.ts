@@ -62,6 +62,13 @@ export function teamSummary(o: OrderData, contact: string): string {
     o.address ? `Endereço: ${o.address}` : "", o.payment ? `Pagamento: ${PAYMENT_LABEL[o.payment]}` : "", o.notes ? `Obs.: ${o.notes}` : ""].filter(Boolean).join("\n");
 }
 
+/** Mensagem que o cliente envia para o WhatsApp principal da empresa ao fechar o pedido. */
+export function orderHandoffText(o: OrderData, ref: string): string {
+  return [`Olá! Quero confirmar meu pedido (${ref}):`, ...o.lines.map((l) => `${l.qty}x ${l.name} — ${brl(l.total)}`),
+    `Subtotal: ${brl(o.subtotal)}${o.freeDelivery ? " · Entrega grátis" : " · Taxa de entrega a confirmar"}`,
+    o.name ? `Nome: ${o.name}` : "", o.address ? `Endereço: ${o.address}` : "", o.payment ? `Pagamento: ${PAYMENT_LABEL[o.payment]}` : "", o.notes ? `Obs.: ${o.notes}` : ""].filter(Boolean).join("\n");
+}
+
 export const sameCart = (a: OrderLine[] | undefined, b: OrderLine[]) =>
   JSON.stringify((a ?? []).map((l) => [l.id, l.qty])) === JSON.stringify(b.map((l) => [l.id, l.qty]));
 
