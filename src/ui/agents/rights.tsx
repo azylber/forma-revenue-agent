@@ -80,16 +80,16 @@ function Shell({ c, route, children }: { c: AgentCtx; route: Route; children: Re
     </a>
   );
   const brand = (
-    <a href={base(c.ws)} className="flex min-w-0 items-center gap-2.5" aria-label="Forma Rights">
+    <a href={`#/workspace?org=${c.ws}`} className="flex min-w-0 items-center gap-2.5" aria-label={tx("Ir para a página da organização", "Go to the organization page")} data-testid="brand-org">
       {c.logo ? <OrgLogo src={c.logo} name={c.wsName} className="!h-7" /> : <span className="serif text-[26px] font-semibold leading-none tracking-[-0.035em] text-r-text">forma<span className="text-r-accent">.</span></span>}
       <span className="rounded-md border border-r-line px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-r-accent">Rights</span>
     </a>
   );
   const org = (
-    <div className="mt-5 rounded-xl border border-r-line bg-r-surface px-3 py-2.5">
+    <a href={`#/workspace?org=${c.ws}`} className="mt-5 block rounded-xl border border-r-line bg-r-surface px-3 py-2.5 transition-colors hover:border-r-accent/50" data-testid="org-card" title={tx("Ir para a página da organização", "Go to the organization page")}>
       <p className="text-[11px] uppercase tracking-[0.12em] text-r-muted/80">{tx("Organização", "Organization")}</p>
       <p className="truncate text-[14px] font-medium text-r-text" data-testid="org-name">{c.wsName || "—"}</p>
-    </div>
+    </a>
   );
   const bottom = (
     <div className="grid grid-cols-1 gap-0.5 border-t border-r-line pt-3">

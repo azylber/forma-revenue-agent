@@ -126,7 +126,7 @@ const blobs = new Map<string, Promise<Blob>>();
 const hashed = new Set<string>();
 export function findingImage(c: AgentCtx, f: Finding): (() => Promise<Blob>) | null {
   if (f.storage_path) return () => cached(`s:${f.storage_path}`, () => c.client.file(f.storage_path!));
-  if (f.image_url) return () => cached(`c:${f.id}`, () => c.client.candidateImage(f.id));
+  if (f.image_url || f.url) return () => cached(`c:${f.id}`, () => c.client.candidateImage(f.id));
   return null;
 }
 export const assetImage = (c: AgentCtx, img: AssetImage) => () => cached(`s:${img.storage_path}`, () => c.client.file(img.storage_path));
@@ -136,7 +136,7 @@ function cached(k: string, load: () => Promise<Blob>) {
 }
 /** After a found image loads, compute its PDQ once (same-origin proxy) so the database can compare it. */
 async function hashFound(s: Store, f: Finding, blob: Blob) {
-  if (f.pdq || !f.image_url || f.storage_path || hashed.has(f.id) || !canWrite(s.c)) return;
+  if (f.pdq || hashed.has(f.id) || !canWrite(s.c)) return;
   hashed.add(f.id);
   try {
     const [h, sha] = await Promise.all([hashImage(blob), sha256Hex(blob)]);
@@ -159,7 +159,7 @@ function useVisible<T extends Element>() {
   return [ref, on] as const;
 }
 
-export function Img({ load, k, alt = "", className, fit = "cover", onBlob }: { load: (() => Promise<Blob>) | null; k: string; alt?: string; className?: string; fit?: "cover" | "contain"; onBlob?: (b: Blob) => void }) {
+export function Img({ load, k, alt = "", className, fit = "cover", onBlob, emptyLabel }: { load: (() => Promise<Blob>) | null; k: string; alt?: string; className?: string; fit?: "cover" | "contain"; onBlob?: (b: Blob) => void; emptyLabel?: string }) {
   const [ref, visible] = useVisible<HTMLSpanElement>();
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -172,14 +172,16 @@ export function Img({ load, k, alt = "", className, fit = "cover", onBlob }: { l
   return (
     <span ref={ref} className={cx("block overflow-hidden bg-r-elev", className)}>
       {url ? <img src={url} alt={alt} className={cx("h-full w-full", fit === "cover" ? "object-cover" : "object-contain")} />
-        : <span className="grid h-full w-full place-items-center text-r-muted/60" aria-label={failed || !load ? tx("Imagem indisponível", "Image unavailable") : tx("Carregando imagem", "Loading image")}>
-          <Icon name={failed || !load ? "eyeOff" : "image"} size={18} /></span>}
+        : failed || !load
+          ? <span className="grid h-full w-full place-content-center justify-items-center gap-1.5 px-2 text-center text-r-muted/70" role="img" aria-label={emptyLabel ?? tx("Sem prévia", "No preview")} title={tx("Sem prévia — abra o link para ver", "No preview — open the link to see it")} data-testid="no-preview">
+            <Icon name="eyeOff" size={18} />{emptyLabel && <span className="text-[12.5px] leading-snug">{emptyLabel}</span>}</span>
+          : <span className="grid h-full w-full place-items-center text-r-muted/60" aria-label={tx("Carregando imagem", "Loading image")}><Icon name="image" size={18} /></span>}
     </span>
   );
 }
-export function FindingImg({ f, className, fit }: { f: Finding; className?: string; fit?: "cover" | "contain" }) {
+export function FindingImg({ f, className, fit, emptyLabel }: { f: Finding; className?: string; fit?: "cover" | "contain"; emptyLabel?: string }) {
   const s = useStore();
-  return <Img load={findingImage(s.c, f)} k={f.id} className={className} fit={fit} alt={f.title ?? ""} onBlob={(b) => hashFound(s, f, b)} />;
+  return <Img load={findingImage(s.c, f)} k={f.id} className={className} fit={fit} alt={f.title ?? ""} emptyLabel={emptyLabel} onBlob={(b) => hashFound(s, f, b)} />;
 }
 
 // ───────────── similarity classification & priority ─────────────

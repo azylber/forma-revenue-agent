@@ -1034,6 +1034,88 @@ async function apifySearch(marketplace, query, max = 30, f = fetch) {
 
 // src/server/rights/scan.ts
 import { createHash as createHash3 } from "node:crypto";
+
+// src/server/rights/thumb.ts
+var EXT3 = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+var NO_PUBLIC_PREVIEW = /(^|\.)(instagram\.com|facebook\.com|fb\.com|fb\.watch|threads\.net)$/i;
+async function oembed(endpoint, page, f) {
+  try {
+    const r = await fetchText(`${endpoint}?url=${encodeURIComponent(page)}&format=json`, f, { accept: "application/json", maxBytes: 2e5, timeoutMs: 6e3 });
+    if (r.status !== 200) return null;
+    const t = JSON.parse(r.text).thumbnail_url;
+    return typeof t === "string" && /^https:\/\//i.test(t) ? t : null;
+  } catch {
+    return null;
+  }
+}
+async function previewUrl(page, f = fetch) {
+  let u;
+  try {
+    u = safeUrl(page);
+  } catch {
+    return null;
+  }
+  const host2 = u.hostname.replace(/^www\.|^m\./i, "");
+  if (NO_PUBLIC_PREVIEW.test(host2)) return null;
+  if (/(^|\.)youtube\.com$|^youtu\.be$/i.test(host2)) return oembed("https://www.youtube.com/oembed", u.toString(), f);
+  if (/(^|\.)tiktok\.com$/i.test(host2)) return /\/video\/\d+/.test(u.pathname) ? oembed("https://www.tiktok.com/oembed", u.toString(), f) : null;
+  if (/\.(jpe?g|png|webp)$/i.test(u.pathname) || /[?&]fmt=(jpe?g|png|webp)\b/i.test(u.search)) {
+    u.protocol = "https:";
+    return u.toString();
+  }
+  if (!await allowedByRobots(u.toString(), f)) return null;
+  try {
+    const r = await fetchText(u.toString(), f, { timeoutMs: 8e3 });
+    if (r.status !== 200) return null;
+    const img = pageMeta(r.text, r.url).image;
+    return img ? img.replace(/^http:\/\//i, "https://") : null;
+  } catch {
+    return null;
+  }
+}
+async function ensureThumb(db, ws, c, f = fetch) {
+  if (c.storage_path) {
+    try {
+      return await db.download(c.storage_path);
+    } catch {
+    }
+  }
+  let src = c.image_url;
+  const resolved = !src && c.url ? await previewUrl(c.url, f) : null;
+  src = src ?? resolved;
+  if (!src) return null;
+  let img;
+  try {
+    img = await fetchRemoteImage(src, f);
+  } catch {
+    return null;
+  }
+  const patch = {};
+  if (resolved) patch.image_url = resolved;
+  if (EXT3[img.type]) {
+    const path = `${ws}/rights/found-${c.id}.${EXT3[img.type]}`;
+    try {
+      await db.upload(path, img.bytes, img.type);
+      patch.storage_path = path;
+    } catch {
+    }
+  }
+  if (Object.keys(patch).length) await db.update("rights_candidates", `id=eq.${c.id}&workspace_id=eq.${ws}`, patch).catch(() => void 0);
+  return img;
+}
+async function storeThumbs(db, ws, ids, f = fetch, budgetMs = 12e3) {
+  if (!ids.length) return 0;
+  const rows = await db.select(`rights_candidates?workspace_id=eq.${ws}&id=in.(${ids.slice(0, 60).join(",")})&storage_path=is.null&select=id,url,image_url,storage_path`);
+  const until = Date.now() + budgetMs;
+  let n = 0;
+  for (let i = 0; i < rows.length && Date.now() < until; i += 6) {
+    const done = await Promise.allSettled(rows.slice(i, i + 6).map((r) => ensureThumb(db, ws, r, f)));
+    n += done.filter((d) => d.status === "fulfilled" && d.value).length;
+  }
+  return n;
+}
+
+// src/server/rights/scan.ts
 var DEFAULT_SETTINGS = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7 };
 async function settingsFor(db, ws) {
   const [row] = await db.select(`rights_settings?workspace_id=eq.${ws}&select=*`);
@@ -1160,6 +1242,7 @@ async function runScan(db, ws, s, inp) {
   } catch (e) {
     throw await fail(e);
   }
+  await storeThumbs(db, ws, inserted.map((x) => x.id)).catch(() => 0);
   await db.update("rights_discovery_runs", `id=eq.${run.id}`, {
     status: "done",
     results: found.length,

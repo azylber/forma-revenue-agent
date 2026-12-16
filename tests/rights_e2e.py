@@ -150,6 +150,7 @@ def api(route, request):
     if "/api/rights/image" in url:
         cid = re.search(r"id=([0-9a-f-]+)", url).group(1)
         c = next(x for x in db["rights_candidates"] if x["id"] == cid)
+        if not c.get("image_url") or c["image_url"] not in REMOTE: return J(route, {"error": "no preview"}, 404)
         return route.fulfill(status=200, body=REMOTE[c["image_url"]], content_type="image/jpeg")
     body = json.loads(request.post_data or "{}")
     if body.get("workspaceId") != WS: return J(route, {"error": "agent not enabled for this workspace"}, 403)
@@ -216,6 +217,8 @@ with sync_playwright() as p:
             nav = pg.inner_text("aside nav")
             ok(all(x in nav for x in ["Visão geral", "Descobrir", "Ativos protegidos", "Fila de revisão", "Investigações", "Vendedores e domínios", "Notificações e remoções", "Relatórios"]), "sidebar sections")
             ok("Ateliê Teste" in pg.inner_text("[data-testid=org-name]"), "organization shown in the sidebar")
+            ok(pg.get_attribute("[data-testid=org-card]", "href") == f"#/workspace?org={WS}", "organization card links to the organization page")
+            ok(pg.get_attribute("[data-testid=brand-org]", "href") == f"#/workspace?org={WS}", "logo links to the organization page")
             pg.screenshot(path=f"{SHOTS}/overview-empty.png", full_page=True)
 
         # Assets: create + upload → indexed

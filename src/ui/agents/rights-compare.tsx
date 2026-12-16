@@ -33,7 +33,7 @@ export function Compare({ r, compact }: { r: Enriched; compact?: boolean }) {
         className={cx("scroll-thin overflow-auto rounded-xl border border-r-line bg-[#0b120d]", full ? "h-[calc(100dvh-150px)]" : compact ? "h-56" : "h-72 sm:h-80")}>
         <div style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%` }}>
           {side === "a" ? (ref ? <Img load={assetImage(s.c, ref)} k={ref.id} fit="contain" className="h-full w-full !bg-transparent" /> : <span className="grid h-full place-items-center p-4 text-center text-[13px] text-r-muted">{tx("Nenhuma imagem do catálogo foi associada a este resultado ainda.", "No catalog image is linked to this result yet.")}</span>)
-            : <FindingImg f={r.f} fit="contain" className="h-full w-full !bg-transparent" />}
+            : <FindingImg f={r.f} fit="contain" className="h-full w-full !bg-transparent" emptyLabel={tx("Este post não tem prévia pública. Abra o link para ver a imagem.", "This post has no public preview. Open the link to see the image.")} />}
         </div>
       </div>
     </figure>

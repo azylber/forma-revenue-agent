@@ -98,7 +98,7 @@ export function Overview() {
               {top.map((r) => (
                 <li key={r.f.id}>
                   <a href={`${b}/revisao/${r.f.id}`} className="group block">
-                    <span className="relative block overflow-hidden rounded-2xl"><FindingImg f={r.f} className="h-36 w-full transition-transform duration-500 group-hover:scale-[1.04]" />
+                    <span className="relative block overflow-hidden rounded-2xl"><FindingImg f={r.f} className="h-36 w-full transition-transform duration-500 group-hover:scale-[1.04]" emptyLabel={tx("Sem prévia", "No preview")} />
                       <span className="absolute right-2 top-2"><Badge tone={LEVEL[r.prio.level].tone} title={r.prio.reasons.join(" · ")}>{LEVEL[r.prio.level].label()}</Badge></span></span>
                     <span className="mt-2 flex items-center justify-between gap-2 text-[13px]"><span className="min-w-0 truncate">{r.f.domain ?? sourceLabel(r.f.source)}</span><span className="shrink-0 text-r-muted">{ago(r.f.created_at, en)}</span></span>
                   </a>

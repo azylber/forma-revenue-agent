@@ -7,6 +7,7 @@ import { checkDiscoveryBudget, HttpError, recordProviderUsage, type Db } from ".
 import { fetchRemoteImage, searchMercadoLivre, visionWebDetection, type Found } from "../agents/providers";
 import { apifyReady, apifySearch } from "./apify";
 import { applySuggestions, suggestionContext } from "./suggest";
+import { storeThumbs } from "./thumb";
 
 export interface Settings { weekly_scan: boolean; scan_weekday: number; images_per_scan: number; monthly_budget_usd: number; use_google_vision: boolean; use_apify: boolean; apify_marketplaces: string[]; cache_days: number }
 export const DEFAULT_SETTINGS: Settings = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7 };
@@ -99,6 +100,8 @@ export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): 
     const ids = [...inserted.map((x) => x.id), ...again];
     if (ids.length) await applySuggestions(db, ws, ids, await suggestionContext(db, ws));
   } catch (e) { throw await fail(e); }
+  // Keep a copy of the new findings' images now: social-network image links expire within days.
+  await storeThumbs(db, ws, inserted.map((x) => x.id)).catch(() => 0);
   await db.update("rights_discovery_runs", `id=eq.${run.id}`, {
     status: "done", results: found.length, units, cost_usd: Math.round(cost * 10000) / 10000, cost_measured: measured,
     summary: { ...summary, newFindings: inserted.length, seenAgain }, finished_at: new Date().toISOString(),

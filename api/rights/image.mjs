@@ -89,6 +89,10 @@ var Db = class {
     return { bytes: new Uint8Array(await r.arrayBuffer()), type: r.headers.get("content-type") ?? "application/octet-stream" };
   }
 };
+function assertPath(path, ws, folder) {
+  const [a, b] = path.split("/");
+  if (a !== ws || b !== folder || path.includes("..")) throw new HttpError(403, "file outside this workspace");
+}
 async function handle(fn) {
   try {
     return await fn();
@@ -120,6 +124,237 @@ async function fetchRemoteImage(url, f = fetch, maxBytes = 8 * 1024 * 1024) {
   return { bytes, type: type.split(";")[0] };
 }
 
+// src/server/rights/web.ts
+var UA = "FormaRightsBot/1.0 (+https://agentsbyforma.com; brand protection; respects robots.txt)";
+var PRIVATE2 = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|\[?::1\]?|\[?f[cd][0-9a-f]{2}:|metadata\.google\.internal)/i;
+function safeUrl(raw) {
+  let u;
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new HttpError(400, "invalid url");
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") throw new HttpError(400, "url not allowed");
+  if (PRIVATE2.test(u.hostname) || /^\d+\.\d+\.\d+\.\d+$/.test(u.hostname) || u.hostname.includes(":") || !u.hostname.includes(".")) throw new HttpError(400, "url not allowed");
+  if (u.port && u.port !== "443" && u.port !== "80") throw new HttpError(400, "url not allowed");
+  u.hash = "";
+  return u;
+}
+async function fetchText(raw, f = fetch, opts = {}) {
+  let u = safeUrl(raw);
+  for (let hop = 0; hop < 4; hop++) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 1e4);
+    let r;
+    try {
+      r = await f(u.toString(), { redirect: "manual", signal: ctl.signal, headers: { "user-agent": UA, accept: opts.accept ?? "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.5" } });
+    } catch (e) {
+      clearTimeout(t);
+      throw new HttpError(502, `could not reach ${u.hostname}: ${e instanceof Error ? e.message : "error"}`.slice(0, 200));
+    }
+    clearTimeout(t);
+    if (r.status >= 300 && r.status < 400 && r.headers.get("location")) {
+      u = safeUrl(new URL(r.headers.get("location"), u).toString());
+      continue;
+    }
+    const max = opts.maxBytes ?? 25e5;
+    const buf = new Uint8Array(await r.arrayBuffer());
+    const text = new TextDecoder("utf-8", { fatal: false }).decode(buf.length > max ? buf.slice(0, max) : buf);
+    return { status: r.status, url: u.toString(), text, type: r.headers.get("content-type") ?? "" };
+  }
+  throw new HttpError(502, "too many redirects");
+}
+var robotsCache = /* @__PURE__ */ new Map();
+function parseRobots(txt, agent = "formarightsbot") {
+  const groups = [];
+  let cur = null;
+  let lastWasAgent = false;
+  for (const line of txt.split(/\r?\n/)) {
+    const m = line.replace(/#.*/, "").trim().match(/^([a-z-]+)\s*:\s*(.*)$/i);
+    if (!m) continue;
+    const k = m[1].toLowerCase(), v = m[2].trim();
+    if (k === "user-agent") {
+      if (!cur || !lastWasAgent) {
+        cur = { agents: [], rules: [] };
+        groups.push(cur);
+      }
+      cur.agents.push(v.toLowerCase());
+      lastWasAgent = true;
+      continue;
+    }
+    lastWasAgent = false;
+    if (!cur) continue;
+    if ((k === "allow" || k === "disallow") && (v || k === "allow")) cur.rules.push({ allow: k === "allow", path: v });
+  }
+  const mine = groups.filter((g) => g.agents.some((a) => a !== "*" && agent.includes(a)));
+  return (mine.length ? mine : groups.filter((g) => g.agents.includes("*"))).flatMap((g) => g.rules);
+}
+function robotsAllows(rules, path) {
+  let best = null;
+  for (const r of rules) {
+    const re = new RegExp("^" + r.path.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\\\$$/, "$"));
+    if (re.test(path) && (!best || r.path.length > best.len || r.path.length === best.len && r.allow)) best = { allow: r.allow, len: r.path.length };
+  }
+  return best ? best.allow : true;
+}
+async function allowedByRobots(raw, f = fetch) {
+  const u = safeUrl(raw);
+  let entry = robotsCache.get(u.origin);
+  if (!entry || Date.now() - entry.at > 36e5) {
+    let rules = [];
+    try {
+      const r = await fetchText(`${u.origin}/robots.txt`, f, { maxBytes: 3e5, accept: "text/plain", timeoutMs: 6e3 });
+      if (r.status === 200) rules = parseRobots(r.text);
+    } catch {
+      rules = [];
+    }
+    entry = { rules, at: Date.now() };
+    robotsCache.set(u.origin, entry);
+  }
+  return robotsAllows(entry.rules, u.pathname + u.search);
+}
+var ent = (s) => s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).trim();
+function metaTag(html, key) {
+  const re = new RegExp(`<meta[^>]+(?:property|name|itemprop)=["']${key}["'][^>]*>`, "i");
+  const tag = html.match(re)?.[0];
+  const c = tag?.match(/content=["']([^"']*)["']/i)?.[1];
+  return c ? ent(c).slice(0, 500) : void 0;
+}
+var num = (v) => {
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v.replace(/[^\d.,]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) : NaN;
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : void 0;
+};
+var first = (v) => Array.isArray(v) ? v[0] : v;
+var str = (v) => typeof v === "string" ? ent(v).slice(0, 300) : v && typeof v === "object" && typeof v.name === "string" ? ent(v.name).slice(0, 300) : void 0;
+var imgOf = (v) => {
+  const x = first(v);
+  return typeof x === "string" ? x : x && typeof x === "object" && typeof x.url === "string" ? x.url : void 0;
+};
+function jsonLd(html) {
+  const out = [];
+  for (const m of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const walk = (x) => {
+        if (Array.isArray(x)) x.forEach(walk);
+        else if (x && typeof x === "object") {
+          out.push(x);
+          const g = x["@graph"];
+          if (g) walk(g);
+          const it = x.itemListElement;
+          if (it) walk(it);
+          const i = x.item;
+          if (i) walk(i);
+        }
+      };
+      walk(JSON.parse(m[1].trim()));
+    } catch {
+    }
+  }
+  return out;
+}
+var isType = (o, t) => {
+  const v = o["@type"];
+  return Array.isArray(v) ? v.includes(t) : v === t;
+};
+function pageMeta(html, base) {
+  const abs = (x) => {
+    if (!x) return void 0;
+    try {
+      const u = new URL(x, base);
+      return u.protocol === "https:" || u.protocol === "http:" ? u.toString().slice(0, 600) : void 0;
+    } catch {
+      return void 0;
+    }
+  };
+  const items = jsonLd(html);
+  const p = items.find((o) => isType(o, "Product"));
+  const org = items.find((o) => isType(o, "Organization") || isType(o, "Store"));
+  const offer = p ? first(p.offers) : void 0;
+  const m = {
+    title: p && str(p.name) || metaTag(html, "og:title") || ent(html.match(/<title[^>]*>([^<]{1,300})<\/title>/i)?.[1] ?? "") || void 0,
+    description: p && str(p.description) || metaTag(html, "og:description") || metaTag(html, "description"),
+    image: abs(p && imgOf(p.image) || metaTag(html, "og:image")),
+    price: num(offer?.price ?? offer?.lowPrice ?? metaTag(html, "product:price:amount") ?? metaTag(html, "og:price:amount")),
+    currency: (str(offer?.priceCurrency) || metaTag(html, "product:price:currency") || metaTag(html, "og:price:currency"))?.slice(0, 3).toUpperCase(),
+    seller: str(offer?.seller) || void 0,
+    brand: p && str(p.brand) || void 0,
+    sku: p && (str(p.sku) || str(p.mpn)) || void 0,
+    availability: typeof offer?.availability === "string" ? String(offer.availability).split("/").pop() : void 0,
+    logo: abs(org ? imgOf(org.logo) : void 0)
+  };
+  for (const k of Object.keys(m)) if (m[k] === void 0 || m[k] === "") delete m[k];
+  return m;
+}
+
+// src/server/rights/thumb.ts
+var EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+var NO_PUBLIC_PREVIEW = /(^|\.)(instagram\.com|facebook\.com|fb\.com|fb\.watch|threads\.net)$/i;
+async function oembed(endpoint, page, f) {
+  try {
+    const r = await fetchText(`${endpoint}?url=${encodeURIComponent(page)}&format=json`, f, { accept: "application/json", maxBytes: 2e5, timeoutMs: 6e3 });
+    if (r.status !== 200) return null;
+    const t = JSON.parse(r.text).thumbnail_url;
+    return typeof t === "string" && /^https:\/\//i.test(t) ? t : null;
+  } catch {
+    return null;
+  }
+}
+async function previewUrl(page, f = fetch) {
+  let u;
+  try {
+    u = safeUrl(page);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.replace(/^www\.|^m\./i, "");
+  if (NO_PUBLIC_PREVIEW.test(host)) return null;
+  if (/(^|\.)youtube\.com$|^youtu\.be$/i.test(host)) return oembed("https://www.youtube.com/oembed", u.toString(), f);
+  if (/(^|\.)tiktok\.com$/i.test(host)) return /\/video\/\d+/.test(u.pathname) ? oembed("https://www.tiktok.com/oembed", u.toString(), f) : null;
+  if (/\.(jpe?g|png|webp)$/i.test(u.pathname) || /[?&]fmt=(jpe?g|png|webp)\b/i.test(u.search)) {
+    u.protocol = "https:";
+    return u.toString();
+  }
+  if (!await allowedByRobots(u.toString(), f)) return null;
+  try {
+    const r = await fetchText(u.toString(), f, { timeoutMs: 8e3 });
+    if (r.status !== 200) return null;
+    const img = pageMeta(r.text, r.url).image;
+    return img ? img.replace(/^http:\/\//i, "https://") : null;
+  } catch {
+    return null;
+  }
+}
+async function ensureThumb(db, ws, c, f = fetch) {
+  if (c.storage_path) {
+    try {
+      return await db.download(c.storage_path);
+    } catch {
+    }
+  }
+  let src = c.image_url;
+  const resolved = !src && c.url ? await previewUrl(c.url, f) : null;
+  src = src ?? resolved;
+  if (!src) return null;
+  let img;
+  try {
+    img = await fetchRemoteImage(src, f);
+  } catch {
+    return null;
+  }
+  const patch = {};
+  if (resolved) patch.image_url = resolved;
+  if (EXT[img.type]) {
+    const path = `${ws}/rights/found-${c.id}.${EXT[img.type]}`;
+    try {
+      await db.upload(path, img.bytes, img.type);
+      patch.storage_path = path;
+    } catch {
+    }
+  }
+  if (Object.keys(patch).length) await db.update("rights_candidates", `id=eq.${c.id}&workspace_id=eq.${ws}`, patch).catch(() => void 0);
+  return img;
+}
+
 // src/api/rights/image.ts
 async function GET(req) {
   return handle(async () => {
@@ -127,9 +362,10 @@ async function GET(req) {
     const ctx = await authorize(req, u.searchParams.get("ws"), "rights", false);
     const id = u.searchParams.get("id");
     if (!isUuid(id)) throw new HttpError(400, "invalid candidate");
-    const c = await ctx.db.one(`rights_candidates?id=eq.${id}&workspace_id=eq.${ctx.ws}&select=image_url,storage_path`);
-    if (!c.image_url) throw new HttpError(404, "candidate has no remote image");
-    const img = await fetchRemoteImage(c.image_url);
+    const c = await ctx.db.one(`rights_candidates?id=eq.${id}&workspace_id=eq.${ctx.ws}&select=id,url,image_url,storage_path`);
+    if (c.storage_path) assertPath(c.storage_path, ctx.ws, "rights");
+    const img = await ensureThumb(ctx.db, ctx.ws, c);
+    if (!img) throw new HttpError(404, "no preview");
     return new Response(img.bytes, { headers: { "content-type": img.type, "cache-control": "private, max-age=300", "x-content-type-options": "nosniff" } });
   });
 }
