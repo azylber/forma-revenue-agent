@@ -156,3 +156,12 @@ test("catálogo: guarda a foto de cada prato (CDN da Loja Integrada), inclusive 
   assert.equal(productImage('<img src="https://evil.example/x.jpg">'), undefined, "só a CDN da loja");
   assert.equal(productImage("<div>sem foto</div>"), undefined);
 });
+
+test("catálogo: guarda o código que a loja mostra (F88, f300, PC2); ignora o que não parece código", async () => {
+  const { productCode, parseCategoryPage: parse } = await import("../src/server/widget/leveamesa");
+  const { PAGES_HTML: pages } = await import("./fixtures/leveamesa_pages");
+  assert.deepEqual(parse(pages["/frango"], "frango").map((p) => p.code), ["F88", "f300"]);
+  assert.deepEqual(parse(pages["/pacotes"], "pacotes").map((p) => p.code), ["PC6", "PC1"]);
+  assert.equal(productCode('<div class="produto-sku hide">--PRODUTO_SKU--</div>'), undefined);
+  assert.equal(productCode('<div class="produto-sku hide"></div>'), undefined);
+});

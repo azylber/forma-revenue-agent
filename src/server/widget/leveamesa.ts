@@ -5,7 +5,7 @@
 
 export type Tag = "vegano" | "vegetariano" | "sem_gluten" | "sem_lactose" | "low_carb";
 export type Category = "carnes" | "frango" | "cremes_sopas" | "vegetarianos" | "pacotes";
-export interface CatalogProduct { id: string; name: string; price: number; was?: number; weight?: string; category: Category; tags: Tag[]; url: string; image?: string }
+export interface CatalogProduct { id: string; name: string; price: number; was?: number; weight?: string; category: Category; tags: Tag[]; url: string; image?: string; code?: string }
 export interface Catalog { products: CatalogProduct[]; fetchedAt: string; source: string }
 
 export const SITE = "https://www.leveamesa.com.br";
@@ -56,6 +56,12 @@ export function productImage(block: string): string | undefined {
   return undefined;
 }
 
+/** Código do prato que a loja mostra na listagem (ex.: F88, f300, PC2) — os clientes usam para pedir. */
+export function productCode(block: string): string | undefined {
+  const v = /class="produto-sku[^"]*"[^>]*>\s*([^<\s]+)\s*</.exec(block)?.[1];
+  return v && /^[A-Za-z]{1,3}\d{1,4}$/.test(v) ? v : undefined;
+}
+
 export function parseCategoryPage(html: string, category: Category): CatalogProduct[] {
   const blocks = html.split(/<div[^>]+class="listagem-item\b/).slice(1);
   const out: CatalogProduct[] = [];
@@ -74,7 +80,7 @@ export function parseCategoryPage(html: string, category: Category): CatalogProd
     // Available items carry their own add-to-cart link; unavailable ones don't.
     if (!price || !label || !b.includes(`/carrinho/produto/${id}/adicionar`)) continue;
     const { name, weight } = cleanName(label);
-    out.push({ id, name, price, ...(promo && was && was > promo ? { was } : {}), ...(weight ? { weight } : {}), category, tags: tagsFrom(label, category), url: href ?? SITE + PAGES.find(([, c]) => c === category)![0], ...(productImage(b) ? { image: productImage(b) } : {}) });
+    out.push({ id, name, price, ...(promo && was && was > promo ? { was } : {}), ...(weight ? { weight } : {}), category, tags: tagsFrom(label, category), url: href ?? SITE + PAGES.find(([, c]) => c === category)![0], ...(productImage(b) ? { image: productImage(b) } : {}), ...(productCode(b) ? { code: productCode(b) } : {}) });
   }
   return out;
 }

@@ -118,6 +118,10 @@ function productImage(block) {
   }
   return void 0;
 }
+function productCode(block) {
+  const v = /class="produto-sku[^"]*"[^>]*>\s*([^<\s]+)\s*</.exec(block)?.[1];
+  return v && /^[A-Za-z]{1,3}\d{1,4}$/.test(v) ? v : void 0;
+}
 function parseCategoryPage(html, category) {
   const blocks = html.split(/<div[^>]+class="listagem-item\b/).slice(1);
   const out = [];
@@ -134,7 +138,7 @@ function parseCategoryPage(html, category) {
     const price = promo ?? was;
     if (!price || !label || !b.includes(`/carrinho/produto/${id}/adicionar`)) continue;
     const { name, weight } = cleanName(label);
-    out.push({ id, name, price, ...promo && was && was > promo ? { was } : {}, ...weight ? { weight } : {}, category, tags: tagsFrom(label, category), url: href ?? SITE + PAGES.find(([, c]) => c === category)[0], ...productImage(b) ? { image: productImage(b) } : {} });
+    out.push({ id, name, price, ...promo && was && was > promo ? { was } : {}, ...weight ? { weight } : {}, category, tags: tagsFrom(label, category), url: href ?? SITE + PAGES.find(([, c]) => c === category)[0], ...productImage(b) ? { image: productImage(b) } : {}, ...productCode(b) ? { code: productCode(b) } : {} });
   }
   return out;
 }

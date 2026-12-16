@@ -101,7 +101,7 @@ test("carrinho: resumo com valores calculados é acrescentado quando o carrinho 
   await handleCustomerMessages([msg("sou a Ana")], repo, b.brain, NOW);
   assert.equal(st.sent[1], "Qual o endereço?", "carrinho igual: sem repetir o resumo");
   assert.equal(st.conv.orderData?.name, "Ana");
-  assert.match(b.calls[1].messages.at(-1)!.content, /carrinho: P1 x2; nome: -/, "o estado vai junto com a última mensagem");
+  assert.match(b.calls[1].messages.at(-1)!.content, /carrinho: P1 x2 \(Sopa Detox de legumes\); nome: -/, "o estado vai junto com a última mensagem");
 });
 
 test("pedido confirmado e completo vai para a equipe, com aviso", async () => {
@@ -263,7 +263,7 @@ test("cardápio com fotos: sem suporte a foto/lista, cai para texto; foto que fa
 
 test("instruções: mensagens curtas, sem códigos para o cliente, fotos marcadas no cardápio", () => {
   const p = systemPrompt([{ name: "Frango ao mel", price: 32, category: "frango", tags: [], image: "https://cdn.awsli.com.br/a.jpg" }], { catalogClient: "leveamesa", teamNote: null });
-  assert.match(p, /Nunca escreva códigos para o cliente/);
+  assert.match(p, /Códigos que começam com P seguido de número são internos/);
   assert.match(p, /Nunca mande o cardápio inteiro em texto/);
   assert.match(p, /P1 \| Frango ao mel \| .* \| foto/);
   assert.match(p, /leveamesa\.com\.br/);
@@ -349,4 +349,60 @@ test("WhatsApp principal: vem do modelo da empresa; inválido ou vazio mantém a
   assert.equal(humanWhatsappOf({ catalogClient: null, flow: null }), null);
   const p = systemPrompt(MENU, { catalogClient: "leveamesa", teamNote: null });
   assert.match(p, /botão para o WhatsApp da equipe/);
+});
+
+test("códigos da loja: o cliente pede por F77/f300/PC2 e o pedido sai com o código e o nome certos", async () => {
+  const { menuCodes } = await import("../src/domain/wa-order");
+  const menu: MenuItem[] = [
+    { name: "Frango ao mel", price: 32, category: "frango", tags: [], code: "F77" },
+    { name: "PF Natureba", price: 32, category: "frango", tags: [], code: "f300" },
+    { name: "Pacote Leve Clássicos (10 pratos)", price: 291.6, category: "pacotes", tags: [], code: "PC2" },
+    { name: "Sem código", price: 20, category: "cremes_sopas", tags: [] },
+    { name: "Código repetido A", price: 20, category: "x", tags: [], code: "X1" },
+    { name: "Código repetido B", price: 20, category: "x", tags: [], code: "x1" },
+  ];
+  const codes = menuCodes(menu);
+  assert.deepEqual(codes.slice(0, 3), ["F77", "f300", "PC2"]);
+  assert.match(codes[3], /^P\d+$/, "sem código da loja: código interno");
+  assert.ok(/^P\d+$/.test(codes[4]) && /^P\d+$/.test(codes[5]) && codes[4] !== codes[5], "código repetido na loja não é usado");
+  const p = priceOrder(menu, [{ id: "f77", qty: 2 }, { id: "F300", qty: 1 }, { id: "pc2", qty: 1 }, { id: "F99", qty: 1 }]);
+  assert.deepEqual(p.lines.map((l) => [l.id, l.name, l.qty]), [["F77", "Frango ao mel", 2], ["f300", "PF Natureba", 1], ["PC2", "Pacote Leve Clássicos (10 pratos)", 1]]);
+  assert.deepEqual(p.dropped, ["F99"]);
+  assert.match(systemPrompt(menu, { catalogClient: "leveamesa", teamNote: null }), /^F77 \| Frango ao mel/m);
+});
+
+test("o de sempre: oferece repetir com botões e 'Sim, manda' fecha o pedido com os preços de hoje, sem IA", async () => {
+  const menu: MenuItem[] = [{ name: "Pacote Leve Clássicos (10 pratos)", price: 291.6, category: "pacotes", tags: [], code: "PC2" }, { name: "Frango ao mel", price: 32, category: "frango", tags: [], code: "F77" }];
+  const last: OrderData = { lines: [{ id: "P36", name: "Pacote Leve Clássicos (10 pratos)", qty: 1, unit: 280, total: 280 }], subtotal: 280, freeDelivery: true, name: "Adriano", address: "Rua Silva Castro, 40", payment: "cartao_entrega" };
+  const { st, repo } = fakeRepo({}, { lastOrder: last });
+  repo.menu = async () => menu;
+  const buttons: { body: string; ids: string[] }[] = [];
+  const ctas: string[] = [];
+  repo.sender = async () => ({
+    sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; },
+    sendButtons: async (_to, body, b) => { buttons.push({ body, ids: b.map((x) => x.id) }); return { wamid: "b" }; },
+    sendCta: async (_to, _b, _l, url) => { ctas.push(url); return { wamid: "c" }; },
+  });
+  const b = brainOf({ reply: "Oi, Adriano! Vai o de sempre, 1 Pacote Leve Clássicos, no mesmo endereço?", offer_repeat: true });
+  assert.deepEqual(await handleCustomerMessages([msg("oi")], repo, b.brain, NOW), ["replied"]);
+  assert.match(b.calls[0].messages.at(-1)!.content, /último pedido deste cliente: PC2 x1 \(Pacote Leve Clássicos \(10 pratos\)\).*endereço: Rua Silva Castro, 40/);
+  assert.deepEqual(buttons, [{ body: "Oi, Adriano! Vai o de sempre, 1 Pacote Leve Clássicos, no mesmo endereço?", ids: ["repeat:yes", "repeat:change"] }]);
+  assert.equal(st.sent.length, 0);
+  // toca em "Sim, manda": sem IA
+  const none = brainOf();
+  assert.deepEqual(await handleCustomerMessages([msg("Sim, manda", undefined, { kind: "interactive", payload: "repeat:yes" })], repo, none.brain, NOW), ["order"]);
+  assert.equal(none.calls.length, 0, "não chama a IA");
+  assert.match(st.sent[0], /Repeti seu último pedido/);
+  assert.match(st.sent[0], /1x Pacote Leve Clássicos \(10 pratos\) — R\$\s?291,60/, "preço de hoje");
+  assert.match(new URL(ctas[0]).searchParams.get("text")!, /Endereço: Rua Silva Castro, 40/);
+  assert.equal(st.conv.orderStatus, "handed_off");
+  assert.ok(st.patches.some((p) => p.last_order?.subtotal === 291.6), "atualiza o último pedido");
+});
+
+test("o de sempre: prato que saiu do cardápio não repete sozinho (a IA conduz)", async () => {
+  const { repeatOrder } = await import("../src/server/wa-agent");
+  const last: OrderData = { lines: [{ id: "F1", name: "Prato que saiu", qty: 1, unit: 30, total: 30 }], subtotal: 30, freeDelivery: false, name: "Ana", address: "Rua A", payment: "pix" };
+  assert.equal(repeatOrder(last, MENU, 150), null);
+  assert.equal(repeatOrder({ ...last, lines: [{ id: "P2", name: "Carne com abobrinha", qty: 1, unit: 30, total: 30 }], address: undefined }, MENU, 150), null, "sem endereço não fecha sozinho");
+  assert.equal(repeatOrder({ ...last, lines: [{ id: "P2", name: "Carne com abobrinha", qty: 1, unit: 30, total: 30 }] }, MENU, 150)?.subtotal, 32);
 });

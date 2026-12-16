@@ -1,7 +1,7 @@
 // Pedido montado no WhatsApp: o modelo só escolhe produtos (por código) e quantidades; preço, subtotal e
 // regra de frete são calculados aqui, a partir do catálogo publicado pela empresa. Nada de conta feita por IA.
 
-export interface MenuItem { name: string; price: number; was?: number; weight?: string; category: string; tags: string[]; url?: string; image?: string }
+export interface MenuItem { name: string; price: number; was?: number; weight?: string; category: string; tags: string[]; url?: string; image?: string; code?: string }
 export interface Picked { id: string; qty: number }
 export interface OrderLine { id: string; name: string; qty: number; unit: number; total: number }
 export type Payment = "pix" | "cartao_entrega" | "outro";
@@ -20,24 +20,51 @@ export interface OrderData {
 export const FREE_DELIVERY_FROM = 150;
 export const MAX_QTY = 50;
 
-/** Código estável para o modelo citar: P1, P2… na ordem do catálogo. */
+/** Código interno de reserva (P1, P2…), usado quando o prato não tem código da loja. */
 export const menuId = (i: number) => `P${i + 1}`;
+const CODE_RE = /^[A-Za-z]{1,3}\d{1,4}$/;
+/**
+ * Código de cada prato: o que a loja mostra (F88, f300, PC2), que é como os clientes pedem; sem código da loja,
+ * ou com código repetido, P1, P2… Comparação sempre sem diferenciar maiúsculas.
+ */
+export function menuCodes(menu: MenuItem[]): string[] {
+  const seen = new Map<string, number>();
+  for (const m of menu) if (m.code && CODE_RE.test(m.code)) seen.set(m.code.toUpperCase(), (seen.get(m.code.toUpperCase()) ?? 0) + 1);
+  const used = new Set<string>();
+  return menu.map((m, i) => {
+    const own = m.code && CODE_RE.test(m.code) && seen.get(m.code.toUpperCase()) === 1 ? m.code : null;
+    let c = own ?? menuId(i);
+    if (!own) { let n = i + 1; while (used.has(c.toUpperCase()) || seen.has(c.toUpperCase())) c = `P${++n + menu.length}`; }
+    used.add(c.toUpperCase());
+    return c;
+  });
+}
+/** Mapa código (maiúsculo) → prato, aceitando também o P1, P2… antigo da posição (carrinhos já salvos). */
+export function menuIndex(menu: MenuItem[]): Map<string, { m: MenuItem; code: string }> {
+  const codes = menuCodes(menu);
+  const map = new Map<string, { m: MenuItem; code: string }>();
+  menu.forEach((m, i) => map.set(codes[i].toUpperCase(), { m, code: codes[i] }));
+  menu.forEach((m, i) => { if (!map.has(menuId(i))) map.set(menuId(i), { m, code: codes[i] }); });
+  return map;
+}
 
 export const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Precifica o carrinho. Códigos desconhecidos e quantidades inválidas são descartados (e informados). */
 export function priceOrder(menu: MenuItem[], picked: Picked[], freeFrom: number | null = FREE_DELIVERY_FROM): { lines: OrderLine[]; subtotal: number; freeDelivery: boolean; dropped: string[] } {
-  const byId = new Map(menu.map((m, i) => [menuId(i), m]));
+  const byId = menuIndex(menu);
   const merged = new Map<string, number>();
   const dropped: string[] = [];
   for (const p of picked ?? []) {
-    const id = String(p?.id ?? "").trim().toUpperCase();
+    const raw = String(p?.id ?? "").trim();
+    const hit = byId.get(raw.toUpperCase());
     const qty = Math.floor(Number(p?.qty));
-    if (!byId.has(id) || !(qty >= 1)) { dropped.push(id || "?"); continue; }
-    merged.set(id, Math.min(MAX_QTY, (merged.get(id) ?? 0) + qty));
+    if (!hit || !(qty >= 1)) { dropped.push(raw || "?"); continue; }
+    merged.set(hit.code, Math.min(MAX_QTY, (merged.get(hit.code) ?? 0) + qty));
   }
-  const lines = [...merged].map(([id, qty]) => { const m = byId.get(id)!; return { id, name: m.name, qty, unit: m.price, total: round2(m.price * qty) }; });
+  const byCode = new Map([...byId.values()].map((v) => [v.code, v.m]));
+  const lines = [...merged].map(([id, qty]) => { const m = byCode.get(id)!; return { id, name: m.name, qty, unit: m.price, total: round2(m.price * qty) }; });
   const subtotal = round2(lines.reduce((n, l) => n + l.total, 0));
   return { lines, subtotal, freeDelivery: freeFrom != null && subtotal >= freeFrom, dropped };
 }
