@@ -91,11 +91,11 @@ test("mensagem repetida pela Meta é processada uma vez; número do dono fica co
   assert.deepEqual(await handleCustomerMessages([msg("quanto vendi hoje?")], o.repo, brainOf().brain, NOW), ["ignored"]);
 });
 
-test("carrinho: resumo com valores calculados é acrescentado quando o carrinho muda", async () => {
+test("carrinho: preços calculados aqui, e o resumo não é repetido a cada mensagem", async () => {
   const { st, repo } = fakeRepo();
   const b = brainOf({ reply: "Ótima escolha!", cart: [{ id: "P1", qty: 2 }], stage: "montando" }, { reply: "Qual o endereço?", cart: [{ id: "P1", qty: 2 }], name: "Ana", stage: "montando" });
   await handleCustomerMessages([msg("quero 2 sopas detox")], repo, b.brain, NOW);
-  assert.match(st.sent[0], /^Ótima escolha!\n\n\*Resumo do pedido\*\n2x Sopa Detox de legumes — R\$\s?40,00/);
+  assert.equal(st.sent[0], "Ótima escolha!", "sem resumo no meio da conversa");
   assert.equal(st.conv.orderStatus, "building");
   assert.equal(st.conv.orderData?.subtotal, 40);
   await handleCustomerMessages([msg("sou a Ana")], repo, b.brain, NOW);
@@ -393,7 +393,8 @@ test("o de sempre: oferece repetir com botões e 'Sim, manda' fecha o pedido com
   assert.deepEqual(await handleCustomerMessages([msg("Sim, manda", undefined, { kind: "interactive", payload: "repeat:yes" })], repo, none.brain, NOW), ["order"]);
   assert.equal(none.calls.length, 0, "não chama a IA");
   assert.match(st.sent[0], /Repeti seu último pedido/);
-  assert.match(st.sent[0], /1x Pacote Leve Clássicos \(10 pratos\) — R\$\s?291,60/, "preço de hoje");
+  assert.doesNotMatch(st.sent[0], /Resumo do pedido/, "sem repetir o pedido (ele vai na mensagem pronta)");
+  assert.match(new URL(ctas[0]).searchParams.get("text")!, /1x Pacote Leve Clássicos \(10 pratos\) — R\$\s?291,60/, "preço de hoje");
   assert.match(new URL(ctas[0]).searchParams.get("text")!, /Endereço: Rua Silva Castro, 40/);
   assert.equal(st.conv.orderStatus, "handed_off");
   assert.ok(st.patches.some((p) => p.last_order?.subtotal === 291.6), "atualiza o último pedido");
@@ -449,4 +450,53 @@ test("velocidade: o atendente usa o modelo rápido (configurável)", async () =>
   process.env.WA_CLAUDE_MODEL = "claude-sonnet-5-5";
   assert.equal(attendantModel(), "claude-sonnet-5-5");
   if (prev === undefined) delete process.env.WA_CLAUDE_MODEL; else process.env.WA_CLAUDE_MODEL = prev;
+});
+
+test("fechamento com botões: pagamento, mesmo endereço e confirmar (resumo só uma vez); toque em Confirmar fecha sem IA", async () => {
+  const menu: MenuItem[] = [{ name: "Frango ao mel", price: 32, category: "frango", tags: [], code: "F77" }];
+  const last: OrderData = { lines: [{ id: "F77", name: "Frango ao mel", qty: 1, unit: 32, total: 32 }], subtotal: 32, freeDelivery: false, name: "Adriano", address: "Rua Silva Castro, 40", payment: "pix" };
+  const { st, repo } = fakeRepo({}, { lastOrder: last });
+  repo.menu = async () => menu;
+  const sentButtons: { body: string; ids: string[] }[] = [];
+  const ctas: string[] = [];
+  repo.sender = async () => ({
+    sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; },
+    sendButtons: async (_to, body, b) => { sentButtons.push({ body, ids: b.map((x) => x.id) }); return { wamid: "b" }; },
+    sendCta: async (_to, _b, _l, url) => { ctas.push(url); return { wamid: "c" }; },
+  });
+  // 1) pedido da página → pergunta mesmo endereço
+  const b = brainOf(
+    { reply: "Anotei 5 Frango ao mel! Posso entregar no mesmo endereço?", cart: [{ id: "F77", qty: 5 }], name: "Adriano", stage: "montando", ask: "address_same" },
+    { reply: "Como prefere pagar?", cart: [{ id: "F77", qty: 5 }], stage: "montando", ask: "payment" },
+    { reply: "Tudo certo?", cart: [{ id: "F77", qty: 5 }], stage: "montando", ask: "confirm" },
+  );
+  await handleCustomerMessages([msg("Olá! Quero fazer este pedido pelo cardápio:\n5x F77 Frango ao mel")], repo, b.brain, NOW);
+  assert.deepEqual(sentButtons[0].ids, ["addr:same", "addr:new"]);
+  assert.doesNotMatch(sentButtons[0].body, /Resumo do pedido/);
+  // 2) toca "Mesmo endereço": aplicado sem depender da IA
+  await handleCustomerMessages([msg("Mesmo endereço", undefined, { kind: "interactive", payload: "addr:same" })], repo, b.brain, NOW);
+  assert.equal(st.conv.orderData?.address, "Rua Silva Castro, 40");
+  assert.deepEqual(sentButtons[1].ids, ["pay:pix", "pay:cartao_entrega", "pay:outro"]);
+  // 3) toca "Cartão na entrega" → confirmação com o resumo (única vez)
+  await handleCustomerMessages([msg("Cartão na entrega", undefined, { kind: "interactive", payload: "pay:cartao_entrega" })], repo, b.brain, NOW);
+  assert.equal(st.conv.orderData?.payment, "cartao_entrega");
+  assert.deepEqual(sentButtons[2].ids, ["confirm:yes", "confirm:change"]);
+  assert.match(sentButtons[2].body, /Resumo do pedido[\s\S]*5x Frango ao mel — R\$\s?160,00[\s\S]*Pagamento: Cartão na entrega/);
+  // 4) toca "Confirmar pedido" → fecha sem IA
+  const callsBefore = b.calls.length;
+  assert.deepEqual(await handleCustomerMessages([msg("Confirmar pedido", undefined, { kind: "interactive", payload: "confirm:yes" })], repo, b.brain, NOW), ["order"]);
+  assert.equal(b.calls.length, callsBefore, "não chama a IA");
+  assert.equal(st.sent.at(-1), "Pedido confirmado! 😊");
+  assert.match(new URL(ctas[0]).searchParams.get("text")!, /5x Frango ao mel[\s\S]*Endereço: Rua Silva Castro, 40[\s\S]*Pagamento: Cartão na entrega/);
+  assert.equal(st.sent.filter((t) => /Resumo do pedido/.test(t)).length, 0, "nenhum texto solto com o resumo");
+});
+
+test("fechamento com botões: pergunta que não cabe no estado vira texto normal", async () => {
+  const { askButtons } = await import("../src/server/wa-agent");
+  const empty: OrderData = { lines: [], subtotal: 0, freeDelivery: false };
+  const some: OrderData = { lines: [{ id: "P1", name: "x", qty: 1, unit: 10, total: 10 }], subtotal: 10, freeDelivery: false };
+  assert.equal(askButtons("payment", empty, null, {}), null);
+  assert.equal(askButtons("address_same", some, null, {}), null, "sem endereço anterior");
+  assert.equal(askButtons("confirm", some, null, {}), null, "incompleto não confirma");
+  assert.deepEqual(askButtons("payment", some, null, { flow: { status: "active", params: { payments: ["pix"] } } })!.map((b) => b.id), ["pay:pix", "pay:outro"]);
 });
