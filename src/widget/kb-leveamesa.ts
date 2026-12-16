@@ -17,10 +17,6 @@ export const BUSINESS = {
   whatsappLabel: "(21) 96875-7990",
   email: "contato@leveamesa.com.br",
   sourceDate: "29/11/2026",
-  /** Chave Pix que o atendente pode passar ao cliente. Vazia = a equipe envia. */
-  pixKey: "",
-  /** Cupons de desconto que o atendente pode informar (código e regra, como a loja publicar). */
-  coupons: [] as { code: string; rule: string }[],
 };
 
 const p = (name: string, price: number, category: Category, tags: Tag[], url: string, extra: Partial<Product> = {}): Product => ({ name, price, category, tags, url: SITE + url, weight: "400g", ...extra });

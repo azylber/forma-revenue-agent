@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { orderComplete, orderSummary, priceOrder, type MenuItem, type OrderData } from "../src/domain/wa-order";
 import {
-  chunks, FIXED, handleCustomerMessages, isStrictOptOut, nowSP, stateLine, systemPrompt, toMessages,
+  chunks, FIXED, handleCustomerMessages, isStrictOptOut, nowSP, photoRule, stateLine, systemPrompt, toMessages,
   type Brain, type Conversation, type ConvPatch, type HistoryMsg, type Turn, type WaRepo, type WaSettings,
 } from "../src/server/wa-agent";
 import type { WebhookEvent } from "../src/server/whatsapp/webhook";
@@ -518,6 +518,10 @@ test("prompt da Leve: boas-vindas calorosas, frete R$ 200, link de pagamento, cu
   assert.match(p, /não diga que não existe nem que existe/);
   assert.match(p, /Nunca prometa mandar algo depois/);
   assert.doesNotMatch(p, /R\$ 150/);
+  assert.match(p, /nunca \\?"bem-vindo/);
+  assert.match(p, /NÃO passe a chave ainda/);
+  assert.match(p, /informe só os que estiverem no RECADO DA EQUIPE/);
+  assert.match(photoRule([{ name: "X", price: 1, category: "carnes", tags: [], image: "https://a/b.jpg" } as unknown as MenuItem]), /escreva também na resposta os mesmos pratos/);
 });
 
 test("estado do pedido leva dia e hora de Brasília", () => {
