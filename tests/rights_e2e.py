@@ -296,6 +296,9 @@ with sync_playwright() as p:
         ok(sim["status"] == "later", f"{name}: bulk 'review later'")
         # Investigate the exact match
         pg.goto(f"{R}/revisao/{full['id']}"); pg.wait_for_selector("[data-testid=act-investigate]", timeout=6000)
+        links = pg.locator("[data-testid=source-links] a")
+        hrefs = [links.nth(i).get_attribute("href") for i in range(links.count())]
+        ok(full["url"] in hrefs and (full["image_url"] in hrefs or full["image_url"] == full["url"]), f"{name}: page link and matched-image link both offered")
         pg.click("[data-testid=act-investigate]"); pg.click("[data-testid=investigate-go]"); pg.wait_for_selector("[data-testid=case]", timeout=6000); pg.wait_for_timeout(700)
         inv = db["rights_investigations"][0]
         ok(full["status"] == "investigating" and full["investigation_id"] == inv["id"], f"{name}: finding linked to the new case")

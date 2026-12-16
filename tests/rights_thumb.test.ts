@@ -59,8 +59,8 @@ test("thumb: ensureThumb resolves, stores a private copy and records it", async 
   const d = fakeDb();
   const r = await ensureThumb(d.db, "ws1", { id: "c1", url: "https://www.youtube.com/watch?v=abc", image_url: null, storage_path: null }, w.f);
   assert.ok(r && r.type === "image/jpeg");
-  assert.deepEqual(d.uploads, ["ws1/rights/found-c1.jpg"]);
-  assert.deepEqual(d.updates[0].patch, { image_url: "https://i.ytimg.com/vi/abc/hqdefault.jpg", storage_path: "ws1/rights/found-c1.jpg" });
+  assert.deepEqual(d.uploads, ["ws1/rights/preview-c1.jpg"]);
+  assert.deepEqual(d.updates[0].patch, { storage_path: "ws1/rights/preview-c1.jpg" }, "the cover is not recorded as the matched image");
   assert.match(d.updates[0].filter, /workspace_id=eq\.ws1/);
 });
 test("thumb: stored copy is served without touching the network; no preview → null", async () => {
@@ -74,4 +74,10 @@ test("thumb: stored copy is served without touching the network; no preview → 
 test("thumb: a broken image link returns null instead of failing", async () => {
   const d = fakeDb();
   assert.equal(await ensureThumb(d.db, "ws1", { id: "c4", url: null, image_url: "https://cdn.example.com/dead.jpg", storage_path: null }, world().f), null);
+});
+test("thumb: the image Google matched is stored as found-, not preview-", async () => {
+  const d = fakeDb();
+  const w = world((u) => u.hostname === "cdn.example.com" ? img() : undefined);
+  await ensureThumb(d.db, "ws1", { id: "c5", url: "https://www.instagram.com/p/x/", image_url: "https://cdn.example.com/a.jpg", storage_path: null }, w.f);
+  assert.deepEqual(d.uploads, ["ws1/rights/found-c5.jpg"]);
 });

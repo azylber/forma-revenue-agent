@@ -1091,9 +1091,8 @@ async function ensureThumb(db, ws, c, f = fetch) {
     return null;
   }
   const patch = {};
-  if (resolved) patch.image_url = resolved;
   if (EXT3[img.type]) {
-    const path = `${ws}/rights/found-${c.id}.${EXT3[img.type]}`;
+    const path = `${ws}/rights/${resolved ? "preview" : "found"}-${c.id}.${EXT3[img.type]}`;
     try {
       await db.upload(path, img.bytes, img.type);
       patch.storage_path = path;

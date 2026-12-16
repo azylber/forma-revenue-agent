@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { tx } from "../../agents/client";
 import { Icon } from "../icons";
 import { cx } from "../ui";
-import { assetImage, btn, CASE_STATUS, CLS, fmtDate, LEVEL, STATUS, FindingImg, Img, useStore, type Enriched, type Layer } from "./rights-shared";
+import { assetImage, btn, CASE_STATUS, CLS, fmtDate, LEVEL, STATUS, FindingImg, Img, isPreview, useStore, type Enriched, type Layer } from "./rights-shared";
 
 export function Compare({ r, compact }: { r: Enriched; compact?: boolean }) {
   const s = useStore();
@@ -26,7 +26,7 @@ export function Compare({ r, compact }: { r: Enriched; compact?: boolean }) {
   const box = (side: "a" | "b") => (
     <figure className="min-w-0">
       <figcaption className="mb-1.5 flex items-center justify-between text-[12px] text-r-muted">
-        <span>{side === "a" ? tx("Sua imagem", "Your image") : tx("Imagem encontrada", "Found image")}</span>
+        <span>{side === "a" ? tx("Sua imagem", "Your image") : isPreview(r.f) ? <span data-testid="cover-label" title={tx("A imagem parecida pode aparecer só dentro do vídeo ou post. Abra a página para conferir.", "The matching image may appear only inside the video or post. Open the page to check.")}>{tx("Capa do post", "Post cover")}</span> : tx("Imagem encontrada", "Found image")}</span>
         <span className="truncate pl-2">{side === "a" ? r.best?.asset_name ?? r.asset?.name ?? "" : r.f.domain ?? ""}</span>
       </figcaption>
       <div ref={side === "a" ? a : b} onScroll={() => (side === "a" ? sync(a.current, b.current) : sync(b.current, a.current))}

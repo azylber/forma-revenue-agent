@@ -6,7 +6,7 @@ import { tx } from "../../agents/client";
 import { Icon } from "../icons";
 import { cx } from "../ui";
 import {
-  Badge, base, btn, canWrite, CLS, Empty, ExtLink, field, FindingImg, fmtDate, LEVEL, money, Note, PageHead, Panel, sourceLabel, STATUS, useAction, useEnriched, useStore,
+  Badge, base, btn, canWrite, CLS, Empty, ExtLink, field, FindingImg, SourceLinks, fmtDate, LEVEL, money, Note, PageHead, Panel, sourceLabel, STATUS, useAction, useEnriched, useStore,
   caseId, type Enriched, type Level,
 } from "./rights-shared";
 import { Compare, Layers, Timeline } from "./rights-compare";
@@ -194,7 +194,7 @@ function Detail({ r, quick, clearQuick, onDecide, busy, onClose }: { r: Enriched
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap gap-1.5"><Badge tone={STATUS[f.status]?.tone}>{STATUS[f.status]?.label() ?? f.status}</Badge><Badge tone={LEVEL[r.prio.level].tone}>{tx("Prioridade", "Priority")} {LEVEL[r.prio.level].label().toLowerCase()}</Badge></div>
           <h2 className="mt-2 break-words text-[16px] font-semibold leading-snug">{f.title || f.domain || tx("Sem título", "Untitled")}</h2>
-          {f.url && <ExtLink href={f.url} className="mt-0.5 max-w-full text-[13px]">{tx("Abrir fonte", "Open source")} · {f.domain ?? f.url}</ExtLink>}
+          <SourceLinks f={f} className="mt-0.5 max-w-full" />
         </div>
         <button className={cx(btn.ghost, "xl:hidden")} onClick={onClose} aria-label={tx("Fechar", "Close")}><Icon name="x" size={18} /></button>
       </div>

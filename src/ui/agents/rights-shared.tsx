@@ -136,7 +136,7 @@ function cached(k: string, load: () => Promise<Blob>) {
 }
 /** After a found image loads, compute its PDQ once (same-origin proxy) so the database can compare it. */
 async function hashFound(s: Store, f: Finding, blob: Blob) {
-  if (f.pdq || hashed.has(f.id) || !canWrite(s.c)) return;
+  if (f.pdq || !f.image_url || hashed.has(f.id) || !canWrite(s.c)) return;
   hashed.add(f.id);
   try {
     const [h, sha] = await Promise.all([hashImage(blob), sha256Hex(blob)]);
@@ -362,6 +362,18 @@ export function useAction() {
   };
   return { busy, err, msg, run, setMsg, setErr };
 }
+/** The stored image is the post's cover, not the image Google matched. */
+export const isPreview = (f: Finding) => !!f.storage_path && f.storage_path.includes("/rights/preview-");
+/** Links of a finding: the page (post/listing) and, when Google returned it, the matched image itself. */
+export function SourceLinks({ f, className }: { f: Finding; className?: string }) {
+  const img = f.image_url && f.image_url !== f.url ? f.image_url : null;
+  if (!f.url && !img) return null;
+  return <span className={cx("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[13px]", className)} data-testid="source-links">
+    {f.url && <ExtLink href={f.url}>{tx("Abrir página", "Open page")} · {f.domain ?? f.url}</ExtLink>}
+    {img && <ExtLink href={img}>{tx("Abrir imagem", "Open image")}</ExtLink>}
+  </span>;
+}
+
 export function ExtLink({ href, children, className }: { href: string; children: ReactNode; className?: string }) {
   return <a href={href} target="_blank" rel="noopener noreferrer nofollow" className={cx("inline-flex min-w-0 items-center gap-1 text-r-accent underline-offset-2 hover:underline", className)}><span className="truncate">{children}</span><Icon name="external" size={13} className="shrink-0" /></a>;
 }

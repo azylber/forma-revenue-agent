@@ -53,10 +53,11 @@ export async function ensureThumb(db: Db, ws: string, c: ThumbRow, f: FetchFn = 
   if (!src) return null;
   let img: { bytes: Uint8Array; type: string };
   try { img = await fetchRemoteImage(src, f); } catch { return null; }
+  // The post's cover is kept apart ("preview-") from the image Google actually matched ("found-"): it helps to
+  // recognise the post, but is not evidence and is never hashed or linked as "the image".
   const patch: Record<string, unknown> = {};
-  if (resolved) patch.image_url = resolved;
   if (EXT[img.type]) {
-    const path = `${ws}/rights/found-${c.id}.${EXT[img.type]}`;
+    const path = `${ws}/rights/${resolved ? "preview" : "found"}-${c.id}.${EXT[img.type]}`;
     try { await db.upload(path, img.bytes, img.type); patch.storage_path = path; }
     catch { /* already stored by a concurrent request, or storage unavailable: keep serving the bytes */ }
   }

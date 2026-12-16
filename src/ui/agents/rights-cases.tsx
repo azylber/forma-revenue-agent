@@ -6,7 +6,7 @@ import { extOf, lang, sha256Hex, tx } from "../../agents/client";
 import { Icon } from "../icons";
 import { cx } from "../ui";
 import {
-  Badge, base, btn, canWrite, CASE_STATUS, caseId, CLS, Empty, ExtLink, field, FindingImg, fmtDate, LEVEL, Note, PageHead, Panel, STATUS, useAction, useEnriched, useStore,
+  Badge, base, btn, canWrite, CASE_STATUS, caseId, CLS, Empty, ExtLink, field, FindingImg, SourceLinks, fmtDate, LEVEL, Note, PageHead, Panel, STATUS, useAction, useEnriched, useStore,
   type Case, type Level,
 } from "./rights-shared";
 import { Compare, Layers, Timeline } from "./rights-compare";
@@ -118,7 +118,7 @@ export function CaseView({ id }: { id: string }) {
         <div className="grid grid-cols-1 min-w-0 gap-5">
           <Panel className="p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="serif text-[19px]">{tx("Comparação", "Comparison")}</h2>
-              {cur?.f.url && <ExtLink href={cur.f.url} className="text-[13px]">{tx("Abrir fonte", "Open source")}</ExtLink>}</div>
+              {cur && <SourceLinks f={cur.f} />}</div>
             {findings.length > 1 && (
               <div className="scroll-thin mt-3 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label={tx("Ocorrências do caso", "Case findings")}>
                 {findings.map((r) => <button key={r.f.id} role="tab" aria-selected={cur?.f.id === r.f.id} onClick={() => setSel(r.f.id)} className={cx("shrink-0 overflow-hidden rounded-xl border-2", cur?.f.id === r.f.id ? "border-r-accent" : "border-transparent opacity-70")}><FindingImg f={r.f} className="h-14 w-14" /></button>)}
