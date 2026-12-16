@@ -595,6 +595,10 @@ var WhatsAppCloudClient = class {
     });
     return { wamid: data.messages[0].id };
   }
+  /** Marca a mensagem recebida como lida e mostra "digitando…" até a próxima resposta (no máximo 25 s). */
+  async markReadTyping(wamid) {
+    await this.call(`${this.creds.phoneNumberId}/messages`, "POST", { messaging_product: "whatsapp", status: "read", message_id: wamid, typing_indicator: { type: "text" } });
+  }
   /** Mensagem com um botão que abre um link (cta_url) — só dentro da janela de 24h (conferido por quem chama). */
   async sendCta(toWaId2, body2, displayText, url) {
     const data = await this.call(`${this.creds.phoneNumberId}/messages`, "POST", {
@@ -1158,13 +1162,13 @@ function strictSchema(node) {
 
 // src/server/agents/claude.ts
 var claudeModel = () => process.env.CLAUDE_MODEL || "claude-sonnet-5-5";
-async function call(body2, f) {
+async function call(body2, f, model = claudeModel()) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new HttpError(503, "AI is not configured for this environment");
   const res = await f("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: claudeModel(), ...body2 })
+    body: JSON.stringify({ model, ...body2 })
   });
   if (!res.ok) {
     let why = "";
@@ -1173,7 +1177,7 @@ async function call(body2, f) {
       why = [e.error?.type, e.error?.message].filter(Boolean).join(": ").slice(0, 300);
     } catch {
     }
-    throw new HttpError(502, `AI provider error ${res.status}${why ? ` (${why})` : ""} [model ${claudeModel()}]`);
+    throw new HttpError(502, `AI provider error ${res.status}${why ? ` (${why})` : ""} [model ${model}]`);
   }
   const d = await res.json();
   const u = d.usage ?? { input_tokens: 0, output_tokens: 0 };
@@ -1204,7 +1208,7 @@ async function structuredTurn(input, f = fetch) {
 Responda somente com o JSON pedido (${input.tool.description})`, cache_control: { type: "ephemeral" } }],
     messages: input.messages,
     output_config: { format: { type: "json_schema", schema: strictSchema(input.tool.input_schema) } }
-  }, f);
+  }, f, input.model ?? claudeModel());
   if (stop === "max_tokens") throw new HttpError(502, `AI answer cut at max_tokens (${input.maxTokens ?? 1200})`);
   return { data: parseStructured(content), usage };
 }
@@ -1472,18 +1476,27 @@ async function handleCustomerMessages(events, repo, brain, now = /* @__PURE__ */
   return out;
 }
 async function handleOne2(e, repo, brain, now) {
+  const t0 = Date.now();
   const ws = await repo.workspaceForPhoneNumber(e.phoneNumberId);
   if (!ws) return "ignored";
-  const s = await repo.settings(ws);
+  const [s, owner] = await Promise.all([repo.settings(ws), repo.copilotOwnerPhone(ws)]);
   if (!s || s.mode === "off") return "ignored";
   if (s.flow && s.flow.status !== "active") return "ignored";
   const phone = e164Of(e.from);
-  if (phone === await repo.copilotOwnerPhone(ws)) return "ignored";
+  if (phone === owner) return "ignored";
   let c = await repo.conversation(ws, e.from, clip(e.contactName, 120));
   if (!await repo.logInbound(c, e.wamid, e.text.slice(0, 4096), e.kind, e.at)) return "duplicate";
-  await repo.update(c.id, { last_inbound_at: e.at, last_message_at: now.toISOString(), ...e.contactName && !c.contactName ? { contact_name: clip(e.contactName, 120) } : {} });
   const allowed = s.mode === "live" || s.testNumbers.includes(phone);
-  if (!allowed) return "stored";
+  const touch = repo.update(c.id, { last_inbound_at: e.at, last_message_at: now.toISOString(), ...e.contactName && !c.contactName ? { contact_name: clip(e.contactName, 120) } : {} });
+  if (!allowed) {
+    await touch;
+    return "stored";
+  }
+  const senderP = repo.sender(ws);
+  const menuP = repo.menu(s.catalogClient, s.flow);
+  senderP.catch(() => void 0);
+  menuP.catch(() => void 0);
+  await touch;
   if (c.status === "optout" && !isStrictOptOut(e.text)) {
     await repo.update(c.id, { status: "bot" });
     c = { ...c, status: "bot" };
@@ -1503,8 +1516,9 @@ async function handleOne2(e, repo, brain, now) {
     await repo.update(c.id, { order_data: null, order_status: null, handoff_reason: null, handoff_at: null });
     c = { ...c, orderData: null, orderStatus: null, handoffAt: null };
   }
-  const sender = await repo.sender(ws);
+  const sender = await senderP;
   if (!sender) return "stored";
+  const typing = sender.markReadTyping ? sender.markReadTyping(e.wamid).catch(() => void 0) : Promise.resolve();
   const send = async (author, body2) => {
     for (const part of chunks(body2)) {
       const r = await sender.sendText(e.from, part);
@@ -1559,7 +1573,7 @@ ${url}`);
     await send(order2 ? "agent" : "system", body2);
     await notify(reason, order2);
   };
-  const menu = await repo.menu(s.catalogClient, s.flow);
+  const menu = await menuP;
   if (e.payload === "repeat:yes" && c.lastOrder?.lines?.length) {
     const order2 = repeatOrder(c.lastOrder, menu, freeFromOf(s));
     if (order2) {
@@ -1569,16 +1583,18 @@ ${orderSummary(order2)}`, order2);
       return "order";
     }
   }
-  if (!await repo.budgetOk(ws)) {
+  const [budget, history] = await Promise.all([repo.budgetOk(ws), repo.history(c.id, HISTORY), typing]);
+  if (!budget) {
     await handOff("limite mensal de IA atingido", FIXED.fallback, void 0, "fallback");
     return "handoff";
   }
-  const history = await repo.history(c.id, HISTORY);
   let turn;
+  const tAi = Date.now();
   try {
     const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder)) });
     turn = r.data;
-    await repo.recordUsage(ws, claudeModel(), r.usage.input, r.usage.output).catch(() => void 0);
+    console.info("[wa-agent] timing", JSON.stringify({ before_ai_ms: tAi - t0, ai_ms: Date.now() - tAi, model: attendantModel() }));
+    await repo.recordUsage(ws, attendantModel(), r.usage.input, r.usage.output).catch(() => void 0);
   } catch (err) {
     console.error("[wa-agent] ai", err instanceof Error ? err.message : "erro");
     await handOff("o agente n\xE3o conseguiu responder", FIXED.fallback, void 0, "fallback");
@@ -1775,7 +1791,8 @@ function waRepoFromEnv(env2 = process.env, f = fetch) {
   if (!url || !key || env2.WA_AGENT === "off") return null;
   return new DbWaRepo(new Db(url, key, f), env2, f);
 }
-var claudeBrain = (input) => structuredTurn({ ...input, tool: TOOL, maxTokens: 3e3 });
+var attendantModel = () => process.env.WA_CLAUDE_MODEL || "claude-haiku-5-5";
+var claudeBrain = (input) => structuredTurn({ ...input, tool: TOOL, maxTokens: 3e3, model: attendantModel() });
 
 // src/server/whatsapp/route.ts
 function eventKey(e) {

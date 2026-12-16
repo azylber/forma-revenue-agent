@@ -14,19 +14,19 @@ export interface Usage { input: number; output: number }
 interface Block { type: string; text?: string; citations?: RawCitation[] }
 interface RawCitation { type: string; cited_text: string; document_index: number; document_title?: string; start_block_index?: number; end_block_index?: number }
 
-async function call(body: Record<string, unknown>, f: FetchFn): Promise<{ content: Block[]; usage: Usage; stop: string }> {
+async function call(body: Record<string, unknown>, f: FetchFn, model = claudeModel()): Promise<{ content: Block[]; usage: Usage; stop: string }> {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new HttpError(503, "AI is not configured for this environment");
   const res = await f("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: claudeModel(), ...body }),
+    body: JSON.stringify({ model, ...body }),
   });
   if (!res.ok) {
     // Motivo devolvido pela Anthropic (tipo e mensagem; nunca a chave nem o conteúdo enviado).
     let why = "";
     try { const e = (await res.json()) as { error?: { type?: string; message?: string } }; why = [e.error?.type, e.error?.message].filter(Boolean).join(": ").slice(0, 300); } catch { /* sem corpo */ }
-    throw new HttpError(502, `AI provider error ${res.status}${why ? ` (${why})` : ""} [model ${claudeModel()}]`);
+    throw new HttpError(502, `AI provider error ${res.status}${why ? ` (${why})` : ""} [model ${model}]`);
   }
   const d = (await res.json()) as { content: Block[]; usage?: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }; stop_reason: string };
   const u = d.usage ?? { input_tokens: 0, output_tokens: 0 };
@@ -149,13 +149,13 @@ export function parseStructured<T>(content: { type: string; text?: string }[]): 
  * One structured turn: a resposta vem sempre num JSON que segue o esquema (saídas estruturadas,
  * output_config.format). Os modelos atuais não aceitam tool_choice forçado.
  */
-export async function structuredTurn<T>(input: { system: string; messages: { role: "user" | "assistant"; content: string }[]; tool: { name: string; description: string; input_schema: Record<string, unknown> }; maxTokens?: number }, f: FetchFn = fetch): Promise<{ data: T; usage: Usage }> {
+export async function structuredTurn<T>(input: { system: string; messages: { role: "user" | "assistant"; content: string }[]; tool: { name: string; description: string; input_schema: Record<string, unknown> }; maxTokens?: number; model?: string }, f: FetchFn = fetch): Promise<{ data: T; usage: Usage }> {
   const { content, usage, stop } = await call({
     max_tokens: input.maxTokens ?? 1200,
     system: [{ type: "text", text: `${input.system}\n\nResponda somente com o JSON pedido (${input.tool.description})`, cache_control: { type: "ephemeral" } }],
     messages: input.messages,
     output_config: { format: { type: "json_schema", schema: strictSchema(input.tool.input_schema) } },
-  }, f);
+  }, f, input.model ?? claudeModel());
   if (stop === "max_tokens") throw new HttpError(502, `AI answer cut at max_tokens (${input.maxTokens ?? 1200})`);
   return { data: parseStructured<T>(content), usage };
 }

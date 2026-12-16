@@ -424,3 +424,29 @@ test("cardápio: com página de cardápio, o agente manda o botão Ver cardápio
   assert.match(b.calls[0].system, /botão "Ver cardápio"/);
   assert.match(b.calls[0].system, /Quero fazer este pedido pelo cardápio/);
 });
+
+test("velocidade: marca como lida e mostra digitando antes de chamar a IA; falha no digitando não atrapalha", async () => {
+  const { st, repo } = fakeRepo();
+  const order: string[] = [];
+  repo.sender = async () => ({
+    sendText: async (_to, body) => { order.push("send"); st.sent.push(body); return { wamid: "t" }; },
+    markReadTyping: async (wamid) => { order.push(`typing:${wamid}`); },
+  });
+  const brain: Brain = async () => { order.push("ai"); return { data: turn({ reply: "Oi!" }), usage: { input: 1, output: 1 } }; };
+  await handleCustomerMessages([msg("oi", "wamid.X")], repo, brain, NOW);
+  assert.deepEqual(order, ["typing:wamid.X", "ai", "send"]);
+  const broken = fakeRepo();
+  broken.repo.sender = async () => ({ sendText: async (_to, body) => { broken.st.sent.push(body); return { wamid: "t" }; }, markReadTyping: async () => { throw new Error("meta"); } });
+  assert.deepEqual(await handleCustomerMessages([msg("oi")], broken.repo, brainOf({ reply: "Oi!" }).brain, NOW), ["replied"]);
+  assert.deepEqual(broken.st.sent, ["Oi!"]);
+});
+
+test("velocidade: o atendente usa o modelo rápido (configurável)", async () => {
+  const { attendantModel } = await import("../src/server/wa-agent");
+  const prev = process.env.WA_CLAUDE_MODEL;
+  delete process.env.WA_CLAUDE_MODEL;
+  assert.equal(attendantModel(), "claude-haiku-5-5");
+  process.env.WA_CLAUDE_MODEL = "claude-sonnet-5-5";
+  assert.equal(attendantModel(), "claude-sonnet-5-5");
+  if (prev === undefined) delete process.env.WA_CLAUDE_MODEL; else process.env.WA_CLAUDE_MODEL = prev;
+});

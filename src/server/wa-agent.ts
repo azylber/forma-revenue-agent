@@ -15,7 +15,7 @@ import {
 import { BUSINESS, CATEGORY_LABEL, FAQS, PRODUCTS, TAG_LABEL } from "../widget/kb-leveamesa";
 import { parseMenu, PAYMENT_OPTIONS, type Faq, type Params } from "../domain/flow-templates";
 import { checkAiBudget, Db, recordLlmUsage } from "./agents/http";
-import { claudeModel, structuredTurn } from "./agents/claude";
+import { structuredTurn } from "./agents/claude";
 import { copilotRepoFromEnv, say, type Sender } from "./copilot";
 import type { WebhookEvent } from "./whatsapp/webhook";
 
@@ -55,7 +55,7 @@ export interface WaRepo {
   logOutbound(c: Conversation, author: HistoryMsg["author"], body: string, wamid?: string): Promise<void>;
   update(conversationId: string, patch: ConvPatch): Promise<void>;
   menu(client: string | null, flow?: AttendantFlow | null): Promise<MenuItem[]>;
-  sender(ws: string): Promise<(Pick<Sender, "sendText"> & Partial<Pick<Sender, "sendButtons" | "sendImage" | "sendList" | "sendCta">>) | null>;
+  sender(ws: string): Promise<(Pick<Sender, "sendText"> & Partial<Pick<Sender, "sendButtons" | "sendImage" | "sendList" | "sendCta" | "markReadTyping">>) | null>;
   budgetOk(ws: string): Promise<boolean>;
   recordUsage(ws: string, model: string, input: number, output: number): Promise<void>;
   /** text: aviso completo (copiloto); short: uma linha, sem quebras (parâmetro do modelo da Meta). */
@@ -358,20 +358,26 @@ export async function handleCustomerMessages(events: WebhookEvent[], repo: WaRep
 }
 
 async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: WaRepo, brain: Brain, now: Date): Promise<Outcome> {
+  const t0 = Date.now();
   const ws = await repo.workspaceForPhoneNumber(e.phoneNumberId);
   if (!ws) return "ignored";
-  const s = await repo.settings(ws);
+  // Consultas independentes em paralelo (o banco fica longe da função: cada ida e volta conta).
+  const [s, owner] = await Promise.all([repo.settings(ws), repo.copilotOwnerPhone(ws)]);
   if (!s || s.mode === "off") return "ignored";
   if (s.flow && s.flow.status !== "active") return "ignored"; // modelo pausado ou removido desta empresa
   const phone = e164Of(e.from);
-  if (phone === (await repo.copilotOwnerPhone(ws))) return "ignored"; // conversa do copiloto do dono
+  if (phone === owner) return "ignored"; // conversa do copiloto do dono
 
   let c = await repo.conversation(ws, e.from, clip(e.contactName, 120));
   if (!(await repo.logInbound(c, e.wamid, e.text.slice(0, 4096), e.kind, e.at))) return "duplicate";
-  await repo.update(c.id, { last_inbound_at: e.at, last_message_at: now.toISOString(), ...(e.contactName && !c.contactName ? { contact_name: clip(e.contactName, 120) } : {}) });
-
   const allowed = s.mode === "live" || s.testNumbers.includes(phone);
-  if (!allowed) return "stored";
+  const touch = repo.update(c.id, { last_inbound_at: e.at, last_message_at: now.toISOString(), ...(e.contactName && !c.contactName ? { contact_name: clip(e.contactName, 120) } : {}) });
+  if (!allowed) { await touch; return "stored"; }
+  // O remetente e o cardápio já vêm sendo buscados enquanto conferimos o estado da conversa.
+  const senderP = repo.sender(ws);
+  const menuP = repo.menu(s.catalogClient, s.flow);
+  senderP.catch(() => undefined); menuP.catch(() => undefined);
+  await touch;
 
   // Estados que não respondem automaticamente.
   if (c.status === "optout" && !isStrictOptOut(e.text)) { await repo.update(c.id, { status: "bot" }); c = { ...c, status: "bot" }; }
@@ -389,8 +395,10 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     c = { ...c, orderData: null, orderStatus: null, handoffAt: null };
   }
 
-  const sender = await repo.sender(ws);
+  const sender = await senderP;
   if (!sender) return "stored";
+  // "digitando…" na hora, enquanto o agente pensa (some com a resposta ou em 25 s).
+  const typing = sender.markReadTyping ? sender.markReadTyping(e.wamid).catch(() => undefined) : Promise.resolve();
   const send = async (author: HistoryMsg["author"], body: string) => {
     for (const part of chunks(body)) { const r = await sender.sendText(e.from, part); await repo.logOutbound(c, author, part, r.wamid); }
   };
@@ -440,7 +448,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     await notify(reason, order);
   };
 
-  const menu = await repo.menu(s.catalogClient, s.flow);
+  const menu = await menuP;
 
   // "Sim, manda": repete o último pedido com os preços de hoje, sem passar pela IA.
   if (e.payload === "repeat:yes" && c.lastOrder?.lines?.length) {
@@ -448,14 +456,16 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     if (order) { await handOff("pedido repetido", `Fechado! Repeti seu último pedido 😊\n\n${orderSummary(order)}`, order); return "order"; }
   }
 
-  if (!(await repo.budgetOk(ws))) { await handOff("limite mensal de IA atingido", FIXED.fallback, undefined, "fallback"); return "handoff"; }
+  const [budget, history] = await Promise.all([repo.budgetOk(ws), repo.history(c.id, HISTORY), typing]);
+  if (!budget) { await handOff("limite mensal de IA atingido", FIXED.fallback, undefined, "fallback"); return "handoff"; }
 
-  const history = await repo.history(c.id, HISTORY);
   let turn: Turn;
+  const tAi = Date.now();
   try {
     const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder)) });
     turn = r.data;
-    await repo.recordUsage(ws, claudeModel(), r.usage.input, r.usage.output).catch(() => undefined);
+    console.info("[wa-agent] timing", JSON.stringify({ before_ai_ms: tAi - t0, ai_ms: Date.now() - tAi, model: attendantModel() }));
+    await repo.recordUsage(ws, attendantModel(), r.usage.input, r.usage.output).catch(() => undefined);
   } catch (err) {
     console.error("[wa-agent] ai", err instanceof Error ? err.message : "erro");
     await handOff("o agente não conseguiu responder", FIXED.fallback, undefined, "fallback");
@@ -620,4 +630,6 @@ export function waRepoFromEnv(env: Record<string, string | undefined> = process.
   return new DbWaRepo(new Db(url, key, f), env, f);
 }
 
-export const claudeBrain: Brain = (input) => structuredTurn<Turn>({ ...input, tool: TOOL, maxTokens: 3000 });
+/** Atendente: modelo rápido (respostas curtas, cardápio fechado). Pode ser trocado por WA_CLAUDE_MODEL. */
+export const attendantModel = () => process.env.WA_CLAUDE_MODEL || "claude-haiku-5-5";
+export const claudeBrain: Brain = (input) => structuredTurn<Turn>({ ...input, tool: TOOL, maxTokens: 3000, model: attendantModel() });

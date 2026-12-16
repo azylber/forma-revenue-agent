@@ -61,7 +61,7 @@ test("modelo pausado ou removido: o atendente não responde nessa empresa", asyn
   for (const status of ["paused", "archived"] as const) {
     let called = false;
     const repo = {
-      workspaceForPhoneNumber: async () => "ws",
+      workspaceForPhoneNumber: async () => "ws", copilotOwnerPhone: async () => null,
       settings: async () => ({ workspaceId: "ws", mode: "live", testNumbers: [], catalogClient: null, teamNote: null, flow: { status, params: {} } }),
     } as unknown as WaRepo;
     const brain: Brain = async () => { called = true; throw new Error("não deveria chamar"); };

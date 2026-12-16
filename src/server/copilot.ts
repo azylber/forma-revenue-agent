@@ -32,6 +32,7 @@ export interface CopilotSettings {
 export interface Sender {
   sendText(to: string, body: string): Promise<{ wamid: string }>;
   sendButtons(to: string, body: string, buttons: Button[]): Promise<{ wamid: string }>;
+  markReadTyping?(wamid: string): Promise<void>;
   sendCta?(to: string, body: string, displayText: string, url: string): Promise<{ wamid: string }>;
   sendImage?(to: string, link: string, caption?: string): Promise<{ wamid: string }>;
   sendList?(to: string, body: string, button: string, rows: { id: string; title: string; description?: string }[]): Promise<{ wamid: string }>;

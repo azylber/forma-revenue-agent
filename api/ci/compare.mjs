@@ -142,13 +142,13 @@ async function body(req) {
 // src/server/agents/claude.ts
 var claudeModel = () => process.env.CLAUDE_MODEL || "claude-sonnet-5-5";
 var claudeConfigured = () => Boolean(process.env.ANTHROPIC_API_KEY);
-async function call(body2, f) {
+async function call(body2, f, model = claudeModel()) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new HttpError(503, "AI is not configured for this environment");
   const res = await f("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: claudeModel(), ...body2 })
+    body: JSON.stringify({ model, ...body2 })
   });
   if (!res.ok) {
     let why = "";
@@ -157,7 +157,7 @@ async function call(body2, f) {
       why = [e.error?.type, e.error?.message].filter(Boolean).join(": ").slice(0, 300);
     } catch {
     }
-    throw new HttpError(502, `AI provider error ${res.status}${why ? ` (${why})` : ""} [model ${claudeModel()}]`);
+    throw new HttpError(502, `AI provider error ${res.status}${why ? ` (${why})` : ""} [model ${model}]`);
   }
   const d = await res.json();
   const u = d.usage ?? { input_tokens: 0, output_tokens: 0 };

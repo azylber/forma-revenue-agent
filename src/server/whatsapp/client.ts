@@ -96,6 +96,11 @@ export class WhatsAppCloudClient {
     return { wamid: data.messages[0].id };
   }
 
+  /** Marca a mensagem recebida como lida e mostra "digitando…" até a próxima resposta (no máximo 25 s). */
+  async markReadTyping(wamid: string): Promise<void> {
+    await this.call(`${this.creds.phoneNumberId}/messages`, "POST", { messaging_product: "whatsapp", status: "read", message_id: wamid, typing_indicator: { type: "text" } });
+  }
+
   /** Mensagem com um botão que abre um link (cta_url) — só dentro da janela de 24h (conferido por quem chama). */
   async sendCta(toWaId: string, body: string, displayText: string, url: string): Promise<{ wamid: string }> {
     const data = await this.call<{ messages: { id: string }[] }>(`${this.creds.phoneNumberId}/messages`, "POST", {

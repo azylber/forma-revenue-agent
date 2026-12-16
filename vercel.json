@@ -74,5 +74,8 @@
       "source": "/cardapio/:client",
       "destination": "/cardapio.html"
     }
+  ],
+  "regions": [
+    "gru1"
   ]
 }
