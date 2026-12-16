@@ -2,6 +2,10 @@
 // Each workspace uses its own WABA, phone number and billing; credentials come from the
 // encrypted store and are only used server-side.
 import type { MessageTemplate } from "../../domain/types";
+import { fetchRemoteImage } from "../agents/providers";
+
+/** Media already uploaded to Meta, per number and image link (Meta keeps uploaded media for 30 days; we reuse for 7). */
+const MEDIA_CACHE = new Map<string, { id: string; until: number }>();
 
 export interface WhatsAppCredentials {
   wabaId: string;
@@ -30,7 +34,7 @@ export class MetaApiError extends Error {
 export const DEFAULT_GRAPH_VERSION = process.env.META_GRAPH_VERSION ?? "v23.0";
 
 export class WhatsAppCloudClient {
-  constructor(private creds: WhatsAppCredentials, private fetchFn: FetchLike = fetch as unknown as FetchLike) {}
+  constructor(private creds: WhatsAppCredentials, private fetchFn: FetchLike = fetch as unknown as FetchLike, private rawFetch: typeof fetch = fetch) {}
 
   private url(path: string) {
     return `https://graph.facebook.com/${this.creds.graphVersion ?? DEFAULT_GRAPH_VERSION}/${path}`;
@@ -88,10 +92,31 @@ export class WhatsAppCloudClient {
   }
 
   /** Foto por link público (https), com legenda — só dentro da janela de 24h (conferido por quem chama). */
+  /** Sobe a imagem para a Meta e devolve o id. Mandar só o link falha quando o site da imagem não deixa a Meta baixar
+   *  (erro 131053 "Media upload error", visto com as fotos da loja). */
+  async uploadImage(link: string): Promise<string> {
+    const key = `${this.creds.phoneNumberId}|${link}`;
+    const hit = MEDIA_CACHE.get(key);
+    if (hit && hit.until > Date.now()) return hit.id;
+    const img = await fetchRemoteImage(link, ((u: string, i?: RequestInit) => this.rawFetch(u, { ...i, headers: { accept: "image/jpeg,image/png;q=0.9" } })) as typeof fetch, 5 * 1024 * 1024);
+    if (img.type !== "image/jpeg" && img.type !== "image/png") throw new Error(`unsupported image type ${img.type}`);
+    const form = new FormData();
+    form.append("messaging_product", "whatsapp");
+    form.append("type", img.type);
+    form.append("file", new Blob([img.bytes as unknown as BlobPart], { type: img.type }), img.type === "image/png" ? "foto.png" : "foto.jpg");
+    const res = await this.rawFetch(this.url(`${this.creds.phoneNumberId}/media`), { method: "POST", headers: { authorization: `Bearer ${this.creds.accessToken}` }, body: form });
+    const data = (await res.json().catch(() => ({}))) as { id?: string; error?: { message?: string; code?: number } };
+    if (!res.ok || !data.id) throw new MetaApiError(data.error?.message ?? `HTTP ${res.status}`, res.status, data.error?.code);
+    MEDIA_CACHE.set(key, { id: data.id, until: Date.now() + 7 * 86_400_000 });
+    return data.id;
+  }
+
   async sendImage(toWaId: string, link: string, caption?: string): Promise<{ wamid: string }> {
+    let image: { id: string } | { link: string };
+    try { image = { id: await this.uploadImage(link) }; } catch { image = { link }; }
     const data = await this.call<{ messages: { id: string }[] }>(`${this.creds.phoneNumberId}/messages`, "POST", {
       messaging_product: "whatsapp", recipient_type: "individual", to: toWaId, type: "image",
-      image: { link, ...(caption ? { caption: caption.slice(0, 1024) } : {}) },
+      image: { ...image, ...(caption ? { caption: caption.slice(0, 1024) } : {}) },
     });
     return { wamid: data.messages[0].id };
   }

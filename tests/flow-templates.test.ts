@@ -45,7 +45,7 @@ test("instruções do modelo usam só os dados desta empresa", () => {
 });
 
 test("entrega grátis segue o modelo; sem regra, a equipe confirma", () => {
-  assert.equal(freeFromOf({ flow: null }), 150, "sem modelo: regra atual da Leve à Mesa");
+  assert.equal(freeFromOf({ flow: null }), 200, "sem modelo: regra atual da Leve à Mesa");
   assert.equal(freeFromOf({ flow: { status: "active", params: { freeDeliveryFrom: 80 } } }), 80);
   assert.equal(freeFromOf({ flow: { status: "active", params: {} } }), null);
   const menu = [{ name: "Pão", price: 50, category: "", tags: [] }];

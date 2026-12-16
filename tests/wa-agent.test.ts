@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { orderComplete, orderSummary, priceOrder, type MenuItem, type OrderData } from "../src/domain/wa-order";
 import {
-  chunks, FIXED, handleCustomerMessages, isStrictOptOut, stateLine, systemPrompt, toMessages,
+  chunks, FIXED, handleCustomerMessages, isStrictOptOut, nowSP, stateLine, systemPrompt, toMessages,
   type Brain, type Conversation, type ConvPatch, type HistoryMsg, type Turn, type WaRepo, type WaSettings,
 } from "../src/server/wa-agent";
 import type { WebhookEvent } from "../src/server/whatsapp/webhook";
@@ -111,7 +111,7 @@ test("pedido confirmado e completo vai para a equipe, com aviso", async () => {
   assert.equal(st.conv.status, "human");
   assert.equal(st.conv.orderStatus, "handed_off");
   assert.match(st.sent[0], /Subtotal: \*R\$\s?160,00\*/);
-  assert.match(st.sent[0], /Entrega: grátis/);
+  assert.match(st.sent[0], /Entrega: a taxa depende do endereço; a equipe confirma \(grátis a partir de R\$\s?200,00\)/, "R$ 160 fica abaixo do frete grátis de R$ 200");
   assert.match(st.notices[0], /Pedido de Ana/);
   assert.match(st.notices[0], /Pagamento: Pix/);
 });
@@ -476,7 +476,7 @@ test("fechamento com botões: pagamento, mesmo endereço e confirmar (resumo só
   // 2) toca "Mesmo endereço": aplicado sem depender da IA
   await handleCustomerMessages([msg("Mesmo endereço", undefined, { kind: "interactive", payload: "addr:same" })], repo, b.brain, NOW);
   assert.equal(st.conv.orderData?.address, "Rua Silva Castro, 40");
-  assert.deepEqual(sentButtons[1].ids, ["pay:pix", "pay:cartao_entrega", "pay:outro"]);
+  assert.deepEqual(sentButtons[1].ids, ["pay:pix", "pay:link", "pay:cartao_entrega"]);
   // 3) toca "Cartão na entrega" → confirmação com o resumo (única vez)
   await handleCustomerMessages([msg("Cartão na entrega", undefined, { kind: "interactive", payload: "pay:cartao_entrega" })], repo, b.brain, NOW);
   assert.equal(st.conv.orderData?.payment, "cartao_entrega");
@@ -499,4 +499,27 @@ test("fechamento com botões: pergunta que não cabe no estado vira texto normal
   assert.equal(askButtons("address_same", some, null, {}), null, "sem endereço anterior");
   assert.equal(askButtons("confirm", some, null, {}), null, "incompleto não confirma");
   assert.deepEqual(askButtons("payment", some, null, { flow: { status: "active", params: { payments: ["pix"] } } })!.map((b) => b.id), ["pay:pix", "pay:outro"]);
+});
+
+test("Leve à Mesa: botão Link de pagamento grava a forma e a observação para a equipe", async () => {
+  const { st, repo } = fakeRepo({}, { orderData: { lines: [{ id: "P2", name: "Carne com abobrinha", qty: 7, unit: 32, total: 224 }], subtotal: 224, freeDelivery: true, name: "Ana", address: "Rua A, 10" } });
+  const b = brainOf({ reply: "Perfeito!", cart: [{ id: "P2", qty: 7 }], ask: "confirm", stage: "montando" });
+  await handleCustomerMessages([msg("Link de pagamento", undefined, { kind: "interactive", payload: "pay:link" })], repo, b.brain, NOW);
+  assert.equal(st.conv.orderData!.payment, "outro");
+  assert.match(st.conv.orderData!.notes ?? "", /link de pagamento \(crédito\/débito\)/);
+});
+
+test("prompt da Leve: boas-vindas calorosas, frete R$ 200, link de pagamento, cupons e nada de negar o que não sabe", () => {
+  const p = systemPrompt([], { catalogClient: "leveamesa", teamNote: null, flow: null });
+  assert.match(p, /Que bom ter você por aqui/);
+  assert.match(p, /grátis a partir de R\$\s?200,00/);
+  assert.match(p, /link de pagamento no crédito ou débito/);
+  assert.match(p, /não diga que não existe cupom/);
+  assert.match(p, /não diga que não existe nem que existe/);
+  assert.match(p, /Nunca prometa mandar algo depois/);
+  assert.doesNotMatch(p, /R\$ 150/);
+});
+
+test("estado do pedido leva dia e hora de Brasília", () => {
+  assert.match(nowSP(new Date("2026-12-16T19:20:00Z")), /quarta-feira.*16:20/);
 });

@@ -17,6 +17,10 @@ export const BUSINESS = {
   whatsappLabel: "(21) 96875-7990",
   email: "contato@leveamesa.com.br",
   sourceDate: "29/11/2026",
+  /** Chave Pix que o atendente pode passar ao cliente. Vazia = a equipe envia. */
+  pixKey: "",
+  /** Cupons de desconto que o atendente pode informar (código e regra, como a loja publicar). */
+  coupons: [] as { code: string; rule: string }[],
 };
 
 const p = (name: string, price: number, category: Category, tags: Tag[], url: string, extra: Partial<Product> = {}): Product => ({ name, price, category, tags, url: SITE + url, weight: "400g", ...extra });
@@ -77,7 +81,7 @@ export const FAQS: Faq[] = [
   { id: "entrega_area", keywords: ["entrega", "entregam", "regiao", "bairro", "niteroi", "baixada", "rio", "onde", "cidade", "cep", "zona"],
     answer: "Entregamos em toda a cidade do Rio de Janeiro, em Niterói e na Baixada Fluminense. Para Niterói há pedido mínimo e um prazo diferente — vale confirmar com a equipe antes de fechar o pedido.", link: COMO },
   { id: "frete", keywords: ["frete", "taxa", "gratis", "gratuito", "valor da entrega", "custo da entrega"],
-    answer: "Pedidos acima de R$ 150 não pagam taxa de entrega. Abaixo disso, a taxa varia conforme o CEP e aparece no carrinho.", link: COMO },
+    answer: "Pedidos a partir de R$ 200 não pagam taxa de entrega. Abaixo disso, a taxa varia conforme o CEP e aparece no carrinho.", link: COMO },
   { id: "prazo", keywords: ["prazo", "quando chega", "demora", "dias", "chega quando", "horario de entrega", "agendar"],
     answer: "A entrega acontece em até 2 dias úteis depois do pedido, no horário que você escolher. A equipe entra em contato 1 dia antes para confirmar os detalhes.", link: COMO },
   { id: "pagamento", keywords: ["pagamento", "pagar", "cartao", "pix", "boleto", "dinheiro", "vale", "alelo", "sodexo", "vr", "ticket", "debito", "credito"],
@@ -87,7 +91,7 @@ export const FAQS: Faq[] = [
   { id: "esquentar", keywords: ["esquentar", "aquecer", "microondas", "micro-ondas", "forno", "banho maria", "descongelar", "tempo"],
     answer: "Pode ir direto ao micro-ondas — a embalagem é livre de Bisfenol A. São cerca de 6 minutos, variando com a potência do aparelho e com o quanto a comida já descongelou. Para forno ou banho-maria, passe para outro recipiente. Descongelar antes na geladeira reduz o tempo.", link: COMO },
   { id: "horario", keywords: ["horario", "atendimento", "funciona", "aberto", "abre", "fecha", "sabado", "domingo"],
-    answer: "O atendimento é de segunda a sexta, das 9h às 22h." },
+    answer: "O atendimento é de segunda a quinta, das 9h às 22h; sexta, das 9h às 17h; sábado e domingo, das 11h às 17h." },
   { id: "pacotes", keywords: ["pacote", "pacotes", "kit", "combo", "desconto", "10 pratos", "semana"],
     answer: "Os pacotes têm 10 pratos com 10% de desconto: Leve Clássicos (R$ 291,60), Leve Vegetariano (R$ 302,40), Leve Emagrecimento | Low Carb (R$ 309,60), Leve Cremes e Sopas (R$ 180,00), Leve Fit (R$ 307,80) e Leve Mais Vendidos (R$ 291,60). Para trocar algum prato do pacote, fale com a equipe no WhatsApp.", link: { label: "Ver pacotes", url: `${SITE}/pacotes` } },
   { id: "como_pedir", keywords: ["como comprar", "como pedir", "fazer pedido", "fazer um pedido", "encomendar", "comprar", "pedido", "pedir"],

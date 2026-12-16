@@ -17,7 +17,7 @@ export interface OrderData {
   freeFrom?: number | null;
 }
 
-export const FREE_DELIVERY_FROM = 150;
+export const FREE_DELIVERY_FROM = 200;
 export const MAX_QTY = 50;
 
 /** Código interno de reserva (P1, P2…), usado quando o prato não tem código da loja. */

@@ -202,7 +202,29 @@ var Db = class {
   }
 };
 
+// src/server/agents/providers.ts
+var PRIVATE = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|\[?::1\]?|\[?f[cd][0-9a-f]{2}:|metadata\.google\.internal)/i;
+async function fetchRemoteImage(url, f = fetch, maxBytes = 8 * 1024 * 1024) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new HttpError(400, "invalid image url");
+  }
+  if (u.protocol !== "https:" || PRIVATE.test(u.hostname) || /^\d+\.\d+\.\d+\.\d+$/.test(u.hostname)) throw new HttpError(400, "image url not allowed");
+  const r = await f(u.toString(), { redirect: "error", headers: { accept: "image/*" } });
+  if (!r.ok) throw new HttpError(502, `image fetch failed (${r.status})`);
+  const type = r.headers.get("content-type") ?? "";
+  if (!/^image\/(jpeg|png|webp|gif)/.test(type)) throw new HttpError(415, "not a supported image");
+  const len = Number(r.headers.get("content-length") ?? 0);
+  if (len > maxBytes) throw new HttpError(413, "image too large");
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  if (bytes.length > maxBytes) throw new HttpError(413, "image too large");
+  return { bytes, type: type.split(";")[0] };
+}
+
 // src/server/whatsapp/client.ts
+var MEDIA_CACHE = /* @__PURE__ */ new Map();
 var MetaApiError = class extends Error {
   constructor(message, httpStatus, code, subcode, details, userMessage, traceId) {
     super(message);
@@ -227,12 +249,14 @@ var MetaApiError = class extends Error {
 };
 var DEFAULT_GRAPH_VERSION = process.env.META_GRAPH_VERSION ?? "v23.0";
 var WhatsAppCloudClient = class {
-  constructor(creds, fetchFn = fetch) {
+  constructor(creds, fetchFn = fetch, rawFetch = fetch) {
     this.creds = creds;
     this.fetchFn = fetchFn;
+    this.rawFetch = rawFetch;
   }
   creds;
   fetchFn;
+  rawFetch;
   url(path) {
     return `https://graph.facebook.com/${this.creds.graphVersion ?? DEFAULT_GRAPH_VERSION}/${path}`;
   }
@@ -291,13 +315,37 @@ var WhatsAppCloudClient = class {
     return { wamid: data.messages[0].id };
   }
   /** Foto por link público (https), com legenda — só dentro da janela de 24h (conferido por quem chama). */
+  /** Sobe a imagem para a Meta e devolve o id. Mandar só o link falha quando o site da imagem não deixa a Meta baixar
+   *  (erro 131053 "Media upload error", visto com as fotos da loja). */
+  async uploadImage(link) {
+    const key = `${this.creds.phoneNumberId}|${link}`;
+    const hit = MEDIA_CACHE.get(key);
+    if (hit && hit.until > Date.now()) return hit.id;
+    const img = await fetchRemoteImage(link, ((u, i) => this.rawFetch(u, { ...i, headers: { accept: "image/jpeg,image/png;q=0.9" } })), 5 * 1024 * 1024);
+    if (img.type !== "image/jpeg" && img.type !== "image/png") throw new Error(`unsupported image type ${img.type}`);
+    const form = new FormData();
+    form.append("messaging_product", "whatsapp");
+    form.append("type", img.type);
+    form.append("file", new Blob([img.bytes], { type: img.type }), img.type === "image/png" ? "foto.png" : "foto.jpg");
+    const res = await this.rawFetch(this.url(`${this.creds.phoneNumberId}/media`), { method: "POST", headers: { authorization: `Bearer ${this.creds.accessToken}` }, body: form });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.id) throw new MetaApiError(data.error?.message ?? `HTTP ${res.status}`, res.status, data.error?.code);
+    MEDIA_CACHE.set(key, { id: data.id, until: Date.now() + 7 * 864e5 });
+    return data.id;
+  }
   async sendImage(toWaId2, link, caption) {
+    let image;
+    try {
+      image = { id: await this.uploadImage(link) };
+    } catch {
+      image = { link };
+    }
     const data = await this.call(`${this.creds.phoneNumberId}/messages`, "POST", {
       messaging_product: "whatsapp",
       recipient_type: "individual",
       to: toWaId2,
       type: "image",
-      image: { link, ...caption ? { caption: caption.slice(0, 1024) } : {} }
+      image: { ...image, ...caption ? { caption: caption.slice(0, 1024) } : {} }
     });
     return { wamid: data.messages[0].id };
   }

@@ -4,7 +4,7 @@ import { answer } from "../src/widget/engine";
 
 test("widget: delivery, fee, payment, storage and reheating come from the published FAQ", () => {
   assert.match(answer("Vocês entregam em Niterói?").text, /Niterói/);
-  assert.match(answer("qual o valor do frete?").text, /R\$ 150/);
+  assert.match(answer("qual o valor do frete?").text, /R\$ 200/);
   assert.match(answer("aceita vale refeição?").text, /Alelo/);
   assert.match(answer("quanto tempo dura no freezer?").text, /60 dias/);
   assert.match(answer("posso esquentar no microondas?").text, /6 minutos/);

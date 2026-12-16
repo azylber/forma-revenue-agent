@@ -175,3 +175,23 @@ test("sending worker: emergency stop, budget, consent re-check and credential fa
   assert.match(rcr.stoppedReason!, /Credencial/);
   assert.ok(cred.audit.includes("integracao_whatsapp_falhou"));
 });
+
+test("WhatsApp: photos are uploaded to Meta and sent by id; if upload fails, the link is used", async () => {
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 1, 2]);
+  const sent: Record<string, unknown>[] = [];
+  const graph = async (_u: string, i?: { body?: string }) => { sent.push(JSON.parse(i?.body ?? "{}")); return { ok: true, status: 200, json: async () => ({ messages: [{ id: "wamid.1" }] }) }; };
+  const uploads: string[] = [];
+  const raw = (async (u: RequestInfo | URL, i?: RequestInit) => {
+    const url = String(u);
+    if (url.endsWith("/PN/media")) { uploads.push(url); assert.ok(i?.body instanceof FormData); return new Response(JSON.stringify({ id: "MEDIA9" }), { status: 200 }); }
+    if (url.includes("cdn.loja.com")) return new Response(JPEG as unknown as BodyInit, { status: 200, headers: { "content-type": "image/jpeg" } });
+    return new Response("no", { status: 404 });
+  }) as typeof fetch;
+  const c = new WhatsAppCloudClient({ wabaId: "W", phoneNumberId: "PN", accessToken: "T" }, graph, raw);
+  await c.sendImage("5521", "https://cdn.loja.com/a.jpg", "Prato");
+  assert.deepEqual((sent[0] as { image: unknown }).image, { id: "MEDIA9", caption: "Prato" });
+  await c.sendImage("5521", "https://cdn.loja.com/a.jpg");
+  assert.equal(uploads.length, 1, "uploaded media is reused");
+  await c.sendImage("5521", "https://outra.com/b.jpg");
+  assert.deepEqual((sent[2] as { image: unknown }).image, { link: "https://outra.com/b.jpg" }, "falls back to the link");
+});
