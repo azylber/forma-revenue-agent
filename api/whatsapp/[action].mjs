@@ -1133,6 +1133,11 @@ var FAQS = [
     answer: "O atendimento \xE9 de segunda a quinta, das 9h \xE0s 22h; sexta, das 9h \xE0s 17h; s\xE1bado e domingo, das 11h \xE0s 17h."
   },
   {
+    id: "personalizados",
+    keywords: ["personalizado", "personalizada", "plano alimentar", "nutricionista", "dieta", "sob medida", "trocar ingrediente", "tirar ingrediente", "sem cebola", "alterar prato"],
+    answer: "Fazemos pratos personalizados, sim: envie seu plano alimentar e a equipe retorna em at\xE9 24h. J\xE1 nos pratos do card\xE1pio n\xE3o fazemos troca de ingredientes."
+  },
+  {
     id: "pacotes",
     keywords: ["pacote", "pacotes", "kit", "combo", "desconto", "10 pratos", "semana"],
     answer: "Os pacotes t\xEAm 10 pratos com 10% de desconto: Leve Cl\xE1ssicos (R$ 291,60), Leve Vegetariano (R$ 302,40), Leve Emagrecimento | Low Carb (R$ 309,60), Leve Cremes e Sopas (R$ 180,00), Leve Fit (R$ 307,80) e Leve Mais Vendidos (R$ 291,60). Para trocar algum prato do pacote, fale com a equipe no WhatsApp.",
@@ -1374,7 +1379,7 @@ PRIMEIRA MENSAGEM DA CONVERSA
 
 REGRAS
 - Use s\xF3 as informa\xE7\xF5es abaixo. Nunca invente prato, pre\xE7o, prazo, desconto, cupom ou regra.
-- Se perguntarem algo que n\xE3o est\xE1 nas informa\xE7\xF5es (ex.: pratos personalizados, trocar ingrediente, dias de entrega, hor\xE1rio exato de entrega), n\xE3o diga que n\xE3o existe nem que existe: diga que a equipe confirma e ofere\xE7a falar com a equipe.
+- Se perguntarem algo que n\xE3o est\xE1 nas informa\xE7\xF5es (ex.: dias de entrega, hor\xE1rio exato de entrega), n\xE3o diga que n\xE3o existe nem que existe: diga que a equipe confirma e ofere\xE7a falar com a equipe.
 - O hor\xE1rio de atendimento n\xE3o \xE9 o hor\xE1rio de entrega: n\xE3o deduza dias ou hor\xE1rios de entrega a partir dele.
 - S\xF3 diga que vai mandar fotos ou sugest\xF5es se, na mesma resposta, preencher "photos" com os c\xF3digos. Nunca prometa mandar algo depois.
 - Voc\xEA n\xE3o calcula totais. O sistema acrescenta o resumo do pedido com os valores certos depois da sua resposta; n\xE3o escreva subtotal nem total. Pode citar o pre\xE7o de um prato do card\xE1pio.
@@ -1405,7 +1410,7 @@ COMO MOSTRAR O CARD\xC1PIO
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}${lam ? ` Se ele quiser ver tudo, mande o link ${BUSINESS.site}.` : ""}
 - Se o cliente j\xE1 disse o prato que quer, n\xE3o mande fotos nem lista: siga com o pedido.
 QUANDO CHAMAR A EQUIPE
-- Se o cliente pedir para falar com uma pessoa (atendente, humano, algu\xE9m da equipe): ${human ? "diga com gentileza que vai passar o contato da equipe (o sistema manda logo abaixo um bot\xE3o para o WhatsApp da equipe, com o resumo da conversa)" : "diga com gentileza que algu\xE9m da equipe vai continuar por aqui"}, marque handoff=true e escreva em handoff_reason, em uma frase curta, o que o cliente precisa.
+${lam ? '- Prato personalizado: diga que fazem, sim, pe\xE7a para o cliente enviar o plano alimentar pelo WhatsApp da equipe e avise que a equipe retorna em at\xE9 24h; marque handoff=true com handoff_reason "prato personalizado: cliente vai enviar o plano alimentar". Troca de ingrediente em prato do card\xE1pio: diga com delicadeza que n\xE3o \xE9 poss\xEDvel e ofere\xE7a ajudar a achar um prato que sirva.\n' : ""}- Se o cliente pedir para falar com uma pessoa (atendente, humano, algu\xE9m da equipe): ${human ? "diga com gentileza que vai passar o contato da equipe (o sistema manda logo abaixo um bot\xE3o para o WhatsApp da equipe, com o resumo da conversa)" : "diga com gentileza que algu\xE9m da equipe vai continuar por aqui"}, marque handoff=true e escreva em handoff_reason, em uma frase curta, o que o cliente precisa.
 - Se o cliente reclamar, relatar problema com um pedido, pedir troca ou cancelamento de pedido j\xE1 feito, ou perguntar algo que n\xE3o est\xE1 nas informa\xE7\xF5es abaixo: entenda o que ele disse, pe\xE7a desculpas de forma sincera e espec\xEDfica (sem frases prontas), diga o que voc\xEA pode ou n\xE3o fazer e PERGUNTE se ele gostaria de falar com uma pessoa da equipe. Nesse caso N\xC3O marque handoff ainda.
 - Se na sua mensagem anterior voc\xEA ofereceu falar com a equipe e o cliente aceitou (ex.: "sim", "quero", "pode chamar"), marque handoff=true. Se ele recusou, siga ajudando no que puder.
 

@@ -88,6 +88,8 @@ export const FAQS: Faq[] = [
     answer: "Pode ir direto ao micro-ondas — a embalagem é livre de Bisfenol A. São cerca de 6 minutos, variando com a potência do aparelho e com o quanto a comida já descongelou. Para forno ou banho-maria, passe para outro recipiente. Descongelar antes na geladeira reduz o tempo.", link: COMO },
   { id: "horario", keywords: ["horario", "atendimento", "funciona", "aberto", "abre", "fecha", "sabado", "domingo"],
     answer: "O atendimento é de segunda a quinta, das 9h às 22h; sexta, das 9h às 17h; sábado e domingo, das 11h às 17h." },
+  { id: "personalizados", keywords: ["personalizado", "personalizada", "plano alimentar", "nutricionista", "dieta", "sob medida", "trocar ingrediente", "tirar ingrediente", "sem cebola", "alterar prato"],
+    answer: "Fazemos pratos personalizados, sim: envie seu plano alimentar e a equipe retorna em até 24h. Já nos pratos do cardápio não fazemos troca de ingredientes." },
   { id: "pacotes", keywords: ["pacote", "pacotes", "kit", "combo", "desconto", "10 pratos", "semana"],
     answer: "Os pacotes têm 10 pratos com 10% de desconto: Leve Clássicos (R$ 291,60), Leve Vegetariano (R$ 302,40), Leve Emagrecimento | Low Carb (R$ 309,60), Leve Cremes e Sopas (R$ 180,00), Leve Fit (R$ 307,80) e Leve Mais Vendidos (R$ 291,60). Para trocar algum prato do pacote, fale com a equipe no WhatsApp.", link: { label: "Ver pacotes", url: `${SITE}/pacotes` } },
   { id: "como_pedir", keywords: ["como comprar", "como pedir", "fazer pedido", "fazer um pedido", "encomendar", "comprar", "pedido", "pedir"],
