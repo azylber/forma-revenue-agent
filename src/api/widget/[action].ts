@@ -2,6 +2,7 @@
 // (daily Vercel cron). The refresh reads the business's own public pages and publishes the menu only if it
 // passes sanity checks; otherwise the last good menu stays live and the problem is recorded.
 import { Db, env, HttpError } from "../../server/agents/http";
+import { fetchRemoteImage } from "../../server/agents/providers";
 import { checkCatalog, fetchCatalog, type CatalogProduct } from "../../server/widget/leveamesa";
 
 const CLIENT = "leveamesa";
@@ -58,6 +59,15 @@ export async function widgetHandler(req: Request, f: typeof fetch): Promise<Resp
   try {
     const { url: sb, service } = env();
     const db = new Db(sb, service, f);
+    if (action === "photo") {
+      // Foto de prato para o WhatsApp: só imagens do CDN da loja, devolvidas com o tipo de arquivo certo.
+      let u: URL;
+      try { u = new URL(url.searchParams.get("u") ?? ""); } catch { return json({ error: "not found" }, 404); }
+      if (u.protocol !== "https:" || u.hostname !== "cdn.awsli.com.br" || !u.pathname.startsWith("/")) return json({ error: "not found" }, 404);
+      const img = await fetchRemoteImage(u.toString(), f, 5 * 1024 * 1024);
+      if (img.type !== "image/jpeg" && img.type !== "image/png") return json({ error: "unsupported image" }, 415);
+      return new Response(img.bytes as unknown as BodyInit, { status: 200, headers: { "content-type": img.type, "cache-control": "public, max-age=86400, s-maxage=604800", "x-content-type-options": "nosniff" } });
+    }
     if (action === "catalog") {
       if ((url.searchParams.get("client") ?? CLIENT) !== CLIENT) return json({ error: "not found" }, 404);
       const [row] = await db.select<Row>(`widget_catalogs?client=eq.${CLIENT}&select=products,fetched_at`);

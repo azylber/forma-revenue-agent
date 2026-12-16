@@ -578,3 +578,52 @@ test("sugestão com objetivo: botão Ver cardápio já filtrado e as fotos vão 
   assert.match(ctas[0], /\/cardapio\/leveamesa\?tag=low_carb$/);
   assert.equal(photos.length, 1);
 });
+
+test("carrossel: sugestões vão numa mensagem só, com 'Quero este'; falha cai para texto e fotos; o toque vira pedido com o código", async () => {
+  const { cardBody, carouselIntro, photoLink } = await import("../src/server/wa-agent");
+  const menu: MenuItem[] = [
+    { name: "Frango ao mel", price: 32, weight: "400g", category: "frango", tags: ["sem_gluten"], image: "https://cdn.awsli.com.br/300x300/a.jpg" },
+    { name: "Frango acebolado", price: 32, category: "frango", tags: [], image: "https://cdn.awsli.com.br/300x300/b.jpg" },
+    { name: "Sopa", price: 20, category: "cremes_sopas", tags: [] },
+  ];
+  assert.ok(cardBody({ ...menu[0], name: "x".repeat(300) }).length <= 160);
+  assert.equal(cardBody(menu[0]).split("\n").length, 2);
+  assert.match(photoLink(menu[0].image!), /^https:\/\/app\.agentsbyforma\.com\/api\/widget\/photo\?u=https%3A%2F%2Fcdn\.awsli\.com\.br/);
+  assert.match(carouselIntro("Separei opções de frango 👇\nFrango ao mel (R$ 32,00)\nQual deles?"), /^Separei opções de frango 👇\n\nDeslize/);
+
+  const ok = fakeRepo();
+  const sentCards: { body: string; cards: { image: string; body: string; buttonId: string; buttonTitle: string }[] }[] = [];
+  const ctas: string[] = []; const imgs: string[] = [];
+  ok.repo.menu = async () => menu;
+  ok.repo.sender = async () => ({
+    sendText: async (_to, body) => { ok.st.sent.push(body); return { wamid: "t" }; },
+    sendImage: async (_to, link) => { imgs.push(link); return { wamid: "i" }; },
+    sendCarousel: async (_to, body, cards) => { sentCards.push({ body, cards }); return { wamid: "c" }; },
+    sendCta: async (_to, body) => { ctas.push(body); return { wamid: "k" }; },
+  });
+  const b = brainOf({ reply: "Separei opções de frango 👇\nFrango ao mel (R$ 32,00)\nFrango acebolado (R$ 32,00)\nQual deles?", photos: ["P1", "P2"], ask_category: false });
+  assert.deepEqual(await handleCustomerMessages([msg("me sugere frango")], ok.repo, b.brain, NOW), ["replied"]);
+  assert.equal(sentCards.length, 1);
+  assert.equal(sentCards[0].cards.length, 2);
+  assert.ok(sentCards[0].cards.every((k) => k.buttonTitle === "Quero este" && /^add:[A-Z0-9]+$/.test(k.buttonId) && k.image.startsWith("https://app.agentsbyforma.com/api/widget/photo?u=")));
+  assert.ok(!sentCards[0].body.includes("Frango acebolado"), "sem textão em cima do carrossel");
+  assert.equal(ok.st.sent.length, 0); assert.equal(imgs.length, 0, "sem fotos soltas depois");
+  assert.ok(ok.st.history.some((h) => h.author === "agent" && h.body.includes("[carrossel:") && h.body.includes("Frango acebolado")), "o histórico registra os pratos mostrados");
+
+  // toque em "Quero este": a IA recebe o código do prato
+  const b2 = brainOf({ reply: "Anotado!", photos: [] });
+  await handleCustomerMessages([msg("Quero este", undefined, { kind: "interactive", payload: sentCards[0].cards[1].buttonId })], ok.repo, b2.brain, NOW);
+  assert.ok(ok.st.history.some((h) => h.author === "customer" && /^Quero 1 do /.test(h.body)));
+
+  // carrossel recusado pela Meta: texto completo + fotos, como antes
+  const bad = fakeRepo(); const imgs2: string[] = [];
+  bad.repo.menu = async () => menu;
+  bad.repo.sender = async () => ({
+    sendText: async (_to, body) => { bad.st.sent.push(body); return { wamid: "t" }; },
+    sendImage: async (_to, link) => { imgs2.push(link); return { wamid: "i" }; },
+    sendCarousel: async () => { throw new Error("unsupported"); },
+  });
+  const b3 = brainOf({ reply: "Separei opções 👇\nFrango ao mel (R$ 32,00)", photos: ["P1", "P2"] });
+  assert.deepEqual(await handleCustomerMessages([msg("frango")], bad.repo, b3.brain, NOW), ["replied"]);
+  assert.equal(bad.st.sent.length, 1); assert.equal(imgs2.length, 2);
+});

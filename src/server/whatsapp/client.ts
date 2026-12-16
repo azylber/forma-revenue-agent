@@ -122,6 +122,24 @@ export class WhatsAppCloudClient {
     return { wamid: data.messages[0].id };
   }
 
+  /** Carrossel: uma mensagem com 2 a 10 cartões (foto, texto e um botão de resposta) — só dentro da janela de 24h. */
+  async sendCarousel(toWaId: string, body: string, cards: { image: string; body: string; buttonId: string; buttonTitle: string }[]): Promise<{ wamid: string }> {
+    const data = await this.call<{ messages: { id: string }[] }>(`${this.creds.phoneNumberId}/messages`, "POST", {
+      messaging_product: "whatsapp", recipient_type: "individual", to: toWaId, type: "interactive",
+      interactive: {
+        type: "carousel",
+        body: { text: body.slice(0, 1024) },
+        action: { cards: cards.slice(0, 10).map((k, i) => ({
+          card_index: i, type: "cta_url",
+          header: { type: "image", image: { link: k.image } },
+          body: { text: k.body.slice(0, 160) },
+          action: { buttons: [{ type: "quick_reply", quick_reply: { id: k.buttonId.slice(0, 256), title: k.buttonTitle.slice(0, 20) } }] },
+        })) },
+      },
+    });
+    return { wamid: data.messages[0].id };
+  }
+
   /** Marca a mensagem recebida como lida e mostra "digitando…" até a próxima resposta (no máximo 25 s). */
   async markReadTyping(wamid: string): Promise<void> {
     await this.call(`${this.creds.phoneNumberId}/messages`, "POST", { messaging_product: "whatsapp", status: "read", message_id: wamid, typing_indicator: { type: "text" } });

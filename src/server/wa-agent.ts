@@ -56,7 +56,7 @@ export interface WaRepo {
   logOutbound(c: Conversation, author: HistoryMsg["author"], body: string, wamid?: string): Promise<void>;
   update(conversationId: string, patch: ConvPatch): Promise<void>;
   menu(client: string | null, flow?: AttendantFlow | null): Promise<MenuItem[]>;
-  sender(ws: string): Promise<(Pick<Sender, "sendText"> & Partial<Pick<Sender, "sendButtons" | "sendImage" | "sendList" | "sendCta" | "markReadTyping">>) | null>;
+  sender(ws: string): Promise<(Pick<Sender, "sendText"> & Partial<Pick<Sender, "sendButtons" | "sendImage" | "sendCarousel" | "sendList" | "sendCta" | "markReadTyping">>) | null>;
   budgetOk(ws: string): Promise<boolean>;
   recordUsage(ws: string, model: string, input: number, output: number): Promise<void>;
   /** text: aviso completo (copiloto); short: uma linha, sem quebras (parâmetro do modelo da Meta). */
@@ -135,6 +135,20 @@ export function menuCategories(menu: MenuItem[]): { id: string; title: string; c
 export function photoCaption(m: MenuItem): string {
   const meta = [brl(m.price) + (m.was && m.was > m.price ? ` (antes ${brl(m.was)})` : ""), m.weight, ...m.tags.map((t) => TAGS[t] ?? t)].filter(Boolean).join(" · ");
   return `*${m.name}*\n${meta}`;
+}
+/** Endereço nosso que entrega a foto do prato com o tipo de arquivo certo (o CDN da loja manda tipo genérico e a Meta recusa). */
+export const PHOTO_PROXY = "https://app.agentsbyforma.com/api/widget/photo";
+export const photoLink = (image: string) => `${PHOTO_PROXY}?u=${encodeURIComponent(image)}`;
+/** Texto do cartão do carrossel: nome, preço e marcas, em até 160 caracteres e 2 quebras de linha. */
+export function cardBody(m: MenuItem): string {
+  const meta = [brl(m.price), m.weight, ...m.tags.map((t) => TAGS[t] ?? t)].filter(Boolean).join(" · ");
+  const name = m.name.length > 150 - meta.length ? `${m.name.slice(0, 147 - meta.length)}…` : m.name;
+  return `*${name}*\n${meta}`.slice(0, 160);
+}
+/** Frase curta de cima do carrossel: a primeira linha da resposta (o resto, a lista em texto, fica só para o caso de o carrossel falhar). */
+export function carouselIntro(text: string): string {
+  const first = text.split("\n").map((l) => l.trim()).find(Boolean) ?? "Separei algumas opções para você 👇";
+  return `${first.slice(0, 600)}\n\nDeslize para o lado para ver os pratos e toque em *Quero este* no que você quiser.`;
 }
 /** Fotos pedidas pela IA, só de pratos do cardápio que têm foto, sem repetir, no máximo 5. */
 export function pickPhotos(menu: MenuItem[], codes: unknown): MenuItem[] {
@@ -444,6 +458,9 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const phone = e164Of(e.from);
   if (phone === owner) return "ignored"; // conversa do copiloto do dono
 
+  // Toque em "Quero este" num cartão do carrossel: vira um pedido claro, com o código do prato.
+  const picked = /^add:([A-Za-z0-9]{1,12})$/.exec(e.payload ?? "")?.[1];
+  if (picked) e = { ...e, text: `Quero 1 do ${picked.toUpperCase()}` };
   let c = await repo.conversation(ws, e.from, clip(e.contactName, 120));
   if (!(await repo.logInbound(c, e.wamid, e.text.slice(0, 4096), e.kind, e.at))) return "duplicate";
   const allowed = s.mode === "live" || s.testNumbers.includes(phone);
@@ -620,6 +637,24 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       } catch (err) { console.error("[wa-agent] photo", err instanceof Error ? err.message : "erro"); }
     }
   };
+  if (photos.length >= 2 && sender.sendCarousel) {
+    try {
+      const intro = carouselIntro(text);
+      const codes = menuCodes(menu);
+      const codeOf = (m: MenuItem) => codes[menu.indexOf(m)];
+      const r = await sender.sendCarousel(e.from, intro, photos.map((m) => ({ image: photoLink(m.image!), body: cardBody(m), buttonId: `add:${codeOf(m)}`, buttonTitle: "Quero este" })));
+      await repo.logOutbound(c, "agent", `${intro}\n[carrossel: ${photos.map((m) => `${codeOf(m)} ${m.name} (${brl(m.price)})`).join(" | ")}]`, r.wamid);
+      if (turn.ask_category && page && sender.sendCta) {
+        try {
+          const url = menuLink(page, turn.menu_filter);
+          const more = "Prefere ver todas as opções com foto? É só abrir o cardápio 😊";
+          const k = await sender.sendCta(e.from, more, "Ver cardápio", url);
+          await repo.logOutbound(c, "agent", `${more}\n[botão: Ver cardápio → página de cardápio${url === page ? "" : ` (${url.split("?")[1]})`}]`, k.wamid);
+        } catch (err) { console.error("[wa-agent] menu cta", err instanceof Error ? err.message : "erro"); }
+      }
+      return "replied";
+    } catch (err) { console.warn("[wa-agent] carousel failed, sending text and photos", err instanceof Error ? err.message : "erro"); }
+  }
   if (turn.ask_category && page && sender.sendCta && text.length <= 1024) {
     try {
       const url = menuLink(page, turn.menu_filter);

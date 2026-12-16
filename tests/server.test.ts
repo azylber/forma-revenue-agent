@@ -205,3 +205,22 @@ test("fetchRemoteImage: reconhece a imagem pelos bytes quando o CDN manda tipo g
   await assert.rejects(() => fetchRemoteImage("https://cdn.example.com/a", mk("text/html")));
   assert.equal(sniffImageType(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])), null);
 });
+
+test("carrossel da Meta: formato do pedido e proxy de foto só para o CDN da loja", async () => {
+  let sent: any = null;
+  const f = (async (_u: string, i?: RequestInit) => { sent = JSON.parse(String(i?.body)); return new Response(JSON.stringify({ messages: [{ id: "wamid.C" }] }), { status: 200 }); }) as unknown as typeof fetch;
+  const c = new WhatsAppCloudClient({ phoneNumberId: "1", wabaId: "2", accessToken: "t" }, f as never);
+  const r = await c.sendCarousel("5521999999999", "Opções 👇", [{ image: "https://x/a.jpg", body: "*A*\nR$ 1", buttonId: "add:F1", buttonTitle: "Quero este" }, { image: "https://x/b.jpg", body: "*B*", buttonId: "add:F2", buttonTitle: "Quero este" }]);
+  assert.equal(r.wamid, "wamid.C");
+  assert.equal(sent.interactive.type, "carousel");
+  assert.deepEqual(sent.interactive.action.cards.map((k: any) => [k.card_index, k.header.image.link, k.action.buttons[0].quick_reply.id]), [[0, "https://x/a.jpg", "add:F1"], [1, "https://x/b.jpg", "add:F2"]]);
+
+  process.env.SUPABASE_URL ||= "https://x.supabase.co"; process.env.SUPABASE_SERVICE_ROLE_KEY ||= "k";
+  const { widgetHandler } = await import("../src/api/widget/[action]");
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+  const cdn = (async () => new Response(jpg, { status: 200, headers: { "content-type": "application/octet-stream" } })) as unknown as typeof fetch;
+  const good = await widgetHandler(new Request("https://app.agentsbyforma.com/api/widget/photo?u=" + encodeURIComponent("https://cdn.awsli.com.br/300x300/a.jpg")), cdn);
+  assert.equal(good.status, 200); assert.equal(good.headers.get("content-type"), "image/jpeg");
+  const evil = await widgetHandler(new Request("https://app.agentsbyforma.com/api/widget/photo?u=" + encodeURIComponent("https://evil.example.com/a.jpg")), cdn);
+  assert.equal(evil.status, 404);
+});

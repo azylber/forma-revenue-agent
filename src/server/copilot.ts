@@ -35,6 +35,7 @@ export interface Sender {
   markReadTyping?(wamid: string): Promise<void>;
   sendCta?(to: string, body: string, displayText: string, url: string): Promise<{ wamid: string }>;
   sendImage?(to: string, link: string, caption?: string): Promise<{ wamid: string }>;
+  sendCarousel?(to: string, body: string, cards: { image: string; body: string; buttonId: string; buttonTitle: string }[]): Promise<{ wamid: string }>;
   sendList?(to: string, body: string, button: string, rows: { id: string; title: string; description?: string }[]): Promise<{ wamid: string }>;
   sendTemplate(input: { toWaId: string; templateName: string; language: string; bodyParams: string[] }): Promise<{ wamid: string }>;
 }

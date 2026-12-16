@@ -657,6 +657,27 @@ var WhatsAppCloudClient = class {
     });
     return { wamid: data.messages[0].id };
   }
+  /** Carrossel: uma mensagem com 2 a 10 cartões (foto, texto e um botão de resposta) — só dentro da janela de 24h. */
+  async sendCarousel(toWaId2, body2, cards) {
+    const data = await this.call(`${this.creds.phoneNumberId}/messages`, "POST", {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to: toWaId2,
+      type: "interactive",
+      interactive: {
+        type: "carousel",
+        body: { text: body2.slice(0, 1024) },
+        action: { cards: cards.slice(0, 10).map((k, i) => ({
+          card_index: i,
+          type: "cta_url",
+          header: { type: "image", image: { link: k.image } },
+          body: { text: k.body.slice(0, 160) },
+          action: { buttons: [{ type: "quick_reply", quick_reply: { id: k.buttonId.slice(0, 256), title: k.buttonTitle.slice(0, 20) } }] }
+        })) }
+      }
+    });
+    return { wamid: data.messages[0].id };
+  }
   /** Marca a mensagem recebida como lida e mostra "digitando…" até a próxima resposta (no máximo 25 s). */
   async markReadTyping(wamid) {
     await this.call(`${this.creds.phoneNumberId}/messages`, "POST", { messaging_product: "whatsapp", status: "read", message_id: wamid, typing_indicator: { type: "text" } });
@@ -1346,6 +1367,20 @@ function photoCaption(m) {
   return `*${m.name}*
 ${meta}`;
 }
+var PHOTO_PROXY = "https://app.agentsbyforma.com/api/widget/photo";
+var photoLink = (image) => `${PHOTO_PROXY}?u=${encodeURIComponent(image)}`;
+function cardBody(m) {
+  const meta = [brl2(m.price), m.weight, ...m.tags.map((t) => TAGS[t] ?? t)].filter(Boolean).join(" \xB7 ");
+  const name = m.name.length > 150 - meta.length ? `${m.name.slice(0, 147 - meta.length)}\u2026` : m.name;
+  return `*${name}*
+${meta}`.slice(0, 160);
+}
+function carouselIntro(text2) {
+  const first = text2.split("\n").map((l) => l.trim()).find(Boolean) ?? "Separei algumas op\xE7\xF5es para voc\xEA \u{1F447}";
+  return `${first.slice(0, 600)}
+
+Deslize para o lado para ver os pratos e toque em *Quero este* no que voc\xEA quiser.`;
+}
 function pickPhotos(menu, codes) {
   if (!Array.isArray(codes)) return [];
   const idx = menuIndex(menu);
@@ -1640,6 +1675,8 @@ async function handleOne2(e, repo, brain, now) {
   if (s.flow && s.flow.status !== "active") return "ignored";
   const phone = e164Of(e.from);
   if (phone === owner) return "ignored";
+  const picked = /^add:([A-Za-z0-9]{1,12})$/.exec(e.payload ?? "")?.[1];
+  if (picked) e = { ...e, text: `Quero 1 do ${picked.toUpperCase()}` };
   let c = await repo.conversation(ws, e.from, clip(e.contactName, 120));
   if (!await repo.logInbound(c, e.wamid, e.text.slice(0, 4096), e.kind, e.at)) return "duplicate";
   const allowed = s.mode === "live" || s.testNumbers.includes(phone);
@@ -1849,6 +1886,30 @@ ${orderSummary(order)}` : text2;
       }
     }
   };
+  if (photos.length >= 2 && sender.sendCarousel) {
+    try {
+      const intro = carouselIntro(text2);
+      const codes = menuCodes(menu);
+      const codeOf = (m) => codes[menu.indexOf(m)];
+      const r = await sender.sendCarousel(e.from, intro, photos.map((m) => ({ image: photoLink(m.image), body: cardBody(m), buttonId: `add:${codeOf(m)}`, buttonTitle: "Quero este" })));
+      await repo.logOutbound(c, "agent", `${intro}
+[carrossel: ${photos.map((m) => `${codeOf(m)} ${m.name} (${brl2(m.price)})`).join(" | ")}]`, r.wamid);
+      if (turn.ask_category && page && sender.sendCta) {
+        try {
+          const url = menuLink(page, turn.menu_filter);
+          const more = "Prefere ver todas as op\xE7\xF5es com foto? \xC9 s\xF3 abrir o card\xE1pio \u{1F60A}";
+          const k = await sender.sendCta(e.from, more, "Ver card\xE1pio", url);
+          await repo.logOutbound(c, "agent", `${more}
+[bot\xE3o: Ver card\xE1pio \u2192 p\xE1gina de card\xE1pio${url === page ? "" : ` (${url.split("?")[1]})`}]`, k.wamid);
+        } catch (err) {
+          console.error("[wa-agent] menu cta", err instanceof Error ? err.message : "erro");
+        }
+      }
+      return "replied";
+    } catch (err) {
+      console.warn("[wa-agent] carousel failed, sending text and photos", err instanceof Error ? err.message : "erro");
+    }
+  }
   if (turn.ask_category && page && sender.sendCta && text2.length <= 1024) {
     try {
       const url = menuLink(page, turn.menu_filter);
