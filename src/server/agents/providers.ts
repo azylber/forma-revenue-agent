@@ -157,11 +157,27 @@ export async function fetchRemoteImage(url: string, f: FetchFn = fetch, maxBytes
   if (u.protocol !== "https:" || PRIVATE.test(u.hostname) || /^\d+\.\d+\.\d+\.\d+$/.test(u.hostname)) throw new HttpError(400, "image url not allowed");
   const r = await f(u.toString(), { redirect: "error", headers: { accept: "image/*" } });
   if (!r.ok) throw new HttpError(502, `image fetch failed (${r.status})`);
-  const type = r.headers.get("content-type") ?? "";
-  if (!/^image\/(jpeg|png|webp|gif)/.test(type)) throw new HttpError(415, "not a supported image");
+  let type = (r.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  const declared = /^image\/(jpeg|png|webp|gif)$/.test(type);
+  // Alguns CDNs respondem com um tipo genérico (octet-stream) ou sem tipo: nesse caso o formato vem dos primeiros bytes.
+  if (!declared && type !== "" && !/^(application|binary)\/octet-stream$/.test(type) && !/^image\//.test(type)) throw new HttpError(415, `not a supported image (${type.slice(0, 40)})`);
   const len = Number(r.headers.get("content-length") ?? 0);
   if (len > maxBytes) throw new HttpError(413, "image too large");
   const bytes = new Uint8Array(await r.arrayBuffer());
   if (bytes.length > maxBytes) throw new HttpError(413, "image too large");
-  return { bytes, type: type.split(";")[0] };
+  if (!declared) {
+    const sniffed = sniffImageType(bytes);
+    if (!sniffed) throw new HttpError(415, `not a supported image (${type || "sem tipo"})`);
+    type = sniffed;
+  }
+  return { bytes, type };
+}
+
+/** Formato real da imagem pelos primeiros bytes (não confia no content-type do servidor). */
+export function sniffImageType(b: Uint8Array): "image/jpeg" | "image/png" | "image/webp" | "image/gif" | null {
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  if (b.length > 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return "image/webp";
+  if (b.length > 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return "image/gif";
+  return null;
 }

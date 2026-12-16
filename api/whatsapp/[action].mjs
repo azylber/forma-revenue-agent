@@ -508,13 +508,26 @@ async function fetchRemoteImage(url, f = fetch, maxBytes = 8 * 1024 * 1024) {
   if (u.protocol !== "https:" || PRIVATE.test(u.hostname) || /^\d+\.\d+\.\d+\.\d+$/.test(u.hostname)) throw new HttpError(400, "image url not allowed");
   const r = await f(u.toString(), { redirect: "error", headers: { accept: "image/*" } });
   if (!r.ok) throw new HttpError(502, `image fetch failed (${r.status})`);
-  const type = r.headers.get("content-type") ?? "";
-  if (!/^image\/(jpeg|png|webp|gif)/.test(type)) throw new HttpError(415, "not a supported image");
+  let type = (r.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  const declared = /^image\/(jpeg|png|webp|gif)$/.test(type);
+  if (!declared && type !== "" && !/^(application|binary)\/octet-stream$/.test(type) && !/^image\//.test(type)) throw new HttpError(415, `not a supported image (${type.slice(0, 40)})`);
   const len = Number(r.headers.get("content-length") ?? 0);
   if (len > maxBytes) throw new HttpError(413, "image too large");
   const bytes = new Uint8Array(await r.arrayBuffer());
   if (bytes.length > maxBytes) throw new HttpError(413, "image too large");
-  return { bytes, type: type.split(";")[0] };
+  if (!declared) {
+    const sniffed = sniffImageType(bytes);
+    if (!sniffed) throw new HttpError(415, `not a supported image (${type || "sem tipo"})`);
+    type = sniffed;
+  }
+  return { bytes, type };
+}
+function sniffImageType(b) {
+  if (b.length > 3 && b[0] === 255 && b[1] === 216 && b[2] === 255) return "image/jpeg";
+  if (b.length > 8 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) return "image/png";
+  if (b.length > 12 && b[0] === 82 && b[1] === 73 && b[2] === 70 && b[3] === 70 && b[8] === 87 && b[9] === 69 && b[10] === 66 && b[11] === 80) return "image/webp";
+  if (b.length > 6 && b[0] === 71 && b[1] === 73 && b[2] === 70) return "image/gif";
+  return null;
 }
 
 // src/server/whatsapp/client.ts

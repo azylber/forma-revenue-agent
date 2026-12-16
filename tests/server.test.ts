@@ -195,3 +195,13 @@ test("WhatsApp: photos are uploaded to Meta and sent by id; if upload fails, the
   await c.sendImage("5521", "https://outra.com/b.jpg");
   assert.deepEqual((sent[2] as { image: unknown }).image, { link: "https://outra.com/b.jpg" }, "falls back to the link");
 });
+
+test("fetchRemoteImage: reconhece a imagem pelos bytes quando o CDN manda tipo genérico", async () => {
+  const { fetchRemoteImage, sniffImageType } = await import("../src/server/agents/providers");
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+  const mk = (type: string | null) => (async () => new Response(jpg, { status: 200, headers: type ? { "content-type": type } : {} })) as unknown as typeof fetch;
+  assert.equal((await fetchRemoteImage("https://cdn.example.com/a", mk("application/octet-stream"))).type, "image/jpeg");
+  assert.equal((await fetchRemoteImage("https://cdn.example.com/a", mk(null))).type, "image/jpeg");
+  await assert.rejects(() => fetchRemoteImage("https://cdn.example.com/a", mk("text/html")));
+  assert.equal(sniffImageType(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])), null);
+});
