@@ -1239,6 +1239,8 @@ function menuText(menu) {
   return menu.map((m, i) => `${codes[i]} | ${m.name} | ${brl2(m.price)}${m.was && m.was > m.price ? ` (antes ${brl2(m.was)})` : ""}${m.weight ? ` | ${m.weight}` : ""}${m.tags.length ? ` | ${m.tags.map((t) => TAGS[t] ?? t).join(", ")}` : ""}${m.image ? " | foto" : ""}`).join("\n");
 }
 var CATS = CATEGORY_LABEL;
+var MENU_PAGES = { leveamesa: "https://app.agentsbyforma.com/cardapio/leveamesa" };
+var menuPageOf = (s) => !s.flow && s.catalogClient ? MENU_PAGES[s.catalogClient] ?? null : null;
 var MAX_PHOTOS = 5;
 function menuCategories(menu) {
   const seen = /* @__PURE__ */ new Map();
@@ -1297,6 +1299,7 @@ function systemPrompt(menu, s) {
   if (p2) return flowPrompt(menu, p2, s.teamNote);
   const lam = s.catalogClient === "leveamesa";
   const human = humanWhatsappOf(s);
+  const menuPage = menuPageOf(s);
   const facts = lam ? FAQS.filter((f) => f.id !== "como_pedir" && f.id !== "pagamento").map((f) => `- ${f.answer}`).join("\n") : "";
   const name = lam ? BUSINESS.name : "a empresa";
   return `Voc\xEA \xE9 o atendente virtual de ${name} no WhatsApp. Fale em portugu\xEAs do Brasil, com simpatia e frases curtas, como uma pessoa da equipe escreveria no WhatsApp (sem t\xEDtulos, no m\xE1ximo um emoji por mensagem, *negrito* s\xF3 quando ajudar).
@@ -1316,7 +1319,8 @@ COMO MOSTRAR O CARD\xC1PIO
 - Mensagens curtas: no m\xE1ximo 3 ou 4 linhas. Nunca mande o card\xE1pio inteiro em texto.
 - Cada prato tem um c\xF3digo (a primeira coluna do card\xE1pio, ex.: F77, PC2). Muitos clientes pedem pelo c\xF3digo: entenda "F77", "f77", "2x F77", "2 do F77" e tamb\xE9m o nome ou parte do nome do prato. Use sempre esses c\xF3digos em "cart" e "photos".
 - S\xF3 escreva o c\xF3digo para o cliente se ele mesmo usou c\xF3digos na conversa; sen\xE3o, fale s\xF3 o nome do prato. C\xF3digos que come\xE7am com P seguido de n\xFAmero s\xE3o internos: nunca os escreva para o cliente.
-- Se o cliente pedir o card\xE1pio, perguntar o que tem ou estiver indeciso sem dizer o que procura: responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias).
+- Se o cliente pedir o card\xE1pio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o card\xE1pio com fotos no bot\xE3o e dizendo que d\xE1 para montar o pedido l\xE1 ou mandar aqui o c\xF3digo ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o bot\xE3o "Ver card\xE1pio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
+- Quando chegar a mensagem "Quero fazer este pedido pelo card\xE1pio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endere\xE7o e pagamento (se houver \xFAltimo pedido, pergunte se pode usar o mesmo endere\xE7o e pagamento).
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}${lam ? ` Se ele quiser ver tudo, mande o link ${BUSINESS.site}.` : ""}
 - Se o cliente j\xE1 disse o prato que quer, n\xE3o mande fotos nem lista: siga com o pedido.
 QUANDO CHAMAR A EQUIPE
@@ -1346,6 +1350,7 @@ ${menu.length ? menuText(menu) : "(card\xE1pio indispon\xEDvel agora: n\xE3o mon
 }
 function flowPrompt(menu, p2, panelNote) {
   const human = humanWhatsappOf({ flow: { status: "active", params: p2 }, catalogClient: null });
+  const menuPage = null;
   const txt = (k) => typeof p2[k] === "string" ? p2[k].trim() : "";
   const name = txt("businessName") || "a empresa";
   const pays = (Array.isArray(p2.payments) ? p2.payments : []).map((v) => PAYMENT_OPTIONS.find((o) => o.value === v)?.label).filter(Boolean);
@@ -1370,7 +1375,8 @@ COMO MOSTRAR O CARD\xC1PIO
 - Mensagens curtas: no m\xE1ximo 3 ou 4 linhas. Nunca mande o card\xE1pio inteiro em texto.
 - Cada prato tem um c\xF3digo (a primeira coluna do card\xE1pio, ex.: F77, PC2). Muitos clientes pedem pelo c\xF3digo: entenda "F77", "f77", "2x F77", "2 do F77" e tamb\xE9m o nome ou parte do nome do prato. Use sempre esses c\xF3digos em "cart" e "photos".
 - S\xF3 escreva o c\xF3digo para o cliente se ele mesmo usou c\xF3digos na conversa; sen\xE3o, fale s\xF3 o nome do prato. C\xF3digos que come\xE7am com P seguido de n\xFAmero s\xE3o internos: nunca os escreva para o cliente.
-- Se o cliente pedir o card\xE1pio, perguntar o que tem ou estiver indeciso sem dizer o que procura: responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias).
+- Se o cliente pedir o card\xE1pio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o card\xE1pio com fotos no bot\xE3o e dizendo que d\xE1 para montar o pedido l\xE1 ou mandar aqui o c\xF3digo ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o bot\xE3o "Ver card\xE1pio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
+- Quando chegar a mensagem "Quero fazer este pedido pelo card\xE1pio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endere\xE7o e pagamento (se houver \xFAltimo pedido, pergunte se pode usar o mesmo endere\xE7o e pagamento).
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}
 - Se o cliente j\xE1 disse o prato que quer, n\xE3o mande fotos nem lista: siga com o pedido.
 
@@ -1619,7 +1625,18 @@ ${orderSummary(order)}` : reply;
     }
   }
   const photos = sender.sendImage ? pickPhotos(menu, turn.photos) : [];
-  const cats = turn.ask_category && !photos.length && sender.sendList ? menuCategories(menu) : [];
+  const page = menuPageOf(s);
+  if (turn.ask_category && page && sender.sendCta && text2.length <= 1024) {
+    try {
+      const r = await sender.sendCta(e.from, text2, "Ver card\xE1pio", page);
+      await repo.logOutbound(c, "agent", `${text2}
+[bot\xE3o: Ver card\xE1pio \u2192 p\xE1gina de card\xE1pio]`, r.wamid);
+      return "replied";
+    } catch (err) {
+      console.error("[wa-agent] menu cta", err instanceof Error ? err.message : "erro");
+    }
+  }
+  const cats = turn.ask_category && !(page && sender.sendCta) && !photos.length && sender.sendList ? menuCategories(menu) : [];
   if (cats.length >= 2 && text2.length <= 1024) {
     try {
       const r = await sender.sendList(e.from, text2, "Ver categorias", cats.map((k) => ({ id: `cat:${k.id}`, title: k.title, description: `${k.count} ${k.count === 1 ? "op\xE7\xE3o" : "op\xE7\xF5es"}` })));

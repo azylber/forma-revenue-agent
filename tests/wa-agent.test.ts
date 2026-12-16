@@ -406,3 +406,21 @@ test("o de sempre: prato que saiu do cardápio não repete sozinho (a IA conduz)
   assert.equal(repeatOrder({ ...last, lines: [{ id: "P2", name: "Carne com abobrinha", qty: 1, unit: 30, total: 30 }], address: undefined }, MENU, 150), null, "sem endereço não fecha sozinho");
   assert.equal(repeatOrder({ ...last, lines: [{ id: "P2", name: "Carne com abobrinha", qty: 1, unit: 30, total: 30 }] }, MENU, 150)?.subtotal, 32);
 });
+
+test("cardápio: com página de cardápio, o agente manda o botão Ver cardápio (não a lista); o pedido que volta da página vira carrinho", async () => {
+  const { st, repo } = fakeRepo();
+  const ctas: { body: string; label: string; url: string }[] = [];
+  const lists: unknown[] = [];
+  repo.sender = async () => ({
+    sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; },
+    sendCta: async (_to, body, label, url) => { ctas.push({ body, label, url }); return { wamid: "c" }; },
+    sendList: async () => { lists.push(1); return { wamid: "l" }; },
+  });
+  const b = brainOf({ reply: "Claro! Toca no botão pra ver o cardápio com fotos, ou me manda aqui o código ou o nome dos pratos 😊", ask_category: true });
+  assert.deepEqual(await handleCustomerMessages([msg("me manda o cardápio")], repo, b.brain, NOW), ["replied"]);
+  assert.deepEqual(ctas.map((c) => [c.label, c.url]), [["Ver cardápio", "https://app.agentsbyforma.com/cardapio/leveamesa"]]);
+  assert.equal(lists.length, 0, "sem lista de categorias");
+  assert.equal(st.sent.length, 0);
+  assert.match(b.calls[0].system, /botão "Ver cardápio"/);
+  assert.match(b.calls[0].system, /Quero fazer este pedido pelo cardápio/);
+});

@@ -115,6 +115,9 @@ export function menuText(menu: MenuItem[]): string {
 }
 
 const CATS = CATEGORY_LABEL as Record<string, string>;
+/** Página de cardápio da Forma (fotos, filtros, +/−; devolve o pedido escrito para este WhatsApp). */
+export const MENU_PAGES: Record<string, string> = { leveamesa: "https://app.agentsbyforma.com/cardapio/leveamesa" };
+export const menuPageOf = (s: Pick<WaSettings, "catalogClient" | "flow">) => (!s.flow && s.catalogClient ? MENU_PAGES[s.catalogClient] ?? null : null);
 export const MAX_PHOTOS = 5;
 /** Categorias do cardápio, na ordem em que aparecem (para a lista do WhatsApp). */
 export function menuCategories(menu: MenuItem[]): { id: string; title: string; count: number }[] {
@@ -189,6 +192,7 @@ export function systemPrompt(menu: MenuItem[], s: Pick<WaSettings, "catalogClien
   if (p) return flowPrompt(menu, p, s.teamNote);
   const lam = s.catalogClient === "leveamesa";
   const human = humanWhatsappOf(s);
+  const menuPage = menuPageOf(s);
   const facts = lam ? FAQS.filter((f) => f.id !== "como_pedir" && f.id !== "pagamento").map((f) => `- ${f.answer}`).join("\n") : "";
   const name = lam ? BUSINESS.name : "a empresa";
   return `Você é o atendente virtual de ${name} no WhatsApp. Fale em português do Brasil, com simpatia e frases curtas, como uma pessoa da equipe escreveria no WhatsApp (sem títulos, no máximo um emoji por mensagem, *negrito* só quando ajudar).
@@ -208,7 +212,8 @@ COMO MOSTRAR O CARDÁPIO
 - Mensagens curtas: no máximo 3 ou 4 linhas. Nunca mande o cardápio inteiro em texto.
 - Cada prato tem um código (a primeira coluna do cardápio, ex.: F77, PC2). Muitos clientes pedem pelo código: entenda "F77", "f77", "2x F77", "2 do F77" e também o nome ou parte do nome do prato. Use sempre esses códigos em "cart" e "photos".
 - Só escreva o código para o cliente se ele mesmo usou códigos na conversa; senão, fale só o nome do prato. Códigos que começam com P seguido de número são internos: nunca os escreva para o cliente.
-- Se o cliente pedir o cardápio, perguntar o que tem ou estiver indeciso sem dizer o que procura: responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias).
+- Se o cliente pedir o cardápio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o cardápio com fotos no botão e dizendo que dá para montar o pedido lá ou mandar aqui o código ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o botão "Ver cardápio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
+- Quando chegar a mensagem "Quero fazer este pedido pelo cardápio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endereço e pagamento (se houver último pedido, pergunte se pode usar o mesmo endereço e pagamento).
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}${lam ? ` Se ele quiser ver tudo, mande o link ${BUSINESS.site}.` : ""}
 - Se o cliente já disse o prato que quer, não mande fotos nem lista: siga com o pedido.
 QUANDO CHAMAR A EQUIPE
@@ -236,6 +241,7 @@ ${menu.length ? menuText(menu) : "(cardápio indisponível agora: não monte ped
 /** Instruções montadas só com os dados que a equipe da Forma preencheu no modelo desta empresa. */
 export function flowPrompt(menu: MenuItem[], p: Params, panelNote: string | null): string {
   const human = humanWhatsappOf({ flow: { status: "active", params: p }, catalogClient: null });
+  const menuPage: string | null = null;
   const txt = (k: string) => (typeof p[k] === "string" ? (p[k] as string).trim() : "");
   const name = txt("businessName") || "a empresa";
   const pays = (Array.isArray(p.payments) ? (p.payments as string[]) : []).map((v) => PAYMENT_OPTIONS.find((o) => o.value === v)?.label).filter(Boolean);
@@ -259,7 +265,8 @@ COMO MOSTRAR O CARDÁPIO
 - Mensagens curtas: no máximo 3 ou 4 linhas. Nunca mande o cardápio inteiro em texto.
 - Cada prato tem um código (a primeira coluna do cardápio, ex.: F77, PC2). Muitos clientes pedem pelo código: entenda "F77", "f77", "2x F77", "2 do F77" e também o nome ou parte do nome do prato. Use sempre esses códigos em "cart" e "photos".
 - Só escreva o código para o cliente se ele mesmo usou códigos na conversa; senão, fale só o nome do prato. Códigos que começam com P seguido de número são internos: nunca os escreva para o cliente.
-- Se o cliente pedir o cardápio, perguntar o que tem ou estiver indeciso sem dizer o que procura: responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias).
+- Se o cliente pedir o cardápio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o cardápio com fotos no botão e dizendo que dá para montar o pedido lá ou mandar aqui o código ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o botão "Ver cardápio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
+- Quando chegar a mensagem "Quero fazer este pedido pelo cardápio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endereço e pagamento (se houver último pedido, pergunte se pode usar o mesmo endereço e pagamento).
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}
 - Se o cliente já disse o prato que quer, não mande fotos nem lista: siga com o pedido.
 
@@ -485,7 +492,15 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     } catch (err) { console.error("[wa-agent] repeat", err instanceof Error ? err.message : "erro"); }
   }
   const photos = sender.sendImage ? pickPhotos(menu, turn.photos) : [];
-  const cats = turn.ask_category && !photos.length && sender.sendList ? menuCategories(menu) : [];
+  const page = menuPageOf(s);
+  if (turn.ask_category && page && sender.sendCta && text.length <= 1024) {
+    try {
+      const r = await sender.sendCta(e.from, text, "Ver cardápio", page);
+      await repo.logOutbound(c, "agent", `${text}\n[botão: Ver cardápio → página de cardápio]`, r.wamid);
+      return "replied";
+    } catch (err) { console.error("[wa-agent] menu cta", err instanceof Error ? err.message : "erro"); }
+  }
+  const cats = turn.ask_category && !(page && sender.sendCta) && !photos.length && sender.sendList ? menuCategories(menu) : [];
   if (cats.length >= 2 && text.length <= 1024) {
     // Lista de categorias: a resposta vai como texto da própria lista.
     try {

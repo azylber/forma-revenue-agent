@@ -222,6 +222,17 @@ async function trackHandler(req, f) {
   }
   return ok;
 }
+async function agentWhatsapp(db) {
+  try {
+    const [c] = await db.select(`widget_clients?client=eq.${CLIENT}&select=workspace_id`);
+    if (!c?.workspace_id) return null;
+    const [i] = await db.select(`integrations?workspace_id=eq.${c.workspace_id}&provider=eq.whatsapp&status=eq.conectado&select=config`);
+    const digits = (i?.config?.display_phone ?? "").replace(/\D/g, "");
+    return /^\d{10,15}$/.test(digits) ? digits : null;
+  } catch {
+    return null;
+  }
+}
 async function widgetHandler(req, f) {
   const url = new URL(req.url);
   const action = url.pathname.split("/").filter(Boolean).pop();
@@ -232,7 +243,7 @@ async function widgetHandler(req, f) {
       if ((url.searchParams.get("client") ?? CLIENT) !== CLIENT) return json({ error: "not found" }, 404);
       const [row] = await db.select(`widget_catalogs?client=eq.${CLIENT}&select=products,fetched_at`);
       if (!row?.products?.length) return json({ error: "not available" }, 404, { "cache-control": "public, max-age=60" });
-      return json({ products: row.products, fetchedAt: row.fetched_at }, 200, { "cache-control": "public, max-age=300, s-maxage=600" });
+      return json({ products: row.products, fetchedAt: row.fetched_at, agentWhatsapp: await agentWhatsapp(db) }, 200, { "cache-control": "public, max-age=300, s-maxage=600" });
     }
     if (action === "refresh") {
       const secret = process.env.CRON_SECRET;
