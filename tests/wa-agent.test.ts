@@ -520,6 +520,7 @@ test("prompt da Leve: boas-vindas calorosas, frete R$ 200, link de pagamento, cu
   assert.doesNotMatch(p, /R\$ 150/);
   assert.match(p, /nunca \\?"bem-vindo/);
   assert.match(p, /NÃO passe a chave ainda/);
+  assert.match(p, /"Mudar algo"[^\n]*ask_category=true[^\n]*Não ofereça a equipe/);
   assert.match(p, /informe só os que estiverem no RECADO DA EQUIPE/);
   assert.match(photoRule([{ name: "X", price: 1, category: "carnes", tags: [], image: "https://a/b.jpg" } as unknown as MenuItem]), /escreva também na resposta os mesmos pratos/);
 });
