@@ -147,8 +147,10 @@ export function cardBody(m: MenuItem): string {
 }
 /** Frase curta de cima do carrossel: a primeira linha da resposta (o resto, a lista em texto, fica só para o caso de o carrossel falhar). */
 export function carouselIntro(text: string): string {
-  const first = text.split("\n").map((l) => l.trim()).find(Boolean) ?? "Separei algumas opções para você 👇";
-  return `${first.slice(0, 600)}\n\nDeslize para o lado para ver os pratos e toque em *Quero este* no que você quiser.`;
+  const line = text.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+  // Só a primeira frase, curta: o carrossel já mostra os pratos.
+  const first = (/^.{1,90}?(?:👇|[.!?](?=\s|$))/u.exec(line)?.[0] ?? line.slice(0, 90)).trim() || "Separei algumas opções para você 👇";
+  return `${first}\nToque em *Quero este* ou me peça o cardápio completo.`;
 }
 /** Fotos pedidas pela IA, só de pratos do cardápio que têm foto, sem repetir, no máximo 5. */
 export function pickPhotos(menu: MenuItem[], codes: unknown): MenuItem[] {
@@ -227,7 +229,7 @@ export const waLink = (digits: string, text: string) => `https://wa.me/${digits}
 /** Com fotos no cardápio, a IA escolhe as fotos; sem fotos, lista poucos pratos em texto curto. */
 export function photoRule(menu: MenuItem[]): string {
   return menu.some((m) => m.image)
-    ? `escolha até 5 pratos que combinam, só entre os marcados com "foto", e coloque os códigos em "photos". O sistema manda cada foto com nome e preço, mas a foto pode não chegar: por isso escreva também na resposta os mesmos pratos, um por linha, só com nome e preço (ex.: "Separei algumas opções de frango 👇"), e pergunte qual ele quer.`
+    ? `escolha até 5 pratos que combinam, só entre os marcados com "foto", e coloque os códigos em "photos". O sistema mostra esses pratos em cartões com foto, nome, preço e o botão "Quero este". Comece a resposta com UMA frase curta sozinha na primeira linha (até 60 caracteres, ex.: "Separei opções de frango pra você 👇"), sem cumprimento longo e sem falar de botão ou cardápio nessa linha. Nas linhas seguintes escreva os mesmos pratos, um por linha, só com nome e preço, e pergunte qual ele quer (essas linhas só aparecem se os cartões falharem).`
     : `sugira no máximo 5 pratos que combinam, um por linha, só com nome e preço, e pergunte qual ele quer. Deixe "photos" vazio.`;
 }
 
@@ -644,14 +646,6 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       const codeOf = (m: MenuItem) => codes[menu.indexOf(m)];
       const r = await sender.sendCarousel(e.from, intro, photos.map((m) => ({ image: photoLink(m.image!), body: cardBody(m), buttonId: `add:${codeOf(m)}`, buttonTitle: "Quero este" })));
       await repo.logOutbound(c, "agent", `${intro}\n[carrossel: ${photos.map((m) => `${codeOf(m)} ${m.name} (${brl(m.price)})`).join(" | ")}]`, r.wamid);
-      if (turn.ask_category && page && sender.sendCta) {
-        try {
-          const url = menuLink(page, turn.menu_filter);
-          const more = "Prefere ver todas as opções com foto? É só abrir o cardápio 😊";
-          const k = await sender.sendCta(e.from, more, "Ver cardápio", url);
-          await repo.logOutbound(c, "agent", `${more}\n[botão: Ver cardápio → página de cardápio${url === page ? "" : ` (${url.split("?")[1]})`}]`, k.wamid);
-        } catch (err) { console.error("[wa-agent] menu cta", err instanceof Error ? err.message : "erro"); }
-      }
       return "replied";
     } catch (err) { console.warn("[wa-agent] carousel failed, sending text and photos", err instanceof Error ? err.message : "erro"); }
   }

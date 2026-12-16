@@ -524,7 +524,7 @@ test("prompt da Leve: boas-vindas calorosas, frete R$ 200, link de pagamento, cu
   assert.match(p, /não fazemos troca de ingredientes/);
   assert.match(p, /"Mudar algo"[^\n]*ask_category=true[^\n]*Não ofereça a equipe/);
   assert.match(p, /informe só os que estiverem no RECADO DA EQUIPE/);
-  assert.match(photoRule([{ name: "X", price: 1, category: "carnes", tags: [], image: "https://a/b.jpg" } as unknown as MenuItem]), /escreva também na resposta os mesmos pratos/);
+  assert.match(photoRule([{ name: "X", price: 1, category: "carnes", tags: [], image: "https://a/b.jpg" } as unknown as MenuItem]), /escreva os mesmos pratos, um por linha/);
 });
 
 test("estado do pedido leva dia e hora de Brasília", () => {
@@ -589,7 +589,8 @@ test("carrossel: sugestões vão numa mensagem só, com 'Quero este'; falha cai 
   assert.ok(cardBody({ ...menu[0], name: "x".repeat(300) }).length <= 160);
   assert.equal(cardBody(menu[0]).split("\n").length, 2);
   assert.match(photoLink(menu[0].image!), /^https:\/\/app\.agentsbyforma\.com\/api\/widget\/photo\?u=https%3A%2F%2Fcdn\.awsli\.com\.br/);
-  assert.match(carouselIntro("Separei opções de frango 👇\nFrango ao mel (R$ 32,00)\nQual deles?"), /^Separei opções de frango 👇\n\nDeslize/);
+  assert.equal(carouselIntro("Separei opções de frango 👇\nFrango ao mel (R$ 32,00)\nQual deles?"), "Separei opções de frango 👇\nToque em *Quero este* ou me peça o cardápio completo.");
+  assert.ok(carouselIntro("Adriano, que bom ter você por aqui! Já separei algumas opções de frango lá em cima 👇 Quer que eu monte?").length < 110);
 
   const ok = fakeRepo();
   const sentCards: { body: string; cards: { image: string; body: string; buttonId: string; buttonTitle: string }[] }[] = [];

@@ -1376,10 +1376,10 @@ function cardBody(m) {
 ${meta}`.slice(0, 160);
 }
 function carouselIntro(text2) {
-  const first = text2.split("\n").map((l) => l.trim()).find(Boolean) ?? "Separei algumas op\xE7\xF5es para voc\xEA \u{1F447}";
-  return `${first.slice(0, 600)}
-
-Deslize para o lado para ver os pratos e toque em *Quero este* no que voc\xEA quiser.`;
+  const line = text2.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+  const first = (/^.{1,90}?(?:👇|[.!?](?=\s|$))/u.exec(line)?.[0] ?? line.slice(0, 90)).trim() || "Separei algumas op\xE7\xF5es para voc\xEA \u{1F447}";
+  return `${first}
+Toque em *Quero este* ou me pe\xE7a o card\xE1pio completo.`;
 }
 function pickPhotos(menu, codes) {
   if (!Array.isArray(codes)) return [];
@@ -1444,7 +1444,7 @@ function personHandoffText(ref, reason, name) {
 var forwardedTag = (business) => `\u{1F916} *Encaminhado pelo atendente virtual${business ? ` da ${business}` : ""}*`;
 var waLink = (digits, text2) => `https://wa.me/${digits}?text=${encodeURIComponent(text2.slice(0, 1500))}`;
 function photoRule(menu) {
-  return menu.some((m) => m.image) ? `escolha at\xE9 5 pratos que combinam, s\xF3 entre os marcados com "foto", e coloque os c\xF3digos em "photos". O sistema manda cada foto com nome e pre\xE7o, mas a foto pode n\xE3o chegar: por isso escreva tamb\xE9m na resposta os mesmos pratos, um por linha, s\xF3 com nome e pre\xE7o (ex.: "Separei algumas op\xE7\xF5es de frango \u{1F447}"), e pergunte qual ele quer.` : `sugira no m\xE1ximo 5 pratos que combinam, um por linha, s\xF3 com nome e pre\xE7o, e pergunte qual ele quer. Deixe "photos" vazio.`;
+  return menu.some((m) => m.image) ? `escolha at\xE9 5 pratos que combinam, s\xF3 entre os marcados com "foto", e coloque os c\xF3digos em "photos". O sistema mostra esses pratos em cart\xF5es com foto, nome, pre\xE7o e o bot\xE3o "Quero este". Comece a resposta com UMA frase curta sozinha na primeira linha (at\xE9 60 caracteres, ex.: "Separei op\xE7\xF5es de frango pra voc\xEA \u{1F447}"), sem cumprimento longo e sem falar de bot\xE3o ou card\xE1pio nessa linha. Nas linhas seguintes escreva os mesmos pratos, um por linha, s\xF3 com nome e pre\xE7o, e pergunte qual ele quer (essas linhas s\xF3 aparecem se os cart\xF5es falharem).` : `sugira no m\xE1ximo 5 pratos que combinam, um por linha, s\xF3 com nome e pre\xE7o, e pergunte qual ele quer. Deixe "photos" vazio.`;
 }
 function freeFromOf(s) {
   const p2 = s.flow?.params;
@@ -1894,17 +1894,6 @@ ${orderSummary(order)}` : text2;
       const r = await sender.sendCarousel(e.from, intro, photos.map((m) => ({ image: photoLink(m.image), body: cardBody(m), buttonId: `add:${codeOf(m)}`, buttonTitle: "Quero este" })));
       await repo.logOutbound(c, "agent", `${intro}
 [carrossel: ${photos.map((m) => `${codeOf(m)} ${m.name} (${brl2(m.price)})`).join(" | ")}]`, r.wamid);
-      if (turn.ask_category && page && sender.sendCta) {
-        try {
-          const url = menuLink(page, turn.menu_filter);
-          const more = "Prefere ver todas as op\xE7\xF5es com foto? \xC9 s\xF3 abrir o card\xE1pio \u{1F60A}";
-          const k = await sender.sendCta(e.from, more, "Ver card\xE1pio", url);
-          await repo.logOutbound(c, "agent", `${more}
-[bot\xE3o: Ver card\xE1pio \u2192 p\xE1gina de card\xE1pio${url === page ? "" : ` (${url.split("?")[1]})`}]`, k.wamid);
-        } catch (err) {
-          console.error("[wa-agent] menu cta", err instanceof Error ? err.message : "erro");
-        }
-      }
       return "replied";
     } catch (err) {
       console.warn("[wa-agent] carousel failed, sending text and photos", err instanceof Error ? err.message : "erro");
