@@ -17,6 +17,8 @@ export const BUSINESS = {
   whatsappLabel: "(21) 96875-7990",
   email: "contato@leveamesa.com.br",
   sourceDate: "29/11/2026",
+  /** Chave Pix da loja (CNPJ, informada pelo dono em 16/12/2026) para o atendente do WhatsApp. */
+  pix: { key: "23828632000143", keyLabel: "CNPJ 23.828.632/0001-43", bank: "Banco Inter", name: "Leve a Mesa", city: "Rio de Janeiro" },
 };
 
 const p = (name: string, price: number, category: Category, tags: Tag[], url: string, extra: Partial<Product> = {}): Product => ({ name, price, category, tags, url: SITE + url, weight: "400g", ...extra });

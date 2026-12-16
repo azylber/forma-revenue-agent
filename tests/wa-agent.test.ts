@@ -519,7 +519,7 @@ test("prompt da Leve: boas-vindas calorosas, frete R$ 200, link de pagamento, cu
   assert.match(p, /Nunca prometa mandar algo depois/);
   assert.doesNotMatch(p, /R\$ 150/);
   assert.match(p, /nunca \\?"bem-vindo/);
-  assert.match(p, /NÃO passe a chave ainda/);
+  assert.match(p, /você não passa chave nem código/);
   assert.match(p, /plano alimentar[\s\S]*até 24h/);
   assert.match(p, /não fazemos troca de ingredientes/);
   assert.match(p, /"Mudar algo"[^\n]*ask_category=true[^\n]*Não ofereça a equipe/);
@@ -529,4 +529,14 @@ test("prompt da Leve: boas-vindas calorosas, frete R$ 200, link de pagamento, cu
 
 test("estado do pedido leva dia e hora de Brasília", () => {
   assert.match(nowSP(new Date("2026-12-16T19:20:00Z")), /quarta-feira.*16:20/);
+});
+
+test("Leve à Mesa: Confirmar pedido com Pix e entrega grátis envia a chave e o copia e cola antes do botão da equipe", async () => {
+  const order = { lines: [{ id: "P2", name: "Carne com abobrinha", qty: 7, unit: 32, total: 224 }], subtotal: 224, freeDelivery: true, name: "Ana", address: "Rua A, 10", payment: "pix" as const };
+  const { st, repo } = fakeRepo({}, { orderData: order });
+  const b = brainOf({ reply: "x", cart: [], stage: "conversa" });
+  await handleCustomerMessages([msg("Confirmar pedido", undefined, { kind: "interactive", payload: "confirm:yes" })], repo, b.brain, NOW);
+  const all = st.sent.join("\n---\n");
+  assert.match(all, /Pagamento por Pix[\s\S]*Valor: \*R\$\s?224,00\*/);
+  assert.match(all, /000201.*br\.gov\.bcb\.pix.*5406224\.00.*6304[0-9A-F]{4}/);
 });
