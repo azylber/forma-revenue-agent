@@ -26,6 +26,7 @@ test("pix automático: só com Pix, entrega grátis, sem cupom e na Leve à Mesa
   assert.match(p.code, /^000201.*5406224\.00.*6304[0-9A-F]{4}$/);
   assert.equal(pixFor(o({ freeDelivery: false }), s, "#A"), null, "taxa de entrega ainda não confirmada");
   assert.equal(pixFor(o({ payment: "cartao_entrega" }), s, "#A"), null);
-  assert.equal(pixFor(o({ notes: "cupom PACOTE10" }), s, "#A"), null, "com cupom o total muda");
+  assert.equal(pixFor(o({ notes: "cupom PEDIDO1" }), s, "#A"), null, "com o cupom de primeira compra a equipe confirma o total");
+  assert.ok(pixFor(o({ notes: "cupom PACOTE10" }), s, "#A"), "desconto por quantidade já está no valor");
   assert.equal(pixFor(o({}), { catalogClient: null, flow: null }, "#A"), null);
 });

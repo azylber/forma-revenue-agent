@@ -13,7 +13,7 @@ test("esquema do atendente vira saída estruturada válida: objetos fechados, se
   assert.equal(s.properties.payment.enum, undefined);
   assert.match(s.properties.payment.description, /"pix", "cartao_entrega", "outro", null/);
   assert.deepEqual(s.properties.stage.enum, ["conversa", "montando", "confirmado"], "enum sem null continua");
-  assert.deepEqual(s.required, ["reply", "cart", "stage", "handoff", "photos", "ask_category", "menu_filter", "offer_repeat", "ask"]);
+  assert.deepEqual(s.required, ["reply", "cart", "stage", "handoff", "photos", "ask_category", "menu_filter", "suggest_pack", "offer_repeat", "ask"]);
   assert.equal((TOOL.input_schema as any).properties.payment.enum.length, 4, "não altera o esquema original");
 });
 

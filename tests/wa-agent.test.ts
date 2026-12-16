@@ -628,3 +628,54 @@ test("carrossel: sugestões vão numa mensagem só, com 'Quero este'; falha cai 
   assert.deepEqual(await handleCustomerMessages([msg("frango")], bad.repo, b3.brain, NOW), ["replied"]);
   assert.equal(bad.st.sent.length, 1); assert.equal(imgs2.length, 2);
 });
+
+test("desconto por quantidade da Leve: 10% de 10 a 14 pratos, 15% a partir de 15, pacote conta como 10 e entra pelo preço cheio", async () => {
+  const { priceOrder, discountTier, orderSummary } = await import("../src/domain/wa-order");
+  const { LEVE_DISCOUNT, stateLine, carouselIntro } = await import("../src/server/wa-agent");
+  const menu: MenuItem[] = [
+    { name: "Frango", price: 32, category: "frango", tags: [], code: "F1" },
+    { name: "Carne", price: 34, category: "carnes", tags: [], code: "C1" },
+    { name: "Pacote Clássicos (10 pratos)", price: 291.6, was: 324, category: "pacotes", tags: [], code: "PC2" },
+    { name: "Pacote antigo", price: 280, category: "pacotes", tags: [], code: "PC9" },
+  ];
+  const R = LEVE_DISCOUNT;
+  assert.equal(priceOrder(menu, [{ id: "F1", qty: 9 }], 200, R).discount, null, "9 pratos: sem desconto");
+  const ten = priceOrder(menu, [{ id: "F1", qty: 5 }, { id: "C1", qty: 5 }], 200, R);
+  assert.deepEqual([ten.discount?.pct, ten.discount?.full, ten.subtotal], [10, 330, 297]);
+  assert.equal(priceOrder(menu, [{ id: "F1", qty: 15 }], 200, R).subtotal, 408, "15 pratos: 15%");
+  // pacote sozinho: fica como está
+  const pack = priceOrder(menu, [{ id: "PC2", qty: 1 }], 200, R);
+  assert.deepEqual([pack.subtotal, pack.discount], [291.6, null]);
+  // pacote + 5 avulsos = 15 pratos: preço cheio de tudo com 15%
+  const mix = priceOrder(menu, [{ id: "PC2", qty: 1 }, { id: "F1", qty: 5 }], 200, R);
+  assert.deepEqual([mix.discount?.dishes, mix.discount?.pct, mix.discount?.full, mix.subtotal], [15, 15, 484, 411.4]);
+  // dois pacotes = 20 pratos: 15% sobre o preço cheio
+  assert.equal(priceOrder(menu, [{ id: "PC2", qty: 2 }], 200, R).subtotal, 550.8);
+  // pacote sem preço cheio conhecido nunca ganha desconto em dobro
+  const old = priceOrder(menu, [{ id: "PC9", qty: 1 }, { id: "F1", qty: 5 }], 200, R);
+  assert.equal(old.subtotal, 280 + 160 * 0.85);
+  // sem regra (outras empresas): nada muda
+  assert.equal(priceOrder(menu, [{ id: "F1", qty: 15 }], 200).subtotal, 480);
+  assert.deepEqual(discountTier(R, 8), { pct: 0, next: { missing: 2, pct: 10 } });
+  assert.deepEqual(discountTier(R, 15), { pct: 15, next: null });
+  const o = { lines: mix.lines, subtotal: mix.subtotal, freeDelivery: true, discount: mix.discount };
+  assert.match(orderSummary(o), /Desconto de 15% \(15 pratos\): −R\$\s?72,60\nSubtotal: \*R\$\s?411,40\*/);
+  assert.match(stateLine({ lines: ten.lines, subtotal: ten.subtotal, freeDelivery: true, discount: ten.discount }, menu, null, R), /subtotal: R\$\s?297,00 \(já com 10% de desconto por quantidade, 10 pratos\); faltam 5 pratos para 15% de desconto/);
+  assert.match(carouselIntro("Separei opções low carb 👇", { total: 297, pct: 10, dishes: 10 }), /^Separei opções low carb 👇\nLevando 2 de cada \(10 pratos\) sai por \*R\$\s?297,00\*, já com 10% de desconto\. Responda \*quero o pacote\*/);
+});
+
+test("pacote montado: 5 sugestões com suggest_pack viram oferta de 2 de cada com o valor já com 10%", async () => {
+  const menu: MenuItem[] = [1, 2, 3, 4, 5].map((i) => ({ name: `Prato ${i}`, price: 30, category: "frango", tags: ["low_carb"], code: `F${i}`, image: `https://cdn.awsli.com.br/300x300/${i}.jpg` }));
+  const { st, repo } = fakeRepo({ catalogClient: "leveamesa" });
+  const bodies: string[] = [];
+  repo.menu = async () => menu;
+  repo.sender = async () => ({
+    sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; },
+    sendImage: async () => ({ wamid: "i" }),
+    sendCarousel: async (_to, body) => { bodies.push(body); return { wamid: "c" }; },
+  });
+  const b = brainOf({ reply: "Separei opções low carb pra você 👇\nPrato 1 (R$ 30,00)", photos: ["F1", "F2", "F3", "F4", "F5"], suggest_pack: true });
+  assert.deepEqual(await handleCustomerMessages([msg("quero perder gordura")], repo, b.brain, NOW), ["replied"]);
+  assert.match(bodies[0], /Levando 2 de cada \(10 pratos\) sai por \*R\$\s?270,00\*, já com 10% de desconto/);
+  assert.ok(st.history.some((h) => h.body.includes("[pacote montado oferecido")));
+});
