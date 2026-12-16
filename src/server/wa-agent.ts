@@ -88,6 +88,7 @@ export type Brain = (input: { system: string; messages: { role: "user" | "assist
 export const FIXED = {
   optout: "Combinado, não vou mais te mandar mensagens por aqui. Se quiser fazer um pedido depois, é só escrever. 🙂",
   media: "Por enquanto eu só consigo ler mensagens de texto 🙂 Pode me escrever o que você precisa?",
+  file: "Recebi seu arquivo, mas por aqui eu não consigo abrir anexos 🙂 Toque no botão abaixo e envie o arquivo direto pra nossa equipe, que responde por lá.",
   fallback: "Vou chamar alguém da equipe para te responder por aqui, só um instante. 🙏",
   fallbackLink: "Tive um probleminha aqui e não consegui te responder 😕 Pra não te deixar esperando, toque no botão e fale com a nossa equipe no WhatsApp principal.",
   orderLink: "Pra confirmar o dia da entrega, toque no botão e envie a mensagem que já está pronta pra nossa equipe.",
@@ -261,7 +262,7 @@ COMO MOSTRAR O CARDÁPIO
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}${lam ? ` Se ele quiser ver tudo, mande o link ${BUSINESS.site}.` : ""}
 - Se o cliente já disse o prato que quer, não mande fotos nem lista: siga com o pedido.
 QUANDO CHAMAR A EQUIPE
-${lam ? "- Prato personalizado: diga que fazem, sim, peça para o cliente enviar o plano alimentar pelo WhatsApp da equipe e avise que a equipe retorna em até 24h; marque handoff=true com handoff_reason \"prato personalizado: cliente vai enviar o plano alimentar\". Troca de ingrediente em prato do cardápio: diga com delicadeza que não é possível e ofereça ajudar a achar um prato que sirva.\n" : ""}- Se o cliente pedir para falar com uma pessoa (atendente, humano, alguém da equipe): ${human ? "diga com gentileza que vai passar o contato da equipe (o sistema manda logo abaixo um botão para o WhatsApp da equipe, com o resumo da conversa)" : "diga com gentileza que alguém da equipe vai continuar por aqui"}, marque handoff=true e escreva em handoff_reason, em uma frase curta, o que o cliente precisa.
+${lam ? "- Prato personalizado: diga que fazem, sim, explique que o plano alimentar deve ser enviado para a equipe pelo botão que o sistema manda logo abaixo (você não abre arquivos; não peça para mandar aqui) e que a equipe retorna por lá em até 24h; marque handoff=true com handoff_reason \"prato personalizado: cliente vai enviar o plano alimentar\". Troca de ingrediente em prato do cardápio: diga com delicadeza que não é possível e ofereça ajudar a achar um prato que sirva.\n" : ""}- Se o cliente pedir para falar com uma pessoa (atendente, humano, alguém da equipe): ${human ? "diga com gentileza que vai passar o contato da equipe (o sistema manda logo abaixo um botão para o WhatsApp da equipe, com o resumo da conversa)" : "diga com gentileza que alguém da equipe vai continuar por aqui"}, marque handoff=true e escreva em handoff_reason, em uma frase curta, o que o cliente precisa.
 - Se o cliente reclamar, relatar problema com um pedido, pedir troca ou cancelamento de pedido já feito, ou perguntar algo que não está nas informações abaixo: entenda o que ele disse, peça desculpas de forma sincera e específica (sem frases prontas), diga o que você pode ou não fazer e PERGUNTE se ele gostaria de falar com uma pessoa da equipe. Nesse caso NÃO marque handoff ainda.
 - Se na sua mensagem anterior você ofereceu falar com a equipe e o cliente aceitou (ex.: "sim", "quero", "pode chamar"), marque handoff=true. Se ele recusou, siga ajudando no que puder.
 
@@ -468,7 +469,6 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     await send("system", FIXED.optout);
     return "replied";
   }
-  if (!TEXT_KINDS.has(e.kind)) { await send("system", FIXED.media); return "replied"; }
 
   const human = humanWhatsappOf(s);
   const notify = (reason: string, order?: OrderData) => {
@@ -512,6 +512,12 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     if (pix) { await send("system", pix.text); await send("system", pix.code); }
     await notify(reason, order);
   };
+
+  // Arquivo ou foto (ex.: plano alimentar): o atendente não abre anexos, então leva direto à equipe, que responde.
+  if (!TEXT_KINDS.has(e.kind)) {
+    if ((e.kind === "document" || e.kind === "image") && human && sender.sendCta) { await handOff("quer enviar um arquivo ou foto para a equipe (ex.: plano alimentar para prato personalizado)", FIXED.file, undefined, "person"); return "handoff"; }
+    await send("system", FIXED.media); return "replied";
+  }
 
   const menu = await menuP;
 

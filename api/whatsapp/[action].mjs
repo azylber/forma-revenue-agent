@@ -1293,6 +1293,7 @@ var ATTENDANT_TEMPLATE = "atendente-whatsapp";
 var FIXED = {
   optout: "Combinado, n\xE3o vou mais te mandar mensagens por aqui. Se quiser fazer um pedido depois, \xE9 s\xF3 escrever. \u{1F642}",
   media: "Por enquanto eu s\xF3 consigo ler mensagens de texto \u{1F642} Pode me escrever o que voc\xEA precisa?",
+  file: "Recebi seu arquivo, mas por aqui eu n\xE3o consigo abrir anexos \u{1F642} Toque no bot\xE3o abaixo e envie o arquivo direto pra nossa equipe, que responde por l\xE1.",
   fallback: "Vou chamar algu\xE9m da equipe para te responder por aqui, s\xF3 um instante. \u{1F64F}",
   fallbackLink: "Tive um probleminha aqui e n\xE3o consegui te responder \u{1F615} Pra n\xE3o te deixar esperando, toque no bot\xE3o e fale com a nossa equipe no WhatsApp principal.",
   orderLink: "Pra confirmar o dia da entrega, toque no bot\xE3o e envie a mensagem que j\xE1 est\xE1 pronta pra nossa equipe.",
@@ -1443,7 +1444,7 @@ COMO MOSTRAR O CARD\xC1PIO
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}${lam ? ` Se ele quiser ver tudo, mande o link ${BUSINESS.site}.` : ""}
 - Se o cliente j\xE1 disse o prato que quer, n\xE3o mande fotos nem lista: siga com o pedido.
 QUANDO CHAMAR A EQUIPE
-${lam ? '- Prato personalizado: diga que fazem, sim, pe\xE7a para o cliente enviar o plano alimentar pelo WhatsApp da equipe e avise que a equipe retorna em at\xE9 24h; marque handoff=true com handoff_reason "prato personalizado: cliente vai enviar o plano alimentar". Troca de ingrediente em prato do card\xE1pio: diga com delicadeza que n\xE3o \xE9 poss\xEDvel e ofere\xE7a ajudar a achar um prato que sirva.\n' : ""}- Se o cliente pedir para falar com uma pessoa (atendente, humano, algu\xE9m da equipe): ${human ? "diga com gentileza que vai passar o contato da equipe (o sistema manda logo abaixo um bot\xE3o para o WhatsApp da equipe, com o resumo da conversa)" : "diga com gentileza que algu\xE9m da equipe vai continuar por aqui"}, marque handoff=true e escreva em handoff_reason, em uma frase curta, o que o cliente precisa.
+${lam ? '- Prato personalizado: diga que fazem, sim, explique que o plano alimentar deve ser enviado para a equipe pelo bot\xE3o que o sistema manda logo abaixo (voc\xEA n\xE3o abre arquivos; n\xE3o pe\xE7a para mandar aqui) e que a equipe retorna por l\xE1 em at\xE9 24h; marque handoff=true com handoff_reason "prato personalizado: cliente vai enviar o plano alimentar". Troca de ingrediente em prato do card\xE1pio: diga com delicadeza que n\xE3o \xE9 poss\xEDvel e ofere\xE7a ajudar a achar um prato que sirva.\n' : ""}- Se o cliente pedir para falar com uma pessoa (atendente, humano, algu\xE9m da equipe): ${human ? "diga com gentileza que vai passar o contato da equipe (o sistema manda logo abaixo um bot\xE3o para o WhatsApp da equipe, com o resumo da conversa)" : "diga com gentileza que algu\xE9m da equipe vai continuar por aqui"}, marque handoff=true e escreva em handoff_reason, em uma frase curta, o que o cliente precisa.
 - Se o cliente reclamar, relatar problema com um pedido, pedir troca ou cancelamento de pedido j\xE1 feito, ou perguntar algo que n\xE3o est\xE1 nas informa\xE7\xF5es abaixo: entenda o que ele disse, pe\xE7a desculpas de forma sincera e espec\xEDfica (sem frases prontas), diga o que voc\xEA pode ou n\xE3o fazer e PERGUNTE se ele gostaria de falar com uma pessoa da equipe. Nesse caso N\xC3O marque handoff ainda.
 - Se na sua mensagem anterior voc\xEA ofereceu falar com a equipe e o cliente aceitou (ex.: "sim", "quero", "pode chamar"), marque handoff=true. Se ele recusou, siga ajudando no que puder.
 
@@ -1660,10 +1661,6 @@ async function handleOne2(e, repo, brain, now) {
     await send("system", FIXED.optout);
     return "replied";
   }
-  if (!TEXT_KINDS.has(e.kind)) {
-    await send("system", FIXED.media);
-    return "replied";
-  }
   const human = humanWhatsappOf(s);
   const notify = (reason, order2) => {
     const who = c.contactName || phone;
@@ -1716,6 +1713,14 @@ ${orderSummary(order2)}` : body2);
     }
     await notify(reason, order2);
   };
+  if (!TEXT_KINDS.has(e.kind)) {
+    if ((e.kind === "document" || e.kind === "image") && human && sender.sendCta) {
+      await handOff("quer enviar um arquivo ou foto para a equipe (ex.: plano alimentar para prato personalizado)", FIXED.file, void 0, "person");
+      return "handoff";
+    }
+    await send("system", FIXED.media);
+    return "replied";
+  }
   const menu = await menuP;
   if (e.payload === "repeat:yes" && c.lastOrder?.lines?.length) {
     const order2 = repeatOrder(c.lastOrder, menu, freeFromOf(s));

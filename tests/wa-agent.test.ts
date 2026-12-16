@@ -540,3 +540,18 @@ test("Leve à Mesa: Confirmar pedido com Pix e entrega grátis envia a chave e o
   assert.match(all, /Pagamento por Pix[\s\S]*Valor: \*R\$\s?224,00\*/);
   assert.match(all, /000201.*br\.gov\.bcb\.pix.*5406224\.00.*6304[0-9A-F]{4}/);
 });
+
+test("arquivo ou foto (ex.: plano alimentar): leva direto à equipe com botão, sem chamar a IA", async () => {
+  const { st, repo } = fakeRepo();
+  const ctas: { label: string; url: string }[] = [];
+  repo.sender = async () => ({
+    sendText: async (_to, body) => { st.sent.push(body); return { wamid: `t${st.sent.length}` }; },
+    sendCta: async (_to, _body, label, url) => { ctas.push({ label, url }); return { wamid: "c" }; },
+  });
+  const b = brainOf({ reply: "x", cart: [], stage: "conversa" });
+  assert.deepEqual(await handleCustomerMessages([msg("[document]", undefined, { kind: "document" })], repo, b.brain, NOW), ["handoff"]);
+  assert.equal(st.sent[0], FIXED.file);
+  assert.equal(ctas[0].label, "Falar com a equipe");
+  assert.match(new URL(ctas[0].url).searchParams.get("text")!, /plano alimentar/);
+  assert.equal(b.calls.length, 0);
+});
