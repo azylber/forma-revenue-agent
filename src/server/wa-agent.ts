@@ -77,6 +77,8 @@ export interface Turn {
   photos?: string[] | null;
   /** true: manda a lista de categorias para o cliente escolher. */
   ask_category?: boolean | null;
+  /** Filtro com que o cardápio abre no botão "Ver cardápio" (etiqueta ou categoria). */
+  menu_filter?: string | null;
   /** true: oferece repetir o último pedido, com os botões "Sim, manda" e "Mudar algo". */
   offer_repeat?: boolean | null;
   /** Pergunta com botões: forma de pagamento, mesmo endereço do último pedido ou confirmação final (com o resumo). */
@@ -145,6 +147,14 @@ export function pickPhotos(menu: MenuItem[], codes: unknown): MenuItem[] {
     if (out.length >= MAX_PHOTOS) break;
   }
   return out;
+}
+
+const MENU_TAGS = new Set(["vegano", "vegetariano", "sem_gluten", "sem_lactose", "low_carb"]);
+const MENU_CATS = new Set(["carnes", "frango", "cremes_sopas", "vegetarianos", "pacotes"]);
+/** Link do cardápio já filtrado (?tag= ou ?cat=); valores desconhecidos abrem o cardápio completo. */
+export function menuLink(page: string, filter: string | null | undefined): string {
+  const f = (filter ?? "").trim().toLowerCase();
+  return MENU_TAGS.has(f) ? `${page}?tag=${f}` : MENU_CATS.has(f) ? `${page}?cat=${f}` : page;
 }
 
 /** Pix automático: só quando o total é final (entrega grátis, sem cupom) e a loja tem chave cadastrada. */
@@ -260,6 +270,8 @@ COMO MOSTRAR O CARDÁPIO
 - Se o cliente pedir o cardápio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o cardápio com fotos no botão e dizendo que dá para montar o pedido lá ou mandar aqui o código ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o botão "Ver cardápio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
 - Quando chegar a mensagem "Quero fazer este pedido pelo cardápio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endereço e pagamento (se houver último pedido, pergunte se pode usar o mesmo endereço e pagamento).
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}${lam ? ` Se ele quiser ver tudo, mande o link ${BUSINESS.site}.` : ""}
+- Se o cliente disser um objetivo ou gosto (ex.: "quero perder gordura" → low carb; "ganhar massa" → pratos com mais proteína; "frutos do mar"; "algo leve") ou pedir uma sugestão: sugira direto, na mesma resposta, de 3 a 5 pratos com nome e preço, preencha "photos" e, se fizer sentido ver mais, marque ask_category=true com menu_filter no filtro certo (ex.: "low_carb"). Não pergunte se ele quer ver sugestões: mande.
+- Sempre que marcar ask_category=true depois de o cliente falar de um tipo de prato, preencha menu_filter para o cardápio abrir já filtrado.
 - Se o cliente já disse o prato que quer, não mande fotos nem lista: siga com o pedido.
 QUANDO CHAMAR A EQUIPE
 ${lam ? "- Prato personalizado: diga que fazem, sim, explique que o plano alimentar deve ser enviado para a equipe pelo botão que o sistema manda logo abaixo (você não abre arquivos; não peça para mandar aqui) e que a equipe retorna por lá em até 24h; marque handoff=true com handoff_reason \"prato personalizado: cliente vai enviar o plano alimentar\". Troca de ingrediente em prato do cardápio: diga com delicadeza que não é possível e ofereça ajudar a achar um prato que sirva.\n" : ""}- Se o cliente pedir para falar com uma pessoa (atendente, humano, alguém da equipe): ${human ? "diga com gentileza que vai passar o contato da equipe (o sistema manda logo abaixo um botão para o WhatsApp da equipe, com o resumo da conversa)" : "diga com gentileza que alguém da equipe vai continuar por aqui"}, marque handoff=true e escreva em handoff_reason, em uma frase curta, o que o cliente precisa.
@@ -323,6 +335,8 @@ COMO MOSTRAR O CARDÁPIO
 - Se o cliente pedir o cardápio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o cardápio com fotos no botão e dizendo que dá para montar o pedido lá ou mandar aqui o código ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o botão "Ver cardápio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
 - Quando chegar a mensagem "Quero fazer este pedido pelo cardápio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endereço e pagamento (se houver último pedido, pergunte se pode usar o mesmo endereço e pagamento).
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}
+- Se o cliente disser um objetivo ou gosto (ex.: "quero perder gordura" → low carb; "ganhar massa" → pratos com mais proteína; "frutos do mar"; "algo leve") ou pedir uma sugestão: sugira direto, na mesma resposta, de 3 a 5 pratos com nome e preço, preencha "photos" e, se fizer sentido ver mais, marque ask_category=true com menu_filter no filtro certo (ex.: "low_carb"). Não pergunte se ele quer ver sugestões: mande.
+- Sempre que marcar ask_category=true depois de o cliente falar de um tipo de prato, preencha menu_filter para o cardápio abrir já filtrado.
 - Se o cliente já disse o prato que quer, não mande fotos nem lista: siga com o pedido.
 
 QUANDO CHAMAR A EQUIPE
@@ -364,10 +378,11 @@ export const TOOL = {
       handoff_reason: { type: ["string", "null"] },
       photos: { type: "array", description: "Até 5 códigos do cardápio (ex.: F77) para mandar como foto com nome e preço. Vazio se não for mostrar pratos.", items: { type: "string" } },
       ask_category: { type: "boolean", description: "true para o sistema mostrar a lista de categorias do cardápio." },
+      menu_filter: { type: ["string", "null"], description: "Quando o botão Ver cardápio deve abrir já filtrado, um destes valores: vegano, vegetariano, sem_gluten, sem_lactose, low_carb, carnes, frango, cremes_sopas, vegetarianos, pacotes. null para abrir completo." },
       offer_repeat: { type: "boolean", description: "true para oferecer repetir o último pedido do cliente com os botões Sim, manda / Mudar algo." },
       ask: { type: ["string", "null"], enum: ["payment", "address_same", "confirm", null], description: "Pergunta com botões: payment (forma de pagamento), address_same (usar o endereço do último pedido), confirm (confirmação final com o resumo). null se não for perguntar nada disso." },
     },
-    required: ["reply", "cart", "stage", "handoff", "photos", "ask_category", "offer_repeat", "ask"],
+    required: ["reply", "cart", "stage", "handoff", "photos", "ask_category", "menu_filter", "offer_repeat", "ask"],
   },
 };
 
@@ -596,10 +611,21 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   }
   const photos = sender.sendImage ? pickPhotos(menu, turn.photos) : [];
   const page = menuPageOf(s);
+  const sendPhotos = async () => {
+    for (const m of photos) {
+      try {
+        const cap = photoCaption(m);
+        const r = await sender.sendImage!(e.from, m.image!, cap);
+        await repo.logOutbound(c, "agent", `[foto] ${cap.replace(/\*/g, "").replace(/\n/g, " — ")}`, r.wamid);
+      } catch (err) { console.error("[wa-agent] photo", err instanceof Error ? err.message : "erro"); }
+    }
+  };
   if (turn.ask_category && page && sender.sendCta && text.length <= 1024) {
     try {
-      const r = await sender.sendCta(e.from, text, "Ver cardápio", page);
-      await repo.logOutbound(c, "agent", `${text}\n[botão: Ver cardápio → página de cardápio]`, r.wamid);
+      const url = menuLink(page, turn.menu_filter);
+      const r = await sender.sendCta(e.from, text, "Ver cardápio", url);
+      await repo.logOutbound(c, "agent", `${text}\n[botão: Ver cardápio → página de cardápio${url === page ? "" : ` (${url.split("?")[1]})`}]`, r.wamid);
+      await sendPhotos(); // as sugestões prometidas no texto vão junto com o botão
       return "replied";
     } catch (err) { console.error("[wa-agent] menu cta", err instanceof Error ? err.message : "erro"); }
   }
@@ -613,13 +639,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     } catch (err) { console.error("[wa-agent] list", err instanceof Error ? err.message : "erro"); }
   }
   await send("agent", text);
-  for (const m of photos) {
-    try {
-      const cap = photoCaption(m);
-      const r = await sender.sendImage!(e.from, m.image!, cap);
-      await repo.logOutbound(c, "agent", `[foto] ${cap.replace(/\*/g, "").replace(/\n/g, " — ")}`, r.wamid);
-    } catch (err) { console.error("[wa-agent] photo", err instanceof Error ? err.message : "erro"); }
-  }
+  await sendPhotos();
   return "replied";
 }
 

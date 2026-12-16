@@ -631,7 +631,8 @@ var WhatsAppCloudClient = class {
     let image;
     try {
       image = { id: await this.uploadImage(link) };
-    } catch {
+    } catch (err) {
+      console.warn("[whatsapp] image upload failed, sending link", new URL(link).hostname, err instanceof Error ? err.message : "erro");
       image = { link };
     }
     const data = await this.call(`${this.creds.phoneNumberId}/messages`, "POST", {
@@ -1343,6 +1344,12 @@ function pickPhotos(menu, codes) {
   }
   return out;
 }
+var MENU_TAGS = /* @__PURE__ */ new Set(["vegano", "vegetariano", "sem_gluten", "sem_lactose", "low_carb"]);
+var MENU_CATS = /* @__PURE__ */ new Set(["carnes", "frango", "cremes_sopas", "vegetarianos", "pacotes"]);
+function menuLink(page, filter) {
+  const f = (filter ?? "").trim().toLowerCase();
+  return MENU_TAGS.has(f) ? `${page}?tag=${f}` : MENU_CATS.has(f) ? `${page}?cat=${f}` : page;
+}
 function pixFor(order, s, ref) {
   if (s.flow?.params || s.catalogClient !== "leveamesa" || order.payment !== "pix" || !order.freeDelivery || !(order.subtotal > 0)) return null;
   if (/cupom|cupon|PEDIDO1|PACOTE1[05]/i.test(order.notes ?? "")) return null;
@@ -1442,6 +1449,8 @@ COMO MOSTRAR O CARD\xC1PIO
 - Se o cliente pedir o card\xE1pio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o card\xE1pio com fotos no bot\xE3o e dizendo que d\xE1 para montar o pedido l\xE1 ou mandar aqui o c\xF3digo ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o bot\xE3o "Ver card\xE1pio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
 - Quando chegar a mensagem "Quero fazer este pedido pelo card\xE1pio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endere\xE7o e pagamento (se houver \xFAltimo pedido, pergunte se pode usar o mesmo endere\xE7o e pagamento).
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}${lam ? ` Se ele quiser ver tudo, mande o link ${BUSINESS.site}.` : ""}
+- Se o cliente disser um objetivo ou gosto (ex.: "quero perder gordura" \u2192 low carb; "ganhar massa" \u2192 pratos com mais prote\xEDna; "frutos do mar"; "algo leve") ou pedir uma sugest\xE3o: sugira direto, na mesma resposta, de 3 a 5 pratos com nome e pre\xE7o, preencha "photos" e, se fizer sentido ver mais, marque ask_category=true com menu_filter no filtro certo (ex.: "low_carb"). N\xE3o pergunte se ele quer ver sugest\xF5es: mande.
+- Sempre que marcar ask_category=true depois de o cliente falar de um tipo de prato, preencha menu_filter para o card\xE1pio abrir j\xE1 filtrado.
 - Se o cliente j\xE1 disse o prato que quer, n\xE3o mande fotos nem lista: siga com o pedido.
 QUANDO CHAMAR A EQUIPE
 ${lam ? '- Prato personalizado: diga que fazem, sim, explique que o plano alimentar deve ser enviado para a equipe pelo bot\xE3o que o sistema manda logo abaixo (voc\xEA n\xE3o abre arquivos; n\xE3o pe\xE7a para mandar aqui) e que a equipe retorna por l\xE1 em at\xE9 24h; marque handoff=true com handoff_reason "prato personalizado: cliente vai enviar o plano alimentar". Troca de ingrediente em prato do card\xE1pio: diga com delicadeza que n\xE3o \xE9 poss\xEDvel e ofere\xE7a ajudar a achar um prato que sirva.\n' : ""}- Se o cliente pedir para falar com uma pessoa (atendente, humano, algu\xE9m da equipe): ${human ? "diga com gentileza que vai passar o contato da equipe (o sistema manda logo abaixo um bot\xE3o para o WhatsApp da equipe, com o resumo da conversa)" : "diga com gentileza que algu\xE9m da equipe vai continuar por aqui"}, marque handoff=true e escreva em handoff_reason, em uma frase curta, o que o cliente precisa.
@@ -1509,6 +1518,8 @@ COMO MOSTRAR O CARD\xC1PIO
 - Se o cliente pedir o card\xE1pio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o card\xE1pio com fotos no bot\xE3o e dizendo que d\xE1 para montar o pedido l\xE1 ou mandar aqui o c\xF3digo ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o bot\xE3o "Ver card\xE1pio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
 - Quando chegar a mensagem "Quero fazer este pedido pelo card\xE1pio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endere\xE7o e pagamento (se houver \xFAltimo pedido, pergunte se pode usar o mesmo endere\xE7o e pagamento).
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}
+- Se o cliente disser um objetivo ou gosto (ex.: "quero perder gordura" \u2192 low carb; "ganhar massa" \u2192 pratos com mais prote\xEDna; "frutos do mar"; "algo leve") ou pedir uma sugest\xE3o: sugira direto, na mesma resposta, de 3 a 5 pratos com nome e pre\xE7o, preencha "photos" e, se fizer sentido ver mais, marque ask_category=true com menu_filter no filtro certo (ex.: "low_carb"). N\xE3o pergunte se ele quer ver sugest\xF5es: mande.
+- Sempre que marcar ask_category=true depois de o cliente falar de um tipo de prato, preencha menu_filter para o card\xE1pio abrir j\xE1 filtrado.
 - Se o cliente j\xE1 disse o prato que quer, n\xE3o mande fotos nem lista: siga com o pedido.
 
 QUANDO CHAMAR A EQUIPE
@@ -1556,10 +1567,11 @@ var TOOL = {
       handoff_reason: { type: ["string", "null"] },
       photos: { type: "array", description: "At\xE9 5 c\xF3digos do card\xE1pio (ex.: F77) para mandar como foto com nome e pre\xE7o. Vazio se n\xE3o for mostrar pratos.", items: { type: "string" } },
       ask_category: { type: "boolean", description: "true para o sistema mostrar a lista de categorias do card\xE1pio." },
+      menu_filter: { type: ["string", "null"], description: "Quando o bot\xE3o Ver card\xE1pio deve abrir j\xE1 filtrado, um destes valores: vegano, vegetariano, sem_gluten, sem_lactose, low_carb, carnes, frango, cremes_sopas, vegetarianos, pacotes. null para abrir completo." },
       offer_repeat: { type: "boolean", description: "true para oferecer repetir o \xFAltimo pedido do cliente com os bot\xF5es Sim, manda / Mudar algo." },
       ask: { type: ["string", "null"], enum: ["payment", "address_same", "confirm", null], description: "Pergunta com bot\xF5es: payment (forma de pagamento), address_same (usar o endere\xE7o do \xFAltimo pedido), confirm (confirma\xE7\xE3o final com o resumo). null se n\xE3o for perguntar nada disso." }
     },
-    required: ["reply", "cart", "stage", "handoff", "photos", "ask_category", "offer_repeat", "ask"]
+    required: ["reply", "cart", "stage", "handoff", "photos", "ask_category", "menu_filter", "offer_repeat", "ask"]
   }
 };
 function toMessages(history, state) {
@@ -1813,11 +1825,24 @@ ${orderSummary(order)}` : text2;
   }
   const photos = sender.sendImage ? pickPhotos(menu, turn.photos) : [];
   const page = menuPageOf(s);
+  const sendPhotos = async () => {
+    for (const m of photos) {
+      try {
+        const cap = photoCaption(m);
+        const r = await sender.sendImage(e.from, m.image, cap);
+        await repo.logOutbound(c, "agent", `[foto] ${cap.replace(/\*/g, "").replace(/\n/g, " \u2014 ")}`, r.wamid);
+      } catch (err) {
+        console.error("[wa-agent] photo", err instanceof Error ? err.message : "erro");
+      }
+    }
+  };
   if (turn.ask_category && page && sender.sendCta && text2.length <= 1024) {
     try {
-      const r = await sender.sendCta(e.from, text2, "Ver card\xE1pio", page);
+      const url = menuLink(page, turn.menu_filter);
+      const r = await sender.sendCta(e.from, text2, "Ver card\xE1pio", url);
       await repo.logOutbound(c, "agent", `${text2}
-[bot\xE3o: Ver card\xE1pio \u2192 p\xE1gina de card\xE1pio]`, r.wamid);
+[bot\xE3o: Ver card\xE1pio \u2192 p\xE1gina de card\xE1pio${url === page ? "" : ` (${url.split("?")[1]})`}]`, r.wamid);
+      await sendPhotos();
       return "replied";
     } catch (err) {
       console.error("[wa-agent] menu cta", err instanceof Error ? err.message : "erro");
@@ -1835,15 +1860,7 @@ ${orderSummary(order)}` : text2;
     }
   }
   await send("agent", text2);
-  for (const m of photos) {
-    try {
-      const cap = photoCaption(m);
-      const r = await sender.sendImage(e.from, m.image, cap);
-      await repo.logOutbound(c, "agent", `[foto] ${cap.replace(/\*/g, "").replace(/\n/g, " \u2014 ")}`, r.wamid);
-    } catch (err) {
-      console.error("[wa-agent] photo", err instanceof Error ? err.message : "erro");
-    }
-  }
+  await sendPhotos();
   return "replied";
 }
 function chunks(text2, max = 4e3) {

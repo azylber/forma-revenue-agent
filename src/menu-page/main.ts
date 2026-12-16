@@ -1,7 +1,7 @@
 // Página de cardápio da Forma (celular): fotos, filtros e +/−; "Enviar pedido" abre o WhatsApp do atendente com o
 // pedido já escrito (código + nome + quantidade). Os preços daqui são só para o cliente acompanhar: quem calcula o
 // pedido de verdade é o servidor, a partir do cardápio publicado. Nada é guardado fora da memória da página.
-import { buildOrderText, freeDeliveryLeft, menuGroups, matches, type PageProduct } from "./logic";
+import { buildOrderText, freeDeliveryLeft, menuGroups, matches, type PageProduct, initialFilter } from "./logic";
 
 const CATS: Record<string, string> = { frango: "Frango", carnes: "Carnes e peixes", vegetarianos: "Vegetarianos e veganos", cremes_sopas: "Cremes e sopas", pacotes: "Pacotes" };
 const TAGS: Record<string, string> = { low_carb: "Low carb", vegano: "Vegano", vegetariano: "Vegetariano", sem_gluten: "Sem glúten", sem_lactose: "Sem lactose" };
@@ -89,6 +89,9 @@ async function load() {
     const d = (await r.json()) as { products: Omit<PageProduct, "key">[]; agentWhatsapp?: string | null };
     products = d.products.filter((p) => p && typeof p.name === "string" && p.price > 0).map((p, i) => ({ ...p, key: `k${i}`, tags: Array.isArray(p.tags) ? p.tags : [] }));
     if (d.agentWhatsapp && /^\d{10,15}$/.test(d.agentWhatsapp)) to = d.agentWhatsapp;
+    const f = initialFilter(location.search, products.map((p) => p.category ?? ""), products.flatMap((p) => p.tags));
+    if (f.cat) state.cat = f.cat;
+    if (f.tag) state.tags.add(f.tag);
     chips(); render(); updateBar();
   } catch {
     $("menu").innerHTML = `<p class="state">Não consegui carregar o cardápio agora. <a href="https://www.leveamesa.com.br" rel="noopener">Veja no site da Leve à Mesa</a>.</p>`;

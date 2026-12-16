@@ -337,7 +337,8 @@ var WhatsAppCloudClient = class {
     let image;
     try {
       image = { id: await this.uploadImage(link) };
-    } catch {
+    } catch (err) {
+      console.warn("[whatsapp] image upload failed, sending link", new URL(link).hostname, err instanceof Error ? err.message : "erro");
       image = { link };
     }
     const data = await this.call(`${this.creds.phoneNumberId}/messages`, "POST", {

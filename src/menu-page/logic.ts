@@ -28,4 +28,11 @@ export function buildOrderText(lines: { p: PageProduct; qty: number }[]): string
   return ["Olá! Quero fazer este pedido pelo cardápio:", ...rows].join("\n");
 }
 
+/** Filtro inicial vindo do link (?tag=low_carb ou ?cat=frango), só com valores que existem no cardápio. */
+export function initialFilter(search: string, cats: string[], tags: string[]): { cat?: string; tag?: string } {
+  const q = new URLSearchParams(search);
+  const cat = q.get("cat") ?? "", tag = q.get("tag") ?? "";
+  return { ...(cats.includes(cat) ? { cat } : {}), ...(tags.includes(tag) ? { tag } : {}) };
+}
+
 export const freeDeliveryLeft = (total: number, freeFrom: number) => Math.max(0, Math.round((freeFrom - total) * 100) / 100);

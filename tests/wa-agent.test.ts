@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { orderComplete, orderSummary, priceOrder, type MenuItem, type OrderData } from "../src/domain/wa-order";
 import {
-  chunks, FIXED, handleCustomerMessages, isStrictOptOut, nowSP, photoRule, stateLine, systemPrompt, toMessages,
+  chunks, FIXED, handleCustomerMessages, isStrictOptOut, menuLink, nowSP, photoRule, stateLine, systemPrompt, toMessages,
   type Brain, type Conversation, type ConvPatch, type HistoryMsg, type Turn, type WaRepo, type WaSettings,
 } from "../src/server/wa-agent";
 import type { WebhookEvent } from "../src/server/whatsapp/webhook";
@@ -554,4 +554,27 @@ test("arquivo ou foto (ex.: plano alimentar): leva direto à equipe com botão, 
   assert.equal(ctas[0].label, "Falar com a equipe");
   assert.match(new URL(ctas[0].url).searchParams.get("text")!, /plano alimentar/);
   assert.equal(b.calls.length, 0);
+});
+
+test("cardápio filtrado: link abre na etiqueta ou categoria certa; valor desconhecido abre completo", () => {
+  const page = "https://app.agentsbyforma.com/cardapio/leveamesa";
+  assert.equal(menuLink(page, "low_carb"), `${page}?tag=low_carb`);
+  assert.equal(menuLink(page, "Frango"), `${page}?cat=frango`);
+  assert.equal(menuLink(page, "qualquer coisa"), page);
+  assert.equal(menuLink(page, null), page);
+});
+
+test("sugestão com objetivo: botão Ver cardápio já filtrado e as fotos vão junto", async () => {
+  const { st, repo } = fakeRepo();
+  repo.menu = async () => [{ name: "Frango low carb", price: 32, category: "frango", tags: ["low_carb"], code: "F1", image: "https://cdn.awsli.com.br/a.jpg" } as MenuItem];
+  const ctas: string[] = []; const photos: string[] = [];
+  repo.sender = async () => ({
+    sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; },
+    sendCta: async (_to, _b, _l, url) => { ctas.push(url); return { wamid: "c" }; },
+    sendImage: async (_to, link) => { photos.push(link); return { wamid: "i" }; },
+  });
+  const b = brainOf({ reply: "Separei opções low carb 👇\nFrango low carb: R$ 32,00", cart: [], stage: "conversa", ask_category: true, menu_filter: "low_carb", photos: ["F1"] });
+  await handleCustomerMessages([msg("quero perder gordura")], repo, b.brain, NOW);
+  assert.match(ctas[0], /\/cardapio\/leveamesa\?tag=low_carb$/);
+  assert.equal(photos.length, 1);
 });

@@ -23,3 +23,10 @@ test("página de cardápio: mensagem do pedido com código e nome, sem preços; 
   assert.equal(freeDeliveryLeft(160, 150), 0);
   assert.deepEqual(menuGroups([P({ category: "pacotes" }), P({ category: "frango" }), P({ category: "novo" })], ["frango", "pacotes"]).map(([c]) => c), ["frango", "pacotes", "novo"]);
 });
+
+test("menu page: initial filter from the link only accepts values that exist", async () => {
+  const { initialFilter } = await import("../src/menu-page/logic");
+  assert.deepEqual(initialFilter("?tag=low_carb", ["frango"], ["low_carb"]), { tag: "low_carb" });
+  assert.deepEqual(initialFilter("?cat=frango&tag=x", ["frango"], ["low_carb"]), { cat: "frango" });
+  assert.deepEqual(initialFilter("", ["frango"], []), {});
+});

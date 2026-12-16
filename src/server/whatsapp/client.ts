@@ -113,7 +113,8 @@ export class WhatsAppCloudClient {
 
   async sendImage(toWaId: string, link: string, caption?: string): Promise<{ wamid: string }> {
     let image: { id: string } | { link: string };
-    try { image = { id: await this.uploadImage(link) }; } catch { image = { link }; }
+    try { image = { id: await this.uploadImage(link) }; }
+    catch (err) { console.warn("[whatsapp] image upload failed, sending link", new URL(link).hostname, err instanceof Error ? err.message : "erro"); image = { link }; }
     const data = await this.call<{ messages: { id: string }[] }>(`${this.creds.phoneNumberId}/messages`, "POST", {
       messaging_product: "whatsapp", recipient_type: "individual", to: toWaId, type: "image",
       image: { ...image, ...(caption ? { caption: caption.slice(0, 1024) } : {}) },
