@@ -81,3 +81,14 @@ test("thumb: the image Google matched is stored as found-, not preview-", async 
   await ensureThumb(d.db, "ws1", { id: "c5", url: "https://www.instagram.com/p/x/", image_url: "https://cdn.example.com/a.jpg", storage_path: null }, w.f);
   assert.deepEqual(d.uploads, ["ws1/rights/found-c5.jpg"]);
 });
+
+test("thumb: uses the images Google listed for the page when the finding has no image link; Pinterest via oEmbed", async () => {
+  const w = world((u) => (u.hostname === "shop.example.com" && u.pathname === "/b.jpg" ? img() : undefined),
+    (u) => (u.hostname === "www.pinterest.com" && u.pathname === "/oembed.json" ? json({ thumbnail_url: "https://i.pinimg.com/x.jpg" }) : undefined),
+    (u) => (u.hostname === "i.pinimg.com" ? img() : undefined));
+  const { db, uploads } = fakeDb();
+  const got = await ensureThumb(db, "ws1", { id: "c9", url: "https://shop.example.com/p/1", image_url: null, storage_path: null, raw: { fullImages: [], partialImages: ["http://shop.example.com/a.jpg", "https://shop.example.com/b.jpg"] } }, w.f);
+  assert.ok(got);
+  assert.deepEqual(uploads, ["ws1/rights/found-c9.jpg"], "a matched image is evidence, not a cover");
+  assert.equal(await previewUrl("https://www.pinterest.com/pin/nike-cow-print--312859505375412916/", w.f), "https://i.pinimg.com/x.jpg");
+});

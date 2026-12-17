@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { tx } from "../../agents/client";
 import { Icon } from "../icons";
 import { cx } from "../ui";
-import { assetImage, btn, CASE_STATUS, CLS, fmtDate, LEVEL, STATUS, FindingImg, Img, isPreview, useStore, type Enriched, type Layer } from "./rights-shared";
+import { assetImage, btn, CASE_STATUS, CLS, fmtDate, LEVEL, STATUS, embedUrl, FindingImg, Img, isPreview, useStore, type Enriched, type Layer } from "./rights-shared";
 
 export function Compare({ r, compact }: { r: Enriched; compact?: boolean }) {
   const s = useStore();
@@ -26,13 +26,14 @@ export function Compare({ r, compact }: { r: Enriched; compact?: boolean }) {
   const box = (side: "a" | "b") => (
     <figure className="min-w-0">
       <figcaption className="mb-1.5 flex items-center justify-between text-[12px] text-r-muted">
-        <span>{side === "a" ? tx("Sua imagem", "Your image") : isPreview(r.f) ? <span data-testid="cover-label" title={tx("A imagem parecida pode aparecer só dentro do vídeo ou post. Abra a página para conferir.", "The matching image may appear only inside the video or post. Open the page to check.")}>{tx("Capa do post", "Post cover")}</span> : tx("Imagem encontrada", "Found image")}</span>
+        <span>{side === "a" ? tx("Sua imagem", "Your image") : !r.f.storage_path && !r.f.image_url && embedUrl(r.f) ? tx("Post original", "Original post") : isPreview(r.f) ? <span data-testid="cover-label" title={tx("A imagem parecida pode aparecer só dentro do vídeo ou post. Abra a página para conferir.", "The matching image may appear only inside the video or post. Open the page to check.")}>{tx("Capa do post", "Post cover")}</span> : tx("Imagem encontrada", "Found image")}</span>
         <span className="truncate pl-2">{side === "a" ? r.best?.asset_name ?? r.asset?.name ?? "" : r.f.domain ?? ""}</span>
       </figcaption>
       <div ref={side === "a" ? a : b} onScroll={() => (side === "a" ? sync(a.current, b.current) : sync(b.current, a.current))}
         className={cx("scroll-thin overflow-auto rounded-xl border border-r-line bg-[#0b120d]", full ? "h-[calc(100dvh-150px)]" : compact ? "h-56" : "h-72 sm:h-80")}>
         <div style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%` }}>
           {side === "a" ? (ref ? <Img load={assetImage(s.c, ref)} k={ref.id} fit="contain" className="h-full w-full !bg-transparent" /> : <span className="grid h-full place-items-center p-4 text-center text-[13px] text-r-muted">{tx("Nenhuma imagem do catálogo foi associada a este resultado ainda.", "No catalog image is linked to this result yet.")}</span>)
+            : !r.f.storage_path && !r.f.image_url && embedUrl(r.f) ? <iframe src={embedUrl(r.f)!} title={r.f.title ?? tx("Post encontrado", "Found post")} className="h-full w-full border-0 bg-white" loading="lazy" referrerPolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" data-testid="post-embed" />
             : <FindingImg f={r.f} fit="contain" className="h-full w-full !bg-transparent" emptyLabel={tx("Este post não tem prévia pública. Abra o link para ver a imagem.", "This post has no public preview. Open the link to see the image.")} />}
         </div>
       </div>

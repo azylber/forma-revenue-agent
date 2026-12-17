@@ -22,7 +22,9 @@ export function Overview() {
     [s.findings.some((f) => f.status !== "new"), tx("Revise suas correspondências", "Review your matches"), tx("Confirme, descarte ou marque como autorizado.", "Confirm, dismiss or mark as authorized."), `${b}/revisao`],
   ];
   const done = steps.filter((x) => x[0]).length;
-  const top = [...pending].sort((x, y) => rank(y.prio.level) - rank(x.prio.level) || (y.f.created_at ?? "").localeCompare(x.f.created_at ?? "")).slice(0, 3);
+  // Com imagem primeiro: a vitrine da visão geral mostra o que dá para reconhecer de relance.
+  const hasImg = (r: (typeof pending)[number]) => (r.f.storage_path || r.f.image_url ? 1 : 0);
+  const top = [...pending].sort((x, y) => hasImg(y) - hasImg(x) || rank(y.prio.level) - rank(x.prio.level) || (y.f.created_at ?? "").localeCompare(x.f.created_at ?? "")).slice(0, 3);
   const en = lang() === "en";
   const ivo = PERSONAS.rights;
   const ws = s.c.ws;

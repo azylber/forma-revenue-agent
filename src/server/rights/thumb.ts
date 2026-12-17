@@ -11,15 +11,18 @@ type FetchFn = typeof fetch;
 const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 const NO_PUBLIC_PREVIEW = /(^|\.)(instagram\.com|facebook\.com|fb\.com|fb\.watch|threads\.net)$/i;
 
-export interface ThumbRow { id: string; url: string | null; image_url: string | null; storage_path: string | null }
+export interface ThumbRow { id: string; url: string | null; image_url: string | null; storage_path: string | null; raw?: { fullImages?: unknown; partialImages?: unknown } | null }
+/** Why a preview could not be found, by site (no page text, no personal data): shows up in the function logs. */
+const miss = (host: string, why: string) => console.warn("[rights-thumb] no preview", host, why);
 
 async function oembed(endpoint: string, page: string, f: FetchFn): Promise<string | null> {
   try {
     const r = await fetchText(`${endpoint}?url=${encodeURIComponent(page)}&format=json`, f, { accept: "application/json", maxBytes: 200_000, timeoutMs: 6000 });
-    if (r.status !== 200) return null;
+    if (r.status !== 200) { miss(new URL(endpoint).hostname, `oembed ${r.status}`); return null; }
     const t = (JSON.parse(r.text) as { thumbnail_url?: unknown }).thumbnail_url;
-    return typeof t === "string" && /^https:\/\//i.test(t) ? t : null;
-  } catch { return null; }
+    if (typeof t === "string" && /^https:\/\//i.test(t)) return t;
+    miss(new URL(endpoint).hostname, "oembed without thumbnail"); return null;
+  } catch (e) { miss(new URL(endpoint).hostname, `oembed ${e instanceof Error ? e.message.slice(0, 80) : "error"}`); return null; }
 }
 
 /** Where the preview image of a page can be read from, or null when there is no public one. */
@@ -29,16 +32,18 @@ export async function previewUrl(page: string, f: FetchFn = fetch): Promise<stri
   const host = u.hostname.replace(/^www\.|^m\./i, "");
   if (NO_PUBLIC_PREVIEW.test(host)) return null;
   if (/(^|\.)youtube\.com$|^youtu\.be$/i.test(host)) return oembed("https://www.youtube.com/oembed", u.toString(), f);
+  if (/(^|\.)pinterest\.[a-z.]+$/i.test(host) && /\/pin\//.test(u.pathname)) return oembed("https://www.pinterest.com/oembed.json", u.toString(), f);
   if (/(^|\.)tiktok\.com$/i.test(host)) return /\/video\/\d+/.test(u.pathname) ? oembed("https://www.tiktok.com/oembed", u.toString(), f) : null;
   // The link itself is an image (some results point straight at a file, sometimes over http).
   if (/\.(jpe?g|png|webp)$/i.test(u.pathname) || /[?&]fmt=(jpe?g|png|webp)\b/i.test(u.search)) { u.protocol = "https:"; return u.toString(); }
-  if (!(await allowedByRobots(u.toString(), f))) return null;
+  if (!(await allowedByRobots(u.toString(), f))) { miss(host, "robots.txt"); return null; }
   try {
     const r = await fetchText(u.toString(), f, { timeoutMs: 8000 });
-    if (r.status !== 200) return null;
+    if (r.status !== 200) { miss(host, `page ${r.status}`); return null; }
     const img = pageMeta(r.text, r.url).image;
+    if (!img) miss(host, "page without og:image");
     return img ? img.replace(/^http:\/\//i, "https://") : null;
-  } catch { return null; }
+  } catch (e) { miss(host, e instanceof Error ? e.message.slice(0, 80) : "error"); return null; }
 }
 
 /** Returns the finding's image (from the private copy when there is one) and keeps a copy when it is new.
@@ -47,12 +52,17 @@ export async function ensureThumb(db: Db, ws: string, c: ThumbRow, f: FetchFn = 
   if (c.storage_path) {
     try { return await db.download(c.storage_path); } catch { /* copy missing: fetch again below */ }
   }
-  let src = c.image_url;
-  const resolved = !src && c.url ? await previewUrl(c.url, f) : null;
-  src = src ?? resolved;
-  if (!src) return null;
-  let img: { bytes: Uint8Array; type: string };
-  try { img = await fetchRemoteImage(src, f); } catch { return null; }
+  // Images Google matched on the page (kept in raw when the finding itself has no image link).
+  const listed = [c.raw?.fullImages, c.raw?.partialImages].flatMap((v) => (Array.isArray(v) ? v : [])).filter((v): v is string => typeof v === "string").map((v) => v.replace(/^http:\/\//i, "https://")).filter((v) => /^https:\/\//i.test(v));
+  const direct = [c.image_url, ...listed].filter((v): v is string => !!v).slice(0, 3);
+  let img: { bytes: Uint8Array; type: string } | null = null;
+  for (const d of direct) { try { img = await fetchRemoteImage(d, f); break; } catch { /* try the next one */ } }
+  let resolved: string | null = null;
+  if (!img && c.url) {
+    resolved = await previewUrl(c.url, f);
+    if (resolved) { try { img = await fetchRemoteImage(resolved, f); } catch (e) { miss(new URL(resolved).hostname, `image ${e instanceof Error ? e.message.slice(0, 60) : "error"}`); } }
+  }
+  if (!img) return null;
   // The post's cover is kept apart ("preview-") from the image Google actually matched ("found-"): it helps to
   // recognise the post, but is not evidence and is never hashed or linked as "the image".
   const patch: Record<string, unknown> = {};
@@ -68,7 +78,7 @@ export async function ensureThumb(db: Db, ws: string, c: ThumbRow, f: FetchFn = 
 /** Best effort after a discovery run: stores the new findings' images while their links still work. */
 export async function storeThumbs(db: Db, ws: string, ids: string[], f: FetchFn = fetch, budgetMs = 12_000) {
   if (!ids.length) return 0;
-  const rows = await db.select<ThumbRow>(`rights_candidates?workspace_id=eq.${ws}&id=in.(${ids.slice(0, 60).join(",")})&storage_path=is.null&select=id,url,image_url,storage_path`);
+  const rows = await db.select<ThumbRow>(`rights_candidates?workspace_id=eq.${ws}&id=in.(${ids.slice(0, 60).join(",")})&storage_path=is.null&select=id,url,image_url,storage_path,raw`);
   const until = Date.now() + budgetMs; let n = 0;
   for (let i = 0; i < rows.length && Date.now() < until; i += 6) {
     const done = await Promise.allSettled(rows.slice(i, i + 6).map((r) => ensureThumb(db, ws, r, f)));

@@ -159,7 +159,7 @@ function useVisible<T extends Element>() {
   return [ref, on] as const;
 }
 
-export function Img({ load, k, alt = "", className, fit = "cover", onBlob, emptyLabel }: { load: (() => Promise<Blob>) | null; k: string; alt?: string; className?: string; fit?: "cover" | "contain"; onBlob?: (b: Blob) => void; emptyLabel?: string }) {
+export function Img({ load, k, alt = "", className, fit = "cover", onBlob, emptyLabel, emptyTag }: { load: (() => Promise<Blob>) | null; k: string; alt?: string; className?: string; fit?: "cover" | "contain"; onBlob?: (b: Blob) => void; emptyLabel?: string; emptyTag?: string }) {
   const [ref, visible] = useVisible<HTMLSpanElement>();
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -174,14 +174,14 @@ export function Img({ load, k, alt = "", className, fit = "cover", onBlob, empty
       {url ? <img src={url} alt={alt} className={cx("h-full w-full", fit === "cover" ? "object-cover" : "object-contain")} />
         : failed || !load
           ? <span className="grid h-full w-full place-content-center justify-items-center gap-1.5 px-2 text-center text-r-muted/70" role="img" aria-label={emptyLabel ?? tx("Sem prévia", "No preview")} title={tx("Sem prévia — abra o link para ver", "No preview — open the link to see it")} data-testid="no-preview">
-            <Icon name="eyeOff" size={18} />{emptyLabel && <span className="text-[12.5px] leading-snug">{emptyLabel}</span>}</span>
+            <Icon name={emptyTag ? "play" : "eyeOff"} size={emptyTag ? 16 : 18} />{emptyTag && <span className="max-w-full truncate text-[9.5px] font-medium uppercase tracking-[0.04em]" data-testid="platform-tag">{emptyTag}</span>}{emptyLabel && <span className="text-[12.5px] leading-snug">{emptyLabel}</span>}</span>
           : <span className="grid h-full w-full place-items-center text-r-muted/60" aria-label={tx("Carregando imagem", "Loading image")}><Icon name="image" size={18} /></span>}
     </span>
   );
 }
 export function FindingImg({ f, className, fit, emptyLabel }: { f: Finding; className?: string; fit?: "cover" | "contain"; emptyLabel?: string }) {
   const s = useStore();
-  return <Img load={findingImage(s.c, f)} k={f.id} className={className} fit={fit} alt={f.title ?? ""} emptyLabel={emptyLabel} onBlob={(b) => hashFound(s, f, b)} />;
+  return <Img load={findingImage(s.c, f)} k={f.id} className={className} fit={fit} alt={f.title ?? ""} emptyLabel={emptyLabel} emptyTag={platformOf(f) ?? undefined} onBlob={(b) => hashFound(s, f, b)} />;
 }
 
 // ───────────── similarity classification & priority ─────────────
@@ -363,6 +363,27 @@ export function useAction() {
   return { busy, err, msg, run, setMsg, setErr };
 }
 /** The stored image is the post's cover, not the image Google matched. */
+const SOCIAL: [RegExp, string][] = [[/(^|\.)instagram\.com$/, "Instagram"], [/(^|\.)tiktok\.com$/, "TikTok"], [/(^|\.)(facebook\.com|fb\.watch)$/, "Facebook"], [/(^|\.)pinterest\./, "Pinterest"], [/(^|\.)(youtube\.com|youtu\.be)$/, "YouTube"], [/(^|\.)threads\.net$/, "Threads"]];
+/** Social network of a finding's page (name only), or null for ordinary sites. */
+export function platformOf(f: Pick<Finding, "url" | "domain">): string | null {
+  let host = f.domain ?? "";
+  try { if (f.url) host = new URL(f.url).hostname; } catch { /* keep the domain */ }
+  host = host.replace(/^www\.|^m\./i, "").toLowerCase();
+  return SOCIAL.find(([re]) => re.test(host))?.[1] ?? null;
+}
+/** The network's own public player for a post (shown when there is no image to display), or null. */
+export function embedUrl(f: Pick<Finding, "url">): string | null {
+  let u: URL;
+  try { u = new URL(f.url ?? ""); } catch { return null; }
+  if (u.protocol !== "https:") return null;
+  const host = u.hostname.replace(/^www\.|^m\./i, "").toLowerCase();
+  const ig = host === "instagram.com" ? /^\/(?:[\w.]+\/)?(p|reel|tv)\/([\w-]{5,40})/.exec(u.pathname) : null;
+  if (ig) return `https://www.instagram.com/${ig[1]}/${ig[2]}/embed/`;
+  const tt = host === "tiktok.com" ? /\/video\/(\d{8,25})/.exec(u.pathname) : null;
+  if (tt) return `https://www.tiktok.com/embed/v2/${tt[1]}`;
+  if (host === "facebook.com" && /\/videos\/|\/watch|\/reel\//.test(u.pathname + u.search)) return `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(u.toString())}&show_text=false`;
+  return null;
+}
 export const isPreview = (f: Finding) => !!f.storage_path && f.storage_path.includes("/rights/preview-");
 /** Links of a finding: the page (post/listing) and, when Google returned it, the matched image itself. */
 export function SourceLinks({ f, className }: { f: Finding; className?: string }) {

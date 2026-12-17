@@ -302,13 +302,20 @@ function pageMeta(html, base) {
 // src/server/rights/thumb.ts
 var EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 var NO_PUBLIC_PREVIEW = /(^|\.)(instagram\.com|facebook\.com|fb\.com|fb\.watch|threads\.net)$/i;
+var miss = (host, why) => console.warn("[rights-thumb] no preview", host, why);
 async function oembed(endpoint, page, f) {
   try {
     const r = await fetchText(`${endpoint}?url=${encodeURIComponent(page)}&format=json`, f, { accept: "application/json", maxBytes: 2e5, timeoutMs: 6e3 });
-    if (r.status !== 200) return null;
+    if (r.status !== 200) {
+      miss(new URL(endpoint).hostname, `oembed ${r.status}`);
+      return null;
+    }
     const t = JSON.parse(r.text).thumbnail_url;
-    return typeof t === "string" && /^https:\/\//i.test(t) ? t : null;
-  } catch {
+    if (typeof t === "string" && /^https:\/\//i.test(t)) return t;
+    miss(new URL(endpoint).hostname, "oembed without thumbnail");
+    return null;
+  } catch (e) {
+    miss(new URL(endpoint).hostname, `oembed ${e instanceof Error ? e.message.slice(0, 80) : "error"}`);
     return null;
   }
 }
@@ -322,18 +329,27 @@ async function previewUrl(page, f = fetch) {
   const host = u.hostname.replace(/^www\.|^m\./i, "");
   if (NO_PUBLIC_PREVIEW.test(host)) return null;
   if (/(^|\.)youtube\.com$|^youtu\.be$/i.test(host)) return oembed("https://www.youtube.com/oembed", u.toString(), f);
+  if (/(^|\.)pinterest\.[a-z.]+$/i.test(host) && /\/pin\//.test(u.pathname)) return oembed("https://www.pinterest.com/oembed.json", u.toString(), f);
   if (/(^|\.)tiktok\.com$/i.test(host)) return /\/video\/\d+/.test(u.pathname) ? oembed("https://www.tiktok.com/oembed", u.toString(), f) : null;
   if (/\.(jpe?g|png|webp)$/i.test(u.pathname) || /[?&]fmt=(jpe?g|png|webp)\b/i.test(u.search)) {
     u.protocol = "https:";
     return u.toString();
   }
-  if (!await allowedByRobots(u.toString(), f)) return null;
+  if (!await allowedByRobots(u.toString(), f)) {
+    miss(host, "robots.txt");
+    return null;
+  }
   try {
     const r = await fetchText(u.toString(), f, { timeoutMs: 8e3 });
-    if (r.status !== 200) return null;
+    if (r.status !== 200) {
+      miss(host, `page ${r.status}`);
+      return null;
+    }
     const img = pageMeta(r.text, r.url).image;
+    if (!img) miss(host, "page without og:image");
     return img ? img.replace(/^http:\/\//i, "https://") : null;
-  } catch {
+  } catch (e) {
+    miss(host, e instanceof Error ? e.message.slice(0, 80) : "error");
     return null;
   }
 }
@@ -344,16 +360,28 @@ async function ensureThumb(db, ws, c, f = fetch) {
     } catch {
     }
   }
-  let src = c.image_url;
-  const resolved = !src && c.url ? await previewUrl(c.url, f) : null;
-  src = src ?? resolved;
-  if (!src) return null;
-  let img;
-  try {
-    img = await fetchRemoteImage(src, f);
-  } catch {
-    return null;
+  const listed = [c.raw?.fullImages, c.raw?.partialImages].flatMap((v) => Array.isArray(v) ? v : []).filter((v) => typeof v === "string").map((v) => v.replace(/^http:\/\//i, "https://")).filter((v) => /^https:\/\//i.test(v));
+  const direct = [c.image_url, ...listed].filter((v) => !!v).slice(0, 3);
+  let img = null;
+  for (const d of direct) {
+    try {
+      img = await fetchRemoteImage(d, f);
+      break;
+    } catch {
+    }
   }
+  let resolved = null;
+  if (!img && c.url) {
+    resolved = await previewUrl(c.url, f);
+    if (resolved) {
+      try {
+        img = await fetchRemoteImage(resolved, f);
+      } catch (e) {
+        miss(new URL(resolved).hostname, `image ${e instanceof Error ? e.message.slice(0, 60) : "error"}`);
+      }
+    }
+  }
+  if (!img) return null;
   const patch = {};
   if (EXT[img.type]) {
     const path = `${ws}/rights/${resolved ? "preview" : "found"}-${c.id}.${EXT[img.type]}`;
@@ -374,7 +402,7 @@ async function GET(req) {
     const ctx = await authorize(req, u.searchParams.get("ws"), "rights", false);
     const id = u.searchParams.get("id");
     if (!isUuid(id)) throw new HttpError(400, "invalid candidate");
-    const c = await ctx.db.one(`rights_candidates?id=eq.${id}&workspace_id=eq.${ctx.ws}&select=id,url,image_url,storage_path`);
+    const c = await ctx.db.one(`rights_candidates?id=eq.${id}&workspace_id=eq.${ctx.ws}&select=id,url,image_url,storage_path,raw`);
     if (c.storage_path) assertPath(c.storage_path, ctx.ws, "rights");
     const img = await ensureThumb(ctx.db, ctx.ws, c);
     if (!img) throw new HttpError(404, "no preview");

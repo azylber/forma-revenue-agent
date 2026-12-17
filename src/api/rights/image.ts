@@ -10,7 +10,7 @@ export async function GET(req: Request): Promise<Response> {
     const ctx = await authorize(req, u.searchParams.get("ws"), "rights", false);
     const id = u.searchParams.get("id");
     if (!isUuid(id)) throw new HttpError(400, "invalid candidate");
-    const c = await ctx.db.one<ThumbRow>(`rights_candidates?id=eq.${id}&workspace_id=eq.${ctx.ws}&select=id,url,image_url,storage_path`);
+    const c = await ctx.db.one<ThumbRow>(`rights_candidates?id=eq.${id}&workspace_id=eq.${ctx.ws}&select=id,url,image_url,storage_path,raw`);
     if (c.storage_path) assertPath(c.storage_path, ctx.ws, "rights");
     const img = await ensureThumb(ctx.db, ctx.ws, c);
     if (!img) throw new HttpError(404, "no preview");
