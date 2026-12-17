@@ -42,6 +42,7 @@ REMOTE = {"https://loja-exemplo.test/img/bolsa.jpg": jpg(ImageOps.mirror(ORIGINA
           "https://blog-exemplo.test/foto.jpg": jpg(photo(99)),
           "https://cdn-exemplo.test/parecida.jpg": jpg(photo(5))}
 
+catalog_calls = []
 db = {t: [] for t in ["rights_assets", "rights_asset_images", "rights_candidates", "rights_discovery_runs", "rights_investigations", "rights_drafts", "rights_evidence", "rights_events", "rights_settings", "rights_authorized"]}
 storage, log, discover_calls = {}, [], []
 def J(route, body, status=200): return route.fulfill(status=status, body=json.dumps(body), content_type="application/json")
@@ -154,6 +155,9 @@ def api(route, request):
         return route.fulfill(status=200, body=REMOTE[c["image_url"]], content_type="image/jpeg")
     body = json.loads(request.post_data or "{}")
     if body.get("workspaceId") != WS: return J(route, {"error": "agent not enabled for this workspace"}, 403)
+    if "/api/rights/catalog" in url:
+        catalog_calls.append(body)
+        return J(route, {"method": "shopify", "brand": "Ateliê Teste", "notes": [], "items": [{"name": "Produto novo do site", "url": "https://atelie-teste.test/products/novo", "images": [], "price": 99}, {"name": "Já existe", "url": (db["rights_assets"][0].get("source_url") or "https://atelie-teste.test/products/antigo"), "images": []}]})
     if "/api/rights/discover" in url:
         discover_calls.append(body)
         return J(route, vision_run(body))
@@ -455,16 +459,43 @@ with sync_playwright() as p:
         ok(pg.locator("[data-testid=overview][data-mode=recurring]").count() == 1 and pg.locator("[data-testid=onboarding], [data-testid=agent-hero-rights], [data-testid=other-agents]").count() == 0, f"{name}: returning customer gets the operational home, no hero, checklist or other-agent ads")
         ok(pg.locator("[data-testid=ivo-summary]").count() == 1 and pg.locator("[data-testid=new-scan]").count() == 1 and "Monitoramento" in ov and "Atividade recente" in ov, f"{name}: Ivo says what he did, with monitoring status and recent activity")
         ok("US$" not in ov and "Varreduras no mês" not in ov, f"{name}: credits and limits live in settings, not on the home")
+        ch = pg.inner_text("[data-testid=charts]")
+        ok(pg.locator("[data-testid=chart-weeks]").count() == 1 and pg.locator("[data-testid=chart-platforms] li").count() >= 1 and "por semana" in ch.lower() and pg.locator("[data-testid=removal-rate]").count() == 1, f"{name}: charts come from the records")
         ok(pg.title().startswith("Visão geral · Ivo · "), f"{name}: browser tab names the page and the agent ({pg.title()})")
         if name == "desk": pg.screenshot(path=f"{SHOTS}/overview.png", full_page=True)
         for path, tid in [("/vendedores", "sellers"), ("/notificacoes", "notices-page"), ("/relatorios", "reports"), ("/configuracoes", "settings"), ("/ajuda", "help")]:
             pg.goto(f"{R}{path}"); pg.wait_for_selector(f"[data-testid={tid}]", timeout=5000)
         pg.goto(f"{R}/relatorios"); pg.wait_for_timeout(300)
+        wk = pg.inner_text("[data-testid=weekly-report]")
+        ok(pg.locator("[data-testid=weekly-number]").count() == 6 and "Novas ocorrências detectadas" in wk and "Cobertura" in wk, f"{name}: weekly report from the records")
+        ok("E-mail: não configurado" in wk and "Slack: não configurado" in wk and "nada é enviado sozinho" in wk, f"{name}: delivery channels say they are not connected")
         rep = pg.inner_text("[data-testid=reports]")
         ok("Estimativa" in rep and "Premissa: 1 unidade por anúncio" in rep and "confirmadas pelo servidor" in rep, f"{name}: reports separate verified facts from the labelled estimate")
         pg.goto(f"{R}/configuracoes"); pg.wait_for_selector("[data-testid=save-settings]")
         if not pg.locator("[data-testid=weekly]").is_checked(): pg.click("[data-testid=weekly]")
+        if name == "desk":
+            db["rights_assets"][0]["source_url"] = "https://atelie-teste.test/products/antigo"
+            pg.reload(); pg.wait_for_selector("[data-testid=save-settings]"); pg.wait_for_timeout(500)
+            if not pg.locator("[data-testid=weekly]").is_checked(): pg.click("[data-testid=weekly]")
+            pg.fill("[data-testid=brand-name]", "Ateliê Teste"); pg.click("[data-testid=save-settings]"); pg.wait_for_timeout(400)
+            ok("Informe o site oficial" in pg.inner_text("[data-testid=settings]") and not db["rights_settings"], "desk: the official site is required with the brand name")
+            pg.fill("[data-testid=brand-website]", "https://atelie-teste.test"); pg.fill("[data-testid=brand-alt_names]", "Atelie T, AT")
+            ok(pg.input_value("[data-testid=weight-image-exact]") == "50" and pg.input_value("[data-testid=weight-clone-domain]") == "15", "desk: risk weights start at the defaults")
+            pg.fill("[data-testid=weight-image-exact]", "70")
         pg.fill("[data-testid=budget-input]", "25"); pg.click("[data-testid=save-settings]"); pg.wait_for_timeout(500)
+        if name == "desk":
+            st = db["rights_settings"][0]
+            ok(st["brand"]["website"] == "https://atelie-teste.test" and st["brand"]["alt_names"] == ["Atelie T", "AT"] and st["risk_weights"]["image"]["exact"] == 70, f"desk: brand profile and weights saved {st.get('brand')}")
+            n_assets = len(db["rights_assets"])
+            pg.goto(f"{R}"); pg.wait_for_selector("[data-testid=catalog-sync]", timeout=8000); pg.wait_for_timeout(1500)
+            ok(len(catalog_calls) == 1 and catalog_calls[0].get("url") == "https://atelie-teste.test", f"desk: saving the official site triggers one catalog read {catalog_calls}")
+            ok(len(db["rights_assets"]) == n_assets + 1 and db["rights_assets"][-1]["name"] == "Produto novo do site" and "1 produtos novos" in pg.inner_text("[data-testid=catalog-sync]"), f"desk: only the product that was not in the library is imported")
+            pg.reload(); pg.wait_for_selector("[data-testid=overview]", timeout=8000); pg.wait_for_timeout(900)
+            ok(len(catalog_calls) == 1 and pg.locator("[data-testid=catalog-sync]").count() == 0, "desk: the site is not read again on the same day")
+            pg.goto(f"{R}/revisao/{full['id']}"); pg.wait_for_selector("[data-testid=detail-risk]", timeout=8000)
+            ok(pg.inner_text("[data-testid=detail-risk]").split("·")[0].strip() in ("Risco 70", "Risco 90"), f"desk: a changed weight changes the score without code {pg.inner_text('[data-testid=detail-risk]')}")
+            db["rights_assets"].pop(); st["risk_weights"] = {}; st["brand"] = {**st["brand"], "auto_sync": False}
+            pg.goto(f"{R}/configuracoes"); pg.reload(); pg.wait_for_selector("[data-testid=save-settings]")
         ok(db["rights_settings"] and db["rights_settings"][0].get("weekly_scan") is True and float(db["rights_settings"][0].get("monthly_budget_usd")) == 25, f"{name}: weekly scan and budget saved ({db['rights_settings'][:1]})")
         pg.goto(f"{R}/vendedores"); pg.wait_for_selector("[data-testid=auth-value]")
         pg.fill("[data-testid=auth-value]", f"revenda-{name}.test"); pg.click("[data-testid=auth-add]"); pg.wait_for_timeout(500)

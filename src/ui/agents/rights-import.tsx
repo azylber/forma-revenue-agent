@@ -1,11 +1,11 @@
 // Catalog import from the brand's own public store + monitoring coverage of the catalog.
 // The server lists products (Shopify / WooCommerce / sitemap JSON-LD / page) and copies each image into the
 // workspace's private folder; the browser computes the PDQ fingerprint and records the asset, as with uploads.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { hashImage, tx } from "../../agents/client";
 import { Icon } from "../icons";
 import { cx } from "../ui";
-import { Badge, btn, canWrite, field, fmtDate, money, Note, Panel, useAction, useStore, type Asset } from "./rights-shared";
+import { Badge, base, btn, canWrite, field, fmtDate, money, Note, Panel, useAction, useStore, type Asset } from "./rights-shared";
 
 interface Item { name: string; sku?: string; description?: string; price?: number; currency?: string; url?: string; images: string[]; category?: string; brand?: string }
 interface Listing { method: string; items: Item[]; logo?: string; brand?: string; notes: string[] }
@@ -28,6 +28,74 @@ export function Coverage() {
   );
 }
 
+type Prog = { done: number; total: number; failed: number };
+/** Imports products one by one: the asset, then up to three images, each fingerprinted here in the browser. */
+export async function importItems(s: ReturnType<typeof useStore>, list: Listing, items: Item[], onProg: (p: Prog) => void): Promise<Prog> {
+  let done = 0, failed = 0; onProg({ done, total: items.length, failed });
+  for (const it of items) {
+    try {
+      const asset = await s.c.client.insert<Asset>("rights_assets", {
+        name: it.name.slice(0, 160), kind: "product", sku: it.sku?.slice(0, 80) ?? null, category: it.category?.slice(0, 80) ?? null, brand: (it.brand ?? list.brand)?.slice(0, 80) ?? null,
+        description: it.description?.slice(0, 2000) ?? null, official_price: it.price ?? null, currency: (it.currency ?? "BRL").slice(0, 3).toUpperCase(), source_url: it.url ?? null, official_url: it.url ?? null,
+      });
+      for (const img of it.images.slice(0, 3)) {
+        const got = await s.c.client.post<{ path: string; sha256: string }>("/api/rights/catalog", { imageUrl: img });
+        const blob = await s.c.client.file(got.path);
+        const h = await hashImage(blob);
+        await s.c.client.insert("rights_asset_images", { asset_id: asset.id, storage_path: got.path, sha256: got.sha256, pdq: h.bitstring, pdq_quality: h.pdq.quality, width: h.width, height: h.height, pdq_variants: h.variants.map((x) => Array.from(x.bits).join("")), source_url: img });
+      }
+    } catch { failed++; }
+    done++; onProg({ done, total: items.length, failed });
+  }
+  return { done, total: items.length, failed };
+}
+
+const SYNC_EVERY = 20 * 3600e3; const SYNC_BATCH = 25;
+const syncKey = (ws: string) => `forma-rights-sync-${ws}`;
+/** Ask for a catalog check on the next screen (used when the official site is saved or changed). */
+export const requestSync = (ws: string) => { try { localStorage.removeItem(syncKey(ws)); } catch { /* nothing to clear */ } };
+/** Keeps the asset library in step with the official site: when someone who can edit opens Ivo, at most once a
+ *  day, it reads the site's catalog and imports the products that are not in the library yet (also the first
+ *  time, right after the site is saved). It runs in this browser because image fingerprints are computed here, so
+ *  it does not run while nobody has Ivo open. Archived products are not imported again. */
+export function CatalogSync() {
+  const s = useStore();
+  const site = (s.settings.brand?.website ?? "").trim();
+  const on = Boolean(site) && s.settings.brand?.auto_sync !== false && canWrite(s.c) && s.loaded;
+  const [st, setSt] = useState<{ phase: "reading" | "importing" | "done" | "error"; prog?: Prog; left?: number; err?: string } | null>(null);
+  const busy = useRef(false);
+  const go = async (force = false) => {
+    if (busy.current) return; 
+    try { if (!force && Date.now() - Number(localStorage.getItem(syncKey(s.c.ws)) ?? 0) < SYNC_EVERY) return; } catch { /* no storage: check on every visit */ }
+    busy.current = true; setSt({ phase: "reading" });
+    try {
+      const list = await s.c.client.post<Listing>("/api/rights/catalog", { url: /^https?:\/\//i.test(site) ? site : `https://${site}` });
+      const have = new Set(s.assets.map((x) => (x.source_url ?? x.official_url ?? "").toLowerCase()).filter(Boolean));
+      const fresh = list.items.filter((x) => x.url && !have.has(x.url.toLowerCase()));
+      try { localStorage.setItem(syncKey(s.c.ws), String(Date.now())); } catch { /* fine */ }
+      if (!fresh.length) { setSt(null); return; }
+      const batch = fresh.slice(0, SYNC_BATCH);
+      const r = await importItems(s, list, batch, (prog) => setSt({ phase: "importing", prog }));
+      await s.refresh();
+      setSt({ phase: "done", prog: r, left: fresh.length - batch.length });
+    } catch (e) { setSt({ phase: "error", err: e instanceof Error ? e.message : String(e) }); }
+    finally { busy.current = false; }
+  };
+  useEffect(() => { if (on) void go(); }, [on, site]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!on || !st) return null;
+  return (
+    <div className="mb-4 rounded-xl border border-r-line bg-r-surface px-4 py-3 text-[13.5px]" role="status" data-testid="catalog-sync">
+      {st.phase === "reading" && <p className="text-r-muted">{tx(`Conferindo o catálogo de ${site}…`, `Checking the catalog of ${site}…`)}</p>}
+      {st.phase === "importing" && st.prog && <><p>{tx(`Importando produtos novos do site: ${st.prog.done} de ${st.prog.total}`, `Importing new products from the site: ${st.prog.done} of ${st.prog.total}`)}{st.prog.failed ? ` · ${st.prog.failed} ${tx("com erro", "failed")}` : ""}</p>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-r-bg" role="progressbar" aria-valuemin={0} aria-valuemax={st.prog.total} aria-valuenow={st.prog.done}><div className="h-full bg-r-accent" style={{ width: `${(st.prog.done / Math.max(1, st.prog.total)) * 100}%` }} /></div></>}
+      {st.phase === "done" && st.prog && <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><span>{tx(`${st.prog.done - st.prog.failed} produtos novos do site entraram no catálogo${st.prog.failed ? ` (${st.prog.failed} com erro)` : ""}.`, `${st.prog.done - st.prog.failed} new products from the site were added to the catalog${st.prog.failed ? ` (${st.prog.failed} failed)` : ""}.`)}{st.left ? ` ${tx(`Faltam ${st.left}.`, `${st.left} left.`)}` : ""}</span>
+        {st.left ? <button className="font-medium text-r-link hover:underline" onClick={() => void go(true)} data-testid="catalog-sync-more">{tx("Importar os próximos", "Import the next ones")}</button> : null}
+        <a className="text-r-link hover:underline" href={`${base(s.c.ws)}/ativos`}>{tx("Ver catálogo", "See catalog")}</a><button className="ml-auto text-r-muted hover:text-r-text" onClick={() => setSt(null)} aria-label={tx("Fechar", "Close")}><Icon name="x" size={15} /></button></p>}
+      {st.phase === "error" && <p className="flex flex-wrap items-center gap-3 text-r-bad"><span>{tx("Não consegui ler o catálogo do site agora. O catálogo não foi alterado.", "Could not read the site's catalog right now. The catalog was not changed.")} <span className="text-r-muted">{st.err?.slice(0, 140)}</span></span><button className="font-medium underline" onClick={() => void go(true)}>{tx("Tentar de novo", "Try again")}</button></p>}
+    </div>
+  );
+}
+
 export function CatalogImport({ onClose }: { onClose: () => void }) {
   const s = useStore(); const a = useAction();
   const [url, setUrl] = useState(""); const [list, setList] = useState<Listing | null>(null);
@@ -40,24 +108,9 @@ export function CatalogImport({ onClose }: { onClose: () => void }) {
   const run = () => a.run(async () => {
     if (!list) return;
     const items = [...pick].sort((x, y) => x - y).map((i) => list.items[i]);
-    let done = 0, failed = 0; setProg({ done, total: items.length, failed });
-    for (const it of items) {
-      try {
-        const asset = await s.c.client.insert<Asset>("rights_assets", {
-          name: it.name.slice(0, 160), kind: "product", sku: it.sku?.slice(0, 80) ?? null, category: it.category?.slice(0, 80) ?? null, brand: (it.brand ?? list.brand)?.slice(0, 80) ?? null,
-          description: it.description?.slice(0, 2000) ?? null, official_price: it.price ?? null, currency: (it.currency ?? "BRL").slice(0, 3).toUpperCase(), source_url: it.url ?? null, official_url: it.url ?? null,
-        });
-        for (const img of it.images.slice(0, 3)) {
-          const got = await s.c.client.post<{ path: string; sha256: string }>("/api/rights/catalog", { imageUrl: img });
-          const blob = await s.c.client.file(got.path);
-          const h = await hashImage(blob);
-          await s.c.client.insert("rights_asset_images", { asset_id: asset.id, storage_path: got.path, sha256: got.sha256, pdq: h.bitstring, pdq_quality: h.pdq.quality, width: h.width, height: h.height, pdq_variants: h.variants.map((x) => Array.from(x.bits).join("")), source_url: img });
-        }
-      } catch { failed++; }
-      done++; setProg({ done, total: items.length, failed });
-    }
+    const r = await importItems(s, list, items, setProg);
     await s.refresh();
-    a.setMsg(tx(`${done - failed} produtos importados${failed ? `, ${failed} com erro` : ""}.`, `${done - failed} products imported${failed ? `, ${failed} failed` : ""}.`));
+    a.setMsg(tx(`${r.done - r.failed} produtos importados${r.failed ? `, ${r.failed} com erro` : ""}.`, `${r.done - r.failed} products imported${r.failed ? `, ${r.failed} failed` : ""}.`));
   });
   const all = list ? pick.size === list.items.length : false;
   return (

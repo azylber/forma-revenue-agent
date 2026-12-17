@@ -1066,7 +1066,7 @@ function cleanProfile(raw) {
   const r = raw && typeof raw === "object" ? raw : {};
   const str2 = (v, n) => typeof v === "string" ? v.trim().slice(0, n) : "";
   const list = (v, n = 20) => Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === "string").map((x) => x.trim().slice(0, 160)).filter(Boolean))].slice(0, n) : [];
-  return { name: str2(r.name, 80), website: str2(r.website, 200), description: str2(r.description, 1e3), alt_names: list(r.alt_names), keywords: list(r.keywords), socials: list(r.socials), marketplaces: list(r.marketplaces), resellers: list(r.resellers), countries: list(r.countries) };
+  return { name: str2(r.name, 80), website: str2(r.website, 200), description: str2(r.description, 1e3), alt_names: list(r.alt_names), keywords: list(r.keywords), socials: list(r.socials), marketplaces: list(r.marketplaces), resellers: list(r.resellers), countries: list(r.countries), auto_sync: r.auto_sync !== false };
 }
 
 // src/server/rights/page.ts

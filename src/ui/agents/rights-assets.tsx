@@ -2,7 +2,7 @@
 // "indexed"; the raw hash stays out of the main UX). Grid and table views, bulk archive, detail panel.
 import { useMemo, useState, type ReactNode } from "react";
 import { extOf, hashImage, sha256Hex, tx } from "../../agents/client";
-import { CatalogImport, Coverage, Monitoring } from "./rights-import";
+import { CatalogImport, CatalogSync, Coverage, Monitoring } from "./rights-import";
 import { Icon } from "../icons";
 import { cx } from "../ui";
 import {
@@ -64,6 +64,7 @@ export function Assets({ openId }: { openId?: string }) {
         </div>
       )}
       {(a.err || a.msg) && <div className="mt-3"><Note tone={a.err ? "bad" : "good"}>{a.err || a.msg}</Note></div>}
+      <div className="mt-4"><CatalogSync /></div>
       <div className="mt-4" data-testid="assets">
         {!s.loaded ? <p className="text-r-muted">{tx("Carregando…", "Loading…")}</p>
           : !list.length ? <Panel><Empty icon="shield" title={q ? tx("Nenhum ativo encontrado", "No assets found") : tx("Seu catálogo está vazio", "Your catalog is empty")}

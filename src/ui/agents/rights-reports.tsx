@@ -7,6 +7,9 @@ import { cx } from "../ui";
 import { AUTH_KIND, Badge, base, btn, canWrite, caseId, Empty, ENF, field, fmtDate, money, Note, PageHead, Panel, useAction, useEnriched, useStore, VT, type Settings } from "./rights-shared";
 import { normalizeEntry, type AllowKind } from "../../rights/allow";
 import { cleanProfile } from "../../rights/queries";
+import { DEFAULT_WEIGHTS, weightsFrom, type Weights } from "../../rights/risk";
+import { weeklyReport } from "../../agents/rights-weekly";
+import { requestSync } from "./rights-import";
 
 const DONE = ["confirmed", "investigating"];
 const priceOf = (f: { price: number | null; page_meta: { price?: number } | null }) => f.price ?? f.page_meta?.price ?? null;
@@ -40,6 +43,7 @@ export function Reports() {
       <PageHead eyebrow={tx("Análise", "Analysis")} title={tx("Relatórios", "Reports")} sub={tx("Tudo aqui vem dos seus registros. Fatos verificados e estimativas aparecem separados.", "Everything here comes from your records. Verified facts and estimates are shown apart.")}
         action={<><div role="group" className="inline-flex rounded-xl border border-r-line bg-r-bg p-0.5">{([["month", tx("Este mês", "This month")], ["30", tx("30 dias", "30 days")], ["all", tx("Tudo", "All")]] as const).map(([k, l]) => <button key={k} aria-pressed={period === k} onClick={() => setPeriod(k)} className={cx("h-8 rounded-[10px] px-3 text-[13px]", period === k ? "bg-r-elev font-medium" : "text-r-muted")}>{l}</button>)}</div>
           <button className={btn.line} onClick={csv} disabled={!confirmed.length} data-testid="export-csv"><Icon name="download" size={16} /> CSV</button></>} />
+      <WeeklyPanel />
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <K v={detected.length} l={tx("ocorrências detectadas", "findings detected")} />
         <K v={confirmed.length} l={tx("violações confirmadas por uma pessoa", "violations confirmed by a person")} />
@@ -170,8 +174,12 @@ export function Settings() {
     const { updated_at: _u, ...row } = v; void _u;
     if ((row.brand.name ?? "").trim() && !/^(https?:\/\/)?[\w-]+(\.[\w-]+)+/i.test((row.brand.website ?? "").trim())) throw new Error(tx("Informe o site oficial da marca (ex.: https://sualoja.com.br).", "Enter the brand's official website (e.g. https://yourstore.com)."));
     await s.c.client.upsert("rights_settings", { ...row, brand: cleanProfile(row.brand), monthly_budget_usd: Math.max(0, Math.min(1000, Number(row.monthly_budget_usd) || 0)), images_per_scan: Math.max(1, Math.min(200, Math.round(row.images_per_scan))) }, "workspace_id");
+    if ((row.brand.website ?? "") !== (s.settings.brand.website ?? "") || (row.brand.auto_sync !== false && s.settings.brand.auto_sync === false)) requestSync(s.c.ws);
     await s.refresh();
   }, tx("Configurações salvas", "Settings saved"));
+  const w = weightsFrom(v.risk_weights);
+  const weight = (g: keyof Weights, k: string, x: number) => setV({ ...v, risk_weights: { ...w, [g]: { ...w[g], [k]: Math.max(0, Math.min(100, Math.round(x) || 0)) } } });
+  const WL: Record<string, () => string> = { exact: () => tx("Imagem idêntica", "Identical image"), perceptual: () => tx("Correspondência perceptual forte", "Strong perceptual match"), commercial: () => tx("Uso em contexto comercial", "Commercial context"), multiple: () => tx("Várias imagens originais no mesmo site", "Several original images on one site"), official: () => tx("Diz ser oficial", "Claims to be official"), identity: () => tx("Reproduz a identidade da marca", "Reproduces the brand identity"), images: () => tx("Várias imagens originais copiadas", "Several original images copied"), texts: () => tx("Textos da marca copiados", "Brand texts copied"), domain: () => tx("Domínio imitando a marca", "Domain imitating the brand") };
   const set = <K extends keyof Settings>(k: K, x: Settings[K]) => setV({ ...v, [k]: x });
   const brand = (k: string, x: string | string[]) => setV({ ...v, brand: { ...v.brand, [k]: x } });
   const spend = s.spend;
@@ -190,6 +198,8 @@ export function Settings() {
           {([["alt_names", tx("Outros nomes da marca", "Other brand names")], ["keywords", tx("Palavras protegidas", "Protected keywords")], ["socials", tx("Redes sociais oficiais", "Official social accounts")], ["marketplaces", tx("Lojas oficiais em marketplaces", "Official marketplace stores")], ["resellers", tx("Revendedores autorizados", "Authorized resellers")], ["countries", tx("Países de atuação", "Countries of operation")]] as const).map(([k, l]) => (
             <label key={k} className="grid gap-1 text-[13px]"><span className="text-r-muted">{l} <small>· {tx("separe por vírgula", "comma separated")}</small></span><input className={field} value={(v.brand[k] ?? []).join(", ")} disabled={!admin} onChange={(e) => brand(k, e.target.value.split(",").map((x) => x.trim()).filter(Boolean))} data-testid={`brand-${k}`} /></label>))}
         </div>
+        <label className="mt-3 flex items-center gap-3 text-[14px]"><input type="checkbox" className="h-4 w-4 accent-r-accent" checked={v.brand.auto_sync !== false} disabled={!admin} onChange={(e) => setV({ ...v, brand: { ...v.brand, auto_sync: e.target.checked } })} data-testid="auto-sync" /> {tx("Manter o catálogo em dia com o site oficial", "Keep the catalog in step with the official site")}</label>
+        <p className="mt-1 text-[12.5px] text-r-muted">{tx("Ao salvar o site, o Ivo importa os produtos. Depois, no máximo uma vez por dia, confere se há produtos novos e importa até 25 por vez. Isso acontece quando alguém com permissão de edição abre o Ivo, porque a impressão digital das imagens é calculada no navegador. Produto arquivado não volta.", "When the site is saved, Ivo imports its products. After that, at most once a day, it checks for new products and imports up to 25 at a time. This happens when someone who can edit opens Ivo, because image fingerprints are computed in the browser. Archived products do not come back.")}</p>
         <p className="mt-2 text-[12.5px] text-r-muted">{tx("Revendedores e contas oficiais listados aqui são contexto para a equipe. Para que as ocorrências deles nem entrem na fila, adicione-os à lista de autorizados em Vendedores e domínios.", "Resellers and official accounts listed here are context for the team. To keep their findings out of the queue, add them to the authorized list under Sellers and domains.")} {v.brand.website && <a className="text-r-link underline-offset-2 hover:underline" href={`${base(s.c.ws)}/ativos`}>{tx("Importar o catálogo do site", "Import the catalog from the site")}</a>}</p>
       </Panel>
       <Panel className="mt-4 p-5" data-testid="schedule">
@@ -218,6 +228,15 @@ export function Settings() {
           <Prov name={tx("Leitura de páginas públicas", "Public page reading")} ok desc={tx("Título, preço, vendedor e imagem, sem login e respeitando o robots.txt. Sem captura de tela (exigiria um navegador no servidor).", "Title, price, seller and image, no login and respecting robots.txt. No screenshot (it would need a browser on the server).")} />
         </ul>
       </Panel>
+      <Panel className="mt-4 p-5" data-testid="risk-weights">
+        <h2 className="serif text-[18px]">{tx("Pesos da pontuação de risco", "Risk score weights")}</h2>
+        <p className="mt-1 text-[12.5px] text-r-muted">{tx("Quantos pontos cada sinal soma (0 a 100). São heurísticas para ordenar a fila, não probabilidades. Imagem idêntica e correspondência perceptual nunca somam juntas. Faixas: 80+ crítico, 50+ alto, 30+ médio.", "How many points each signal adds (0 to 100). They are heuristics to order the queue, not probabilities. Identical image and perceptual match never add together. Bands: 80+ critical, 50+ high, 30+ medium.")}</p>
+        {(["image", "clone"] as const).map((g) => (
+          <div key={g} className="mt-3"><h3 className="text-[12px] font-semibold uppercase tracking-[0.1em] text-r-muted">{g === "image" ? tx("Uso de imagem", "Image use") : tx("Site clonado", "Cloned site")}</h3>
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">{Object.keys(w[g]).map((k) => (
+              <label key={k} className="flex items-center gap-2 text-[13px]"><span className="min-w-0 flex-1">{WL[k]?.() ?? k}</span><input type="number" min={0} max={100} className={cx(field, "h-9 w-20")} value={(w[g] as Record<string, number>)[k]} disabled={!admin} onChange={(e) => weight(g, k, Number(e.target.value))} data-testid={`weight-${g}-${k}`} /></label>))}</div></div>))}
+        {admin && <button className={cx(btn.ghost, "mt-3")} onClick={() => setV({ ...v, risk_weights: DEFAULT_WEIGHTS as unknown as Record<string, unknown> })} data-testid="weights-reset">{tx("Voltar aos pesos padrão", "Back to default weights")}</button>}
+      </Panel>
       <Panel className="mt-4 p-5" data-testid="budget-settings">
         <h2 className="serif text-[18px]">{tx("Orçamento mensal", "Monthly budget")}</h2>
         <label className="mt-3 grid max-w-xs gap-1 text-[13px]"><span className="text-r-muted">{tx("Limite de gasto com provedores (US$)", "Provider spend limit (US$)")}</span><input type="number" min={0} max={1000} step={1} className={field} value={v.monthly_budget_usd} disabled={!admin} onChange={(e) => set("monthly_budget_usd", Number(e.target.value))} data-testid="budget-input" /></label>
@@ -241,5 +260,37 @@ function Prov({ name, ok, on, admin, onToggle, desc, children }: { name: string;
         {!ok ? <Badge tone="muted">{tx("Não configurado", "Not configured")}</Badge> : onToggle ? <label className="inline-flex items-center gap-2 text-[13px]"><input type="checkbox" className="accent-r-accent" checked={!!on} disabled={!admin} onChange={(e) => onToggle(e.target.checked)} /> {on ? tx("Ligado", "On") : tx("Desligado", "Off")}</label> : <Badge tone="good">{tx("Disponível", "Available")}</Badge>}</div>
       <p className="mt-1 pl-[30px] text-[12.5px] text-r-muted">{desc}</p>{children && <div className="pl-[30px]">{children}</div>}
     </li>
+  );
+}
+
+// ───────────── weekly report ─────────────
+/** The last seven days, from the records. It is shown here and can be copied; e-mail and Slack delivery are not
+ *  connected yet, and say so instead of pretending to send. */
+export function WeeklyPanel() {
+  const s = useStore(); const rows = useEnriched();
+  const [copied, setCopied] = useState(false);
+  const r = useMemo(() => weeklyReport(rows.map((x) => x.f), s.cases, s.runs, new Date(), rows.filter((x) => x.f.status === "new" && !x.evidence.complete).length), [rows, s.cases, s.runs]);
+  const ACT: Record<string, (n: number) => string> = {
+    review: (n) => tx(`Revisar ${n} ${n === 1 ? "ocorrência" : "ocorrências"} na fila`, `Review ${n} ${n === 1 ? "finding" : "findings"} in the queue`),
+    evidence: (n) => tx(`Associar a imagem original em ${n} ${n === 1 ? "ocorrência" : "ocorrências"}`, `Link the original image on ${n} ${n === 1 ? "finding" : "findings"}`),
+    failed_scans: (n) => tx(`${n} ${n === 1 ? "varredura falhou" : "varreduras falharam"}: os resultados desta semana estão incompletos`, `${n} ${n === 1 ? "scan failed" : "scans failed"}: this week's results are incomplete`),
+    no_scans: () => tx("Nenhuma varredura rodou nesta semana: sem varredura não há como saber se houve uso novo", "No scan ran this week: without a scan there is no way to know about new uses"),
+  };
+  const lines: [string, number][] = [[tx("Novas ocorrências detectadas", "New findings detected"), r.newFindings], [tx("Aguardando a sua decisão (agora)", "Awaiting your decision (now)"), r.pendingApproval], [tx("Casos abertos", "Cases opened"), r.casesOpened], [tx("Pedidos de remoção enviados", "Removal requests filed"), r.submitted], [tx("Conteúdos removidos", "Content removed"), r.removed], [tx("Pedidos recusados", "Requests rejected"), r.rejected]];
+  const text = [`${tx("Relatório semanal do Ivo", "Ivo weekly report")} · ${s.c.wsName ?? ""} · ${fmtDate(r.from)} – ${fmtDate(r.to)}`, "", ...lines.map(([l, n]) => `${l}: ${n}`),
+    `${tx("Cobertura", "Coverage")}: ${r.coverage.scans} ${tx("varreduras", "scans")}, ${r.coverage.products} ${tx("produtos varridos", "products scanned")}${r.coverage.failed ? `, ${r.coverage.failed} ${tx("com falha", "failed")}` : ""}`,
+    ...(r.recurring.length ? ["", tx("Sites que voltaram a aparecer:", "Sites that showed up again:"), ...r.recurring.map((x) => `- ${x.domain} (${x.count})`)] : []),
+    ...(r.actions.length ? ["", tx("O que precisa de você:", "What needs you:"), ...r.actions.map((x) => `- ${ACT[x.code](x.count)}`)] : [])].join("\n");
+  const copy = async () => { try { await navigator.clipboard.writeText(text); setCopied(true); } catch { setCopied(false); } };
+  return (
+    <Panel className="mt-6 p-5" data-testid="weekly-report">
+      <div className="flex flex-wrap items-center gap-3"><h2 className="serif min-w-0 flex-1 text-[18px]">{tx("Relatório da semana", "This week's report")} <span className="text-[13px] font-normal text-r-muted">· {fmtDate(r.from)} – {fmtDate(r.to)}</span></h2>
+        <button className={btn.line} onClick={copy} data-testid="weekly-copy"><Icon name={copied ? "check" : "copy"} size={15} /> {copied ? tx("Copiado", "Copied") : tx("Copiar resumo", "Copy summary")}</button></div>
+      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">{lines.map(([l, n]) => <div key={l}><dd className="text-[24px] font-medium tracking-[-0.02em]" data-testid="weekly-number">{n}</dd><dt className="text-[12.5px] text-r-muted">{l}</dt></div>)}</dl>
+      <p className="mt-4 text-[13px] text-r-muted">{tx("Cobertura", "Coverage")}: {r.coverage.scans} {tx("varreduras", "scans")} · {r.coverage.products} {tx("produtos varridos", "products scanned")}{r.coverage.failed ? <span className="text-r-bad"> · {r.coverage.failed} {tx("com falha", "failed")}</span> : null}</p>
+      {r.recurring.length > 0 && <p className="mt-2 text-[13px]"><span className="text-r-muted">{tx("Sites que voltaram a aparecer", "Sites that showed up again")}:</span> {r.recurring.map((x) => `${x.domain} (${x.count})`).join(" · ")}</p>}
+      {r.actions.length > 0 && <div className="mt-3 rounded-xl border border-r-line bg-r-bg/50 p-3" data-testid="weekly-actions"><h3 className="text-[12px] font-semibold uppercase tracking-[0.1em] text-r-muted">{tx("O que precisa de você", "What needs you")}</h3><ul className="mt-1.5 grid gap-1 text-[13.5px]">{r.actions.map((x) => <li key={x.code}>{ACT[x.code](x.count)}</li>)}</ul></div>}
+      <p className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px] text-r-muted" data-testid="weekly-channels">{tx("Entrega automática", "Automatic delivery")}: <Badge tone="muted">{tx("E-mail: não configurado", "E-mail: not configured")}</Badge><Badge tone="muted">{tx("Slack: não configurado", "Slack: not configured")}</Badge><span>{tx("Hoje o relatório fica aqui e pode ser copiado; nada é enviado sozinho.", "For now the report lives here and can be copied; nothing is sent on its own.")}</span></p>
+    </Panel>
   );
 }
