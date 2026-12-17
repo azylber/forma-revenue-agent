@@ -269,7 +269,9 @@ with sync_playwright() as p:
         ok("mesma do seu catálogo" in found and "Está em loja-exemplo.test" in found, f"{name}: what Ivo found is said in plain sentences")
         ok(pg.get_attribute("[data-testid=ivo-rec]", "data-action") in ("confirm", "investigate") and "sugestão" in rec.lower(), f"{name}: Ivo recommends an action for an exact match, as a suggestion")
         order = pg.evaluate("""['compare','ivo-found','ivo-rec','tech-toggle','actions'].map(t => document.querySelector(`[data-testid=detail] [data-testid=${t}]`).getBoundingClientRect().top)""")
-        if name == "mob": order = order[:4]  # on a phone the decision bar stays pinned to the bottom of the screen
+        order = order[:4]  # the decision bar stays pinned to the bottom of the panel
+        ok(pg.locator("[data-testid=detail] [data-testid=actions]").count() == 1, f"{name}: the decision bar is always there")
+        ok("Risco 50" in pg.inner_text("[data-testid=detail-risk]") and "Uso de imagem" in pg.inner_text("[data-testid=detail]"), f"{name}: risk score and category are shown apart from the visual match {pg.inner_text('[data-testid=detail-risk]')}")
         ok(order == sorted(order), f"{name}: panel order is images, what was found, recommendation, details, decision {order}")
         ok(pg.locator("[data-testid=detail-pos]").inner_text().strip().startswith("1 de 3"), f"{name}: position in the queue is shown")
         if name == "mob": pg.screenshot(path=f"{SHOTS}/review-mobile-panel.png")
@@ -277,6 +279,8 @@ with sync_playwright() as p:
         d = pg.inner_text("[data-testid=detail]")
         ok("/256 bits" in d and "Google Vision" in d and "%" not in d, f"{name}: separate evidence layers, PDQ in bits, no percentages")
         ok("não prova violação" in d, f"{name}: similarity is not presented as infringement")
+        rb = pg.inner_text("[data-testid=risk-box]")
+        ok("50/100" in rb and "Imagem idêntica" in rb and "+50" in rb and "não é probabilidade" in rb, f"{name}: the score explains which signals added points, and is not a probability")
         if name == "desk":
             pg.screenshot(path=f"{SHOTS}/review.png", full_page=True)
             # Theme: light by default, dark by choice, remembered
@@ -365,6 +369,28 @@ with sync_playwright() as p:
             pg.uncheck("[data-testid=group-toggle]"); pg.wait_for_timeout(300)
             ok(pg.locator("[data-testid=queue-row]").count() == 3, "desk: grouping can be turned off")
             db["rights_candidates"].remove(twin); db["rights_candidates"].remove(same)
+        # Removal request and allowlist (desk): the brand asks, a case is created, nothing is sent; authorizing can cover future uses
+        if name == "desk":
+            mk = lambda t, u, d: {**full, "id": str(uuid.uuid4()), "url": u, "domain": d, "title": t, "image_url": full["image_url"], "status": "new", "investigation_id": None, "created_at": now()}
+            td = mk("Anúncio para remover", "https://copiador.test/oferta/1", "copiador.test"); rs = mk("Loja parceira", "https://parceiro.test/produto/2", "parceiro.test"); mp = {**mk("Anúncio no marketplace", "https://www.shopee.com.br/produto/3", "shopee.com.br"), "seller": "Loja da Ana"}
+            db["rights_candidates"] += [td, rs, mp]; n_inv = len(db["rights_investigations"])
+            pg.goto(f"{R}/revisao/{td['id']}"); pg.reload(); pg.wait_for_selector("[data-testid=act-takedown]", timeout=8000)
+            pg.click("[data-testid=act-takedown]"); pg.wait_for_selector("[data-testid=takedown-box]")
+            ok(pg.locator("[data-testid=takedown-go]").is_disabled() and "Nada é enviado automaticamente" in pg.inner_text("[data-testid=takedown-box]"), "desk: a removal request needs the authorization statement, and says nothing is sent")
+            pg.check("[data-testid=takedown-owns]"); pg.click("[data-testid=takedown-go]"); pg.wait_for_timeout(1200)
+            made = [i for i in db["rights_investigations"] if i["candidate_id"] == td["id"]]
+            ok(len(db["rights_investigations"]) == n_inv + 1 and len(made) == 1 and td["status"] == "investigating" and td["investigation_id"] == made[0]["id"], "desk: approving a removal creates one case and links the finding")
+            ok("Remoção solicitada pela marca" in (made[0].get("notes") or "") and made[0].get("platform") == "website", f"desk: the case records the request and the platform {made[0].get('platform')}")
+            pg.goto(f"{R}/revisao/{rs['id']}"); pg.wait_for_selector("[data-testid=act-authorized]", timeout=8000); pg.wait_for_timeout(400)
+            pg.click("[data-testid=act-authorized]"); pg.check("[data-testid=allow-future]"); pg.click("[data-testid=reason-save]"); pg.wait_for_timeout(1000)
+            ok(rs["status"] == "authorized" and any(a["kind"] == "domain" and a["value"] == "parceiro.test" for a in db["rights_authorized"]), "desk: authorizing with future uses adds the store's domain to the allowlist")
+            pg.goto(f"{R}/revisao/{mp['id']}"); pg.wait_for_selector("[data-testid=act-authorized]", timeout=8000); pg.wait_for_timeout(400)
+            pg.click("[data-testid=act-authorized]"); box = pg.inner_text("[data-testid=reason-box]")
+            ok("Loja da Ana" in box and "nunca é liberado inteiro" in box, "desk: on a marketplace only the seller can be authorized")
+            pg.check("[data-testid=allow-future]"); pg.click("[data-testid=reason-save]"); pg.wait_for_timeout(1000)
+            ok(any(a["kind"] == "seller" and a["value"] == "loja da ana" for a in db["rights_authorized"]) and not any(a["value"] == "shopee.com.br" for a in db["rights_authorized"]), "desk: the marketplace itself is never added to the allowlist")
+            for x in (td, rs, mp): db["rights_candidates"].remove(x)
+            db["rights_investigations"].remove(made[0]); db["rights_authorized"][:] = [a for a in db["rights_authorized"] if a["value"] not in ("parceiro.test", "loja da ana")]
         # A finding without images: incomplete evidence, image copy cannot be confirmed, original can be linked by hand
         bare = {"id": str(uuid.uuid4()), "source": "google_vision", "url": "https://rede-social.test/p/abc", "domain": "rede-social.test", "title": "Post sem imagem", "seller": None, "price": None, "currency": None,
                 "image_url": None, "storage_path": None, "pdq": None, "pdq_quality": None, "status": "new", "match_type": "partial", "asset_id": None, "asset_image_id": None, "violation_type": "copyright",

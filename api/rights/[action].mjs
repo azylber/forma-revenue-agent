@@ -36,9 +36,9 @@ async function authorize(req, ws, agent, write2, f = fetch) {
   return { ws, role, userId, token, db: new Db(url, service, f) };
 }
 var Db = class {
-  constructor(url, key, f = fetch) {
+  constructor(url, key2, f = fetch) {
     this.url = url;
-    this.key = key;
+    this.key = key2;
     this.f = f;
   }
   url;
@@ -211,9 +211,9 @@ async function searchMercadoLivre(query, f = fetch, site = process.env.ML_SITE |
   }));
 }
 async function visionAnnotate(image, features, f) {
-  const key = process.env.GOOGLE_VISION_API_KEY;
-  if (!key) throw new HttpError(503, "Google Vision is not configured");
-  const r = await f(`https://vision.googleapis.com/v1/images:annotate?key=${encodeURIComponent(key)}`, {
+  const key2 = process.env.GOOGLE_VISION_API_KEY;
+  if (!key2) throw new HttpError(503, "Google Vision is not configured");
+  const r = await f(`https://vision.googleapis.com/v1/images:annotate?key=${encodeURIComponent(key2)}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ requests: [{ image: { content: Buffer.from(image).toString("base64") }, features }] })
@@ -279,11 +279,11 @@ async function visionLogos(image, f = fetch) {
 }
 var EMBED_MODEL = () => process.env.VOYAGE_MODEL || "voyage-multimodal-3";
 async function embedImage(image, mime, f = fetch) {
-  const key = process.env.VOYAGE_API_KEY;
-  if (!key) throw new HttpError(503, "image embeddings are not configured");
+  const key2 = process.env.VOYAGE_API_KEY;
+  if (!key2) throw new HttpError(503, "image embeddings are not configured");
   const r = await f("https://api.voyageai.com/v1/multimodalembeddings", {
     method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+    headers: { "content-type": "application/json", authorization: `Bearer ${key2}` },
     body: JSON.stringify({ model: EMBED_MODEL(), inputs: [{ content: [{ type: "image_base64", image_base64: `data:${mime};base64,${Buffer.from(image).toString("base64")}` }] }] })
   });
   if (!r.ok) throw new HttpError(502, `embedding provider error ${r.status}`);
@@ -394,11 +394,11 @@ async function POST3(req) {
 // src/server/agents/claude.ts
 var claudeModel = () => process.env.CLAUDE_MODEL || "claude-sonnet-5-5";
 async function call(body2, f, model = claudeModel()) {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) throw new HttpError(503, "AI is not configured for this environment");
+  const key2 = process.env.ANTHROPIC_API_KEY;
+  if (!key2) throw new HttpError(503, "AI is not configured for this environment");
   const res = await f("https://api.anthropic.com/v1/messages", {
     method: "POST",
-    headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+    headers: { "content-type": "application/json", "x-api-key": key2, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({ model, ...body2 })
   });
   if (!res.ok) {
@@ -586,8 +586,8 @@ async function allowedByRobots(raw, f = fetch) {
   return robotsAllows(entry.rules, u.pathname + u.search);
 }
 var ent = (s) => s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).trim();
-function metaTag(html, key) {
-  const re = new RegExp(`<meta[^>]+(?:property|name|itemprop)=["']${key}["'][^>]*>`, "i");
+function metaTag(html, key2) {
+  const re = new RegExp(`<meta[^>]+(?:property|name|itemprop)=["']${key2}["'][^>]*>`, "i");
   const tag = html.match(re)?.[0];
   const c = tag?.match(/content=["']([^"']*)["']/i)?.[1];
   return c ? ent(c).slice(0, 500) : void 0;
@@ -736,10 +736,10 @@ async function sitemapUrls(origin, f, notes) {
     if (/<sitemapindex/i.test(r.text)) queue.push(...locs.sort((a, b) => Number(/prod/i.test(b)) - Number(/prod/i.test(a))));
     else pages.push(...locs);
   }
-  const host2 = new URL(origin).hostname;
+  const host3 = new URL(origin).hostname;
   const same = pages.filter((p) => {
     try {
-      return new URL(p).hostname === host2;
+      return new URL(p).hostname === host3;
     } catch {
       return false;
     }
@@ -871,8 +871,52 @@ function classify(s) {
   return { type, score, reasons, level: score >= 60 ? "high" : score >= 35 ? "medium" : "low" };
 }
 
-// src/server/rights/suggest.ts
+// src/rights/allow.ts
+var SHARED = /(^|\.)(mercadolivre|mercadolibre|shopee|amazon|magazineluiza|magalu|americanas|aliexpress|shein|temu|olx|enjoei|casasbahia|submarino|carrefour|ebay|etsy|walmart|instagram|facebook|tiktok|pinterest|youtube|x|twitter|threads|linktr)\.[a-z.]+$/i;
+var isSharedHost = (host3) => SHARED.test(host3.replace(/^www\.|^m\./i, "").toLowerCase());
 var host = (u) => {
+  try {
+    return new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`).hostname.replace(/^www\.|^m\./i, "").toLowerCase();
+  } catch {
+    return "";
+  }
+};
+var urlKey = (u) => {
+  try {
+    const x = new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`);
+    return `${x.hostname.replace(/^www\.|^m\./i, "").toLowerCase()}${x.pathname.replace(/\/+$/, "")}`;
+  } catch {
+    return u.trim().toLowerCase();
+  }
+};
+function socialKey(v) {
+  const t = v.trim();
+  if (/^@?[\w.]{2,40}$/.test(t)) return t.replace(/^@/, "").toLowerCase();
+  try {
+    const x = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
+    const seg = x.pathname.split("/").filter(Boolean)[0] ?? "";
+    return `${x.hostname.replace(/^www\.|^m\./i, "").toLowerCase()}/${seg.replace(/^@/, "").toLowerCase()}`;
+  } catch {
+    return t.toLowerCase();
+  }
+}
+function allowedBy(list, t) {
+  const d = (t.domain ?? (t.url ? host(t.url) : "")).replace(/^www\./, "").toLowerCase();
+  const seller = t.seller?.trim().toLowerCase() ?? "";
+  const page = t.url ? urlKey(t.url) : "";
+  const account = t.url && d && isSharedHost(d) ? socialKey(t.url) : "";
+  for (const a of list) {
+    const v = a.value.toLowerCase();
+    if (a.kind === "domain" && d && !isSharedHost(d) && (d === v || d.endsWith("." + v))) return a;
+    if (a.kind === "seller" && seller && seller === v) return a;
+    if (a.kind === "url" && page && (page === v || page.startsWith(v + "/"))) return a;
+    if (a.kind === "social" && account && (account === v || account.endsWith("/" + v))) return a;
+  }
+  return null;
+}
+
+// src/server/rights/suggest.ts
+var host2 = (u) => {
   try {
     return u ? new URL(u).hostname.replace(/^www\./, "").toLowerCase() : null;
   } catch {
@@ -886,17 +930,17 @@ async function suggestionContext(db, ws) {
     db.select(`rights_authorized?workspace_id=eq.${ws}&select=kind,value`),
     db.select(`rights_candidates?workspace_id=eq.${ws}&status=in.(confirmed,investigating)&select=domain&limit=5000`)
   ]);
-  const official = [...new Set(assets.flatMap((a) => [host(a.official_url), host(a.source_url)]).filter((x) => !!x))];
+  const official = [...new Set(assets.flatMap((a) => [host2(a.official_url), host2(a.source_url)]).filter((x) => !!x))];
   const brand = assets.find((a) => a.brand)?.brand ?? w.name;
   return { brand, official, authorized, assets: new Map(assets.map((a) => [a.id, a])), repeat: new Set(confirmed.map((c) => c.domain).filter((x) => !!x)) };
 }
-function isAuthorized(ctx, domain, seller) {
-  return ctx.authorized.some((a) => a.kind === "domain" && !!domain && (domain === a.value || domain.endsWith("." + a.value)) || a.kind === "seller" && !!seller && seller.trim().toLowerCase() === a.value);
+function isAuthorized(ctx, domain, seller, url = null) {
+  return allowedBy(ctx.authorized, { domain, seller, url }) !== null;
 }
 async function applySuggestions(db, ws, ids, ctx) {
   if (!ids.length) return;
   const c = ctx ?? await suggestionContext(db, ws);
-  const rows = await db.select(`rights_candidates?workspace_id=eq.${ws}&id=in.(${ids.join(",")})&select=id,source,match_type,domain,title,seller,price,status,asset_id,logo,last_seen_at,created_at,page_meta`);
+  const rows = await db.select(`rights_candidates?workspace_id=eq.${ws}&id=in.(${ids.join(",")})&select=id,source,match_type,domain,title,seller,price,status,asset_id,logo,last_seen_at,created_at,page_meta,url`);
   for (const r of rows) {
     const a = r.asset_id ? c.assets.get(r.asset_id) : void 0;
     const brand = a?.brand ?? c.brand;
@@ -916,7 +960,7 @@ async function applySuggestions(db, ws, ids, ctx) {
       seenAgain: !!r.last_seen_at && new Date(r.last_seen_at).getTime() - new Date(r.created_at).getTime() > 36e5
     });
     const patch = { suggested_type: res.type, confidence: res.score, signals: { reasons: res.reasons, level: res.level, at: (/* @__PURE__ */ new Date()).toISOString() } };
-    if (r.status === "new" && isAuthorized(c, r.domain, seller)) {
+    if (r.status === "new" && isAuthorized(c, r.domain, seller, r.url ?? null)) {
       patch.status = "authorized";
       patch.review_reason = "Lista de vendedores/dom\xEDnios autorizados \xB7 Authorized list";
     }
@@ -928,7 +972,127 @@ async function applySuggestions(db, ws, ids, ctx) {
   }
 }
 
+// src/rights/clone.ts
+var norm2 = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+var key = (s) => norm2(s).replace(/[^a-z0-9]+/g, "");
+var words = (s) => norm2(s).replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+function siteName(host3) {
+  const parts = host3.toLowerCase().replace(/^www\./, "").split(".");
+  const tldLen = parts.length >= 3 && /^(com|net|org|co|gov|edu)$/.test(parts[parts.length - 2]) ? 2 : 1;
+  return (parts[parts.length - tldLen - 1] ?? "").replace(/[^a-z0-9]/g, "");
+}
+function editDistance(a, b) {
+  if (Math.abs(a.length - b.length) > 3) return 99;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+function containment(piece, page) {
+  const w = words(piece);
+  if (w.length < 5) return 0;
+  let hit = 0, n = 0;
+  for (let i = 0; i + 5 <= w.length; i++) {
+    n++;
+    if (page.has(w.slice(i, i + 5).join(" "))) hit++;
+  }
+  return n ? hit / n : 0;
+}
+function shingles(text) {
+  const w = words(text), out = /* @__PURE__ */ new Set();
+  for (let i = 0; i + 5 <= w.length; i++) out.add(w.slice(i, i + 5).join(" "));
+  return out;
+}
+var OFFICIAL = /\b(?:loja|site|outlet|store|shop|revendedor|distribuidor|representante)\s+(?:oficial|autorizad[oa])\b|\bofficial\s+(?:store|shop|outlet|site|website|reseller|dealer)\b|\bauthori[sz]ed\s+(?:reseller|dealer|store)\b/i;
+function cloneSignals(i) {
+  const host3 = i.domain.toLowerCase().replace(/^www\./, "");
+  const own = i.officialDomains.some((d) => host3 === d || host3.endsWith("." + d));
+  const names = [i.brand, ...i.altNames ?? []].map(key).filter((n) => n.length >= 4);
+  const site = siteName(host3);
+  const officialSites = i.officialDomains.map(siteName).filter((n) => n.length >= 5);
+  const detail = [];
+  const domain = !own && (names.some((n) => site.includes(n)) || officialSites.some((o) => site !== o && editDistance(site, o) <= 2));
+  if (domain) detail.push("domain");
+  const text = `${i.title ?? ""} ${i.text}`;
+  const mentions = names.some((n) => key(text).includes(n));
+  const official = !own && mentions && OFFICIAL.test(norm2(text));
+  if (official) detail.push("official");
+  const page = shingles(i.text);
+  const pieces = i.brandTexts.filter((t) => words(t).length >= 12);
+  const copiedTexts = pieces.filter((t) => containment(t, page) >= 0.6).length;
+  const long = pieces.some((t) => words(t).length >= 40 && containment(t, page) >= 0.6);
+  const texts = !own && (copiedTexts >= 2 || long);
+  if (texts) detail.push("texts");
+  const images = !own && i.catalogImagesOnDomain >= 2;
+  if (images) detail.push("images");
+  const identity = !own && (i.logoMatch || !!i.siteName && names.includes(key(i.siteName)));
+  if (identity) detail.push("identity");
+  const count = [domain, official, texts, images, identity].filter(Boolean).length;
+  return { domain, official, texts, images, identity, count, isClone: count >= 2, copiedTexts, detail };
+}
+function visibleText(html, max = 4e4) {
+  return html.replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&[a-z]+;|&#\d+;/gi, " ").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+// src/rights/queries.ts
+var clean2 = (s) => s.replace(/["“”]/g, "").replace(/\s+/g, " ").trim();
+var INTENTS_PT = ["outlet", "promo\xE7\xE3o", "desconto", "loja oficial", "comprar"];
+var INTENTS_EN = ["outlet", "sale", "discount", "official store"];
+function brandQueries(b, products = [], max = 12) {
+  const name = clean2(b.name ?? "");
+  if (name.length < 2) return [];
+  const pt = !b.countries?.length || b.countries.some((c) => /^(br|pt|brasil|brazil|portugal)$/i.test(c.trim()));
+  let host3 = "";
+  try {
+    host3 = b.website ? new URL(/^https?:\/\//i.test(b.website) ? b.website : `https://${b.website}`).hostname.replace(/^www\./, "") : "";
+  } catch {
+  }
+  const minus = host3 ? ` -site:${host3}` : "";
+  const out = [];
+  const add = (q) => {
+    const v = `${clean2(q)}${minus}`.slice(0, 120);
+    if (!out.some((x) => x.toLowerCase() === v.toLowerCase())) out.push(v);
+  };
+  for (const i of pt ? INTENTS_PT : INTENTS_EN) add(`${name} ${i}`);
+  for (const alt of (b.alt_names ?? []).map(clean2).filter((x) => x.length >= 3).slice(0, 2)) add(`${alt} ${pt ? "loja" : "store"}`);
+  for (const p of products.map(clean2).filter((x) => x.length >= 3).slice(0, 6)) add(p.toLowerCase().includes(name.toLowerCase()) ? p : `${name} ${p}`);
+  for (const k of (b.keywords ?? []).map(clean2).filter((x) => x.length >= 3).slice(0, 4)) add(k.toLowerCase().includes(name.toLowerCase()) ? k : `${name} ${k}`);
+  return out.slice(0, max);
+}
+function cleanProfile(raw) {
+  const r = raw && typeof raw === "object" ? raw : {};
+  const str2 = (v, n) => typeof v === "string" ? v.trim().slice(0, n) : "";
+  const list = (v, n = 20) => Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === "string").map((x) => x.trim().slice(0, 160)).filter(Boolean))].slice(0, n) : [];
+  return { name: str2(r.name, 80), website: str2(r.website, 200), description: str2(r.description, 1e3), alt_names: list(r.alt_names), keywords: list(r.keywords), socials: list(r.socials), marketplaces: list(r.marketplaces), resellers: list(r.resellers), countries: list(r.countries) };
+}
+
 // src/server/rights/page.ts
+async function cloneFor(db, ws, cand, html, meta) {
+  if (!cand.domain) return null;
+  const [settings, assets, same, wsRow] = await Promise.all([
+    db.select(`rights_settings?workspace_id=eq.${ws}&select=brand`),
+    db.select(`rights_assets?workspace_id=eq.${ws}&archived_at=is.null&select=name,brand,description,official_url,source_url&limit=500`),
+    db.select(`rights_candidates?workspace_id=eq.${ws}&domain=eq.${encodeURIComponent(cand.domain)}&select=asset_image_id,match_type,logo&limit=500`),
+    db.one(`workspaces?id=eq.${ws}&select=name`)
+  ]);
+  const b = cleanProfile(settings[0]?.brand);
+  const brand = b.name || assets.find((a) => a.brand)?.brand || wsRow.name;
+  const host3 = (u) => {
+    try {
+      return u ? new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`).hostname.replace(/^www\./, "").toLowerCase() : null;
+    } catch {
+      return null;
+    }
+  };
+  const official = [...new Set([host3(b.website), ...assets.flatMap((a) => [host3(a.official_url), host3(a.source_url)])].filter((x) => !!x))];
+  const images = new Set(same.filter((c) => c.asset_image_id && (c.match_type === "full" || c.match_type === "partial")).map((c) => c.asset_image_id)).size;
+  const logoMatch = same.some((c) => c.logo?.logos?.some((l) => l.description.toLowerCase().includes(brand.toLowerCase())));
+  const site = html.match(/<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']{1,120})["']/i)?.[1] ?? null;
+  return cloneSignals({ domain: cand.domain, brand, altNames: b.alt_names, officialDomains: official, title: meta?.title ?? null, siteName: site, text: visibleText(html), brandTexts: [b.description ?? "", ...assets.map((a) => a.description ?? "")].filter(Boolean), catalogImagesOnDomain: images, logoMatch });
+}
 async function POST7(req) {
   return handle(async () => {
     const b = await body(req);
@@ -942,7 +1106,7 @@ async function POST7(req) {
       invId = inv.id;
     }
     if (!isUuid(candId)) throw new HttpError(400, "invalid finding");
-    const c = await ctx.db.one(`rights_candidates?id=eq.${candId}&workspace_id=eq.${ctx.ws}&select=id,url`);
+    const c = await ctx.db.one(`rights_candidates?id=eq.${candId}&workspace_id=eq.${ctx.ws}&select=id,url,domain`);
     if (!c.url) throw new HttpError(400, "this finding has no page address");
     const at = (/* @__PURE__ */ new Date()).toISOString();
     if (!await allowedByRobots(c.url)) {
@@ -963,7 +1127,8 @@ async function POST7(req) {
     const meta = r && status === 200 ? pageMeta(r.text, r.url) : null;
     const loginWall = !!r && (status === 401 || status === 403 || /captcha|cf-chl|access denied/i.test(r.text.slice(0, 2e4)));
     const patch = { page_checked_at: at, http_status: status };
-    if (meta) patch.page_meta = meta;
+    const clone = r && meta ? await cloneFor(ctx.db, ctx.ws, c, r.text, meta).catch(() => null) : null;
+    if (meta) patch.page_meta = clone ? { ...meta, clone } : meta;
     else if (loginWall) patch.page_meta = { blocked: "login_or_captcha" };
     else if (error) patch.page_meta = { error: error.slice(0, 200) };
     if (invId && gone) patch.removed_verified_at = at;
@@ -1051,7 +1216,7 @@ import { createHash as createHash3 } from "node:crypto";
 // src/server/rights/thumb.ts
 var EXT3 = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 var NO_PUBLIC_PREVIEW = /(^|\.)(instagram\.com|facebook\.com|fb\.com|fb\.watch|threads\.net)$/i;
-var miss = (host2, why) => console.warn("[rights-thumb] no preview", host2, why);
+var miss = (host3, why) => console.warn("[rights-thumb] no preview", host3, why);
 async function oembed(endpoint, page, f) {
   try {
     const r = await fetchText(`${endpoint}?url=${encodeURIComponent(page)}&format=json`, f, { accept: "application/json", maxBytes: 2e5, timeoutMs: 6e3 });
@@ -1075,30 +1240,30 @@ async function previewUrl(page, f = fetch) {
   } catch {
     return null;
   }
-  const host2 = u.hostname.replace(/^www\.|^m\./i, "");
-  if (NO_PUBLIC_PREVIEW.test(host2)) return null;
-  if (/(^|\.)youtube\.com$|^youtu\.be$/i.test(host2)) return oembed("https://www.youtube.com/oembed", u.toString(), f);
-  if (/(^|\.)pinterest\.[a-z.]+$/i.test(host2) && /\/pin\//.test(u.pathname)) return oembed("https://www.pinterest.com/oembed.json", u.toString(), f);
-  if (/(^|\.)tiktok\.com$/i.test(host2)) return /\/video\/\d+/.test(u.pathname) ? oembed("https://www.tiktok.com/oembed", u.toString(), f) : null;
+  const host3 = u.hostname.replace(/^www\.|^m\./i, "");
+  if (NO_PUBLIC_PREVIEW.test(host3)) return null;
+  if (/(^|\.)youtube\.com$|^youtu\.be$/i.test(host3)) return oembed("https://www.youtube.com/oembed", u.toString(), f);
+  if (/(^|\.)pinterest\.[a-z.]+$/i.test(host3) && /\/pin\//.test(u.pathname)) return oembed("https://www.pinterest.com/oembed.json", u.toString(), f);
+  if (/(^|\.)tiktok\.com$/i.test(host3)) return /\/video\/\d+/.test(u.pathname) ? oembed("https://www.tiktok.com/oembed", u.toString(), f) : null;
   if (/\.(jpe?g|png|webp)$/i.test(u.pathname) || /[?&]fmt=(jpe?g|png|webp)\b/i.test(u.search)) {
     u.protocol = "https:";
     return u.toString();
   }
   if (!await allowedByRobots(u.toString(), f)) {
-    miss(host2, "robots.txt");
+    miss(host3, "robots.txt");
     return null;
   }
   try {
     const r = await fetchText(u.toString(), f, { timeoutMs: 8e3 });
     if (r.status !== 200) {
-      miss(host2, `page ${r.status}`);
+      miss(host3, `page ${r.status}`);
       return null;
     }
     const img = pageMeta(r.text, r.url).image;
-    if (!img) miss(host2, "page without og:image");
+    if (!img) miss(host3, "page without og:image");
     return img ? img.replace(/^http:\/\//i, "https://") : null;
   } catch (e) {
-    miss(host2, e instanceof Error ? e.message.slice(0, 80) : "error");
+    miss(host3, e instanceof Error ? e.message.slice(0, 80) : "error");
     return null;
   }
 }
@@ -1155,8 +1320,51 @@ async function storeThumbs(db, ws, ids, f = fetch, budgetMs = 12e3) {
   return n;
 }
 
+// src/server/rights/websearch.ts
+var webSearchReady = () => Boolean(process.env.BRAVE_SEARCH_API_KEY);
+var webSearchUnitUsd = () => {
+  const v = Number(process.env.WEB_SEARCH_USD_PER_QUERY);
+  return Number.isFinite(v) && v >= 0 ? v : 5e-3;
+};
+async function webSearch(query, f = fetch, opts = {}) {
+  const key2 = process.env.BRAVE_SEARCH_API_KEY;
+  if (!key2) throw new HttpError(503, "web search is not configured (BRAVE_SEARCH_API_KEY)");
+  const q = query.trim().slice(0, 200);
+  if (q.length < 2) throw new HttpError(400, "empty search");
+  const u = new URL("https://api.search.brave.com/res/v1/web/search");
+  u.searchParams.set("q", q);
+  u.searchParams.set("count", String(Math.min(20, Math.max(1, opts.count ?? 20))));
+  u.searchParams.set("country", opts.country ?? "BR");
+  u.searchParams.set("safesearch", "moderate");
+  let r;
+  try {
+    r = await f(u, { headers: { Accept: "application/json", "X-Subscription-Token": key2 }, signal: AbortSignal.timeout(2e4) });
+  } catch (e) {
+    throw new HttpError(502, `web search failed: ${e instanceof Error ? e.message.slice(0, 120) : "network error"}`);
+  }
+  if (r.status === 401 || r.status === 403) throw new HttpError(503, "web search key was refused by the provider");
+  if (r.status === 429) throw new HttpError(429, "web search provider rate limit or credit reached");
+  if (!r.ok) throw new HttpError(502, `web search failed: HTTP ${r.status}`);
+  const data = await r.json().catch(() => null);
+  if (!data || typeof data !== "object") throw new HttpError(502, "web search returned an unreadable answer");
+  const out = [];
+  for (const x of data.web?.results ?? []) {
+    const url = typeof x.url === "string" ? x.url : "";
+    if (!/^https?:\/\//i.test(url)) continue;
+    const thumb = x.thumbnail;
+    const img = typeof thumb?.original === "string" ? thumb.original : typeof thumb?.src === "string" ? thumb.src : void 0;
+    out.push({
+      url: url.slice(0, 600),
+      title: typeof x.title === "string" ? x.title.replace(/<[^>]+>/g, "").slice(0, 300) : void 0,
+      imageUrl: img && /^https:\/\//.test(img) ? img.slice(0, 600) : void 0,
+      raw: { match: "page", kind: "web_search", query: q, snippet: typeof x.description === "string" ? x.description.replace(/<[^>]+>/g, "").slice(0, 400) : void 0 }
+    });
+  }
+  return out;
+}
+
 // src/server/rights/scan.ts
-var DEFAULT_SETTINGS = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7 };
+var DEFAULT_SETTINGS = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7, brand: {}, risk_weights: {}, use_web_search: false, web_queries_per_scan: 5, scan_frequency: "weekly" };
 async function settingsFor(db, ws) {
   const [row] = await db.select(`rights_settings?workspace_id=eq.${ws}&select=*`);
   return { ...DEFAULT_SETTINGS, ...row ?? {}, monthly_budget_usd: Number(row?.monthly_budget_usd ?? DEFAULT_SETTINGS.monthly_budget_usd) };
@@ -1175,6 +1383,7 @@ var MATCH = /* @__PURE__ */ new Set(["full", "partial", "similar", "page"]);
 async function runScan(db, ws, s, inp) {
   if (inp.provider === "google_vision" && !s.use_google_vision) throw new HttpError(409, "Google Vision is turned off in scan settings");
   if (inp.provider === "apify" && (!s.use_apify || !apifyReady())) throw new HttpError(409, "Apify is not enabled or not configured");
+  if (inp.provider === "web_search" && !webSearchReady()) throw new HttpError(503, "web search is not configured (BRAVE_SEARCH_API_KEY)");
   await checkDiscoveryBudget(db, ws);
   const kind = inp.provider !== "google_vision" ? "keywords" : inp.assetImage ? "asset_image" : inp.uploadPath ? "upload" : "image_url";
   let image = null;
@@ -1190,7 +1399,7 @@ async function runScan(db, ws, s, inp) {
   const [hit] = await db.select(
     `rights_cache?workspace_id=eq.${ws}&provider=eq.${encodeURIComponent(cacheProvider)}&key=eq.${encodeURIComponent(cacheKey)}&fetched_at=gte.${new Date(Date.now() - s.cache_days * 864e5).toISOString()}&select=result,fetched_at`
   );
-  const estimate = hit ? 0 : inp.provider === "google_vision" ? visionUnitUsd() : inp.provider === "apify" ? apifyEstimate() : 0;
+  const estimate = hit ? 0 : inp.provider === "google_vision" ? visionUnitUsd() : inp.provider === "apify" ? apifyEstimate() : inp.provider === "web_search" ? webSearchUnitUsd() : 0;
   if (estimate > 0) {
     const spent = await spentThisMonth(db, ws);
     if (spent + estimate > s.monthly_budget_usd) throw new HttpError(429, `monthly scan budget reached (US$ ${spent.toFixed(2)} of US$ ${s.monthly_budget_usd.toFixed(2)})`);
@@ -1224,6 +1433,12 @@ async function runScan(db, ws, s, inp) {
       if (inp.provider === "mercadolivre") {
         found = await searchMercadoLivre(q);
         units = 1;
+      } else if (inp.provider === "web_search") {
+        if (q.length < 2) throw new HttpError(400, "type what to search for");
+        found = await webSearch(q);
+        units = 1;
+        cost = webSearchUnitUsd();
+        summary = { query: q };
       } else if (inp.provider === "apify") {
         const r = await apifySearch(inp.marketplace, q);
         found = r.findings;
@@ -1273,7 +1488,7 @@ async function runScan(db, ws, s, inp) {
       discovery_run_id: run.id,
       created_by: inp.userId,
       last_seen_at: now,
-      match_type: inp.provider === "google_vision" ? MATCH.has(String(x.raw.match)) ? String(x.raw.match) : "page" : "listing",
+      match_type: inp.provider === "google_vision" ? MATCH.has(String(x.raw.match)) ? String(x.raw.match) : "page" : inp.provider === "web_search" ? "page" : "listing",
       asset_id: inp.assetImage?.asset_id ?? null,
       asset_image_id: inp.assetImage?.id ?? null
     }));
@@ -1331,7 +1546,9 @@ async function GET(req) {
     const enabled = await db.select(`organization_agents?workspace_id=eq.${ws}&agent_id=eq.rights&select=status`);
     if (!enabled.length || enabled[0].status !== "active") continue;
     const s = await settingsFor(db, ws);
-    const since = weekStart(s.scan_weekday).toISOString();
+    const today = /* @__PURE__ */ new Date();
+    const dayStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+    const since = (s.scan_frequency === "daily" ? dayStart : weekStart(s.scan_weekday)).toISOString();
     const done = await db.select(`rights_discovery_runs?workspace_id=eq.${ws}&trigger_kind=eq.scheduled&started_at=gte.${since}&select=id,provider`);
     const res = { ws, errors: [], runs: 0 };
     if (s.use_google_vision) {
@@ -1357,6 +1574,23 @@ async function GET(req) {
           res.runs++;
         } catch (e) {
           res.errors.push(e instanceof Error ? e.message : String(e));
+        }
+      }
+    }
+    if (s.use_web_search && webSearchReady() && Date.now() - t0 < 4e4) {
+      const names = (await db.select(`rights_assets?workspace_id=eq.${ws}&archived_at=is.null&select=name&order=priority.asc&limit=6`)).map((x) => x.name);
+      const profile = cleanProfile(s.brand);
+      if (!profile.name) profile.name = (await db.one(`workspaces?id=eq.${ws}&select=name`)).name;
+      const left = (s.web_queries_per_scan ?? 5) - done.filter((d) => d.provider === "web_search").length;
+      const asked = new Set((await db.select(`rights_discovery_runs?workspace_id=eq.${ws}&provider=eq.web_search&started_at=gte.${since}&select=query`)).map((x) => x.query));
+      for (const q of brandQueries(profile, names, 30).filter((x) => !asked.has(x)).slice(0, Math.max(0, left))) {
+        if (Date.now() - t0 > 45e3) break;
+        try {
+          await runScan(db, ws, s, { provider: "web_search", trigger: "scheduled", userId: null, query: q });
+          res.runs++;
+        } catch (e) {
+          res.errors.push(e instanceof Error ? e.message : String(e));
+          if (/budget|limit|configured/.test(String(e))) break;
         }
       }
     }

@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { tx } from "../../agents/client";
 import { Icon } from "../icons";
 import { cx } from "../ui";
-import { Badge, base, btn, canWrite, caseId, Empty, ENF, field, fmtDate, money, Note, PageHead, Panel, useAction, useEnriched, useStore, VT, type Settings } from "./rights-shared";
+import { AUTH_KIND, Badge, base, btn, canWrite, caseId, Empty, ENF, field, fmtDate, money, Note, PageHead, Panel, useAction, useEnriched, useStore, VT, type Settings } from "./rights-shared";
+import { normalizeEntry, type AllowKind } from "../../rights/allow";
+import { cleanProfile } from "../../rights/queries";
 
 const DONE = ["confirmed", "investigating"];
 const priceOf = (f: { price: number | null; page_meta: { price?: number } | null }) => f.price ?? f.page_meta?.price ?? null;
@@ -115,21 +117,24 @@ export function RepeatOffenders() {
 
 export function AuthorizedList() {
   const s = useStore(); const a = useAction(); const w = canWrite(s.c);
-  const [kind, setKind] = useState<"domain" | "seller">("domain"); const [value, setValue] = useState(""); const [note, setNote] = useState("");
-  const add = () => a.run(async () => { await s.c.client.insert("rights_authorized", { kind, value: value.trim(), note: note.trim() || null }); setValue(""); setNote(""); await s.refresh(); }, tx("Adicionado. Novas ocorrências desse vendedor/domínio entram como autorizadas.", "Added. New findings from this seller/domain come in as authorized."));
+  const [kind, setKind] = useState<AllowKind>("domain"); const [value, setValue] = useState(""); const [note, setNote] = useState("");
+  const add = () => a.run(async () => {
+    const n = normalizeEntry(kind, value);
+    if ("error" in n) throw new Error(n.error === "shared_domain" ? tx("Este site é compartilhado por muitos vendedores (marketplace ou rede social). Autorize só o vendedor, a conta ou a página, não o site inteiro.", "This site is shared by many sellers (marketplace or social network). Authorize only the seller, the account or the page, not the whole site.") : tx("Valor inválido para este tipo.", "Invalid value for this kind."));
+    await s.c.client.insert("rights_authorized", { kind, value: n.value, note: note.trim() || null }); setValue(""); setNote(""); await s.refresh(); }, tx("Adicionado. Novas ocorrências desse vendedor/domínio entram como autorizadas.", "Added. New findings from this seller/domain come in as authorized."));
   return (
     <Panel className="p-5" data-testid="authorized">
       <h2 className="serif text-[18px]">{tx("Vendedores e domínios autorizados", "Authorized sellers and domains")}</h2>
       <p className="mt-1 text-[12.5px] text-r-muted">{tx("Revendedores, parceiros e seus próprios canais. Ocorrências deles são marcadas como autorizadas automaticamente (dá para reabrir).", "Resellers, partners and your own channels. Their findings are marked authorized automatically (you can reopen them).")}</p>
       {w && <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[120px_minmax(0,1fr)]">
-        <select className={field} value={kind} onChange={(e) => setKind(e.target.value as "domain" | "seller")} aria-label={tx("Tipo", "Kind")}><option value="domain">{tx("Domínio", "Domain")}</option><option value="seller">{tx("Vendedor", "Seller")}</option></select>
-        <input className={field} placeholder={kind === "domain" ? "revendedor.com.br" : tx("nome do vendedor no marketplace", "seller name on the marketplace")} value={value} onChange={(e) => setValue(e.target.value)} data-testid="auth-value" />
+        <select className={field} value={kind} onChange={(e) => setKind(e.target.value as AllowKind)} aria-label={tx("Tipo", "Kind")} data-testid="auth-kind">{(["domain", "seller", "social", "url"] as const).map((k) => <option key={k} value={k}>{AUTH_KIND[k]()}</option>)}</select>
+        <input className={field} placeholder={kind === "domain" ? "revendedor.com.br" : kind === "seller" ? tx("nome do vendedor no marketplace", "seller name on the marketplace") : kind === "social" ? "instagram.com/conta" : "https://site.com/pagina"} value={value} onChange={(e) => setValue(e.target.value)} data-testid="auth-value" />
         <input className={cx(field, "sm:col-span-2")} placeholder={tx("Observação (opcional)", "Note (optional)")} value={note} onChange={(e) => setNote(e.target.value.slice(0, 300))} />
         <button className={cx(btn.primary, "sm:col-span-2 sm:justify-self-start")} disabled={a.busy || value.trim().length < 2} onClick={add} data-testid="auth-add"><Icon name="plus" size={16} /> {tx("Adicionar", "Add")}</button>
       </div>}
       {(a.err || a.msg) && <div className="mt-2"><Note tone={a.err ? "bad" : "good"}>{a.err || a.msg}</Note></div>}
       <ul className="mt-3 divide-y divide-r-line text-[13.5px]">
-        {s.authorized.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-2 py-2"><Badge tone="good">{x.kind === "domain" ? tx("Domínio", "Domain") : tx("Vendedor", "Seller")}</Badge><b className="min-w-0 flex-1 truncate font-medium">{x.value}</b>{x.note && <span className="text-r-muted">{x.note}</span>}
+        {s.authorized.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-2 py-2"><Badge tone="good">{AUTH_KIND[x.kind]?.() ?? x.kind}</Badge><b className="min-w-0 flex-1 truncate font-medium">{x.value}</b>{x.note && <span className="text-r-muted">{x.note}</span>}
           {w && <button className={btn.ghost} onClick={() => a.run(async () => { await s.c.client.remove("rights_authorized", x.id); await s.refresh(); })} aria-label={tx("Remover", "Remove")}><Icon name="trash" size={15} /></button>}</li>)}
         {!s.authorized.length && <li className="py-2 text-r-muted">{tx("Nenhum ainda.", "None yet.")}</li>}
       </ul>
@@ -163,19 +168,34 @@ export function Settings() {
   const dirty = JSON.stringify(v) !== JSON.stringify(s.settings);
   const save = () => a.run(async () => {
     const { updated_at: _u, ...row } = v; void _u;
-    await s.c.client.upsert("rights_settings", { ...row, monthly_budget_usd: Math.max(0, Math.min(1000, Number(row.monthly_budget_usd) || 0)), images_per_scan: Math.max(1, Math.min(200, Math.round(row.images_per_scan))) }, "workspace_id");
+    if ((row.brand.name ?? "").trim() && !/^(https?:\/\/)?[\w-]+(\.[\w-]+)+/i.test((row.brand.website ?? "").trim())) throw new Error(tx("Informe o site oficial da marca (ex.: https://sualoja.com.br).", "Enter the brand's official website (e.g. https://yourstore.com)."));
+    await s.c.client.upsert("rights_settings", { ...row, brand: cleanProfile(row.brand), monthly_budget_usd: Math.max(0, Math.min(1000, Number(row.monthly_budget_usd) || 0)), images_per_scan: Math.max(1, Math.min(200, Math.round(row.images_per_scan))) }, "workspace_id");
     await s.refresh();
   }, tx("Configurações salvas", "Settings saved"));
   const set = <K extends keyof Settings>(k: K, x: Settings[K]) => setV({ ...v, [k]: x });
+  const brand = (k: string, x: string | string[]) => setV({ ...v, brand: { ...v.brand, [k]: x } });
   const spend = s.spend;
   const est = (v.use_google_vision ? v.images_per_scan * 4.3 * 0.0035 : 0);
   return (
     <div className="mx-auto max-w-4xl" data-testid="settings">
       <PageHead eyebrow={tx("Organização", "Organization")} title={tx("Configurações de varredura", "Scan settings")} sub={tx("Fontes, frequência, orçamento e consumo. Nenhum provedor pago novo é ligado sem aprovação da equipe Forma.", "Sources, frequency, budget and usage. No new paid provider is turned on without the Forma team's approval.")} />
       {!admin && <div className="mt-4"><Note>{tx("Só proprietários e administradores alteram estas configurações.", "Only owners and admins can change these settings.")}</Note></div>}
-      <Panel className="mt-6 p-5" data-testid="schedule">
-        <h2 className="serif text-[18px]">{tx("Monitoramento semanal", "Weekly monitoring")}</h2>
-        <label className="mt-3 flex items-center gap-3 text-[14px]"><input type="checkbox" className="h-4 w-4 accent-r-accent" checked={v.weekly_scan} disabled={!admin} onChange={(e) => set("weekly_scan", e.target.checked)} data-testid="weekly" /> {tx("Varrer o catálogo toda semana", "Scan the catalog every week")}</label>
+      <Panel className="mt-6 p-5" data-testid="brand-profile">
+        <h2 className="serif text-[18px]">{tx("Minha marca", "My brand")}</h2>
+        <p className="mt-1 text-[12.5px] text-r-muted">{tx("Só o nome e o site oficial são necessários. O resto melhora as buscas na web e evita alertas sobre quem já é seu parceiro.", "Only the name and the official site are needed. The rest improves web searches and avoids alerts about your own partners.")}</p>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-[13px]"><span className="text-r-muted">{tx("Nome da marca", "Brand name")}</span><input className={field} maxLength={80} value={v.brand.name ?? ""} disabled={!admin} onChange={(e) => brand("name", e.target.value)} data-testid="brand-name" /></label>
+          <label className="grid gap-1 text-[13px]"><span className="text-r-muted">{tx("Site oficial", "Official website")}</span><input className={field} inputMode="url" placeholder="https://" value={v.brand.website ?? ""} disabled={!admin} onChange={(e) => brand("website", e.target.value)} data-testid="brand-website" /></label>
+          <label className="grid gap-1 text-[13px] sm:col-span-2"><span className="text-r-muted">{tx("Descrição da marca (texto institucional)", "Brand description (institutional text)")}</span><textarea className={cx(field, "h-20 py-2")} maxLength={1000} value={v.brand.description ?? ""} disabled={!admin} onChange={(e) => brand("description", e.target.value)} /></label>
+          {([["alt_names", tx("Outros nomes da marca", "Other brand names")], ["keywords", tx("Palavras protegidas", "Protected keywords")], ["socials", tx("Redes sociais oficiais", "Official social accounts")], ["marketplaces", tx("Lojas oficiais em marketplaces", "Official marketplace stores")], ["resellers", tx("Revendedores autorizados", "Authorized resellers")], ["countries", tx("Países de atuação", "Countries of operation")]] as const).map(([k, l]) => (
+            <label key={k} className="grid gap-1 text-[13px]"><span className="text-r-muted">{l} <small>· {tx("separe por vírgula", "comma separated")}</small></span><input className={field} value={(v.brand[k] ?? []).join(", ")} disabled={!admin} onChange={(e) => brand(k, e.target.value.split(",").map((x) => x.trim()).filter(Boolean))} data-testid={`brand-${k}`} /></label>))}
+        </div>
+        <p className="mt-2 text-[12.5px] text-r-muted">{tx("Revendedores e contas oficiais listados aqui são contexto para a equipe. Para que as ocorrências deles nem entrem na fila, adicione-os à lista de autorizados em Vendedores e domínios.", "Resellers and official accounts listed here are context for the team. To keep their findings out of the queue, add them to the authorized list under Sellers and domains.")} {v.brand.website && <a className="text-r-link underline-offset-2 hover:underline" href={`${base(s.c.ws)}/ativos`}>{tx("Importar o catálogo do site", "Import the catalog from the site")}</a>}</p>
+      </Panel>
+      <Panel className="mt-4 p-5" data-testid="schedule">
+        <h2 className="serif text-[18px]">{tx("Monitoramento contínuo", "Continuous monitoring")}</h2>
+        <label className="mt-3 flex items-center gap-3 text-[14px]"><input type="checkbox" className="h-4 w-4 accent-r-accent" checked={v.weekly_scan} disabled={!admin} onChange={(e) => set("weekly_scan", e.target.checked)} data-testid="weekly" /> {tx("Varrer o catálogo automaticamente", "Scan the catalog automatically")}</label>
+        <label className="mt-3 grid max-w-xs gap-1 text-[13px]"><span className="text-r-muted">{tx("Frequência", "Frequency")}</span><select className={field} value={v.scan_frequency} disabled={!admin} onChange={(e) => set("scan_frequency", e.target.value as "weekly" | "daily")} data-testid="frequency"><option value="weekly">{tx("Semanal", "Weekly")}</option><option value="daily">{tx("Diária (o limite de produtos vale por dia)", "Daily (the product limit applies per day)")}</option></select></label>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="grid gap-1 text-[13px]"><span className="text-r-muted">{tx("Dia (UTC)", "Day (UTC)")}</span><select className={field} value={v.scan_weekday} disabled={!admin} onChange={(e) => set("scan_weekday", Number(e.target.value))}>{DAYS().map((d, i) => <option key={i} value={i}>{d}</option>)}</select></label>
           <label className="grid gap-1 text-[13px]"><span className="text-r-muted">{tx("Produtos por semana", "Products per week")}</span><input type="number" min={1} max={200} className={field} value={v.images_per_scan} disabled={!admin} onChange={(e) => set("images_per_scan", Number(e.target.value))} /></label>
@@ -187,6 +207,9 @@ export function Settings() {
         <h2 className="serif text-[18px]">{tx("Fontes de detecção", "Detection sources")}</h2>
         <ul className="mt-3 grid grid-cols-1 gap-2">
           <Prov name="Google Cloud Vision · Web Detection" ok={p.googleVision} on={v.use_google_vision} admin={admin} onToggle={(x) => set("use_google_vision", x)} desc={tx("Busca reversa de imagem: páginas com a imagem completa, parcial ou semelhante. Fonte principal. ~US$ 3,50 por 1.000 imagens após a cota gratuita do Google.", "Reverse image search: pages with full, partial or similar matches. Primary source. ~US$ 3.50 per 1,000 images after Google's free tier.")} />
+          <Prov name={tx("Busca na web por nome da marca · Brave Search API", "Web search by brand name · Brave Search API")} ok={Boolean(p.webSearch)} on={v.use_web_search} admin={admin} onToggle={(x) => set("use_web_search", x)} desc={tx("Encontra lojas e anúncios que usam o nome da marca (outlet, promoção, loja oficial). US$ 5 por 1.000 buscas, com US$ 5 de crédito por mês no provedor. Precisa da chave BRAVE_SEARCH_API_KEY no servidor.", "Finds stores and listings using the brand name (outlet, sale, official store). US$ 5 per 1,000 searches, with US$ 5 of monthly credit at the provider. Needs the BRAVE_SEARCH_API_KEY key on the server.")}>
+            {p.webSearch && <label className="mt-2 inline-flex items-center gap-2 text-[13px]">{tx("Buscas por varredura automática", "Searches per automatic scan")} <input type="number" min={1} max={30} className={cx(field, "h-8 w-20")} value={v.web_queries_per_scan} disabled={!admin || !v.use_web_search} onChange={(e) => set("web_queries_per_scan", Math.max(1, Math.min(30, Math.round(Number(e.target.value) || 1))))} /></label>}
+          </Prov>
           <Prov name="Apify · marketplaces" ok={Boolean(p.apify && p.apifyMarketplaces?.length)} on={v.use_apify} admin={admin} onToggle={(x) => set("use_apify", x)} desc={tx("Busca de anúncios por palavras-chave em marketplaces, com os créditos gratuitos do Apify. Custo real lido do Apify a cada execução.", "Keyword listing search on marketplaces using Apify's free credits. Real cost read from Apify on every run.")}>
             {p.apifyMarketplaces?.length ? <div className="mt-2 flex flex-wrap gap-3 text-[13px]">{p.apifyMarketplaces.map((m) => <label key={m} className="inline-flex items-center gap-1.5"><input type="checkbox" className="accent-r-accent" disabled={!admin || !v.use_apify} checked={v.apify_marketplaces.includes(m)} onChange={(e) => set("apify_marketplaces", e.target.checked ? [...v.apify_marketplaces, m] : v.apify_marketplaces.filter((x) => x !== m))} /> {m} {tx("(semanal)", "(weekly)")}</label>)}</div> : null}
           </Prov>

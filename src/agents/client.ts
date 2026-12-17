@@ -3,7 +3,7 @@
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, ApiError } from "../real/supabase";
 import { lumaFromRgba, pdqDihedral, bitsToString, type Pdq } from "../rights/pdq";
 
-export interface Providers { ai: boolean; embeddings: boolean; mercadolivre: boolean; googleVision: boolean; apify?: boolean; apifyMarketplaces?: string[] }
+export interface Providers { ai: boolean; embeddings: boolean; mercadolivre: boolean; googleVision: boolean; apify?: boolean; apifyMarketplaces?: string[]; webSearch?: boolean }
 
 export class AgentClient {
   constructor(readonly ws: string, private token: () => Promise<string>, private f: typeof fetch = fetch.bind(globalThis)) {}

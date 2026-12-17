@@ -393,8 +393,52 @@ function classify(s) {
   return { type, score, reasons, level: score >= 60 ? "high" : score >= 35 ? "medium" : "low" };
 }
 
-// src/server/rights/suggest.ts
+// src/rights/allow.ts
+var SHARED = /(^|\.)(mercadolivre|mercadolibre|shopee|amazon|magazineluiza|magalu|americanas|aliexpress|shein|temu|olx|enjoei|casasbahia|submarino|carrefour|ebay|etsy|walmart|instagram|facebook|tiktok|pinterest|youtube|x|twitter|threads|linktr)\.[a-z.]+$/i;
+var isSharedHost = (host3) => SHARED.test(host3.replace(/^www\.|^m\./i, "").toLowerCase());
 var host = (u) => {
+  try {
+    return new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`).hostname.replace(/^www\.|^m\./i, "").toLowerCase();
+  } catch {
+    return "";
+  }
+};
+var urlKey = (u) => {
+  try {
+    const x = new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`);
+    return `${x.hostname.replace(/^www\.|^m\./i, "").toLowerCase()}${x.pathname.replace(/\/+$/, "")}`;
+  } catch {
+    return u.trim().toLowerCase();
+  }
+};
+function socialKey(v) {
+  const t = v.trim();
+  if (/^@?[\w.]{2,40}$/.test(t)) return t.replace(/^@/, "").toLowerCase();
+  try {
+    const x = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
+    const seg = x.pathname.split("/").filter(Boolean)[0] ?? "";
+    return `${x.hostname.replace(/^www\.|^m\./i, "").toLowerCase()}/${seg.replace(/^@/, "").toLowerCase()}`;
+  } catch {
+    return t.toLowerCase();
+  }
+}
+function allowedBy(list, t) {
+  const d = (t.domain ?? (t.url ? host(t.url) : "")).replace(/^www\./, "").toLowerCase();
+  const seller = t.seller?.trim().toLowerCase() ?? "";
+  const page = t.url ? urlKey(t.url) : "";
+  const account = t.url && d && isSharedHost(d) ? socialKey(t.url) : "";
+  for (const a of list) {
+    const v = a.value.toLowerCase();
+    if (a.kind === "domain" && d && !isSharedHost(d) && (d === v || d.endsWith("." + v))) return a;
+    if (a.kind === "seller" && seller && seller === v) return a;
+    if (a.kind === "url" && page && (page === v || page.startsWith(v + "/"))) return a;
+    if (a.kind === "social" && account && (account === v || account.endsWith("/" + v))) return a;
+  }
+  return null;
+}
+
+// src/server/rights/suggest.ts
+var host2 = (u) => {
   try {
     return u ? new URL(u).hostname.replace(/^www\./, "").toLowerCase() : null;
   } catch {
@@ -408,17 +452,17 @@ async function suggestionContext(db, ws) {
     db.select(`rights_authorized?workspace_id=eq.${ws}&select=kind,value`),
     db.select(`rights_candidates?workspace_id=eq.${ws}&status=in.(confirmed,investigating)&select=domain&limit=5000`)
   ]);
-  const official = [...new Set(assets.flatMap((a) => [host(a.official_url), host(a.source_url)]).filter((x) => !!x))];
+  const official = [...new Set(assets.flatMap((a) => [host2(a.official_url), host2(a.source_url)]).filter((x) => !!x))];
   const brand = assets.find((a) => a.brand)?.brand ?? w.name;
   return { brand, official, authorized, assets: new Map(assets.map((a) => [a.id, a])), repeat: new Set(confirmed.map((c) => c.domain).filter((x) => !!x)) };
 }
-function isAuthorized(ctx, domain, seller) {
-  return ctx.authorized.some((a) => a.kind === "domain" && !!domain && (domain === a.value || domain.endsWith("." + a.value)) || a.kind === "seller" && !!seller && seller.trim().toLowerCase() === a.value);
+function isAuthorized(ctx, domain, seller, url = null) {
+  return allowedBy(ctx.authorized, { domain, seller, url }) !== null;
 }
 async function applySuggestions(db, ws, ids, ctx) {
   if (!ids.length) return;
   const c = ctx ?? await suggestionContext(db, ws);
-  const rows = await db.select(`rights_candidates?workspace_id=eq.${ws}&id=in.(${ids.join(",")})&select=id,source,match_type,domain,title,seller,price,status,asset_id,logo,last_seen_at,created_at,page_meta`);
+  const rows = await db.select(`rights_candidates?workspace_id=eq.${ws}&id=in.(${ids.join(",")})&select=id,source,match_type,domain,title,seller,price,status,asset_id,logo,last_seen_at,created_at,page_meta,url`);
   for (const r of rows) {
     const a = r.asset_id ? c.assets.get(r.asset_id) : void 0;
     const brand = a?.brand ?? c.brand;
@@ -438,7 +482,7 @@ async function applySuggestions(db, ws, ids, ctx) {
       seenAgain: !!r.last_seen_at && new Date(r.last_seen_at).getTime() - new Date(r.created_at).getTime() > 36e5
     });
     const patch = { suggested_type: res.type, confidence: res.score, signals: { reasons: res.reasons, level: res.level, at: (/* @__PURE__ */ new Date()).toISOString() } };
-    if (r.status === "new" && isAuthorized(c, r.domain, seller)) {
+    if (r.status === "new" && isAuthorized(c, r.domain, seller, r.url ?? null)) {
       patch.status = "authorized";
       patch.review_reason = "Lista de vendedores/dom\xEDnios autorizados \xB7 Authorized list";
     }
@@ -615,7 +659,7 @@ function pageMeta(html, base) {
 // src/server/rights/thumb.ts
 var EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 var NO_PUBLIC_PREVIEW = /(^|\.)(instagram\.com|facebook\.com|fb\.com|fb\.watch|threads\.net)$/i;
-var miss = (host2, why) => console.warn("[rights-thumb] no preview", host2, why);
+var miss = (host3, why) => console.warn("[rights-thumb] no preview", host3, why);
 async function oembed(endpoint, page, f) {
   try {
     const r = await fetchText(`${endpoint}?url=${encodeURIComponent(page)}&format=json`, f, { accept: "application/json", maxBytes: 2e5, timeoutMs: 6e3 });
@@ -639,30 +683,30 @@ async function previewUrl(page, f = fetch) {
   } catch {
     return null;
   }
-  const host2 = u.hostname.replace(/^www\.|^m\./i, "");
-  if (NO_PUBLIC_PREVIEW.test(host2)) return null;
-  if (/(^|\.)youtube\.com$|^youtu\.be$/i.test(host2)) return oembed("https://www.youtube.com/oembed", u.toString(), f);
-  if (/(^|\.)pinterest\.[a-z.]+$/i.test(host2) && /\/pin\//.test(u.pathname)) return oembed("https://www.pinterest.com/oembed.json", u.toString(), f);
-  if (/(^|\.)tiktok\.com$/i.test(host2)) return /\/video\/\d+/.test(u.pathname) ? oembed("https://www.tiktok.com/oembed", u.toString(), f) : null;
+  const host3 = u.hostname.replace(/^www\.|^m\./i, "");
+  if (NO_PUBLIC_PREVIEW.test(host3)) return null;
+  if (/(^|\.)youtube\.com$|^youtu\.be$/i.test(host3)) return oembed("https://www.youtube.com/oembed", u.toString(), f);
+  if (/(^|\.)pinterest\.[a-z.]+$/i.test(host3) && /\/pin\//.test(u.pathname)) return oembed("https://www.pinterest.com/oembed.json", u.toString(), f);
+  if (/(^|\.)tiktok\.com$/i.test(host3)) return /\/video\/\d+/.test(u.pathname) ? oembed("https://www.tiktok.com/oembed", u.toString(), f) : null;
   if (/\.(jpe?g|png|webp)$/i.test(u.pathname) || /[?&]fmt=(jpe?g|png|webp)\b/i.test(u.search)) {
     u.protocol = "https:";
     return u.toString();
   }
   if (!await allowedByRobots(u.toString(), f)) {
-    miss(host2, "robots.txt");
+    miss(host3, "robots.txt");
     return null;
   }
   try {
     const r = await fetchText(u.toString(), f, { timeoutMs: 8e3 });
     if (r.status !== 200) {
-      miss(host2, `page ${r.status}`);
+      miss(host3, `page ${r.status}`);
       return null;
     }
     const img = pageMeta(r.text, r.url).image;
-    if (!img) miss(host2, "page without og:image");
+    if (!img) miss(host3, "page without og:image");
     return img ? img.replace(/^http:\/\//i, "https://") : null;
   } catch (e) {
-    miss(host2, e instanceof Error ? e.message.slice(0, 80) : "error");
+    miss(host3, e instanceof Error ? e.message.slice(0, 80) : "error");
     return null;
   }
 }
@@ -719,8 +763,51 @@ async function storeThumbs(db, ws, ids, f = fetch, budgetMs = 12e3) {
   return n;
 }
 
+// src/server/rights/websearch.ts
+var webSearchReady = () => Boolean(process.env.BRAVE_SEARCH_API_KEY);
+var webSearchUnitUsd = () => {
+  const v = Number(process.env.WEB_SEARCH_USD_PER_QUERY);
+  return Number.isFinite(v) && v >= 0 ? v : 5e-3;
+};
+async function webSearch(query, f = fetch, opts = {}) {
+  const key = process.env.BRAVE_SEARCH_API_KEY;
+  if (!key) throw new HttpError(503, "web search is not configured (BRAVE_SEARCH_API_KEY)");
+  const q = query.trim().slice(0, 200);
+  if (q.length < 2) throw new HttpError(400, "empty search");
+  const u = new URL("https://api.search.brave.com/res/v1/web/search");
+  u.searchParams.set("q", q);
+  u.searchParams.set("count", String(Math.min(20, Math.max(1, opts.count ?? 20))));
+  u.searchParams.set("country", opts.country ?? "BR");
+  u.searchParams.set("safesearch", "moderate");
+  let r;
+  try {
+    r = await f(u, { headers: { Accept: "application/json", "X-Subscription-Token": key }, signal: AbortSignal.timeout(2e4) });
+  } catch (e) {
+    throw new HttpError(502, `web search failed: ${e instanceof Error ? e.message.slice(0, 120) : "network error"}`);
+  }
+  if (r.status === 401 || r.status === 403) throw new HttpError(503, "web search key was refused by the provider");
+  if (r.status === 429) throw new HttpError(429, "web search provider rate limit or credit reached");
+  if (!r.ok) throw new HttpError(502, `web search failed: HTTP ${r.status}`);
+  const data = await r.json().catch(() => null);
+  if (!data || typeof data !== "object") throw new HttpError(502, "web search returned an unreadable answer");
+  const out = [];
+  for (const x of data.web?.results ?? []) {
+    const url = typeof x.url === "string" ? x.url : "";
+    if (!/^https?:\/\//i.test(url)) continue;
+    const thumb = x.thumbnail;
+    const img = typeof thumb?.original === "string" ? thumb.original : typeof thumb?.src === "string" ? thumb.src : void 0;
+    out.push({
+      url: url.slice(0, 600),
+      title: typeof x.title === "string" ? x.title.replace(/<[^>]+>/g, "").slice(0, 300) : void 0,
+      imageUrl: img && /^https:\/\//.test(img) ? img.slice(0, 600) : void 0,
+      raw: { match: "page", kind: "web_search", query: q, snippet: typeof x.description === "string" ? x.description.replace(/<[^>]+>/g, "").slice(0, 400) : void 0 }
+    });
+  }
+  return out;
+}
+
 // src/server/rights/scan.ts
-var DEFAULT_SETTINGS = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7 };
+var DEFAULT_SETTINGS = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7, brand: {}, risk_weights: {}, use_web_search: false, web_queries_per_scan: 5, scan_frequency: "weekly" };
 async function settingsFor(db, ws) {
   const [row] = await db.select(`rights_settings?workspace_id=eq.${ws}&select=*`);
   return { ...DEFAULT_SETTINGS, ...row ?? {}, monthly_budget_usd: Number(row?.monthly_budget_usd ?? DEFAULT_SETTINGS.monthly_budget_usd) };
@@ -739,6 +826,7 @@ var MATCH = /* @__PURE__ */ new Set(["full", "partial", "similar", "page"]);
 async function runScan(db, ws, s, inp) {
   if (inp.provider === "google_vision" && !s.use_google_vision) throw new HttpError(409, "Google Vision is turned off in scan settings");
   if (inp.provider === "apify" && (!s.use_apify || !apifyReady())) throw new HttpError(409, "Apify is not enabled or not configured");
+  if (inp.provider === "web_search" && !webSearchReady()) throw new HttpError(503, "web search is not configured (BRAVE_SEARCH_API_KEY)");
   await checkDiscoveryBudget(db, ws);
   const kind = inp.provider !== "google_vision" ? "keywords" : inp.assetImage ? "asset_image" : inp.uploadPath ? "upload" : "image_url";
   let image = null;
@@ -754,7 +842,7 @@ async function runScan(db, ws, s, inp) {
   const [hit] = await db.select(
     `rights_cache?workspace_id=eq.${ws}&provider=eq.${encodeURIComponent(cacheProvider)}&key=eq.${encodeURIComponent(cacheKey)}&fetched_at=gte.${new Date(Date.now() - s.cache_days * 864e5).toISOString()}&select=result,fetched_at`
   );
-  const estimate = hit ? 0 : inp.provider === "google_vision" ? visionUnitUsd() : inp.provider === "apify" ? apifyEstimate() : 0;
+  const estimate = hit ? 0 : inp.provider === "google_vision" ? visionUnitUsd() : inp.provider === "apify" ? apifyEstimate() : inp.provider === "web_search" ? webSearchUnitUsd() : 0;
   if (estimate > 0) {
     const spent = await spentThisMonth(db, ws);
     if (spent + estimate > s.monthly_budget_usd) throw new HttpError(429, `monthly scan budget reached (US$ ${spent.toFixed(2)} of US$ ${s.monthly_budget_usd.toFixed(2)})`);
@@ -788,6 +876,12 @@ async function runScan(db, ws, s, inp) {
       if (inp.provider === "mercadolivre") {
         found = await searchMercadoLivre(q);
         units = 1;
+      } else if (inp.provider === "web_search") {
+        if (q.length < 2) throw new HttpError(400, "type what to search for");
+        found = await webSearch(q);
+        units = 1;
+        cost = webSearchUnitUsd();
+        summary = { query: q };
       } else if (inp.provider === "apify") {
         const r = await apifySearch(inp.marketplace, q);
         found = r.findings;
@@ -837,7 +931,7 @@ async function runScan(db, ws, s, inp) {
       discovery_run_id: run.id,
       created_by: inp.userId,
       last_seen_at: now,
-      match_type: inp.provider === "google_vision" ? MATCH.has(String(x.raw.match)) ? String(x.raw.match) : "page" : "listing",
+      match_type: inp.provider === "google_vision" ? MATCH.has(String(x.raw.match)) ? String(x.raw.match) : "page" : inp.provider === "web_search" ? "page" : "listing",
       asset_id: inp.assetImage?.asset_id ?? null,
       asset_image_id: inp.assetImage?.id ?? null
     }));
@@ -866,7 +960,7 @@ async function POST(req) {
   return handle(async () => {
     const b = await body(req);
     const ctx = await authorize(req, b.workspaceId, "rights", true);
-    if (b.provider !== "mercadolivre" && b.provider !== "google_vision" && b.provider !== "apify") throw new HttpError(400, "unknown provider");
+    if (b.provider !== "mercadolivre" && b.provider !== "google_vision" && b.provider !== "apify" && b.provider !== "web_search") throw new HttpError(400, "unknown provider");
     let assetImage;
     if (b.provider === "google_vision") {
       if (b.assetImageId) {

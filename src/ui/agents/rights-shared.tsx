@@ -13,6 +13,10 @@ import { cx } from "../ui";
 import type { AgentCtx } from "./shell";
 import { classify as suggestType, type ViolationType } from "../../rights/classify";
 import { evidenceOf, type Evidence } from "../../agents/rights-evidence";
+import { riskScore, weightsFrom, type Risk, type RiskLevel } from "../../rights/risk";
+import type { CloneSignals } from "../../rights/clone";
+import { isMarketplace } from "../../rights/classify";
+import type { BrandProfile } from "../../rights/queries";
 export { evidenceOf, type Evidence };
 
 // ───────────── violation types & enforcement ─────────────
@@ -58,16 +62,17 @@ export interface Finding {
   suggested_type: string | null; signals: { reasons?: string[]; level?: string } | null; confidence: number | null; violation_type: string | null; clip_similarity: number | null;
   page_meta: PageMeta | null; page_checked_at: string | null; http_status: number | null; removed_verified_at: string | null;
 }
-export interface PageMeta { title?: string; description?: string; image?: string; price?: number; currency?: string; seller?: string; brand?: string; sku?: string; availability?: string; blocked?: string; error?: string }
+export interface PageMeta { title?: string; description?: string; image?: string; price?: number; currency?: string; seller?: string; brand?: string; sku?: string; availability?: string; blocked?: string; error?: string; clone?: CloneSignals }
 export interface Best { candidate_id: string; asset_id: string; asset_name: string; asset_image_id: string; pdq_distance: number; verdict: string }
 export interface Case { id: string; case_number: number; title: string | null; candidate_id: string; asset_id: string | null; notes: string | null; status: string; priority: string; assigned_to: string | null; created_at: string; updated_at: string;
   platform: string | null; enforcement_status: string; filed_at: string | null; resolved_at: string | null; removal_check: { at: string; status: number | null; result: string } | null }
 export interface Run { id: string; provider: string; source_kind: string | null; query: string | null; asset_id: string | null; asset_image_id: string | null; status: string; results: number; units: number; error: string | null; summary: Record<string, unknown>; started_at: string;
   trigger_kind: string; cost_usd: number | null; cost_measured: boolean; cached: boolean }
-export interface Settings { weekly_scan: boolean; scan_weekday: number; images_per_scan: number; monthly_budget_usd: number; use_google_vision: boolean; use_apify: boolean; apify_marketplaces: string[]; cache_days: number; updated_at?: string }
+export interface Settings { weekly_scan: boolean; scan_weekday: number; images_per_scan: number; monthly_budget_usd: number; use_google_vision: boolean; use_apify: boolean; apify_marketplaces: string[]; cache_days: number; updated_at?: string; brand: BrandProfile; risk_weights: Record<string, unknown>; use_web_search: boolean; web_queries_per_scan: number; scan_frequency: "weekly" | "daily" }
 export interface Spend { spent_usd: number; measured_usd: number; estimated_usd: number; budget_usd: number; runs: number; cached_runs: number }
 export interface Authorized { id: string; kind: string; value: string; note: string | null; created_at: string }
-export const DEFAULT_SETTINGS: Settings = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7 };
+export const AUTH_KIND: Record<string, () => string> = { domain: () => tx("Domínio", "Domain"), seller: () => tx("Vendedor", "Seller"), url: () => tx("Página", "Page"), social: () => tx("Conta em rede social", "Social account") };
+export const DEFAULT_SETTINGS: Settings = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7, brand: {}, risk_weights: {}, use_web_search: false, web_queries_per_scan: 5, scan_frequency: "weekly" };
 export interface Usage { runs: number; units: number; run_limit: number }
 
 export const FINDING_COLS = "id,source,url,domain,title,seller,price,currency,image_url,storage_path,pdq,pdq_quality,status,match_type,asset_id,asset_image_id,review_reason,reviewed_at,investigation_id,logo,last_seen_at,discovery_run_id,raw,created_at,suggested_type,signals,confidence,violation_type,clip_similarity,page_meta,page_checked_at,http_status,removed_verified_at";
@@ -108,7 +113,7 @@ export function StoreProvider({ c, children }: { c: AgentCtx; children: ReactNod
         c.client.select<Case>("rights_investigations", `select=${CASE_COLS}&order=case_number.desc`),
         c.client.select<Run>("rights_discovery_runs", `select=${RUN_COLS}&order=started_at.desc&limit=30`),
         c.client.rpc<Usage[]>("rights_usage", { p_ws: c.ws }).then((r) => r[0] ?? null).catch(() => null),
-        c.client.select<Settings>("rights_settings", "select=weekly_scan,scan_weekday,images_per_scan,monthly_budget_usd,use_google_vision,use_apify,apify_marketplaces,cache_days,updated_at").then((r) => r[0] ? { ...r[0], monthly_budget_usd: Number(r[0].monthly_budget_usd) } : DEFAULT_SETTINGS).catch(() => DEFAULT_SETTINGS),
+        c.client.select<Settings>("rights_settings", "select=weekly_scan,scan_weekday,images_per_scan,monthly_budget_usd,use_google_vision,use_apify,apify_marketplaces,cache_days,updated_at,brand,risk_weights,use_web_search,web_queries_per_scan,scan_frequency").then((r) => r[0] ? { ...DEFAULT_SETTINGS, ...r[0], brand: r[0].brand ?? {}, risk_weights: r[0].risk_weights ?? {}, monthly_budget_usd: Number(r[0].monthly_budget_usd) } : DEFAULT_SETTINGS).catch(() => DEFAULT_SETTINGS),
         c.client.rpc<Spend[]>("rights_spend", { p_ws: c.ws }).then((r) => r[0] ? { ...r[0], spent_usd: Number(r[0].spent_usd), measured_usd: Number(r[0].measured_usd), estimated_usd: Number(r[0].estimated_usd), budget_usd: Number(r[0].budget_usd) } : null).catch(() => null),
         c.client.select<Authorized>("rights_authorized", "select=id,kind,value,note,created_at&order=created_at.desc").catch(() => [] as Authorized[]),
       ]);
@@ -241,6 +246,17 @@ export function priority(f: Finding, cls: Cls, domainCount: number, signalScore 
   if (signalScore >= 60) { p++; reasons.push(tx("Sinais fortes de violação", "Strong violation signals")); }
   return { level: p >= 4 ? "high" : p >= 2 ? "medium" : "low", reasons };
 }
+export const RISK: Record<RiskLevel, { label: () => string; tone: Tone }> = {
+  critical: { label: () => tx("Crítico", "Critical"), tone: "bad" }, high: { label: () => tx("Alto", "High"), tone: "bad" }, medium: { label: () => tx("Médio", "Medium"), tone: "warn" }, low: { label: () => tx("Baixo", "Low"), tone: "muted" },
+};
+export const RISK_PART: Record<string, () => string> = {
+  image_exact: () => tx("Imagem idêntica", "Identical image"), image_perceptual: () => tx("Correspondência perceptual forte", "Strong perceptual match"), commercial: () => tx("Uso em contexto comercial", "Commercial context"),
+  multiple_images: () => tx("Várias imagens originais no mesmo site", "Several original images on the same site"), official_claim: () => tx("Diz ser loja ou representante oficial", "Claims to be official"),
+  clone_identity: () => tx("Reproduz a identidade da marca", "Reproduces the brand identity"), clone_images: () => tx("Várias imagens originais copiadas", "Several original images copied"), clone_texts: () => tx("Textos da marca copiados", "Brand texts copied"),
+  clone_domain: () => tx("Domínio imitando a marca", "Domain imitating the brand"), clone_official: () => tx("Diz ser a loja oficial", "Claims to be the official store"),
+};
+export const CATEGORY: Record<string, () => string> = { image_theft: () => tx("Uso de imagem", "Image use"), website_cloning: () => tx("Possível site clonado", "Possible cloned site") };
+export type { Risk };
 export const LEVEL: Record<Level, { label: () => string; tone: Tone }> = {
   high: { label: () => tx("Alta", "High"), tone: "bad" }, medium: { label: () => tx("Média", "Medium"), tone: "warn" }, low: { label: () => tx("Baixa", "Low"), tone: "muted" },
 };
@@ -256,6 +272,10 @@ export function useEnriched() {
     const repeat = new Set(s.findings.filter((f) => f.status === "confirmed" || f.status === "investigating").map((f) => f.domain).filter((x): x is string => !!x));
     const runs = new Map(s.runs.map((r) => [r.id, r]));
     const imageIds = new Set(s.images.map((i) => i.id));
+    const weights = weightsFrom(s.settings.risk_weights);
+    // Distinct catalog images found on each domain (exact or partial): "multiple original images" is about the site.
+    const originals = new Map<string, Set<string>>();
+    for (const f of s.findings) { const img = f.asset_image_id ?? s.best.get(f.id)?.asset_image_id; if (f.domain && img && (f.match_type === "full" || f.match_type === "partial" || s.best.get(f.id))) (originals.get(f.domain) ?? originals.set(f.domain, new Set()).get(f.domain)!).add(img); }
     return s.findings.map((f) => {
       const best = s.best.get(f.id);
       const evidence = evidenceOf(f, best?.asset_image_id ?? null, runs.get(f.discovery_run_id ?? "")?.asset_image_id ?? null, imageIds);
@@ -271,9 +291,16 @@ export function useEnriched() {
       const prio = priority(f, cls, f.domain ? byDomain.get(f.domain) ?? 0 : 0, sug.score);
       // Without both images there is nothing to compare: it cannot be a high-priority "copied image".
       if (!evidence.complete && prio.level === "high") { prio.level = "medium"; prio.reasons.push(tx("Evidência incompleta", "Incomplete evidence")); }
-      return { f, best, asset, cls, layers, prio, sug, vt: (f.violation_type as VType | null) ?? null, evidence };
+      const clone = f.page_meta?.clone ?? null;
+      const price = f.price ?? f.page_meta?.price ?? null;
+      const risk = riskScore({
+        exact: cls === "exact" && evidence.complete, perceptual: cls === "partial" && evidence.complete,
+        commercial: price != null || isMarketplace({ source: f.source, domain: f.domain }),
+        originalsOnDomain: f.domain ? originals.get(f.domain)?.size ?? 0 : 0, officialClaim: Boolean(clone?.official), clone,
+      }, weights);
+      return { f, best, asset, cls, layers, prio, sug, vt: (f.violation_type as VType | null) ?? null, evidence, risk };
     });
-  }, [s.findings, s.best, s.assets, s.images, s.runs, s.c.wsName]);
+  }, [s.findings, s.best, s.assets, s.images, s.runs, s.c.wsName, s.settings.risk_weights]);
 }
 export type Enriched = ReturnType<typeof useEnriched>[number];
 export function evidenceNote(e: Evidence): string {
@@ -295,7 +322,7 @@ export const STATUS: Record<string, { label: () => string; tone: Tone }> = {
 export const CASE_STATUS: Record<string, () => string> = {
   open: () => tx("Aberto", "Open"), in_review: () => tx("Em análise", "In review"), waiting: () => tx("Aguardando", "Waiting"), closed: () => tx("Encerrado", "Closed"),
 };
-export const sourceLabel = (s: string) => ({ google_vision: "Google Vision", mercadolivre: "Mercado Livre", apify: "Apify", manual_link: tx("Link manual", "Manual link"), manual_upload: tx("Envio manual", "Manual upload") }[s] ?? s);
+export const sourceLabel = (s: string) => ({ google_vision: "Google Vision", mercadolivre: "Mercado Livre", apify: "Apify", web_search: tx("Busca na web", "Web search"), manual_link: tx("Link manual", "Manual link"), manual_upload: tx("Envio manual", "Manual upload") }[s] ?? s);
 export const kindLabel = (k: string) => ({ product: tx("Produto", "Product"), logo: "Logo", artwork: tx("Arte", "Artwork"), photo: tx("Foto", "Photo") }[k] ?? k);
 export const fmtDate = (iso: string, time = false) => new Date(iso).toLocaleString(lang(), time ? { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" } : { day: "2-digit", month: "short", year: "numeric" });
 export const money = (v: number, cur: string | null) => { try { return new Intl.NumberFormat(lang(), { style: "currency", currency: cur || "BRL" }).format(v); } catch { return `${cur ?? ""} ${v}`; } };

@@ -9,6 +9,7 @@ import {
   type Enriched, type Run,
 } from "./rights-shared";
 import { RunRow } from "./rights-overview";
+import { brandQueries } from "../../rights/queries";
 
 type Method = "catalog" | "batch" | "upload" | "image_url" | "marketplace" | "brand" | "keywords";
 interface DiscoverResult { runId: string; found: number; newCandidates: number; seenAgain: number; units: number; cached?: boolean; costUsd?: number }
@@ -25,7 +26,7 @@ export function Discover({ imageId }: { imageId?: string }) {
     { id: "image_url", icon: "image", title: tx("URL de imagem", "Image URL"), sub: tx("Busca uma imagem pública pelo endereço (https).", "Searches a public image by its address (https)."), ok: p.googleVision, why: tx("Google Vision não configurado", "Google Vision not configured") },
     { id: "keywords", icon: "search", title: tx("Palavras-chave", "Keywords"), sub: tx("Busca anúncios pela API oficial do Mercado Livre.", "Searches listings through Mercado Livre's official API."), ok: p.mercadolivre, why: tx("Mercado Livre não conectado", "Mercado Livre not connected") },
     { id: "marketplace", icon: "store", title: tx("Marketplaces (Apify)", "Marketplaces (Apify)"), sub: tx("Busca anúncios em marketplaces por palavras-chave, com robôs do Apify.", "Searches marketplace listings by keywords, with Apify actors."), ok: Boolean(p.apify && (p.apifyMarketplaces?.length ?? 0) > 0 && s.settings.use_apify), why: !p.apify || !(p.apifyMarketplaces?.length) ? tx("Apify não configurado", "Apify not configured") : tx("Desligado nas configurações", "Turned off in settings") },
-    { id: "brand", icon: "tag", title: tx("Marca", "Brand"), sub: tx("Busca por nome de marca na web.", "Search the web by brand name."), ok: false, why: tx("Sem provedor de busca por texto", "No text search provider") },
+    { id: "brand", icon: "tag", title: tx("Marca na web", "Brand on the web"), sub: tx("Busca páginas que usam o nome da marca: outlets, promoções, lojas que se dizem oficiais.", "Searches pages that use the brand name: outlets, promotions, stores claiming to be official."), ok: Boolean(p.webSearch), why: tx("Busca na web não configurada (chave do provedor)", "Web search not configured (provider key)") },
   ];
   useEffect(() => { if (imageId) setMethod("catalog"); }, [imageId]);
   const shownRun = runId ?? s.runs.find((r) => r.source_kind !== "logo_check" && r.status === "done")?.id ?? null;
@@ -97,7 +98,8 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
   useEffect(() => { if (pre) { setAssetId(pre.asset_id); setImg(pre.id); } }, [pre?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const imgs = s.images.filter((i) => i.asset_id === assetId);
   useEffect(() => { if (!imgs.some((i) => i.id === img)) setImg(imgs[0]?.id ?? ""); }, [assetId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const units = method === "keywords" || method === "catalog" || method === "marketplace" ? 1 : 2;
+  const suggested = brandQueries({ ...s.settings.brand, name: s.settings.brand?.name || s.assets.find((x) => x.brand)?.brand || s.c.wsName || "" }, s.assets.filter((x) => !x.archived_at).slice(0, 6).map((x) => x.name), 10);
+  const units = method === "keywords" || method === "brand" || method === "catalog" || method === "marketplace" ? 1 : 2;
   const [market, setMarket] = useState(s.settings.apify_marketplaces[0] ?? s.c.providers.apifyMarketplaces?.[0] ?? "");
   const [prog, setProg] = useState<{ done: number; total: number; found: number; fresh: number; errors: string[] } | null>(null);
   const queue = s.assets.filter((x) => !x.archived_at).sort((x, y) => (x.priority === "high" ? 0 : x.priority === "normal" ? 1 : 2) - (y.priority === "high" ? 0 : y.priority === "normal" ? 1 : 2) || (x.last_scanned_at ?? "").localeCompare(y.last_scanned_at ?? "")).map((x) => s.images.find((i) => i.asset_id === x.id)).filter((i): i is NonNullable<typeof i> => !!i).slice(0, s.settings.images_per_scan);
@@ -122,6 +124,7 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
       payload = { provider: "google_vision", uploadPath: await s.c.client.upload("rights", file, extOf(file)) };
     } else if (method === "image_url") payload = { provider: "google_vision", imageUrl: url.trim() };
     else if (method === "marketplace") payload = { provider: "apify", query: q.trim(), marketplace: market };
+    else if (method === "brand") payload = { provider: "web_search", query: q.trim() };
     else payload = { provider: "mercadolivre", query: q.trim() };
     const r = await s.c.client.post<DiscoverResult>("/api/rights/discover", payload);
     await s.refresh();
@@ -160,6 +163,11 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
         </label>
       )}
       {method === "image_url" && <label className="block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Endereço da imagem", "Image address")}</span><input className={field} placeholder="https://…/imagem.jpg" value={url} onChange={(e) => setUrl(e.target.value)} data-testid="discover-url" /></label>}
+      {method === "brand" && <div data-testid="brand-search">
+        <label className="block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("O que buscar na web", "What to search on the web")}</span><input className={field} placeholder={tx("Ex.: minha marca outlet", "e.g. my brand outlet")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="web-query" /></label>
+        {suggested.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{suggested.map((x) => <button key={x} type="button" onClick={() => setQ(x)} className="rounded-full border border-r-line px-2.5 py-1 text-[12.5px] text-r-muted hover:border-r-accent/60 hover:text-r-text" data-testid="web-suggestion">{x}</button>)}</div>}
+        <p className="mt-2 text-[12.5px] text-r-muted">{tx("Sugestões montadas com o nome da marca e dos produtos do catálogo. Cada busca é uma requisição paga ao provedor; se ela falhar, aparece como erro, nunca como “nada encontrado”.", "Suggestions built from the brand name and the catalog's product names. Each search is one paid request to the provider; if it fails it shows as an error, never as “nothing found”.")}</p>
+      </div>}
       {method === "keywords" && <label className="block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Palavras-chave", "Keywords")}</span><input className={field} placeholder={tx("Ex.: bolsa linha verão", "e.g. summer line bag")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="ml-query" /></label>}
       <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-r-line pt-4">
         <button className={btn.primary} disabled={a.busy || !ready || over} onClick={go} data-testid="run-search">{a.busy ? tx("Buscando…", "Searching…") : <><Icon name="scan" size={16} /> {tx("Buscar", "Search")}</>}</button>

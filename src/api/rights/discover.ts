@@ -9,7 +9,7 @@ export async function POST(req: Request): Promise<Response> {
   return handle(async () => {
     const b = await body<Body>(req);
     const ctx = await authorize(req, b.workspaceId, "rights", true);
-    if (b.provider !== "mercadolivre" && b.provider !== "google_vision" && b.provider !== "apify") throw new HttpError(400, "unknown provider");
+    if (b.provider !== "mercadolivre" && b.provider !== "google_vision" && b.provider !== "apify" && b.provider !== "web_search") throw new HttpError(400, "unknown provider");
     let assetImage: { id: string; asset_id: string; storage_path: string } | undefined;
     if (b.provider === "google_vision") {
       if (b.assetImageId) {

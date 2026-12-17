@@ -4,6 +4,8 @@
 import { Db, env, json } from "../agents/http";
 import { apifyReady } from "./apify";
 import { runScan, scheduledImages, settingsFor, type Settings } from "./scan";
+import { webSearchReady } from "./websearch";
+import { brandQueries, cleanProfile } from "../../rights/queries";
 
 const weekStart = (weekday: number, now = new Date()) => {
   const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -24,7 +26,9 @@ export async function GET(req: Request): Promise<Response> {
     const enabled = await db.select<{ status: string }>(`organization_agents?workspace_id=eq.${ws}&agent_id=eq.rights&select=status`);
     if (!enabled.length || enabled[0].status !== "active") continue;
     const s = await settingsFor(db, ws);
-    const since = weekStart(s.scan_weekday).toISOString();
+    // Daily monitoring counts what ran today; weekly counts from the chosen weekday.
+    const today = new Date(); const dayStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+    const since = (s.scan_frequency === "daily" ? dayStart : weekStart(s.scan_weekday)).toISOString();
     const done = await db.select<{ id: string; provider: string }>(`rights_discovery_runs?workspace_id=eq.${ws}&trigger_kind=eq.scheduled&started_at=gte.${since}&select=id,provider`);
     const res: Record<string, unknown> = { ws, errors: [] as string[], runs: 0 };
     if (s.use_google_vision) {
@@ -43,6 +47,18 @@ export async function GET(req: Request): Promise<Response> {
         if (done.some((d) => d.provider === "apify") || Date.now() - t0 > 40_000) break;
         try { await runScan(db, ws, s, { provider: "apify", trigger: "scheduled", userId: null, query: brand, marketplace: m }); (res.runs as number)++; }
         catch (e) { (res.errors as string[]).push(e instanceof Error ? e.message : String(e)); }
+      }
+    }
+    if (s.use_web_search && webSearchReady() && Date.now() - t0 < 40_000) {
+      const names = (await db.select<{ name: string }>(`rights_assets?workspace_id=eq.${ws}&archived_at=is.null&select=name&order=priority.asc&limit=6`)).map((x) => x.name);
+      const profile = cleanProfile(s.brand);
+      if (!profile.name) profile.name = (await db.one<{ name: string }>(`workspaces?id=eq.${ws}&select=name`)).name;
+      const left = (s.web_queries_per_scan ?? 5) - done.filter((d) => d.provider === "web_search").length;
+      const asked = new Set((await db.select<{ query: string | null }>(`rights_discovery_runs?workspace_id=eq.${ws}&provider=eq.web_search&started_at=gte.${since}&select=query`)).map((x) => x.query));
+      for (const q of brandQueries(profile, names, 30).filter((x) => !asked.has(x)).slice(0, Math.max(0, left))) {
+        if (Date.now() - t0 > 45_000) break;
+        try { await runScan(db, ws, s, { provider: "web_search", trigger: "scheduled", userId: null, query: q }); (res.runs as number)++; }
+        catch (e) { (res.errors as string[]).push(e instanceof Error ? e.message : String(e)); if (/budget|limit|configured/.test(String(e))) break; }
       }
     }
     out.push(res);

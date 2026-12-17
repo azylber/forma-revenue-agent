@@ -9,8 +9,9 @@ import { Icon } from "../icons";
 import { cx } from "../ui";
 import {
   Badge, base, btn, canWrite, CLS, Empty, evidenceNote, field, FindingImg, Img, assetImage, SourceLinks, fmtDate, LEVEL, money, Note, Panel, platformOf, sourceLabel, STATUS, useAction, useEnriched, useStore,
-  caseId, type Enriched,
+  caseId, CATEGORY, guessPlatform, RISK, RISK_PART, type Enriched,
 } from "./rights-shared";
+import { isSharedHost, normalizeEntry, type AllowKind } from "../../rights/allow";
 import { Compare, Layers, Timeline } from "./rights-compare";
 import { ClipBox, PageBox, TypeBox } from "./rights-signals";
 import { VT } from "./rights-shared";
@@ -74,7 +75,7 @@ export function Review({ openId }: { openId?: string }) {
   }, [rows, tab, cls, src, q, vt, lvl]);
   // Repeated findings are one row. The row stands where its best ranked member would.
   const groups = useMemo(() => {
-    const rank = (r: Enriched, size = 1) => ({ level: r.prio.level, score: r.sug.score, size, created: r.f.created_at });
+    const rank = (r: Enriched, size = 1) => ({ level: r.prio.level, score: r.risk.score * 100 + r.sug.score, size, created: r.f.created_at });
     const pre = [...list].sort((x, y) => byRank(rank(x), rank(y)));
     const g = groupRows(pre, (r) => r.f, grouped);
     if (sort === "date") g.sort((x, y) => y.items[0].f.created_at.localeCompare(x.items[0].f.created_at));
@@ -131,6 +132,8 @@ export function Review({ openId }: { openId?: string }) {
     await s.refresh(); // the restored finding is back in its list before the panel returns to it
     target.current = u.prev[0].id; setTab(tabOf(u.prev[0].status)); setCur(u.prev[0].id);
   }, tx("Decisão desfeita", "Decision undone")); };
+  // After a removal request the finding leaves the queue as a case: move on, and say where it went.
+  const afterTakedown = (id: string) => { const rest = group?.items.find((r) => r.f.id !== id); const nxt = rest ?? (groups[gi + 1] ?? groups[gi - 1])?.items[0]; if (tab !== "all") setCur(nxt && nxt.f.id !== id ? nxt.f.id : null); setUndo(null); a.setMsg(tx("Remoção solicitada. Acompanhe em Investigações.", "Removal requested. Follow it in Investigations.")); };
   const [quick, setQuick] = useState<Decision | "investigate" | null>(null);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -226,7 +229,7 @@ export function Review({ openId }: { openId?: string }) {
                           {!r.evidence.complete && <Badge tone="muted" title={evidenceNote(r.evidence)}>{tx("Evidência incompleta", "Incomplete evidence")}</Badge>}
                           {tab !== "new" && tab !== "later" && <Badge tone={STATUS[r.f.status]?.tone}>{STATUS[r.f.status]?.label()}</Badge>}</span>}
                       </span>
-                      <Badge tone={LEVEL[r.prio.level].tone} title={`${tx("Prioridade", "Priority")}: ${r.prio.reasons.join(" · ")}`}>{LEVEL[r.prio.level].label()}</Badge>
+                      <Badge tone={RISK[r.risk.level].tone} title={`${tx("Risco", "Risk")} ${r.risk.score}/100 · ${r.risk.parts.map((x) => RISK_PART[x.code]?.() ?? x.code).join(" · ") || tx("sem sinais pontuados", "no scored signals")}`}><span data-testid="row-risk">{r.risk.score}</span></Badge>
                     </button>
                   </li>,
                 ];
@@ -235,7 +238,7 @@ export function Review({ openId }: { openId?: string }) {
           </>)}
         </Panel>
         <div className={cx("min-w-0", mobilePanel && current ? "fixed inset-0 z-50 overflow-y-auto bg-r-bg p-3 xl:static xl:z-auto xl:overflow-visible xl:bg-transparent xl:p-0" : "hidden xl:block")}>
-          {current && group ? <Detail key={current.f.id} r={current} group={group.items} pos={[gi + 1, groups.length]} onMove={move} onPick={setCur} quick={quick} clearQuick={() => setQuick(null)} onDecide={decide} busy={a.busy} onClose={() => setMobilePanel(false)} />
+          {current && group ? <Detail key={current.f.id} r={current} group={group.items} pos={[gi + 1, groups.length]} onMove={move} onPick={setCur} quick={quick} clearQuick={() => setQuick(null)} onDecide={decide} onTakedown={afterTakedown} busy={a.busy} onClose={() => setMobilePanel(false)} />
             : <Panel className="sticky top-6"><Empty icon="eye" title={tx("Selecione um resultado", "Select a result")}>{tx("Atalhos: J/K para navegar, C confirmar, D descartar, A autorizado, I investigar, L depois, X selecionar, Z desfazer.", "Shortcuts: J/K to move, C confirm, D dismiss, A authorized, I investigate, L later, X select, Z undo.")}</Empty></Panel>}
         </div>
       </div>
@@ -298,14 +301,17 @@ function foundLines(r: Enriched, group: Enriched[]): string[] {
   for (const k of ["brand_in_domain", "logo_on_found_image", "repeat_offender"]) if (has(k) && !(k === "logo_on_found_image" && r.cls === "brand")) out.push(WHY[k]());
   if (has("brand_in_text")) out.push(tx("O nome da marca aparece no título ou no vendedor.", "The brand name appears in the title or seller."));
   if (has("seen_again") && f.last_seen_at) out.push(tx(`Apareceu de novo em outra varredura (visto por último em ${fmtDate(f.last_seen_at)}).`, `It showed up again in a later scan (last seen ${fmtDate(f.last_seen_at)}).`));
+  const cl = f.page_meta?.clone;
+  if (cl?.isClone) out.push(tx(`Possível site clonado: ${cl.detail.map((k) => RISK_PART[`clone_${k}`]?.().toLowerCase() ?? k).join("; ")}.`, `Possible cloned site: ${cl.detail.map((k) => RISK_PART[`clone_${k}`]?.().toLowerCase() ?? k).join("; ")}.`));
+  else if (cl && cl.count === 1) out.push(tx("Um sinal isolado de imitação da marca na página; sozinho não indica site clonado.", "One isolated sign of brand imitation on the page; on its own it does not indicate a cloned site."));
   if (group.length > 1) out.push(sameSite(group.map((x) => x.f.domain)) ? tx(`O mesmo resultado apareceu ${group.length} vezes neste site.`, `The same result showed up ${group.length} times on this site.`) : tx(`A mesma imagem aparece em ${group.length} páginas de ${new Set(group.map((x) => x.f.domain)).size} sites.`, `The same image appears on ${group.length} pages across ${new Set(group.map((x) => x.f.domain)).size} sites.`));
   return out;
 }
 
-function Detail({ r, group, pos, onMove, onPick, quick, clearQuick, onDecide, busy, onClose }: { r: Enriched; group: Enriched[]; pos: [number, number]; onMove: (d: number) => void; onPick: (id: string) => void; quick: Decision | "investigate" | null; clearQuick: () => void; onDecide: (ids: string[], s: Decision, reason: string | null, opts?: Opts) => void; busy: boolean; onClose: () => void }) {
+function Detail({ r, group, pos, onMove, onPick, quick, clearQuick, onDecide, onTakedown, busy, onClose }: { onTakedown: (id: string) => void; r: Enriched; group: Enriched[]; pos: [number, number]; onMove: (d: number) => void; onPick: (id: string) => void; quick: Decision | "investigate" | null; clearQuick: () => void; onDecide: (ids: string[], s: Decision, reason: string | null, opts?: Opts) => void; busy: boolean; onClose: () => void }) {
   const s = useStore();
   const f = r.f;
-  const [pending, setPending] = useState<"confirmed" | "dismissed" | "authorized" | "investigate" | null>(null);
+  const [pending, setPending] = useState<"confirmed" | "dismissed" | "authorized" | "investigate" | "takedown" | null>(null);
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [tech, setTech] = useState(techMemo); const [hist, setHist] = useState(false);
@@ -319,6 +325,22 @@ function Detail({ r, group, pos, onMove, onPick, quick, clearQuick, onDecide, bu
   const others = group.filter((x) => x.f.id !== f.id);
   const [all, setAll] = useState(others.length > 0 && sameSite(group.map((x) => x.f.domain)));
   const ids = all ? group.map((x) => x.f.id) : [f.id];
+  // "Authorized" can also add the source to the allowlist, at the narrowest scope that makes sense:
+  // the whole site for an ordinary store, only this seller (or this page) on a shared marketplace or network.
+  const shared = !!f.domain && isSharedHost(f.domain);
+  const seller = f.seller ?? f.page_meta?.seller ?? null;
+  const scope: { kind: AllowKind; raw: string; label: string } | null = f.domain && !shared ? { kind: "domain", raw: f.domain, label: f.domain } : seller ? { kind: "seller", raw: seller, label: `${seller} (${tx("só este vendedor", "this seller only")})` } : f.url ? { kind: "url", raw: f.url, label: tx("só esta página", "this page only") } : null;
+  const [future, setFuture] = useState(false);
+  const [owns, setOwns] = useState(false);
+  const allow = async () => { if (!future || !scope) return; const n = normalizeEntry(scope.kind, scope.raw); if ("error" in n) return; if (s.authorized.some((x) => x.kind === scope.kind && x.value === n.value)) return; await s.c.client.insert("rights_authorized", { kind: scope.kind, value: n.value, note: tx("Adicionado ao autorizar uma ocorrência", "Added when authorizing a finding") }); };
+  /** The brand asks for removal: the finding becomes a case for the Forma team. Nothing is sent to any platform here. */
+  const takedown = () => a.run(async () => {
+    const row = await s.c.client.insert<{ id: string; case_number?: number }>("rights_investigations", { candidate_id: f.id, asset_id: r.asset?.id ?? r.best?.asset_id ?? null, title: (f.title || f.domain || tx("Ocorrência", "Finding")).slice(0, 160), priority: r.risk.level === "critical" || r.risk.level === "high" ? "high" : r.prio.level });
+    await s.c.client.update("rights_investigations", row.id, { platform: guessPlatform(f.domain, f.source), notes: tx(`Remoção solicitada pela marca em ${fmtDate(new Date().toISOString(), true)}. Declarou ter autorização para pedir a remoção e não reconhecer este uso. Risco ${r.risk.score}/100 (${CATEGORY[r.risk.category]()}).`, `Removal requested by the brand on ${fmtDate(new Date().toISOString(), true)}. Stated they are authorized to request removal and do not recognise this use. Risk ${r.risk.score}/100 (${CATEGORY[r.risk.category]()}).`) }).catch(() => undefined);
+    await s.c.client.update("rights_candidates", f.id, { status: "investigating", investigation_id: row.id });
+    setPending(null); onTakedown(f.id);
+    await s.refresh();
+  });
   const investigate = () => a.run(async () => {
     let id = existing?.id;
     if (!id && target !== "new") id = target;
@@ -340,12 +362,12 @@ function Detail({ r, group, pos, onMove, onPick, quick, clearQuick, onDecide, bu
   const decided = f.status !== "new" && f.status !== "later";
   const sug = (k: typeof pending) => !decided && REC[rec.action].pending === k;
   const B = (k: "confirmed" | "dismissed" | "authorized" | "investigate", normal: string) => sug(k) ? cx(btn.primary, "order-first xl:order-none") : normal;
-  const save = () => { onDecide(ids, pending as Decision, finalReason, pending === "confirmed" ? { type: ptype || null } : {}); setPending(null); };
+  const save = async () => { if (pending === "authorized") await allow().catch(() => undefined); onDecide(ids, pending as Decision, finalReason, pending === "confirmed" ? { type: ptype || null } : {}); setPending(null); };
   return (
     <Panel className="flex flex-col xl:sticky xl:top-6 xl:max-h-[calc(100dvh-48px)]" data-testid="detail">
       <div className="flex items-start gap-2 border-b border-r-line p-4">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5"><Badge tone={STATUS[f.status]?.tone}>{STATUS[f.status]?.label() ?? f.status}</Badge><span data-testid="detail-priority"><Badge tone={LEVEL[r.prio.level].tone} title={r.prio.reasons.join(" · ")}>{tx("Prioridade", "Priority")} {LEVEL[r.prio.level].label().toLowerCase()}</Badge></span></div>
+          <div className="flex flex-wrap items-center gap-1.5"><Badge tone={STATUS[f.status]?.tone}>{STATUS[f.status]?.label() ?? f.status}</Badge><span data-testid="detail-priority"><Badge tone={LEVEL[r.prio.level].tone} title={r.prio.reasons.join(" · ")}>{tx("Prioridade", "Priority")} {LEVEL[r.prio.level].label().toLowerCase()}</Badge></span><span data-testid="detail-risk"><Badge tone={RISK[r.risk.level].tone}>{tx("Risco", "Risk")} {r.risk.score} · {RISK[r.risk.level].label()}</Badge></span><Badge tone="muted">{CATEGORY[r.risk.category]()}</Badge></div>
           <h2 className="mt-2 break-words text-[17px] font-semibold leading-snug">{f.title || f.domain || tx("Sem título", "Untitled")}</h2>
           <SourceLinks f={f} className="mt-0.5 max-w-full" />
         </div>
@@ -387,6 +409,11 @@ function Detail({ r, group, pos, onMove, onPick, quick, clearQuick, onDecide, bu
         <div>
           <button className="flex w-full items-center gap-2 border-t border-r-line pt-3 text-left text-[13.5px] font-medium text-r-muted hover:text-r-text" onClick={() => { techMemo = !tech; setTech(!tech); }} aria-expanded={tech} data-testid="tech-toggle"><Icon name={tech ? "chevronDown" : "chevronRight"} size={15} /> {tx("Detalhes técnicos", "Technical details")}<span className="font-normal text-r-muted/80">· {CLS[r.cls].label()}</span></button>
           {tech && <div className="mt-3 grid grid-cols-1 gap-4" data-testid="tech">
+            <div className="rounded-xl border border-r-line bg-r-bg/40 p-3" data-testid="risk-box">
+              <div className="flex flex-wrap items-center gap-2"><span className="text-[11.5px] uppercase tracking-[0.1em] text-r-muted">{tx("Pontuação de risco", "Risk score")}</span><b className="text-[14px]">{r.risk.score}/100 · {RISK[r.risk.level].label()}</b><Badge tone="muted">{CATEGORY[r.risk.category]()}</Badge></div>
+              {r.risk.parts.length ? <ul className="mt-2 grid gap-1 text-[13px]">{r.risk.parts.map((x) => <li key={x.code} className="flex justify-between gap-3"><span>{RISK_PART[x.code]?.() ?? x.code}</span><span className="tabular-nums text-r-muted">+{x.points}</span></li>)}</ul> : <p className="mt-1.5 text-[13px] text-r-muted">{tx("Nenhum sinal pontuado: sem correspondência visual com o catálogo.", "No scored signal: no visual match with the catalog.")}</p>}
+              <p className="mt-2 text-[11.5px] text-r-muted">{tx("A pontuação ordena o trabalho; não é probabilidade nem confirma infração. Correspondência visual, pontuação de risco e a sua decisão são coisas separadas. Os pesos são ajustáveis pela equipe Forma.", "The score orders the work; it is not a probability and does not confirm an infringement. Visual match, risk score and your decision are separate things. Weights are adjustable by the Forma team.")}</p>
+            </div>
             <TypeBox r={r} />
             <Layers r={r} />
             <PageBox r={r} />
@@ -414,7 +441,8 @@ function Detail({ r, group, pos, onMove, onPick, quick, clearQuick, onDecide, bu
         <div className="sticky -bottom-3 z-10 shrink-0 rounded-b-2xl border-t border-r-line bg-r-surface p-3 xl:static" data-testid="decision">
           {!pending && (
             <div className="scroll-thin flex items-center gap-2 overflow-x-auto xl:flex-wrap xl:overflow-visible" data-testid="actions">
-              <button className={B("confirmed", btn.danger)} disabled={busy} onClick={() => open("confirmed")} data-testid="act-confirm" title="C"><Icon name="checkCircle" size={16} /> {tx("Confirmar", "Confirm")}</button>
+              {!existing && <button className={btn.danger} disabled={busy} onClick={() => { setOwns(false); setPending("takedown"); }} data-testid="act-takedown"><Icon name="shieldOff" size={16} /> {tx("Solicitar remoção", "Request removal")}</button>}
+              <button className={B("confirmed", btn.line)} disabled={busy} onClick={() => open("confirmed")} data-testid="act-confirm" title="C"><Icon name="checkCircle" size={16} /> {tx("Confirmar", "Confirm")}</button>
               <button className={B("investigate", btn.line)} disabled={busy} onClick={() => existing ? (location.hash = `${base(s.c.ws)}/casos/${existing.id}`) : open("investigate")} data-testid="act-investigate" title="I"><Icon name="folder" size={16} /> {existing ? caseId(existing.case_number) : tx("Investigar", "Investigate")}</button>
               <button className={B("authorized", btn.line)} disabled={busy} onClick={() => open("authorized")} data-testid="act-authorized" title="A"><Icon name="shield" size={16} /> {tx("Autorizado", "Authorized")}</button>
               <button className={B("dismissed", btn.line)} disabled={busy} onClick={() => open("dismissed")} data-testid="act-dismiss" title="D"><Icon name="x" size={16} /> {tx("Descartar", "Dismiss")}</button>
@@ -424,7 +452,7 @@ function Detail({ r, group, pos, onMove, onPick, quick, clearQuick, onDecide, bu
               </span>
             </div>
           )}
-          {pending && pending !== "investigate" && (
+          {pending && pending !== "investigate" && pending !== "takedown" && (
             <div data-testid="reason-box">
               <p className="text-[13.5px] font-medium">{pending === "confirmed" ? tx("Confirmar correspondência", "Confirm match") : pending === "dismissed" ? tx("Descartar resultado", "Dismiss result") : tx("Marcar como autorizado", "Mark as authorized")}</p>
               <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -434,10 +462,20 @@ function Detail({ r, group, pos, onMove, onPick, quick, clearQuick, onDecide, bu
                   {(["copyright", "counterfeit", "copycat", "impersonation", "unauthorized_seller"] as const).map((k) => <option key={k} value={k}>{VT[k].label()}</option>)}</select>}
                 {reason === tx("Outro", "Other") && <input className={cx(field, "sm:col-span-2")} placeholder={tx("Descreva o motivo", "Describe the reason")} value={note} onChange={(e) => setNote(e.target.value.slice(0, 480))} />}
               </div>
+              {pending === "authorized" && scope && <label className="mt-2 flex items-start gap-2 text-[13px]"><input type="checkbox" checked={future} onChange={(e) => setFuture(e.target.checked)} className="mt-0.5 h-4 w-4 accent-r-accent" data-testid="allow-future" /> <span>{tx("Autorizar também os usos futuros de", "Also authorize future uses by")} <b className="font-medium">{scope.label}</b>{shared && <span className="block text-[12px] text-r-muted">{tx("O site é compartilhado por muitos vendedores, então ele nunca é liberado inteiro.", "The site is shared by many sellers, so it is never authorized as a whole.")}</span>}</span></label>}
               {others.length > 0 && <label className="mt-2 flex items-center gap-2 text-[13px]"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="h-4 w-4 accent-r-accent" data-testid="apply-group" /> {tx(`Aplicar às ${group.length} repetidas`, `Apply to all ${group.length} repeats`)}{!sameSite(group.map((x) => x.f.domain)) && <span className="text-r-muted">· {tx("estão em sites diferentes", "they are on different sites")}</span>}</label>}
               {pending === "confirmed" && <p className="mt-2 text-[12px] text-r-muted">{tx("Confirmar significa que a imagem corresponde ao seu ativo. Não é uma declaração de violação.", "Confirming means the image matches your asset. It is not a statement of infringement.")}</p>}
               {pending === "confirmed" && blocked && <div className="mt-2" data-testid="confirm-blocked"><Note tone="warn">{tx("Evidência incompleta. Para confirmar cópia de imagem, associe a imagem original acima. Se o problema é outro (uso da marca, vendedor não autorizado), escolha esse motivo e o tipo de problema.", "Incomplete evidence. To confirm an image copy, link the original image above. If the problem is something else (brand use, unauthorized seller), choose that reason and problem type.")}</Note></div>}
               <div className="mt-3 flex gap-2"><button className={btn.primary} disabled={busy || (pending === "confirmed" && blocked)} onClick={save} data-testid="reason-save">{tx("Salvar decisão", "Save decision")}</button><button className={btn.ghost} onClick={() => setPending(null)}>{tx("Cancelar", "Cancel")}</button></div>
+            </div>
+          )}
+          {pending === "takedown" && (
+            <div data-testid="takedown-box">
+              <p className="text-[13.5px] font-medium">{tx("Solicitar remoção?", "Request removal?")}</p>
+              <p className="mt-1 text-[13px] text-r-muted">{tx("A Forma confere os direitos e as evidências antes de preparar o pedido à plataforma. Nada é enviado automaticamente, e a remoção depende da análise da plataforma.", "Forma checks the rights and the evidence before preparing the request to the platform. Nothing is sent automatically, and removal depends on the platform's review.")}</p>
+              {!r.evidence.complete && <div className="mt-2"><Note tone="warn">{tx("Evidência incompleta: a equipe vai precisar das duas imagens antes de seguir.", "Incomplete evidence: the team will need both images before going on.")}</Note></div>}
+              <label className="mt-2 flex items-start gap-2 text-[13px]"><input type="checkbox" checked={owns} onChange={(e) => setOwns(e.target.checked)} className="mt-0.5 h-4 w-4 accent-r-accent" data-testid="takedown-owns" /> {tx("Tenho autorização para solicitar a remoção em nome da marca e não reconheço este uso.", "I am authorized to request removal on behalf of the brand and I do not recognise this use.")}</label>
+              <div className="mt-3 flex gap-2"><button className={btn.primary} disabled={a.busy || !owns} onClick={takedown} data-testid="takedown-go">{tx("Confirmar solicitação", "Confirm request")}</button><button className={btn.ghost} onClick={() => setPending(null)}>{tx("Cancelar", "Cancel")}</button></div>
             </div>
           )}
           {pending === "investigate" && (

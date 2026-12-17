@@ -4,8 +4,9 @@
 // reason recorded, and can be reopened by a person.
 import type { Db } from "../agents/http";
 import { classify } from "../../rights/classify";
+import { allowedBy } from "../../rights/allow";
 
-interface Cand { id: string; source: string; match_type: string | null; domain: string | null; title: string | null; seller: string | null; price: number | null; status: string; asset_id: string | null; logo: { logos?: { description: string }[] } | null; last_seen_at: string | null; created_at: string; page_meta: { title?: string; price?: number; seller?: string } | null }
+interface Cand { url?: string | null; id: string; source: string; match_type: string | null; domain: string | null; title: string | null; seller: string | null; price: number | null; status: string; asset_id: string | null; logo: { logos?: { description: string }[] } | null; last_seen_at: string | null; created_at: string; page_meta: { title?: string; price?: number; seller?: string } | null }
 interface Ctx { brand: string | null; assets: Map<string, { brand: string | null; official_price: number | null }>; official: string[]; authorized: { kind: string; value: string }[]; repeat: Set<string> }
 
 const host = (u: string | null) => { try { return u ? new URL(u).hostname.replace(/^www\./, "").toLowerCase() : null; } catch { return null; } };
@@ -22,14 +23,15 @@ export async function suggestionContext(db: Db, ws: string): Promise<Ctx> {
   return { brand, official, authorized, assets: new Map(assets.map((a) => [a.id, a])), repeat: new Set(confirmed.map((c) => c.domain).filter((x): x is string => !!x)) };
 }
 
-export function isAuthorized(ctx: Ctx, domain: string | null, seller: string | null) {
-  return ctx.authorized.some((a) => (a.kind === "domain" && !!domain && (domain === a.value || domain.endsWith("." + a.value))) || (a.kind === "seller" && !!seller && seller.trim().toLowerCase() === a.value));
+/** Authorized entities are filtered before the review queue. Scopes are narrow: see src/rights/allow.ts. */
+export function isAuthorized(ctx: Ctx, domain: string | null, seller: string | null, url: string | null = null) {
+  return allowedBy(ctx.authorized, { domain, seller, url }) !== null;
 }
 
 export async function applySuggestions(db: Db, ws: string, ids: string[], ctx?: Ctx) {
   if (!ids.length) return;
   const c = ctx ?? await suggestionContext(db, ws);
-  const rows = await db.select<Cand>(`rights_candidates?workspace_id=eq.${ws}&id=in.(${ids.join(",")})&select=id,source,match_type,domain,title,seller,price,status,asset_id,logo,last_seen_at,created_at,page_meta`);
+  const rows = await db.select<Cand>(`rights_candidates?workspace_id=eq.${ws}&id=in.(${ids.join(",")})&select=id,source,match_type,domain,title,seller,price,status,asset_id,logo,last_seen_at,created_at,page_meta,url`);
   for (const r of rows) {
     const a = r.asset_id ? c.assets.get(r.asset_id) : undefined;
     const brand = a?.brand ?? c.brand;
@@ -41,7 +43,7 @@ export async function applySuggestions(db: Db, ws: string, ids: string[], ctx?: 
       seenAgain: !!r.last_seen_at && new Date(r.last_seen_at).getTime() - new Date(r.created_at).getTime() > 3600_000,
     });
     const patch: Record<string, unknown> = { suggested_type: res.type, confidence: res.score, signals: { reasons: res.reasons, level: res.level, at: new Date().toISOString() } };
-    if (r.status === "new" && isAuthorized(c, r.domain, seller)) { patch.status = "authorized"; patch.review_reason = "Lista de vendedores/domínios autorizados · Authorized list"; }
+    if (r.status === "new" && isAuthorized(c, r.domain, seller, r.url ?? null)) { patch.status = "authorized"; patch.review_reason = "Lista de vendedores/domínios autorizados · Authorized list"; }
     if (r.status === "new" && res.reasons.includes("official_domain")) { patch.status = "authorized"; patch.review_reason = "Domínio oficial da marca · Brand's own domain"; }
     await db.update("rights_candidates", `id=eq.${r.id}&workspace_id=eq.${ws}`, patch);
   }
