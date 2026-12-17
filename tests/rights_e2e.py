@@ -209,10 +209,10 @@ with sync_playwright() as p:
         # Overview of a new customer: onboarding, zero metrics, no fabricated activity
         pg.goto(R); pg.wait_for_selector("[data-testid=overview]", timeout=8000); pg.wait_for_timeout(500)
         ov = pg.inner_text("[data-testid=overview]")
-        ok("Proteja sua marca" in ov and "na internet." in ov and "Ivo" in ov and pg.locator("[data-testid=new-scan]").count() == 1, f"{name}: overview headline and CTA")
+        ok("Proteja sua marca" in ov and "na internet." in ov and "Ivo" in ov and pg.locator("[data-testid=new-scan]").count() == 1 and pg.locator("[data-testid=overview][data-mode=first]").count() == 1, f"{name}: first access introduces Ivo, with the CTA")
         ok(pg.locator("[data-testid=onboarding] li").count() == 4 and "Importe seu catálogo" in ov, f"{name}: onboarding checklist for a new customer")
         ok(all(t.strip().startswith("0") for t in pg.locator("[data-testid=metric]").all_inner_texts()[:4]), f"{name}: metrics start at zero (real data)")
-        ok("Nada aguardando revisão" in ov and "%" not in ov, f"{name}: no fabricated monitoring activity or percentages")
+        ok(pg.locator("[data-testid=recent-findings], [data-testid=recent-runs]").count() == 0 and "%" not in ov, f"{name}: no fabricated monitoring activity or percentages")
         if name == "desk":
             nav = pg.inner_text("aside nav")
             ok(all(x in nav for x in ["Visão geral", "Descobrir", "Ativos protegidos", "Fila de revisão", "Investigações", "Vendedores e domínios", "Notificações e remoções", "Relatórios"]), "sidebar sections")
@@ -369,8 +369,12 @@ with sync_playwright() as p:
         # Overview with data; later phases clearly unavailable
         pg.goto(R); pg.wait_for_timeout(900)
         mt = pg.locator("[data-testid=metric]").all_inner_texts()
-        ok(mt[1].strip().startswith("1") and mt[2].strip().startswith("2"), f"{name}: metrics reflect real data ({[x.split(chr(10))[0] for x in mt]})")
-        ok(pg.locator("[data-testid=onboarding]").count() == 0, f"{name}: onboarding disappears when done")
+        ok(len(mt) == 4 and mt[1].strip().startswith("1") and all(("agora" in x or "desde o início" in x) for x in mt), f"{name}: four indicators with real data, each saying if it is current or cumulative ({[x.split(chr(10))[0] for x in mt]})")
+        ov = pg.inner_text("[data-testid=overview]")
+        ok(pg.locator("[data-testid=overview][data-mode=recurring]").count() == 1 and pg.locator("[data-testid=onboarding], [data-testid=agent-hero-rights], [data-testid=other-agents]").count() == 0, f"{name}: returning customer gets the operational home, no hero, checklist or other-agent ads")
+        ok(pg.locator("[data-testid=ivo-summary]").count() == 1 and pg.locator("[data-testid=new-scan]").count() == 1 and "Monitoramento" in ov and "Atividade recente" in ov, f"{name}: Ivo says what he did, with monitoring status and recent activity")
+        ok("US$" not in ov and "Varreduras no mês" not in ov, f"{name}: credits and limits live in settings, not on the home")
+        ok(pg.title().startswith("Visão geral · Ivo · "), f"{name}: browser tab names the page and the agent ({pg.title()})")
         if name == "desk": pg.screenshot(path=f"{SHOTS}/overview.png", full_page=True)
         for path, tid in [("/vendedores", "sellers"), ("/notificacoes", "notices-page"), ("/relatorios", "reports"), ("/configuracoes", "settings"), ("/ajuda", "help")]:
             pg.goto(f"{R}{path}"); pg.wait_for_selector(f"[data-testid={tid}]", timeout=5000)
