@@ -53,8 +53,10 @@ def release_explain():
         route, body = held.pop(0)
         row = next(r for r in db["ci_comparisons"] if r["id"] == body["comparisonId"])
         side = body.get("side") or row["side"]
-        cits = [{"n": 1, "documentId": row["revised_document_id"], "title": "Revised — contrato_v2", "page": 3, "quote": "within 60 (sixty) days"}]
-        row["explanations"][side] = {"explanation": "## Resumo\nO prazo de pagamento dobrou [1].\n## O que revisar ou negociar\n- Negociar o prazo original [1].", "citations": cits, "model": "claude-test"}
+        # Structured reading: one item for the payment change, quoted from the contract text itself.
+        reading = {"v": 2, "summary": "O prazo de pagamento dobrou e a garantia foi retirada.", "top": ["4.1>4.1"], "model": "claude-test",
+                   "items": [{"id": "4.1>4.1", "category": "payment", "effect": "favorable" if side == "client" else "unfavorable", "headline": "Prazo de pagamento passou de 30 para 60 dias", "impact": "O dinheiro muda de mãos 30 dias mais tarde.", "action": "Negociar o prazo original.", "quote": "O pagamento será feito em 60 (sessenta) dias"}]}
+        row["explanations"][side] = {"v": 2, "explanation": reading["summary"], "citations": [], "model": "claude-test", "reading": reading}
         row["side"] = side
         J(route, {"id": row["id"], "side": side, "explanations": row["explanations"], **row["explanations"][side]})
 def J(route, body, status=200): return route.fulfill(status=status, body=json.dumps(body), content_type="application/json")
@@ -231,16 +233,19 @@ with sync_playwright() as p:
                 pg.screenshot(path=f"{SHOTS}/ci-analysis-{w}.png")
             pg.click("[data-testid=tab-overview]"); pg.set_viewport_size(vp); pg.wait_for_timeout(200)
             ok(not bad, f"no horizontal overflow on any analysis tab at 320–1440px {bad}")
-        ok("O prazo de pagamento dobrou" in pg.inner_text("[data-testid=summary]") and "p. 3" in pg.inner_text("[data-testid=summary]"), f"{name}: executive summary with page citation")
-        ok("Prazo de pagamento maior" in pg.inner_text("[data-testid=overview]"), f"{name}: key findings in Portuguese")
+        sm = pg.inner_text("[data-testid=summary]")
+        ok("O prazo de pagamento dobrou" in sm and "IA conferida com o texto" in sm and "p. 3" in sm, f"{name}: executive summary from the validated AI reading, with clause and page")
+        ok("Prazo de pagamento passou de 30 para 60 dias" in sm, f"{name}: summary lists the same findings as the tabs")
+        ok("Prazo de pagamento passou de 30 para 60 dias" in pg.inner_text("[data-testid=overview]"), f"{name}: key findings with result-first titles")
         cnt = pg.inner_text("[data-testid=counts]")
-        ok("Riscos relevantes" in cnt and "Alterações favoráveis" in cnt, f"{name}: overview counts")
+        ok("Podem prejudicar" in cnt and "Alterações favoráveis" in cnt and "2 relevantes e 0 editoriais" in cnt, f"{name}: overview counts from the single analysis")
+        ok(pg.inner_text("[data-testid=tab-changes]").strip().endswith("2"), f"{name}: tab counter equals the summary counter")
         if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-overview.png")
         # As the client: longer payment term is favourable, warranty removal is a risk
         pg.click("[data-testid=tab-changes]"); pg.wait_for_timeout(300)
         txt = pg.inner_text("[data-testid=changes]")
         ok("Favorável" in txt and "Risco alto" in txt, f"{name}: client perspective classification")
-        ok(pg.locator("[data-testid=finding-detail] mark").count() >= 1 and "Mudança objetiva" in txt and "interpretação por regras" in txt, f"{name}: finding shows highlighted text, objective change and rule-based impact")
+        ok(pg.locator("[data-testid=finding-detail] mark").count() >= 1 and "Mudança objetiva" in txt and ("interpretação por regras" in txt or "leitura da IA conferida" in txt), f"{name}: finding shows highlighted text, objective change and labelled interpretation")
         if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-changes.png")
         objective = pg.locator("[data-testid=finding-detail]").inner_text().split("Mudança objetiva")[1].split("\n")[1]
         pg.select_option("[data-testid=perspective]", "supplier"); pg.wait_for_timeout(500)

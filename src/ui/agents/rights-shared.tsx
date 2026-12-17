@@ -12,6 +12,8 @@ import { Icon, type IconName } from "../icons";
 import { cx } from "../ui";
 import type { AgentCtx } from "./shell";
 import { classify as suggestType, type ViolationType } from "../../rights/classify";
+import { evidenceOf, type Evidence } from "../../agents/rights-evidence";
+export { evidenceOf, type Evidence };
 
 // ───────────── violation types & enforcement ─────────────
 export type VType = ViolationType;
@@ -95,7 +97,9 @@ export function StoreProvider({ c, children }: { c: AgentCtx; children: ReactNod
     const rows = await c.client.rpc<Best[]>("rights_best_matches", { p_ws: c.ws }).catch(() => [] as Best[]);
     set((x) => ({ ...x, best: new Map(rows.map((r) => [r.candidate_id, r])) }));
   }, [c]);
+  const seq = useRef(0);
   const refresh = useCallback(async () => {
+    const mine = ++seq.current; // a slower, older answer must never overwrite a newer one
     try {
       const [assets, images, findings, cases, runs, usage, settings, spend, authorized] = await Promise.all([
         c.client.select<Asset>("rights_assets", "select=id,name,kind,notes,sku,category,brand,official_url,archived_at,created_at,description,priority,official_price,currency,source_url,last_scanned_at&order=created_at.desc"),
@@ -108,6 +112,7 @@ export function StoreProvider({ c, children }: { c: AgentCtx; children: ReactNod
         c.client.rpc<Spend[]>("rights_spend", { p_ws: c.ws }).then((r) => r[0] ? { ...r[0], spent_usd: Number(r[0].spent_usd), measured_usd: Number(r[0].measured_usd), estimated_usd: Number(r[0].estimated_usd), budget_usd: Number(r[0].budget_usd) } : null).catch(() => null),
         c.client.select<Authorized>("rights_authorized", "select=id,kind,value,note,created_at&order=created_at.desc").catch(() => [] as Authorized[]),
       ]);
+      if (mine !== seq.current) return;
       set((x) => ({ ...x, assets, images, findings, cases, runs, usage, settings, spend, authorized, loaded: true, error: "" }));
       await loadBest();
     } catch (e) {
@@ -249,8 +254,11 @@ export function useEnriched() {
     const host = (u: string | null) => { try { return u ? new URL(u).hostname.replace(/^www\./, "").toLowerCase() : null; } catch { return null; } };
     const official = [...new Set(s.assets.flatMap((a) => [host(a.official_url), host(a.source_url)]).filter((x): x is string => !!x))];
     const repeat = new Set(s.findings.filter((f) => f.status === "confirmed" || f.status === "investigating").map((f) => f.domain).filter((x): x is string => !!x));
+    const runs = new Map(s.runs.map((r) => [r.id, r]));
+    const imageIds = new Set(s.images.map((i) => i.id));
     return s.findings.map((f) => {
       const best = s.best.get(f.id);
+      const evidence = evidenceOf(f, best?.asset_image_id ?? null, runs.get(f.discovery_run_id ?? "")?.asset_image_id ?? null, imageIds);
       const asset = assets.get(f.asset_id ?? best?.asset_id ?? "") ?? null;
       const { cls, layers } = classify(f, best, asset);
       const brand = asset?.brand ?? s.assets.find((a) => a.brand)?.brand ?? s.c.wsName ?? null;
@@ -260,11 +268,20 @@ export function useEnriched() {
         logoMatch: !!brandLogo(f, asset), repeatDomain: !!f.domain && repeat.has(f.domain) && f.status !== "confirmed" && f.status !== "investigating",
         seenAgain: !!f.last_seen_at && new Date(f.last_seen_at).getTime() - new Date(f.created_at).getTime() > 3600_000,
       });
-      return { f, best, asset, cls, layers, prio: priority(f, cls, f.domain ? byDomain.get(f.domain) ?? 0 : 0, sug.score), sug, vt: (f.violation_type as VType | null) ?? null };
+      const prio = priority(f, cls, f.domain ? byDomain.get(f.domain) ?? 0 : 0, sug.score);
+      // Without both images there is nothing to compare: it cannot be a high-priority "copied image".
+      if (!evidence.complete && prio.level === "high") { prio.level = "medium"; prio.reasons.push(tx("Evidência incompleta", "Incomplete evidence")); }
+      return { f, best, asset, cls, layers, prio, sug, vt: (f.violation_type as VType | null) ?? null, evidence };
     });
-  }, [s.findings, s.best, s.assets, s.c.wsName]);
+  }, [s.findings, s.best, s.assets, s.images, s.runs, s.c.wsName]);
 }
 export type Enriched = ReturnType<typeof useEnriched>[number];
+export function evidenceNote(e: Evidence): string {
+  if (e.complete) return "";
+  if (e.missing.length === 2) return tx("Faltam a imagem original e a imagem encontrada.", "The original image and the found image are both missing.");
+  return e.missing[0] === "original" ? tx("Falta a sua imagem original para comparar.", "Your original image is missing, so there is nothing to compare with.") : tx("A página foi encontrada, mas sem a imagem em si.", "The page was found, but without the image itself.");
+}
+
 
 // ───────────── statuses & labels ─────────────
 export const STATUS: Record<string, { label: () => string; tone: Tone }> = {

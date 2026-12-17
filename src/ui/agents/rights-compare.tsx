@@ -22,7 +22,7 @@ export function Compare({ r, compact }: { r: Enriched; compact?: boolean }) {
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [full]);
-  const ref = s.images.find((i) => i.id === (r.f.asset_image_id ?? r.best?.asset_image_id));
+  const ref = s.images.find((i) => i.id === r.evidence.originalId);
   const box = (side: "a" | "b") => (
     <figure className="min-w-0">
       <figcaption className="mb-1.5 flex items-center justify-between text-[12px] text-r-muted">

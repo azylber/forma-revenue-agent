@@ -90,7 +90,7 @@ export interface Citation { n: number; documentId: string; title: string; page: 
 /** Answer grounded in the given pages, with page-level citations. */
 export async function cite(system: string, docs: CiteDoc[], prompt: string, f: FetchFn = fetch, maxTokens = 2500) {
   if (!docs.length || docs.every((d) => !d.pages.length)) throw new HttpError(400, "no extracted text to work from");
-  const { content, usage } = await call({
+  const { content, usage, stop } = await call({
     max_tokens: maxTokens,
     system,
     messages: [{
@@ -104,7 +104,21 @@ export async function cite(system: string, docs: CiteDoc[], prompt: string, f: F
       ],
     }],
   }, f);
-  return { ...assemble(content, docs), usage };
+  // `truncated`: the answer hit the length limit and stops mid-thought; callers must not present it as complete.
+  return { ...assemble(content, docs), usage, truncated: stop === "max_tokens" };
+}
+/** Drops a trailing unfinished sentence or list item from a cut answer and closes any open bold marker. */
+export function trimToComplete(text: string): string {
+  const lines = text.trimEnd().split("\n");
+  while (lines.length && !/[.!?…)”"\]]\s*(\[\d+\]\s*)*$/.test(lines[lines.length - 1].replace(/\*+$/, "").trim())) {
+    const last = lines[lines.length - 1];
+    const cut = Math.max(last.lastIndexOf(". "), last.lastIndexOf("? "), last.lastIndexOf("! "));
+    if (cut > 0) { lines[lines.length - 1] = last.slice(0, cut + 1); break; }
+    lines.pop();
+  }
+  let out = lines.join("\n").trimEnd();
+  if (((out.match(/\*\*/g) ?? []).length) % 2 === 1) out = out.replace(/\*\*(?![\s\S]*\*\*)/, "");
+  return out;
 }
 
 /** Joins text blocks, numbering citations as [n] and mapping block indexes to page numbers. */

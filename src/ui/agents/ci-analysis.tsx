@@ -3,11 +3,11 @@
 // changes the rule-based interpretation (recomputed here) and which AI summary is shown.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { lang, tx } from "../../agents/client";
-import { compareDocs, findingsFor, formatOnly, obligations as findObligations, pagesText, parseDoc, parties as findParties, type Finding, type Obligation, type Pair, type Side } from "../../ci";
+import { analyze, compareDocs, ENGINE, formatOnly, legacyIncomplete, obligations as findObligations, pagesText, parseDoc, parties as findParties, type AFinding, type Analysis, type Finding, type Obligation, type Pair, type Side } from "../../ci";
 import { Icon, type IconName } from "../icons";
 import { cx } from "../ui";
 import {
-  Alert, Badge, btnDark, btnGhost, btnLine, canWrite, Cited, ciBase, classify, clauseTitle, CMP_COLS, docLabel, Dots, effectLabel, EXPLAIN_KEY, fmtDate, FOCUS, Highlighted,
+  Alert, Badge, btnDark, btnGhost, btnLine, canWrite, changeTitle, Cited, ciBase, classify, clauseRef, clauseTitle, CMP_COLS, docLabel, Dots, effectLabel, EXPLAIN_KEY, fmtDate, FOCUS, Highlighted,
   L, loadPages, PagesLoader, prioritise, sideInfo, SIDES, TONE, useDocs, type Cmp, type Doc, type Expl, type PageRow, type Qa,
 } from "./ci-shared";
 import type { AgentCtx } from "./shell";
@@ -33,10 +33,11 @@ export function AnalysisView({ c, id }: { c: AgentCtx; id: string }) {
     if (row) setSideState(row.side);
     return row;
   }, [c.client, id]);
-  const explain = useCallback(async (s: Side) => {
+  const [refreshing, setRefreshing] = useState(false);
+  const explain = useCallback(async (s: Side, refresh = false) => {
     setExplaining(true); setExplainErr("");
     try {
-      const r = await c.client.post<{ explanations: Partial<Record<Side, Expl>> }>("/api/ci/compare", { comparisonId: id, side: s, explain: true, language: lang() });
+      const r = await c.client.post<{ explanations: Partial<Record<Side, Expl>> }>("/api/ci/compare", { comparisonId: id, side: s, explain: true, refresh, language: lang() });
       setCmp((x) => x && { ...x, side: s, explanations: r.explanations });
     } catch (e) { setExplainErr(e instanceof Error ? e.message : String(e)); }
     finally { setExplaining(false); try { sessionStorage.removeItem(EXPLAIN_KEY(id)); } catch { /* ignore */ } }
@@ -50,6 +51,14 @@ export function AnalysisView({ c, id }: { c: AgentCtx; id: string }) {
       if (pending && !row.explanations[row.side] && c.providers.ai) explain(row.side);
     }).catch(() => setCmp(null));
   }, [load, explain, c, id]);
+  // Same documents, current comparison rules: creates a new analysis and keeps this one in the history.
+  const recompute = async () => {
+    setRefreshing(true); setExplainErr("");
+    try {
+      const r = await c.client.post<{ id: string }>("/api/ci/compare", { comparisonId: id, side, recompute: true, language: lang() });
+      location.hash = `${ciBase(c.ws)}/analise/${r.id}`;
+    } catch (e) { setExplainErr(e instanceof Error ? e.message : String(e)); setRefreshing(false); }
+  };
   const setSide = (s: Side) => {
     setSideState(s);
     c.client.post("/api/ci/compare", { comparisonId: id, side: s, explain: false, language: lang() }).catch(() => undefined);
@@ -57,7 +66,9 @@ export function AnalysisView({ c, id }: { c: AgentCtx; id: string }) {
 
   const A = docs?.find((d) => d.id === cmp?.base_document_id) ?? null;
   const B = docs?.find((d) => d.id === cmp?.revised_document_id) ?? null;
-  const fs = useMemo(() => (cmp ? prioritise(findingsFor(cmp.result.pairs, side, L()), cmp.focus) : []), [cmp, side]);
+  // One validated analysis feeds the counters, the summary, every tab and the PDF.
+  const an = useMemo<Analysis | null>(() => { if (!cmp) return null; const e = cmp.explanations[side]; return analyze(cmp.result.pairs, side, L(), e?.v === 2 ? e.reading : null); }, [cmp, side]);
+  const fs = useMemo<AFinding[]>(() => (an && cmp ? prioritise(an.findings, cmp.focus) : []), [an, cmp]);
   const full = useMemo(() => {
     if (!pages || !pages.a.length || !pages.b.length) return null;
     try { return compareDocs(pagesText(pages.a), pagesText(pages.b), { side, lang: L() }); } catch { return null; }
@@ -69,13 +80,11 @@ export function AnalysisView({ c, id }: { c: AgentCtx; id: string }) {
   if (cmp === null) return <div className="px-6 py-20 text-center"><p className="serif text-[26px]">{tx("Análise não encontrada.", "Analysis not found.")}</p><a className="mt-4 inline-block underline" href={`${ciBase(c.ws)}/historico`}>{tx("Ver histórico", "See history")}</a></div>;
 
   const R = cmp.result;
-  const total = R.stats.modified + R.stats.added + R.stats.removed;
-  const counts = {
-    risks: fs.filter((f) => f.effect === "unfavorable" && f.severity !== "low").length,
-    attention: fs.filter((f) => f.effect === "review").length,
-    favorable: fs.filter((f) => f.effect === "favorable").length,
-    high: fs.filter((f) => f.severity === "high").length,
-  };
+  const k = an!.counts;
+  const total = k.total;
+  // Every relevant change is in exactly one of these groups (attention includes the ones that need verification).
+  const counts = { risks: k.risks, attention: k.attention + k.verify, favorable: k.favorable, high: k.high, material: k.material, editorial: k.editorial, verify: k.verify };
+  const outdated = (R.engine ?? 1) < ENGINE;
   const ocr = [A, B].some((d) => d?.extraction_method === "claude_ocr");
   const limits: string[] = [
     ...[...new Set(R.warnings)].map((w) => (/No numbered clauses/.test(w) ? tx("Não encontramos cláusulas numeradas em uma das versões: a comparação foi feita pelo texto completo e pode não alinhar cláusulas.", "No numbered clauses were found in one version: the texts were compared as a whole and clauses may not align.") : /Page numbers are not available/.test(w) ? tx("Arquivo de texto sem páginas: as referências usam o número da cláusula.", "Plain text without pages: references use clause numbers.") : w)),
@@ -86,7 +95,7 @@ export function AnalysisView({ c, id }: { c: AgentCtx; id: string }) {
   const name = contractName(A?.title ?? B?.title);
   const jump = (f: Finding) => { setTab("changes"); setOpen(f.id); setTimeout(() => document.querySelector(`[data-finding="${f.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); };
   const toSource = (f: Finding) => { setTab("documents"); setFocusPair(`${f.numA ?? "-"}>${f.numB ?? "-"}`); };
-  const tabs: [Tab, string, number | null][] = [["overview", tx("Visão geral", "Overview"), null], ["changes", tx("Alterações", "Changes"), fs.length], ["risks", tx("Riscos e impactos", "Risks & impacts"), side === "neutral" ? counts.high : counts.risks], ["obligations", tx("Obrigações e prazos", "Obligations & deadlines"), obligations.length || null], ["documents", tx("Documentos", "Documents"), null]];
+  const tabs: [Tab, string, number | null][] = [["overview", tx("Visão geral", "Overview"), null], ["changes", tx("Alterações", "Changes"), total], ["risks", tx("Riscos e impactos", "Risks & impacts"), side === "neutral" ? counts.high : counts.risks], ["obligations", tx("Obrigações e prazos", "Obligations & deadlines"), obligations.length || null], ["documents", tx("Documentos", "Documents"), null]];
 
   return (
     <div className="min-h-dvh" data-testid="ci-analysis">
@@ -103,7 +112,7 @@ export function AnalysisView({ c, id }: { c: AgentCtx; id: string }) {
           </div>
           <div className="flex min-w-0 flex-wrap gap-2">
             {c.providers.ai && <button type="button" className={btnLine} onClick={() => setAskOpen(true)} data-testid="open-ask"><Icon name="chat" size={17} /> {tx("Perguntar à Clara", "Ask Clara")}</button>}
-            <button type="button" className={cx(btnDark, "h-11")} onClick={() => exportPdf({ cmp, side, fs, A, B, name, obligations, limits, expl })} data-testid="export-pdf"><Icon name="download" size={17} /> {tx("Exportar PDF", "Export PDF")}</button>
+            <button type="button" className={cx(btnDark, "h-11")} onClick={() => exportPdf({ cmp, side, fs, an: an!, A, B, name, obligations, limits })} data-testid="export-pdf"><Icon name="download" size={17} /> {tx("Exportar PDF", "Export PDF")}</button>
           </div>
         </div>
       </div>
@@ -143,7 +152,8 @@ export function AnalysisView({ c, id }: { c: AgentCtx; id: string }) {
 
         {/* Main */}
         <section className="min-w-0" aria-label={tx("Resultado", "Result")}>
-          <Summary c={c} side={side} expl={expl} explaining={explaining} explainErr={explainErr} onExplain={() => explain(side)} total={total} counts={counts} />
+          {outdated && <div className="mb-4" data-testid="outdated"><Alert tone="neutral"><p>{tx("A Clara melhorou a forma de comparar contratos depois desta análise: ela separa comentários de revisão e rodapés do texto do contrato, reconhece subcláusulas e lê cada prazo dentro da própria frase.", "Clara has improved how contracts are compared since this analysis: reviewer comments and footers are kept apart from the contract text, sub-clauses are recognised and each deadline is read inside its own sentence.")}</p>{canWrite(c) && <button type="button" className={cx(btnLine, "mt-3")} onClick={recompute} disabled={refreshing} data-testid="recompute">{refreshing ? tx("Atualizando…", "Updating…") : tx("Atualizar esta análise", "Update this analysis")}</button>}<p className="mt-2 text-[12.5px] text-ink/50">{tx("Usa as páginas já lidas, sem reler os arquivos. A análise atual continua no histórico.", "Uses the pages already read, without reading the files again. The current analysis stays in the history.")}</p></Alert></div>}
+          <Summary c={c} side={side} an={an!} expl={expl} explaining={explaining} explainErr={explainErr} onExplain={(refresh) => explain(side, refresh)} total={total} counts={counts} onJump={jump} />
           <div className="-mx-4 mt-5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
             <div className="inline-flex min-w-max gap-1 rounded-2xl border border-[#2C2F37] bg-[#17191E] p-1" role="tablist">
               {tabs.map(([t, l, n]) => (
@@ -168,29 +178,42 @@ export function AnalysisView({ c, id }: { c: AgentCtx; id: string }) {
 }
 
 // ───────────── Resumo (sempre visível) ─────────────
-function Summary({ c, side, expl, explaining, explainErr, onExplain, total, counts }: { c: AgentCtx; side: Side; expl?: Expl; explaining: boolean; explainErr: string; onExplain: () => void; total: number; counts: { high: number; risks: number; attention: number; favorable: number } }) {
+function Summary({ c, side, an, expl, explaining, explainErr, onExplain, total, counts, onJump }: { c: AgentCtx; side: Side; an: Analysis; expl?: Expl; explaining: boolean; explainErr: string; onExplain: (refresh?: boolean) => void; total: number; counts: { high: number; risks: number; attention: number; favorable: number; material: number; editorial: number; verify: number }; onJump: (f: Finding) => void }) {
   const kpis: [IconName, number, string, string][] = side === "neutral"
     ? [["file", total, tx("Alterações", "Changes"), "text-[#0E1014]"], ["alert", counts.high, tx("Impacto alto", "High impact"), "text-[#B3541E]"]]
-    : [["file", total, tx("Alterações", "Changes"), "text-[#0E1014]"], ["alert", counts.risks, tx("Riscos relevantes", "Relevant risks"), "text-[#B3261E]"], ["scale", counts.attention, tx("Pontos de atenção", "Attention points"), "text-[#8a5a10]"], ["checkCircle", counts.favorable, tx("Alterações favoráveis", "Favourable changes"), "text-[#3E7B36]"]];
+    : [["file", total, tx("Alterações", "Changes"), "text-[#0E1014]"], ["alert", counts.risks, tx("Podem prejudicar", "May harm you"), "text-[#B3261E]"], ["scale", counts.attention, tx("Pontos de atenção", "Attention points"), "text-[#8a5a10]"], ["checkCircle", counts.favorable, tx("Alterações favoráveis", "Favourable changes"), "text-[#3E6B2E]"]];
+  const structured = expl?.v === 2;
+  const legacy = expl && !structured ? expl : null;
+  const cut = legacy ? legacyIncomplete(legacy.explanation) : false;
+  const byAi = structured && an.summaryBasis === "ai";
   return (
     <section className="ci-light grid min-w-0 gap-5 rounded-[24px] bg-[#F1EEE7] p-5 text-[#0E1014] sm:p-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]" data-testid="summary">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-[22px] font-medium tracking-[-0.02em]">{tx("Resumo executivo", "Executive summary")}</h2>
-          <span className="rounded-full bg-[#E3EDD8] px-2.5 py-0.5 text-[12px] text-[#3E6B2E]">{tx("IA com fontes", "AI with sources")} · {sideInfo(side).label}</span>
+          <span className="rounded-full bg-[#E3EDD8] px-2.5 py-0.5 text-[12px] text-[#3E6B2E]" data-testid="summary-basis">{byAi ? tx("IA conferida com o texto", "AI checked against the text") : tx("Pelas regras de comparação", "By the comparison rules")} · {sideInfo(side).label}</span>
         </div>
+        <p className="mt-3 text-[15.5px] leading-relaxed" data-testid="summary-text">{an.summary}</p>
+        {an.top.length > 0 && <ul className="mt-3 space-y-1.5" data-testid="summary-top">{an.top.slice(0, 4).map((f) => <li key={f.key}><button type="button" onClick={() => onJump(f)} className="group flex w-full items-baseline gap-2 text-left text-[14.5px]"><span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#5A66F0]" /><span className="min-w-0"><b className="font-medium group-hover:underline">{f.headline}</b><small className="block text-[12.5px] text-[#6b6b66]">{clauseRef(f)}</small></span></button></li>)}</ul>}
+        {an.conflicts.length > 0 && <p className="mt-3 rounded-xl bg-[#F6E7C8] px-3 py-2 text-[13.5px] text-[#6b4a0c]" data-testid="conflicts">{tx(`${an.conflicts.length === 1 ? "1 ponto precisa" : `${an.conflicts.length} pontos precisam`} de verificação: a leitura da IA e a das regras não coincidiram, então nenhuma conclusão foi tirada.`, `${an.conflicts.length === 1 ? "1 point needs" : `${an.conflicts.length} points need`} verification: the AI reading and the rules did not agree, so no conclusion was drawn.`)}</p>}
         <div className="mt-3">
-          {expl ? <Cited text={expl.explanation} citations={expl.citations} model={expl.model} compact />
-            : explaining ? <div className="flex items-center gap-4" data-testid="explain-progress"><PagesLoader /><p className="text-[14.5px] text-ink/65">{tx("Avaliando riscos e impactos com IA", "Assessing risks and impacts with AI")}<Dots /><small className="block text-[12.5px] text-ink/50">{tx("A IA lê as cláusulas alteradas e cita as páginas. Costuma levar de 10 a 40 segundos.", "AI reads the changed clauses and cites pages. Usually 10 to 40 seconds.")}</small></p></div>
-            : c.providers.ai ? <div><p className="text-[14.5px] text-ink/60">{tx(`Ainda não há resumo da IA para a perspectiva “${sideInfo(side).label}”.`, `There's no AI summary yet for the “${sideInfo(side).label}” perspective.`)}</p>{explainErr && <div className="mt-3"><Alert>{explainErr}</Alert></div>}{canWrite(c) && <button type="button" className="mt-3 inline-flex h-11 items-center gap-2 rounded-full bg-[#0E1014] px-4 text-[14px] font-medium text-white" onClick={onExplain} data-testid="explain"><Icon name="sparkle" size={16} /> {tx("Gerar resumo com IA", "Generate AI summary")}</button>}</div>
-            : <p className="text-[14.5px] text-ink/60">{tx("IA não configurada neste ambiente. Abaixo, os pontos encontrados pelas regras.", "AI isn't configured here. Below, the points found by the rules.")}</p>}
+          {explaining ? <div className="flex items-center gap-4" data-testid="explain-progress"><PagesLoader /><p className="text-[14.5px] text-ink/65">{tx("Avaliando riscos e impactos com IA", "Assessing risks and impacts with AI")}<Dots /><small className="block text-[12.5px] text-ink/50">{tx("A IA lê as cláusulas alteradas. Cada conclusão é conferida com o texto antes de aparecer aqui.", "The AI reads the changed clauses. Each conclusion is checked against the text before it appears here.")}</small></p></div>
+            : structured ? <p className="text-[11.5px] text-[#6b6b66]">{tx("Leitura da IA", "AI reading")} ({expl!.model}){an.dropped > 0 ? ` · ${tx(`${an.dropped} ${an.dropped === 1 ? "afirmação descartada" : "afirmações descartadas"} por não bater com o texto`, `${an.dropped} ${an.dropped === 1 ? "statement" : "statements"} discarded for not matching the text`)}` : ""}. {tx("Não é aconselhamento jurídico.", "Not legal advice.")}</p>
+            : <div>
+                {legacy && <div className="mb-3" data-testid="legacy-summary">{cut
+                  ? <Alert tone="warn">{tx("O resumo da IA desta análise ficou incompleto e não é mostrado como concluído.", "The AI summary of this analysis was left incomplete and is not shown as finished.")}</Alert>
+                  : <details className="rounded-xl bg-white/60 px-3 py-2"><summary className="cursor-pointer text-[13px] font-medium text-[#4a4a47]">{tx("Ver o resumo anterior da IA", "See the earlier AI summary")}</summary><div className="mt-2"><Cited text={legacy.explanation} citations={legacy.citations} model={legacy.model} compact /></div></details>}</div>}
+                {explainErr && <div className="mb-3"><Alert>{explainErr}</Alert></div>}
+                {c.providers.ai ? (canWrite(c) && <button type="button" className={cx(btnDark, "h-11")} onClick={() => onExplain(Boolean(legacy))} data-testid="explain"><Icon name="sparkle" size={16} /> {legacy ? tx("Gerar novo resumo com IA", "Generate a new AI summary") : tx("Pedir a leitura da IA", "Ask for the AI reading")}</button>)
+                  : <p className="text-[13px] text-[#6b6b66]">{tx("IA não configurada neste ambiente.", "AI isn't configured here.")}</p>}
+              </div>}
         </div>
       </div>
       <div className="min-w-0" data-testid="counts">
         <dl className={cx("grid gap-px overflow-hidden rounded-2xl", kpis.length === 4 ? "grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 2xl:grid-cols-4" : "grid-cols-2")}>
           {kpis.map(([ic, n, l, cls]) => <div key={l} className="border-[#0E1014]/10 p-3 sm:border-l sm:first:border-0"><Icon name={ic} size={18} className={cls} /><dd className="mt-2 text-[30px] font-medium leading-none tabular-nums">{n}</dd><dt className="mt-1 text-[13px] leading-tight text-[#4a4a47]">{l}</dt></div>)}
         </dl>
-        <p className="mt-2 text-[12px] text-[#6b6b66]">{total === 0 ? tx("Não encontramos diferenças de texto entre as versões.", "No textual differences between the versions.") : tx("Classificação por regras a partir das diferenças encontradas.", "Rule-based classification of the differences found.")}</p>
+        <p className="mt-2 text-[12px] text-[#6b6b66]" data-testid="counts-note">{total === 0 ? tx("Não encontramos diferenças de texto entre as versões.", "No textual differences between the versions.") : tx(`${counts.material} ${counts.material === 1 ? "relevante" : "relevantes"} e ${counts.editorial} ${counts.editorial === 1 ? "editorial" : "editoriais"}${counts.verify ? ` · ${counts.verify} para verificar` : ""}. Os mesmos números valem para as abas e para o PDF.`, `${counts.material} relevant and ${counts.editorial} editorial${counts.verify ? ` · ${counts.verify} to verify` : ""}. The same numbers apply to the tabs and the PDF.`)}</p>
       </div>
     </section>
   );
@@ -202,6 +225,7 @@ const iconFor = (f: Finding): IconName => (CAT_ICON.find(([r]) => r.test(`${f.ca
 
 function Overview({ cmp, side, fs, limits, onJump }: { c: AgentCtx; cmp: Cmp; side: Side; fs: Finding[]; expl?: Expl; explaining: boolean; explainErr: string; onExplain: () => void; limits: string[]; onJump: (f: Finding) => void }) {
   const focusLabels = FOCUS.filter((f) => cmp.focus.includes(f.id)).map((f) => f.label);
+  fs = fs.filter((x) => x.material !== false);
   const [sel, setSel] = useState<string | null>(fs[0]?.id ?? null);
   const f = fs.find((x) => x.id === sel) ?? fs[0];
   const p = f ? pairOf(cmp.result.pairs, f) : undefined;
@@ -218,7 +242,7 @@ function Overview({ cmp, side, fs, limits, onJump }: { c: AgentCtx; cmp: Cmp; si
               {fs.slice(0, 5).map((x) => (
                 <li key={x.id}><button type="button" onClick={() => setSel(x.id)} aria-pressed={f?.id === x.id} data-testid="key-change" className={cx("flex w-full min-w-0 flex-wrap items-center gap-3 sm:flex-nowrap rounded-2xl border px-3.5 py-3 text-left transition-colors", f?.id === x.id ? "border-[#A9C994] bg-[#1A2018]" : "border-[#2C2F37] bg-[#17191E] hover:border-[#3A3E48]")}>
                   <Icon name={iconFor(x)} size={19} className="shrink-0 text-ink/70" />
-                  <span className="min-w-0 flex-1"><b className="block text-[14.5px] font-medium">{clauseTitle(x)}</b><small className="block truncate text-[13px] text-ink/60">{x.what}</small></span>
+                  <span className="min-w-0 flex-1"><b className="block text-[14.5px] font-medium">{changeTitle(x)}</b><small className="block truncate text-[13px] text-ink/60">{clauseRef(x)}</small></span>
                   <Badge f={x} side={side} />
                   <Icon name="chevronRight" size={16} className="shrink-0 text-ink/45" />
                 </button></li>
@@ -227,8 +251,8 @@ function Overview({ cmp, side, fs, limits, onJump }: { c: AgentCtx; cmp: Cmp; si
             {fs.length > 5 && <button type="button" onClick={() => onJump(fs[5])} className="mt-3 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-ink/80 hover:text-ink">{tx(`Ver todas as ${fs.length} alterações`, `See all ${fs.length} changes`)} <Icon name="arrowRight" size={15} /></button>}
           </section>
           {f && <section className="min-w-0 rounded-[22px] border border-[#2C2F37] bg-[#15171C] p-4 sm:p-5" data-testid="key-change-detail">
-            <div className="flex flex-wrap items-start justify-between gap-2"><h2 className="text-[20px] font-medium tracking-[-0.02em]">{clauseTitle(f)}</h2><Badge f={f} side={side} /></div>
-            <p className="mt-1 text-[13.5px] text-ink/60">{f.title}</p>
+            <div className="flex flex-wrap items-start justify-between gap-2"><h2 className="text-[20px] font-medium tracking-[-0.02em]">{changeTitle(f)}</h2><Badge f={f} side={side} /></div>
+            <p className="mt-1 text-[13.5px] text-ink/60">{clauseRef(f)}</p>
             {p && <div className="mt-4 grid items-stretch gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
               {(["a", "b"] as const).map((w, k) => { const cl = w === "a" ? p.a : p.b; return [
                 k === 1 && <span key="arrow" className="hidden self-center text-ink/50 sm:block"><Icon name="arrowRight" size={18} /></span>,
@@ -237,7 +261,7 @@ function Overview({ cmp, side, fs, limits, onJump }: { c: AgentCtx; cmp: Cmp; si
                   <p className="mt-2 line-clamp-6 text-[13.5px] leading-relaxed text-ink/85">{!cl ? <span className="italic text-ink/50">{w === "a" ? tx("Não existia na versão original.", "Not in the original version.") : tx("Removida na versão revisada.", "Removed in the revised version.")}</span> : p.ops ? <Highlighted ops={p.ops} which={w} /> : cl.text}</p>
                 </div>]; })}
             </div>}
-            <div className="mt-4 border-t border-[#2C2F37] pt-4"><p className="flex items-center gap-2 text-[15px] font-medium"><Icon name="info" size={17} /> {tx("Impacto", "Impact")} <span className="text-[12px] font-normal text-ink/45">· {tx("por regras", "rule-based")}</span></p><p className="mt-1 text-[14px] leading-relaxed text-ink/80">{f.impact}</p></div>
+            <div className="mt-4 border-t border-[#2C2F37] pt-4"><p className="flex items-center gap-2 text-[15px] font-medium"><Icon name="info" size={17} /> {tx("Impacto", "Impact")} <span className="text-[12px] font-normal text-ink/45">· {f.basis === "ai" ? tx("leitura da IA conferida com o texto", "AI reading checked against the text") : tx("por regras", "rule-based")}</span></p><p className="mt-1 text-[14px] leading-relaxed text-ink/80">{f.impact}</p></div>
             {f.negotiate && <div className={cx("mt-4 rounded-2xl border p-4", t === "good" ? "border-[#2C2F37] bg-[#17191E]" : "border-[#3D5A33] bg-[#1A2018]")} data-testid="clara-suggestion"><p className="flex items-center gap-2 text-[15px] font-medium"><Icon name="sparkle" size={16} className="text-[#A9C994]" /> {tx("Sugestão da Clara", "Clara's suggestion")}</p><p className="mt-1 text-[14px] leading-relaxed text-ink/85">{f.negotiate}</p></div>}
             <button type="button" onClick={() => onJump(f)} className="mt-4 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#A8AFFF] hover:underline">{tx("Ver detalhe e fonte", "See detail and source")} <Icon name="arrowRight" size={15} /></button>
           </section>}
@@ -259,7 +283,12 @@ function Changes({ cmp, side, fs, open, setOpen, onSource }: { cmp: Cmp; side: S
     : [["all", tx("Todos", "All")], ["bad", tx("Risco alto", "High risk")], ["warn", tx("Risco médio", "Medium risk")], ["note", tx("Atenção", "Attention")], ["good", tx("Favorável", "Favourable")]];
   const match = (f: Finding, k: string) => k === "all" || (side === "neutral" ? f.severity === k : tone(f) === k);
   const cats = [...new Set(fs.map((f) => f.category).filter(Boolean))] as string[];
-  const shown = fs.filter((f) => match(f, filter) && (!cat || f.category === cat));
+  const all = fs;
+  const editorial = all.filter((f) => f.material === false);
+  fs = all.filter((f) => f.material !== false);
+  const [showEditorial, setShowEditorial] = useState(false);
+  useEffect(() => { if (open && editorial.some((f) => f.id === open)) setShowEditorial(true); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = [...fs.filter((f) => match(f, filter) && (!cat || f.category === cat)), ...(showEditorial && filter === "all" && !cat ? editorial : [])];
   useEffect(() => { if (open === null && fs[0]) setOpen(fs[0].id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div data-testid="changes">
@@ -267,7 +296,7 @@ function Changes({ cmp, side, fs, open, setOpen, onSource }: { cmp: Cmp; side: S
         {opts.map(([k, l]) => { const n = fs.filter((f) => match(f, k)).length; return <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className={cx("h-10 rounded-full border px-3.5 text-[13.5px]", filter === k ? "border-[#8F98FF] bg-[#1E2238] font-medium" : "border-[#2C2F37] bg-[#17191E] text-ink/70")} data-testid={`filter-${k}`}>{l} ({n})</button>; })}
         {cats.length > 1 && <select aria-label={tx("Categoria", "Category")} value={cat} onChange={(e) => setCat(e.target.value)} className="h-10 rounded-full border border-[#2C2F37] bg-[#17191E] px-3 text-[13.5px]"><option value="">{tx("Todas as categorias", "All categories")}</option>{cats.map((x) => <option key={x}>{x}</option>)}</select>}
       </div>
-      <p className="mt-3 text-[12.5px] text-ink/50">{tx("As diferenças vêm da comparação de texto. Impacto, classificação e ponto de negociação são interpretação por regras.", "Differences come from the text comparison. Impact, classification and negotiation points are rule-based interpretation.")}</p>
+      <p className="mt-3 text-[12.5px] text-ink/50" data-testid="changes-note">{tx(`${fs.length} ${fs.length === 1 ? "alteração relevante" : "alterações relevantes"} e ${editorial.length} ${editorial.length === 1 ? "editorial" : "editoriais"}. As diferenças vêm da comparação de texto; impacto e ponto de negociação são interpretação.`, `${fs.length} relevant ${fs.length === 1 ? "change" : "changes"} and ${editorial.length} editorial. Differences come from the text comparison; impact and negotiation points are interpretation.`)}</p>
       <ol className="mt-3 space-y-3">
         {shown.map((f, i) => {
           const p = pairOf(cmp.result.pairs, f);
@@ -277,7 +306,7 @@ function Changes({ cmp, side, fs, open, setOpen, onSource }: { cmp: Cmp; side: S
             <li key={f.id} data-finding={f.id} className="scroll-mt-4 overflow-hidden rounded-[20px] border border-[#2C2F37] bg-[#17191E]" data-testid="finding">
               <button type="button" onClick={() => setOpen(isOpen ? null : f.id)} aria-expanded={isOpen} className="flex w-full items-center gap-3 px-4 py-3.5 text-left sm:px-5">
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-[#2C2F37] text-[13px] font-medium text-ink/60">{i + 1}</span>
-                <span className="min-w-0 flex-1"><b className="serif block text-[17px] font-semibold leading-snug">{clauseTitle(f)}</b><small className="block truncate text-[13px] text-ink/55">{f.title}</small></span>
+                <span className="min-w-0 flex-1"><b className="serif block text-[17px] font-semibold leading-snug" data-testid="finding-title">{changeTitle(f)}</b><small className="block truncate text-[13px] text-ink/55">{clauseRef(f) || clauseTitle(f)}</small></span>
                 <Badge f={f} side={side} />
                 <Icon name="chevronDown" size={18} className={cx("shrink-0 text-ink/45 transition-transform", isOpen && "rotate-180")} />
               </button>
@@ -293,8 +322,9 @@ function Changes({ cmp, side, fs, open, setOpen, onSource }: { cmp: Cmp; side: S
                     </div>
                   )}
                   <div className={cx("rounded-2xl p-4", t === "bad" ? "bg-[#3A2420]" : t === "good" ? "bg-[#1E2238]" : "bg-[#3A3020]")}>
-                    <p className="flex flex-wrap items-center gap-2"><b className="serif text-[16px] font-semibold">{sideInfo(side).impact}</b>{side !== "neutral" && <span className={cx("rounded-full px-2 py-0.5 text-[12px] font-medium", TONE[t])}>{effectLabel(f.effect)}</span>}<span className="text-[12px] text-ink/45">{tx("interpretação por regras", "rule-based interpretation")}</span></p>
+                    <p className="flex flex-wrap items-center gap-2"><b className="serif text-[16px] font-semibold">{sideInfo(side).impact}</b>{side !== "neutral" && <span className={cx("rounded-full px-2 py-0.5 text-[12px] font-medium", TONE[t])}>{effectLabel(f.effect)}</span>}<span className="text-[12px] text-ink/45">{f.basis === "ai" ? tx("leitura da IA conferida com o texto", "AI reading checked against the text") : tx("interpretação por regras", "rule-based interpretation")}</span></p>
                     <p className="mt-1 text-[14.5px] leading-relaxed">{f.impact}</p>
+                    {(f as AFinding).note && <p className="mt-2 text-[13px] text-ink/70" data-testid="finding-note">{(f as AFinding).note}</p>}
                   </div>
                   <dl className="grid gap-3 text-[14px] sm:grid-cols-[1fr_auto]">
                     <div><dt className="text-[12.5px] font-medium text-ink/55">{tx("Mudança objetiva", "Objective change")}</dt><dd className="mt-0.5">{f.what}</dd></div>
@@ -312,18 +342,22 @@ function Changes({ cmp, side, fs, open, setOpen, onSource }: { cmp: Cmp; side: S
         })}
         {!shown.length && <li className="rounded-2xl border border-dashed border-[#2C2F37] px-5 py-8 text-center text-[14.5px] text-ink/60">{tx("Nada neste filtro.", "Nothing in this filter.")}</li>}
       </ol>
+      {editorial.length > 0 && filter === "all" && !cat && <button type="button" onClick={() => setShowEditorial(!showEditorial)} aria-expanded={showEditorial} className={cx(btnGhost, "mt-3")} data-testid="toggle-editorial"><Icon name="chevronDown" size={16} className={cx("transition-transform", showEditorial && "rotate-180")} /> {showEditorial ? tx("Ocultar alterações editoriais", "Hide editorial changes") : tx(`Ver ${editorial.length} ${editorial.length === 1 ? "alteração editorial" : "alterações editoriais"} (formatação, grafia, marcadores)`, `See ${editorial.length} editorial ${editorial.length === 1 ? "change" : "changes"} (formatting, spelling, placeholders)`)}</button>}
     </div>
   );
 }
 
 // ───────────── Riscos e impactos ─────────────
 function Risks({ side, fs, onJump }: { side: Side; fs: Finding[]; onJump: (f: Finding) => void }) {
-  const groups: [string, IconName, string, Finding[]][] = side === "neutral"
-    ? [[tx("Impacto alto", "High impact"), "alert", "text-[#ECC77F]", fs.filter((f) => f.severity === "high")], [tx("Impacto médio", "Medium impact"), "info", "text-[#ECC77F]", fs.filter((f) => f.severity === "medium")], [tx("Impacto baixo", "Low impact"), "info", "text-ink/50", fs.filter((f) => f.severity === "low")]]
-    : [[tx("Riscos e alterações desfavoráveis", "Risks and unfavourable changes"), "alert", "text-[#F0A38E]", fs.filter((f) => f.effect === "unfavorable")], [tx("Pontos de atenção", "Points needing attention"), "info", "text-[#ECC77F]", fs.filter((f) => f.effect === "review")], [tx("Alterações favoráveis", "Favourable changes"), "checkCircle", "text-[#A8AFFF]", fs.filter((f) => f.effect === "favorable")]];
+  fs = fs.filter((f) => f.material !== false);
+  const sure = fs.filter((f) => !f.verify);
+  const verify: [string, IconName, string, Finding[]] = [tx("Requer verificação", "Needs verification"), "info", "text-[#ECC77F]", fs.filter((f) => f.verify)];
+  const groups: [string, IconName, string, Finding[]][] = (side === "neutral"
+    ? [[tx("Impacto alto", "High impact"), "alert", "text-[#ECC77F]", sure.filter((f) => f.severity === "high")], [tx("Impacto médio", "Medium impact"), "info", "text-[#ECC77F]", sure.filter((f) => f.severity === "medium")], [tx("Impacto baixo", "Low impact"), "info", "text-ink/50", sure.filter((f) => f.severity === "low")], verify]
+    : [[tx("Riscos e alterações desfavoráveis", "Risks and unfavourable changes"), "alert", "text-[#F0A38E]", sure.filter((f) => f.effect === "unfavorable")], [tx("Pontos de atenção", "Points needing attention"), "info", "text-[#ECC77F]", sure.filter((f) => (f.effect ?? "review") === "review")], verify, [tx("Alterações favoráveis", "Favourable changes"), "checkCircle", "text-[#A8AFFF]", sure.filter((f) => f.effect === "favorable")]] as [string, IconName, string, Finding[]][]).filter((g) => g !== verify || g[3].length > 0);
   return (
     <div className="space-y-6" data-testid="risks">
-      <p className="text-[13px] text-ink/50">{tx(`Interpretação por regras para: ${sideInfo(side).label}. Não é aconselhamento jurídico e não indica se o contrato é seguro para assinar.`, `Rule-based interpretation for: ${sideInfo(side).label}. Not legal advice and not an indication that the contract is safe to sign.`)}</p>
+      <p className="text-[13px] text-ink/50">{tx(`Interpretação para: ${sideInfo(side).label}. Não é aconselhamento jurídico e não indica se o contrato é seguro para assinar.`, `Interpretation for: ${sideInfo(side).label}. Not legal advice and not an indication that the contract is safe to sign.`)}</p>
       {groups.map(([title, ic, cls, list]) => (
         <section key={title}>
           <h2 className="flex items-center gap-2 text-[17px] font-semibold"><Icon name={ic} size={19} className={cls} /> {title} <span className="text-ink/45">({list.length})</span></h2>
@@ -331,7 +365,7 @@ function Risks({ side, fs, onJump }: { side: Side; fs: Finding[]; onJump: (f: Fi
             <ul className="mt-3 divide-y divide-[#2C2F37] overflow-hidden rounded-[20px] border border-[#2C2F37] bg-[#17191E]">
               {list.map((f) => (
                 <li key={f.id} className="px-4 py-4 sm:px-5">
-                  <div className="flex items-start gap-3"><button type="button" onClick={() => onJump(f)} className="min-w-0 flex-1 text-left"><b className="block text-[15.5px] font-medium hover:underline">{clauseTitle(f)} · {f.title}</b></button><Badge f={f} side={side} /></div>
+                  <div className="flex items-start gap-3"><button type="button" onClick={() => onJump(f)} className="min-w-0 flex-1 text-left"><b className="block text-[15.5px] font-medium hover:underline">{changeTitle(f)}</b><small className="block text-[12.5px] text-ink/50">{clauseRef(f)}</small></button><Badge f={f} side={side} /></div>
                   <p className="mt-1 text-[14px] leading-relaxed text-ink/75">{f.impact}</p>
                   {f.negotiate && <p className="mt-2 text-[13.5px] text-ink/65"><b className="font-medium text-ink/80">{tx("O que negociar:", "What to negotiate:")}</b> {f.negotiate}</p>}
                 </li>
@@ -500,7 +534,11 @@ function AskForma({ c, cmp, onClose }: { c: AgentCtx; cmp: Cmp; onClose: () => v
     const q = question.trim();
     if (q.length < 2 || pending) return;
     setPending(q); setDraft(""); setErr(""); down();
-    try { await c.client.post("/api/ci/ask", { documentIds: [cmp.base_document_id, cmp.revised_document_id], question: q, language: lang() }); await load(); }
+    try {
+      const r = await c.client.post<{ incomplete?: boolean }>("/api/ci/ask", { documentIds: [cmp.base_document_id, cmp.revised_document_id], question: q, language: lang() });
+      await load();
+      if (r?.incomplete) setErr(tx("A resposta acima ficou mais curta do que deveria: a IA atingiu o limite de tamanho. Faça uma pergunta mais específica para o restante.", "The answer above is shorter than it should be: the AI hit its length limit. Ask a more specific question for the rest."));
+    }
     catch (e) { setDraft(q); setErr(e instanceof Error ? e.message : String(e)); }
     finally { setPending(null); down(); }
   };
@@ -538,11 +576,11 @@ function AskForma({ c, cmp, onClose }: { c: AgentCtx; cmp: Cmp; onClose: () => v
 }
 
 // ───────────── PDF export (print view with the Forma identity; reflects only stored data) ─────────────
-function exportPdf({ cmp, side, fs, A, B, name, obligations, limits, expl }: { cmp: Cmp; side: Side; fs: Finding[]; A: Doc | null; B: Doc | null; name: string; obligations: Obligation[]; limits: string[]; expl?: Expl }) {
+function exportPdf({ cmp, side, fs, an, A, B, name, obligations, limits }: { cmp: Cmp; side: Side; fs: Finding[]; an: Analysis; A: Doc | null; B: Doc | null; name: string; obligations: Obligation[]; limits: string[] }) {
   const e = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
   const md = (t: string) => e(t).split("\n").map((l) => /^#{1,4}\s/.test(l) ? `<h3>${l.replace(/^#+\s/, "")}</h3>` : /^\s*[-*•]\s/.test(l) ? `<li>${l.replace(/^\s*[-*•]\s/, "")}</li>` : l.trim() ? `<p>${l}</p>` : "").join("").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
   const R = cmp.result;
-  const rows = fs.map((f) => { const c = classify(f, side); return `<tr><td><span class="b ${c.tone}">${e(c.label)}</span></td><td><b>${e(clauseTitle(f))}</b><br>${e(f.title)}<br><span class="m">${e(f.what)}</span></td><td>${e(f.impact)}${f.negotiate ? `<br><i>${e(tx("Negociar:", "Negotiate:"))}</i> ${e(f.negotiate)}` : ""}</td><td class="m">${e([f.refA, f.refB].filter(Boolean).join(" → "))}</td></tr>`; }).join("");
+  const rows = fs.map((f) => { const c = classify(f, side); return `<tr><td><span class="b ${c.tone}">${e(c.label)}</span></td><td><b>${e(changeTitle(f))}</b><br><span class="m">${e(clauseRef(f))}</span><br><span class="m">${e(f.what)}</span></td><td>${e(f.impact)}${f.negotiate ? `<br><i>${e(tx("Negociar:", "Negotiate:"))}</i> ${e(f.negotiate)}` : ""}</td><td class="m">${e([f.refA, f.refB].filter(Boolean).join(" → "))}</td></tr>`; }).join("");
   const diff = R.pairs.map((p) => `<tr><td class="m">${e(p.a?.num ?? "—")} → ${e(p.b?.num ?? "—")}<br>${e(KIND_LABEL[kindOf(p)[0]] ?? "")}</td><td>${p.ops ? p.ops.map((o) => (o.t === "eq" ? e(o.s) : o.t === "del" ? `<del>${e(o.s)}</del>` : `<ins>${e(o.s)}</ins>`)).join("") : e((p.a ?? p.b)!.text)}</td></tr>`).join("");
   const obl = obligations.map((o) => `<tr><td>${e(o.text)}</td><td>${e(o.party ?? "—")}</td><td>${e(o.deadline ?? tx("Não especificado", "Not specified"))}</td><td>${e(o.condition ?? "—")}</td><td class="m">§${e(o.num)}${o.page ? ` · p. ${o.page}` : ""}</td></tr>`).join("");
   const html = `<!doctype html><html lang="${lang()}"><meta charset="utf-8"><title>${e(name)} – ${e(tx("Relatório de análise", "Analysis report"))}</title>
@@ -550,10 +588,10 @@ function exportPdf({ cmp, side, fs, A, B, name, obligations, limits, expl }: { c
 <body><div class="logo">forma<i>.</i> <span class="m" style="font:10pt sans-serif">Contract Intelligence</span></div>
 <h1>${e(name)} – ${e(tx("Comparação de versões", "Version comparison"))}</h1>
 <p class="m">${e(A?.title ?? "—")} → ${e(B?.title ?? "—")} · ${e(tx("Analisado em", "Analysed on"))} ${e(fmtDate(cmp.created_at))} · ${e(tx("Perspectiva", "Perspective"))}: ${e(sideInfo(side).label)}</p>
-<div class="box">${e(tx(`${R.stats.modified + R.stats.added + R.stats.removed} alterações objetivas · ${fs.length} achados relevantes pelas regras.`, `${R.stats.modified + R.stats.added + R.stats.removed} objective changes · ${fs.length} relevant findings by rules.`))} ${e(tx("Não é aconselhamento jurídico e não indica se o contrato é seguro para assinar.", "Not legal advice and not an indication that the contract is safe to sign."))}</div>
-<h2>${e(tx("Resumo executivo", "Executive summary"))}</h2>${expl ? `${md(expl.explanation)}<p class="m">${e(tx("Gerado por IA a partir dos documentos", "AI-generated from the documents"))} (${e(expl.model)}).</p><ol class="m">${expl.citations.map((ct) => `<li>[${ct.n}] ${e(ct.title)} · p. ${ct.page}: “${e(ct.quote)}”</li>`).join("")}</ol>` : `<p class="m">${e(tx("Sem resumo da IA para esta perspectiva.", "No AI summary for this perspective."))}</p>`}
+<div class="box">${e(tx(`${an.counts.total} alterações: ${an.counts.material} relevantes e ${an.counts.editorial} editoriais.${side === "neutral" ? "" : ` ${an.counts.risks} podem prejudicar, ${an.counts.attention + an.counts.verify} pedem atenção ou verificação e ${an.counts.favorable} são favoráveis.`}`, `${an.counts.total} changes: ${an.counts.material} relevant and ${an.counts.editorial} editorial.${side === "neutral" ? "" : ` ${an.counts.risks} may harm you, ${an.counts.attention + an.counts.verify} need attention or verification and ${an.counts.favorable} are favourable.`}`))} ${e(tx("Não é aconselhamento jurídico e não indica se o contrato é seguro para assinar.", "Not legal advice and not an indication that the contract is safe to sign."))}</div>
+<h2>${e(tx("Resumo executivo", "Executive summary"))}</h2><p>${e(an.summary)}</p>${an.top.length ? `<ul>${an.top.map((f) => `<li><b>${e(f.headline)}</b> <span class="m">${e(clauseRef(f))}</span></li>`).join("")}</ul>` : ""}<p class="m">${e(an.summaryBasis === "ai" ? tx("Resumo da IA, conferido com o texto do contrato.", "AI summary, checked against the contract text.") : tx("Resumo gerado pelas regras de comparação.", "Summary generated by the comparison rules."))}</p>
 ${limits.length ? `<h2>${e(tx("Limitações", "Limitations"))}</h2><ul>${limits.map((l) => `<li>${e(l)}</li>`).join("")}</ul>` : ""}
-<h2>${e(tx("Achados relevantes, riscos e impactos", "Relevant findings, risks and impacts"))}</h2><p class="m">${e(tx("Impacto e classificação: interpretação por regras.", "Impact and classification: rule-based interpretation."))}</p><table><tr><th>${e(tx("Classificação", "Class"))}</th><th>${e(tx("Mudança", "Change"))}</th><th>${e(sideInfo(side).impact)}</th><th>${e(tx("Fonte", "Source"))}</th></tr>${rows || `<tr><td colspan="4">—</td></tr>`}</table>
+<h2>${e(tx("Achados relevantes, riscos e impactos", "Relevant findings, risks and impacts"))}</h2><p class="m">${e(tx("Impacto e classificação são interpretação; a mudança objetiva vem da comparação de texto.", "Impact and classification are interpretation; the objective change comes from the text comparison."))}</p><table><tr><th>${e(tx("Classificação", "Class"))}</th><th>${e(tx("Mudança", "Change"))}</th><th>${e(sideInfo(side).impact)}</th><th>${e(tx("Fonte", "Source"))}</th></tr>${rows || `<tr><td colspan="4">—</td></tr>`}</table>
 <h2>${e(tx("Obrigações e prazos (versão revisada)", "Obligations and deadlines (revised version)"))}</h2><table><tr><th>${e(tx("Obrigação", "Obligation"))}</th><th>${e(tx("Parte", "Party"))}</th><th>${e(tx("Prazo", "Deadline"))}</th><th>${e(tx("Condição", "Condition"))}</th><th>${e(tx("Ref.", "Ref."))}</th></tr>${obl || `<tr><td colspan="5">—</td></tr>`}</table>
 <h2>${e(tx("Todas as alterações objetivas", "Every objective change"))}</h2><table><tr><th>${e(tx("Cláusula", "Clause"))}</th><th>${e(tx("Texto", "Text"))}</th></tr>${diff || `<tr><td colspan="2">—</td></tr>`}</table>
 <script>addEventListener("load",()=>setTimeout(()=>print(),300))</script></body></html>`;

@@ -3,7 +3,7 @@
 // an analysis is one review of those documents. Nothing here edits or deletes historical results.
 import { useEffect, useMemo, useState } from "react";
 import { tx } from "../../agents/client";
-import { findingsFor } from "../../ci";
+import { analyze } from "../../ci";
 import { Icon } from "../icons";
 import { cx } from "../ui";
 import {
@@ -54,7 +54,8 @@ export function History({ c }: { c: AgentCtx }) {
   );
 }
 const status = (r: Cmp) => (r.explanations?.[r.side] || r.explanation ? tx("Concluída", "Complete") : tx("Concluída · sem resumo da IA", "Complete · no AI summary"));
-const relevant = (r: Cmp) => { try { return findingsFor(r.result.pairs, r.side, L()).length; } catch { return r.result.findings.length; } };
+// Same number the analysis itself shows as "relevant changes" (one source: src/ci/analysis.ts).
+const relevant = (r: Cmp) => { try { const e = r.explanations?.[r.side]; return analyze(r.result.pairs, r.side, L(), e?.v === 2 ? e.reading : null).counts.material; } catch { return r.result.findings.length; } };
 function HistoryRow({ c, r, title }: { c: AgentCtx; r: Cmp; title: (id: string) => string }) {
   const href = `${ciBase(c.ws)}/analise/${r.id}`;
   return (
@@ -74,7 +75,7 @@ function HistoryCard({ c, r, title }: { c: AgentCtx; r: Cmp; title: (id: string)
     <li><a href={`${ciBase(c.ws)}/analise/${r.id}`} className="block rounded-[18px] border border-[#2C2F37] bg-[#17191E] p-4" data-testid="history-row">
       <b className="block text-[15.5px] font-medium">{title(r.base_document_id)} → {title(r.revised_document_id)}</b>
       <small className="mt-1 block text-[13px] text-ink/55">{tx("Comparação de versões", "Version comparison")} · {fmtDate(r.created_at)}</small>
-      <small className="mt-1 block text-[13px] text-ink/55">{sideInfo(r.side).label} · {relevant(r)} {tx("achados", "findings")} · {status(r)}</small>
+      <small className="mt-1 block text-[13px] text-ink/55">{sideInfo(r.side).label} · {relevant(r)} {tx("alterações relevantes", "relevant changes")} · {status(r)}</small>
     </a></li>
   );
 }

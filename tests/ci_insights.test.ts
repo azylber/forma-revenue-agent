@@ -61,6 +61,7 @@ test("formatting-only edits are not findings", () => {
   const a = "1. Objeto\n1.1. A Contratada prestará os serviços.\n";
   const b = "1. Objeto\n1.1. A contratada prestará os serviços;\n";
   const r = serialize(compareDocs(a, b));
-  assert.equal(r.findings.length, 0);
+  assert.equal(r.findings.length, 1, "aparece como alteração editorial");
+  assert.equal(r.findings[0].material, false);
   assert.ok(formatOnly(r.pairs[0] as Pair));
 });

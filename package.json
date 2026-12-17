@@ -11,7 +11,7 @@
     "build": "node scripts/build.mjs --prod && node scripts/build-api.mjs",
     "build:dev": "node scripts/build.mjs",
     "preview": "npm run build:dev && cd dist && python3 -m http.server 4173",
-    "typecheck": "tsc -p .",
+    "typecheck": "tsc -p . && node scripts/typecheck-ui.mjs",
     "test": "npm run typecheck && tsx --test tests/*.test.ts",
     "test:rls": "bash supabase/tests/run.sh",
     "test:e2e": "npm run build:dev && python3 tests/e2e.py && python3 tests/real_e2e.py && python3 tests/portal_e2e.py && python3 tests/agents_e2e.py && python3 tests/auth_e2e.py",

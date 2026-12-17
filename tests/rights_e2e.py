@@ -294,6 +294,41 @@ with sync_playwright() as p:
         pg.click("[data-testid=bulk] >> text=Revisar depois"); pg.wait_for_timeout(900)
         sim = next(c for c in db["rights_candidates"] if c["match_type"] == "similar")
         ok(sim["status"] == "later", f"{name}: bulk 'review later'")
+        # Filters, list, selection and panel stay in sync
+        if name == "desk":
+            pg.goto(f"{R}/revisao"); pg.wait_for_selector("[data-testid=queue]"); pg.wait_for_timeout(700)
+            ok("Tênis" in pg.inner_text("[data-testid=detail] h2") or pg.locator("[data-testid=detail]").count() == 1, "desk: first valid result is selected on arrival")
+            first_title = pg.inner_text("[data-testid=detail] h2")
+            pg.click("[data-testid=tab-dismissed]"); pg.wait_for_timeout(400)
+            ok("Post de blog" in pg.inner_text("[data-testid=detail] h2") and pg.locator("[data-testid=queue-row]").count() == 1, "desk: changing tab moves the panel to a result of that tab")
+            pg.click("[data-testid=tab-confirmed]"); pg.wait_for_timeout(400)
+            ok(pg.locator("[data-testid=detail]").count() == 0 and "Selecione um resultado" in pg.inner_text("[data-testid=review]"), "desk: panel is cleared when the filtered list is empty")
+            pg.keyboard.press("d"); pg.wait_for_timeout(200)
+            ok(pg.locator("[data-testid=reason-box]").count() == 0 and part["status"] == "dismissed" and full["status"] == "new", "desk: no action can reach a result that is not on screen")
+            pg.click("[data-testid=tab-new]"); pg.wait_for_timeout(400)
+            ok(pg.inner_text("[data-testid=detail] h2") == first_title, "desk: back to the first tab, a valid result is selected again")
+            pg.fill("[data-testid=review] input[placeholder]", "zzz-nada"); pg.wait_for_timeout(300)
+            ok(pg.locator("[data-testid=detail]").count() == 0, "desk: search with no results clears the panel")
+            pg.fill("[data-testid=review] input[placeholder]", ""); pg.wait_for_timeout(300)
+        # A finding without images: incomplete evidence, image copy cannot be confirmed, original can be linked by hand
+        bare = {"id": str(uuid.uuid4()), "source": "google_vision", "url": "https://rede-social.test/p/abc", "domain": "rede-social.test", "title": "Post sem imagem", "seller": None, "price": None, "currency": None,
+                "image_url": None, "storage_path": None, "pdq": None, "pdq_quality": None, "status": "new", "match_type": "partial", "asset_id": None, "asset_image_id": None, "violation_type": "copyright",
+                "review_reason": None, "reviewed_at": None, "investigation_id": None, "logo": None, "last_seen_at": now(), "discovery_run_id": None, "raw": {"match": "partial", "kind": "page"}, "created_at": now()}
+        db["rights_candidates"].append(bare)
+        pg.goto(f"{R}/revisao/{bare['id']}"); pg.reload(); pg.wait_for_selector("[data-testid=evidence-box]", timeout=8000)
+        ok("Faltam a imagem original e a imagem encontrada" in pg.inner_text("[data-testid=evidence-box]"), f"{name}: incomplete evidence is stated, with what is missing")
+        ok("Alta" not in pg.inner_text("[data-testid=detail]").split("\n")[1], f"{name}: a finding without images is never high priority")
+        pg.click("[data-testid=act-confirm]"); pg.wait_for_selector("[data-testid=reason-box]")
+        ok(pg.locator("[data-testid=confirm-blocked]").count() == 1 and pg.locator("[data-testid=reason-save]").is_disabled(), f"{name}: image copy cannot be confirmed without both images")
+        pg.select_option("[data-testid=confirm-type]", "impersonation"); pg.wait_for_timeout(200)
+        ok(pg.locator("[data-testid=confirm-blocked]").count() == 0 and not pg.locator("[data-testid=reason-save]").is_disabled(), f"{name}: other problem types (brand use) remain available")
+        pg.click("[data-testid=reason-box] >> text=Cancelar"); pg.wait_for_timeout(200)
+        pg.select_option("[data-testid=evidence-asset]", index=1); pg.wait_for_selector("[data-testid=evidence-image]")
+        pg.locator("[data-testid=evidence-image]").first.click(); pg.click("[data-testid=evidence-link]"); pg.wait_for_timeout(900)
+        ok(bare["asset_image_id"] in [i["id"] for i in db["rights_asset_images"]] and bare["asset_id"], f"{name}: original image linked by hand and recorded")
+        ok("sem a imagem em si" in pg.inner_text("[data-testid=evidence-box]"), f"{name}: still incomplete while the found image is missing, and says so")
+        db["rights_candidates"].remove(bare)
+        if name == "mob": pg.keyboard.press("Escape")
         # Investigate the exact match
         pg.goto(f"{R}/revisao/{full['id']}"); pg.wait_for_selector("[data-testid=act-investigate]", timeout=6000)
         links = pg.locator("[data-testid=source-links] a")

@@ -1,14 +1,15 @@
 // Contract Intelligence — shared types, data access and small UI pieces.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { extOf, lang, sha256Hex, tx } from "../../agents/client";
-import type { Comparison, Effect, Finding, Op, Side } from "../../ci";
+import type { AiReading, Comparison, Effect, Finding, Op, Side } from "../../ci";
 import { Icon } from "../icons";
 import { cx } from "../ui";
 import type { AgentCtx } from "./shell";
 
 export interface Doc { id: string; title: string; mime: string; bytes: number; pages: number | null; extraction_status: string; extraction_method: string | null; extraction_error: string | null; created_at: string }
 export interface Cit { n: number; documentId: string; title: string; page: number; quote: string }
-export interface Expl { explanation: string; citations: Cit[]; model: string; at?: string }
+/** `v: 2` = structured AI reading (validated on display). Without `v`, a free-text summary from an earlier version. */
+export interface Expl { v?: number; explanation: string; citations: Cit[]; model: string; at?: string; reading?: AiReading }
 export interface Cmp {
   id: string; base_document_id: string; revised_document_id: string; side: Side; result: Comparison; explanation: string | null; citations: Cit[]; model: string | null;
   created_at: string; concerns: string | null; focus: string[]; explanations: Partial<Record<Side, Expl>>;
@@ -44,6 +45,8 @@ export const FOCUS: { id: string; label: string; topic: string }[] = [
 /** Badge for a finding: risk level for the represented party, favourable, needs attention, or plain impact level (impartial). */
 export function classify(f: Finding, side: Side): { label: string; tone: "bad" | "warn" | "good" | "note" | "muted" } {
   const sev = f.severity;
+  if (f.material === false) return { label: tx("Editorial", "Editorial"), tone: "muted" };
+  if (f.verify) return { label: tx("Requer verificação", "Needs verification"), tone: "note" };
   if (side === "neutral") return sev === "high" ? { label: tx("Impacto alto", "High impact"), tone: "warn" } : sev === "medium" ? { label: tx("Impacto médio", "Medium impact"), tone: "note" } : { label: tx("Impacto baixo", "Low impact"), tone: "muted" };
   if (f.effect === "favorable") return { label: tx("Favorável", "Favourable"), tone: "good" };
   if (f.effect === "unfavorable") return sev === "high" ? { label: tx("Risco alto", "High risk"), tone: "bad" } : sev === "medium" ? { label: tx("Risco médio", "Medium risk"), tone: "warn" } : { label: tx("Risco baixo", "Low risk"), tone: "note" };
@@ -64,12 +67,21 @@ export function clauseTitle(f: Finding) {
   const n = f.numB ?? f.numA;
   return [n ? `${tx("Cláusula", "Clause")} ${n}` : null, f.heading].filter(Boolean).join(" – ") || f.title;
 }
+/** What changed, result first ("Antecedência para rescisão aumentou de 15 para 30 dias"). */
+export const changeTitle = (f: Finding) => f.headline ?? f.title;
+/** Where it is: "Cláusula 6.2 · Rescisão · p. 5", from the finding's own references (never invented). */
+export function clauseRef(f: Finding) {
+  const n = f.numB ?? f.numA, page = f.pageB ?? f.pageA;
+  return [n ? `${tx("Cláusula", "Clause")} ${n}` : null, f.category ?? null, page ? `${tx("p.", "p.")} ${page}` : null].filter(Boolean).join(" · ");
+}
 /** Order: what the person asked to focus on, then risks, then attention points, then favourable; by severity inside. */
-export function prioritise(fs: Finding[], focus: string[]) {
+export function prioritise<T extends Finding>(fs: T[], focus: string[]): T[] {
   const topics = new Set(FOCUS.filter((x) => focus.includes(x.id)).map((x) => x.topic));
   const eff = { unfavorable: 0, review: 1, favorable: 2 } as Record<string, number>;
   const sev = { high: 0, medium: 1, low: 2 } as Record<string, number>;
   return [...fs].sort((a, b) => {
+    const ma = a.material === false ? 1 : 0, mb = b.material === false ? 1 : 0;
+    if (ma !== mb) return ma - mb; // editorial changes always last
       const fa = topics.has(a.topic) ? 0 : 1, fb = topics.has(b.topic) ? 0 : 1;
     return fa - fb || (eff[a.effect ?? "review"] - eff[b.effect ?? "review"]) || sev[a.severity] - sev[b.severity];
   });

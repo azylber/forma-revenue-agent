@@ -1,12 +1,12 @@
 // Fila de revisão — list + side panel. Decisions are explicit (confirm, dismiss, authorized, investigate, later),
 // each with a reason, recorded with who and when. Keyboard: J/K move · C confirm · D dismiss · A authorized ·
 // I investigate · L later · X select. Bulk actions on the selection. Duplicates grouped by domain.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { tx } from "../../agents/client";
 import { Icon } from "../icons";
 import { cx } from "../ui";
 import {
-  Badge, base, btn, canWrite, CLS, Empty, ExtLink, field, FindingImg, SourceLinks, fmtDate, LEVEL, money, Note, PageHead, Panel, sourceLabel, STATUS, useAction, useEnriched, useStore,
+  Badge, base, btn, canWrite, CLS, Empty, evidenceNote, ExtLink, field, FindingImg, Img, assetImage, SourceLinks, fmtDate, LEVEL, money, Note, PageHead, Panel, sourceLabel, STATUS, useAction, useEnriched, useStore,
   caseId, type Enriched, type Level,
 } from "./rights-shared";
 import { Compare, Layers, Timeline } from "./rights-compare";
@@ -24,6 +24,14 @@ const TABS: [string, () => string][] = [
   ["investigating", () => tx("Em investigação", "Investigating")], ["authorized", () => tx("Autorizados", "Authorized")], ["dismissed", () => tx("Descartados", "Dismissed")], ["all", () => tx("Todos", "All")],
 ];
 const isUuid = (x?: string) => Boolean(x && /^[0-9a-f-]{36}$/i.test(x));
+/** A confirmation that claims the image itself was copied (as opposed to brand use or an unauthorized seller). */
+export const IMAGE_REASONS = () => [tx("Mesma imagem do catálogo", "Same image as the catalog"), tx("Produto idêntico ao original", "Identical product")];
+export function needsImages(r: Pick<Enriched, "vt" | "sug" | "f">, reason: string | null): boolean {
+  const type = r.f.violation_type ?? r.vt ?? null;
+  if (type === "copyright") return true;
+  if (type && type !== "copyright") return false;
+  return reason === null || IMAGE_REASONS().includes(reason);
+}
 const rank = (l: Level) => (l === "high" ? 3 : l === "medium" ? 2 : 1);
 
 export function Review({ openId }: { openId?: string }) {
@@ -37,7 +45,10 @@ export function Review({ openId }: { openId?: string }) {
   const [cur, setCur] = useState<string | null>(opened?.f.id ?? null);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [mobilePanel, setMobilePanel] = useState(Boolean(opened));
-  useEffect(() => { if (opened) { setTab(opened.f.status); setCur(opened.f.id); setMobilePanel(true); } }, [opened?.f.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A link straight to one finding: wait for it before choosing a selection, so it is not replaced by the first row.
+  const pendingOpen = useRef(isUuid(openId));
+  const target = useRef<string | null>(null); // selection just requested by the link, not applied to state yet
+  useEffect(() => { if (opened) { setTab(opened.f.status); setCur(opened.f.id); setMobilePanel(true); pendingOpen.current = false; target.current = opened.f.id; } else if (s.loaded) pendingOpen.current = false; }, [opened?.f.id, s.loaded]); // eslint-disable-line react-hooks/exhaustive-deps
   const dupes = useMemo(() => { const m = new Map<string, number>(); for (const r of rows) if (r.f.image_url) m.set(r.f.image_url, (m.get(r.f.image_url) ?? 0) + 1); return m; }, [rows]);
   const counts = useMemo(() => { const m: Record<string, number> = { all: rows.length }; for (const r of rows) m[r.f.status] = (m[r.f.status] ?? 0) + 1; return m; }, [rows]);
   const list = useMemo(() => {
@@ -48,16 +59,34 @@ export function Review({ openId }: { openId?: string }) {
     if (group) l.sort((x, y) => (x.f.domain ?? "~").localeCompare(y.f.domain ?? "~"));
     return l;
   }, [rows, tab, cls, src, q, sort, group, vt]);
-  const current = rows.find((r) => r.f.id === cur) ?? null;
+  // The panel only ever shows a finding that is in the filtered list: actions apply to what is on screen.
+  const current = list.find((r) => r.f.id === cur) ?? null;
   const idx = list.findIndex((r) => r.f.id === cur);
+  const visible = useMemo(() => new Set(list.map((r) => r.f.id)), [list]);
+  useEffect(() => {
+    if (!s.loaded || pendingOpen.current) return;
+    if (target.current) { if (target.current !== cur) return; target.current = null; }
+    if (cur && visible.has(cur)) return;
+    // Filter or tab changed and the selection is gone: take the first valid result, or clear the panel.
+    setCur(list[0]?.f.id ?? null);
+    setMobilePanel(false);
+  }, [visible, cur, s.loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setSel((p) => { const n = new Set([...p].filter((id) => visible.has(id))); return n.size === p.size ? p : n; }); }, [visible]);
   const move = (d: number) => { const n = list[Math.min(list.length - 1, Math.max(0, (idx < 0 ? -1 : idx) + d))]; if (n) { setCur(n.f.id); document.getElementById(`row-${n.f.id}`)?.scrollIntoView({ block: "nearest" }); } };
   const a = useAction();
-  const decide = (ids: string[], status: Decision, reason: string | null) => a.run(async () => {
+  const decide = (all: string[], status: Decision, reason: string | null) => a.run(async () => {
+    const ids = all.filter((id) => visible.has(id)); // never touch a finding that is not in the list on screen
+    if (!ids.length) return;
+    // Confirming says "this is my image". Without both images to compare, that cannot be confirmed.
+    if (status === "confirmed") {
+      const weak = ids.filter((id) => { const r = list.find((x) => x.f.id === id); return r && !r.evidence.complete && needsImages(r, reason); });
+      if (weak.length) throw new Error(tx(weak.length === 1 ? "Evidência incompleta: associe a imagem original antes de confirmar cópia de imagem." : `${weak.length} itens sem evidência completa: associe a imagem original antes de confirmar cópia de imagem.`, weak.length === 1 ? "Incomplete evidence: link the original image before confirming an image copy." : `${weak.length} items lack complete evidence: link the original image before confirming an image copy.`));
+    }
     await s.c.client.updateIn("rights_candidates", ids, { status, review_reason: reason });
     setSel(new Set());
     if (ids.length === 1 && ids[0] === cur && tab !== "all") { const nxt = list[idx + 1] ?? list[idx - 1]; setCur(nxt && nxt.f.id !== cur ? nxt.f.id : null); }
     await s.refresh();
-  }, ids.length > 1 ? tx(`${ids.length} itens atualizados`, `${ids.length} items updated`) : undefined);
+  }, all.length > 1 ? tx(`${all.length} itens atualizados`, `${all.length} items updated`) : undefined);
   const [quick, setQuick] = useState<Decision | "investigate" | null>(null);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -123,6 +152,7 @@ export function Review({ openId }: { openId?: string }) {
                         <b className="block truncate text-[14px] font-medium">{r.f.title || r.f.domain || r.f.url || tx("Sem título", "Untitled")}</b>
                         <span className="block truncate text-[12.5px] text-r-muted">{[r.f.domain, sourceLabel(r.f.source), fmtDate(r.f.created_at)].filter(Boolean).join(" · ")}</span>
                         <span className="mt-1 flex flex-wrap gap-1"><Badge tone={CLS[r.cls].tone}>{CLS[r.cls].label()}</Badge>
+                          {!r.evidence.complete && <Badge tone="muted" title={evidenceNote(r.evidence)}>{tx("Evidência incompleta", "Incomplete evidence")}</Badge>}
                           {r.vt ? <Badge tone={VT[r.vt].tone}>{VT[r.vt].short()}</Badge> : r.sug.type !== "unclear" && <Badge tone="muted" title={tx("Sugestão automática", "Automatic suggestion")}>{VT[r.sug.type].short()}?</Badge>}
                           {tab === "all" && <Badge tone={STATUS[r.f.status]?.tone}>{STATUS[r.f.status]?.label()}</Badge>}
                           {r.f.image_url && (dupes.get(r.f.image_url) ?? 0) > 1 && <Badge tone="muted" title={tx("A mesma imagem aparece em outros resultados", "The same image appears in other results")}>{tx("Duplicada", "Duplicate")} ×{dupes.get(r.f.image_url)}</Badge>}</span>
@@ -188,6 +218,7 @@ function Detail({ r, quick, clearQuick, onDecide, busy, onClose }: { r: Enriched
   });
   const logo = () => a.run(async () => { await s.c.client.post("/api/rights/logo", { candidateId: f.id }); await s.refresh(); }, tx("Logotipos verificados", "Logos checked"));
   const finalReason = reason === tx("Outro", "Other") ? note.trim() || reason : reason;
+  const blocked = !r.evidence.complete && (ptype === "copyright" || (!ptype && IMAGE_REASONS().includes(reason)));
   return (
     <Panel className="xl:sticky xl:top-6" data-testid="detail">
       <div className="flex items-start gap-2 border-b border-r-line p-4">
@@ -200,6 +231,8 @@ function Detail({ r, quick, clearQuick, onDecide, busy, onClose }: { r: Enriched
       </div>
       <div className="scroll-thin grid grid-cols-1 gap-5 p-4 xl:max-h-[calc(100dvh-200px)] xl:overflow-y-auto">
         <Compare r={r} compact />
+        {!r.evidence.complete && <EvidenceBox r={r} />}
+        {r.evidence.complete && r.evidence.originalFrom !== "finding" && <p className="text-[12px] text-r-muted" data-testid="evidence-source">{r.evidence.originalFrom === "scan" ? tx("Imagem original: a que foi usada na varredura que encontrou este resultado.", "Original image: the one used in the scan that found this result.") : tx("Imagem original: a mais parecida do seu catálogo, pela impressão digital da imagem.", "Original image: the closest one in your catalog, by image fingerprint.")}</p>}
         <TypeBox r={r} />
         {canWrite(s.c) && !pending && (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-testid="actions">
@@ -221,7 +254,8 @@ function Detail({ r, quick, clearQuick, onDecide, busy, onClose }: { r: Enriched
                 <option value="">{tx("Definir depois", "Decide later")}</option>
                 {(["copyright", "counterfeit", "copycat", "impersonation", "unauthorized_seller"] as const).map((k) => <option key={k} value={k}>{VT[k].label()}</option>)}</select></label>}
             {pending === "confirmed" && <p className="mt-2 text-[12px] text-r-muted">{tx("Confirmar significa que a imagem corresponde ao seu ativo. Não é uma declaração de violação.", "Confirming means the image matches your asset. It is not a statement of infringement.")}</p>}
-            <div className="mt-3 flex gap-2"><button className={btn.primary} disabled={busy} onClick={async () => { if (pending === "confirmed" && ptype !== (f.violation_type ?? "")) await s.c.client.update("rights_candidates", f.id, { violation_type: ptype || null }).catch(() => undefined); onDecide([f.id], pending, finalReason); setPending(null); }} data-testid="reason-save">{tx("Salvar decisão", "Save decision")}</button><button className={btn.ghost} onClick={() => setPending(null)}>{tx("Cancelar", "Cancel")}</button></div>
+            {pending === "confirmed" && blocked && <div className="mt-2" data-testid="confirm-blocked"><Note tone="warn">{tx("Evidência incompleta. Para confirmar cópia de imagem, associe a imagem original abaixo. Se o problema é outro (uso da marca, vendedor não autorizado), escolha esse motivo e o tipo de problema.", "Incomplete evidence. To confirm an image copy, link the original image below. If the problem is something else (brand use, unauthorized seller), choose that reason and problem type.")}</Note></div>}
+            <div className="mt-3 flex gap-2"><button className={btn.primary} disabled={busy || (pending === "confirmed" && blocked)} onClick={async () => { if (pending === "confirmed" && ptype !== (f.violation_type ?? "")) await s.c.client.update("rights_candidates", f.id, { violation_type: ptype || null }).catch(() => undefined); onDecide([f.id], pending, finalReason); setPending(null); }} data-testid="reason-save">{tx("Salvar decisão", "Save decision")}</button><button className={btn.ghost} onClick={() => setPending(null)}>{tx("Cancelar", "Cancel")}</button></div>
           </div>
         )}
         {pending === "investigate" && (
@@ -258,3 +292,36 @@ function Detail({ r, quick, clearQuick, onDecide, busy, onClose }: { r: Enriched
   );
 }
 const Fact = ({ k, v, wide }: { k: string; v: string; wide?: boolean }) => <div className={cx("min-w-0", wide && "col-span-2")}><dt className="text-[11.5px] uppercase tracking-[0.08em] text-r-muted">{k}</dt><dd className="break-words">{v}</dd></div>;
+
+/** Evidence is incomplete: says what is missing and lets the person link the original image from their catalog.
+ *  Nothing is linked automatically here; the choice is recorded on the finding. */
+function EvidenceBox({ r }: { r: Enriched }) {
+  const s = useStore();
+  const a = useAction();
+  const [asset, setAsset] = useState(r.asset?.id ?? "");
+  const [img, setImg] = useState("");
+  const assets = s.assets.filter((x) => !x.archived_at && s.images.some((i) => i.asset_id === x.id));
+  const images = s.images.filter((i) => i.asset_id === asset);
+  const link = () => a.run(async () => {
+    const chosen = s.images.find((i) => i.id === img);
+    if (!chosen) return;
+    await s.c.client.update("rights_candidates", r.f.id, { asset_id: chosen.asset_id, asset_image_id: chosen.id });
+    await s.refresh();
+  }, tx("Imagem original associada", "Original image linked"));
+  return (
+    <div className="rounded-xl border border-r-line bg-r-elev p-3" data-testid="evidence-box">
+      <p className="flex items-center gap-2 text-[13.5px] font-medium"><Icon name="alert" size={16} className="text-[#ECC77F]" /> {tx("Evidência incompleta", "Incomplete evidence")}</p>
+      <p className="mt-1 text-[13px] text-r-muted">{evidenceNote(r.evidence)} {tx("Sem as duas imagens não dá para afirmar que houve cópia.", "Without both images, a copy cannot be asserted.")}</p>
+      {r.evidence.missing.includes("original") && canWrite(s.c) && (assets.length ? (
+        <div className="mt-3 grid gap-2">
+          <label className="text-[12.5px] text-r-muted">{tx("Associar imagem original do catálogo", "Link an original image from the catalog")}
+            <select className={cx(field, "mt-1")} value={asset} onChange={(e) => { setAsset(e.target.value); setImg(""); }} data-testid="evidence-asset"><option value="">{tx("Escolha o produto", "Choose the product")}</option>{assets.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+          {asset && <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={tx("Imagem", "Image")}>{images.map((i) => (
+            <button key={i.id} type="button" role="radio" aria-checked={img === i.id} onClick={() => setImg(i.id)} className={cx("h-16 w-16 overflow-hidden rounded-lg border-2", img === i.id ? "border-r-accent" : "border-transparent")} data-testid="evidence-image"><Img load={assetImage(s.c, i)} k={i.id} className="h-full w-full" /></button>))}</div>}
+          <div><button className={btn.line} disabled={!img || a.busy} onClick={link} data-testid="evidence-link">{tx("Associar esta imagem", "Link this image")}</button></div>
+        </div>
+      ) : <a className={cx(btn.line, "mt-3")} href={`${base(s.c.ws)}/ativos`}>{tx("Adicionar imagens ao catálogo", "Add images to the catalog")}</a>)}
+      {(a.err || a.msg) && <div className="mt-2"><Note tone={a.err ? "bad" : "good"}>{a.err || a.msg}</Note></div>}
+    </div>
+  );
+}

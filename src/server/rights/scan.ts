@@ -90,6 +90,9 @@ export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): 
     const now = new Date().toISOString();
     const again = fresh.filter((x) => existing.has(x.url)).map((x) => existing.get(x.url)!);
     if (again.length && !hit) { await db.update("rights_candidates", `id=in.(${again.join(",")})`, { last_seen_at: now }); seenAgain = again.length; }
+    // Findings recorded without their catalog image (older versions): this scan searched with a known image,
+    // so the association is certain. Only empty fields are filled; an existing association is never replaced.
+    if (again.length && inp.assetImage) await db.update("rights_candidates", `id=in.(${again.join(",")})&workspace_id=eq.${ws}&asset_image_id=is.null`, { asset_image_id: inp.assetImage.id, asset_id: inp.assetImage.asset_id }).catch(() => undefined);
     const rows = fresh.filter((x) => !existing.has(x.url)).map((x) => ({
       workspace_id: ws, source: inp.provider, url: x.url, title: x.title ?? null, seller: x.seller ?? null, price: x.price ?? null, currency: x.currency ?? null,
       image_url: x.imageUrl && /^https:\/\//.test(x.imageUrl) ? x.imageUrl : null, raw: x.raw, discovery_run_id: run.id, created_by: inp.userId, last_seen_at: now,

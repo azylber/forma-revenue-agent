@@ -823,6 +823,7 @@ async function runScan(db, ws, s, inp) {
       await db.update("rights_candidates", `id=in.(${again.join(",")})`, { last_seen_at: now });
       seenAgain = again.length;
     }
+    if (again.length && inp.assetImage) await db.update("rights_candidates", `id=in.(${again.join(",")})&workspace_id=eq.${ws}&asset_image_id=is.null`, { asset_image_id: inp.assetImage.id, asset_id: inp.assetImage.asset_id }).catch(() => void 0);
     const rows = fresh.filter((x) => !existing.has(x.url)).map((x) => ({
       workspace_id: ws,
       source: inp.provider,
