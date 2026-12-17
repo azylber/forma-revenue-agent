@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from "react";
 import { tx } from "../../agents/client";
 import { Icon, type IconName } from "../icons";
-import { cx } from "../ui";
+import { cx, useTitle } from "../ui";
 import { OrgLogo } from "../portal/logo";
 import { SignedOutAgent, useAgentAccess, type AgentCtx } from "./shell";
 import { base, StoreProvider, useStore, Note } from "./rights-shared";
@@ -28,8 +28,10 @@ export const PATH: Record<Route, string> = {
 
 export function RightsApp({ ws, tab = "", id }: { ws: string; tab?: string; id?: string }) {
   const { session, api, state, ctx, err } = useAgentAccess("rights", ws);
-  if (!session || !api) return <SignedOutAgent />;
   const route = ROUTES[tab] ?? "overview";
+  const TITLES: Record<Route, string> = { overview: tx("Visão geral", "Overview"), discover: tx("Descobrir", "Discover"), assets: tx("Ativos protegidos", "Protected assets"), review: tx("Fila de revisão", "Review queue"), cases: tx("Investigações", "Investigations"), sellers: tx("Vendedores e domínios", "Sellers and domains"), notices: tx("Notificações e remoções", "Notices and removals"), reports: tx("Relatórios", "Reports"), settings: tx("Configurações", "Settings"), help: tx("Ajuda", "Help") };
+  useTitle([TITLES[route], "Ivo", ctx?.wsName]);
+  if (!session || !api) return <SignedOutAgent />;
   if (state !== "ready" || !ctx) {
     return (
       <div className="rights portal grid min-h-dvh place-items-center bg-r-bg px-6 text-r-text" data-testid="rights-app">

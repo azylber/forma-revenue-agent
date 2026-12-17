@@ -21,7 +21,7 @@ await build({
   target: "es2022",
   jsx: "automatic",
   outfile: join(out, "app.js"),
-  define: { "process.env.NODE_ENV": JSON.stringify(prod ? "production" : "development"), "process.env.META_GRAPH_VERSION": "undefined" },
+  define: { "process.env.NODE_ENV": JSON.stringify(prod ? "production" : "development"), "process.env.META_GRAPH_VERSION": "undefined", "process.env.FORMA_SUPPORT_EMAIL": JSON.stringify(process.env.FORMA_SUPPORT_EMAIL ?? "") },
   logLevel: "warning",
 });
 

@@ -5,6 +5,11 @@ import { STATUS_LABEL } from "../domain/campaigns";
 import type { CampaignStatus } from "../domain/types";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
+/** Browser tab title: "Fila de revisão · Ivo · Enseg · Forma". Empty parts are skipped. */
+export function useTitle(parts: (string | null | undefined | false)[]) {
+  const title = [...parts.filter(Boolean), "Forma"].join(" · ");
+  useEffect(() => { document.title = title; }, [title]);
+}
 
 export const fmtInt = (n: number) => Math.round(n).toLocaleString("pt-BR");
 export const fmtPct = (n: number, d = 1) => `${(n * 100).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d })}%`;

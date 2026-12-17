@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { lang, tx } from "../../agents/client";
 import { pagesText, parties as findParties, type Party, type Side } from "../../ci";
 import { Icon, type IconName } from "../icons";
-import { cx } from "../ui";
+import { useTitle, cx } from "../ui";
 import { Wave } from "../portal/art";
 import { OrgLogo } from "../portal/logo";
 import { AgentHero } from "../portal/personas";
@@ -21,6 +21,7 @@ import { Contracts, History } from "./ci-library";
 
 export function CiApp({ ws, tab = "", id }: { ws: string; tab?: string; id?: string }) {
   const { session, api, state, ctx, err } = useAgentAccess("contract-intelligence", ws);
+  useTitle([tab === "analise" || tab === "caso" ? tx("Análise de contrato", "Contract analysis") : ["historico", "casos", "compare", "ask"].includes(tab) ? tx("Histórico de análises", "Analysis history") : ["contratos", "documentos", "documents"].includes(tab) ? tx("Meus contratos", "My contracts") : tx("Nova análise", "New analysis"), "Clara", ctx?.wsName]);
   if (!session || !api) return <SignedOutAgent />;
   const route = (tab === "analise" || tab === "caso") && id ? "analysis" : ["historico", "casos", "compare", "ask"].includes(tab) ? "history" : ["contratos", "documentos", "documents"].includes(tab) ? "contracts" : "new";
   return (

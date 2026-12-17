@@ -7,12 +7,12 @@ import { AGENT_DEMO, INTEGRATIONS } from "../../portal/catalog";
 import { agentCopy, integrationCopy, dateTime, money, num, translator, type T } from "../../portal/i18n";
 import { activeAgents, cardState, rankUpdates, roleIn, type AgentMetric, type CatalogAgent, type CardState, type Integration, type Lang, type Org } from "../../portal/types";
 import { Icon, type IconName } from "../icons";
-import { cx } from "../ui";
+import { useTitle, cx } from "../ui";
 import { AgentArt, AgentWord } from "./art";
 import { DemoBar, usePortal } from "./context";
 import { PendingAccess } from "../auth/auth";
 import { LogoField } from "./logo";
-import { Discover, Home as NewHome, More, Shell, Subscription, Word, word, type PageCtx } from "./workspace-pages";
+import { Approvals, Discover, Explore, Home as NewHome, More, Shell, Subscription, Word, word, type PageCtx } from "./workspace-pages";
 import { Results } from "./impact-ui";
 import { SitePage } from "./site-page";
 
@@ -46,6 +46,10 @@ export function Workspace({ sub, query }: { sub: string[]; query: URLSearchParam
   const org = orgs.find((o) => o.id === orgId);
   const [lang, setLang] = useLang(org);
   const t = useMemo(() => translator(lang), [lang]);
+  const pt = lang === "pt-BR";
+  const TITLES: Record<string, [string, string]> = { "": ["Início", "Home"], approvals: ["Aprovações", "Approvals"], reports: ["Resultados", "Results"], explore: ["Explorar agentes", "Explore agents"], agents: ["Explorar agentes", "Explore agents"], subscription: ["Assinatura", "Subscription"], settings: ["Configurações", "Settings"], integrations: ["Integrações", "Integrations"], notifications: ["Notificações", "Notifications"], more: ["Mais", "More"], sales: ["Atendimento no site", "Site assistant"], site: ["Atendimento no site", "Site assistant"] };
+  const agentName = sub[0] === "agents" && sub[1] ? snap.catalog.find((a) => a.id === sub[1])?.name : null;
+  useTitle([agentName ?? (TITLES[sub[0] ?? ""] ? TITLES[sub[0] ?? ""][pt ? 0 : 1] : null), org?.name]);
   if (!org) return <PendingAccess email={snap.me.email} staff={Boolean(snap.me.staff)} />;
   const [section = "", id] = sub;
   const base = `#/workspace`;
@@ -57,6 +61,8 @@ export function Workspace({ sub, query }: { sub: string[]; query: URLSearchParam
       <Shell ctx={ctx} section={section === "agents" && id && !snap.catalog.some((a) => a.id === id && cardState(snap, org.id, a) === "active") ? "explore" : section} top={top}>
         <div className="anim-rise" key={`${section}-${id}-${org.id}`}>
           {section === "agents" && id ? (snap.catalog.some((a) => a.id === id && cardState(snap, org.id, a) === "active") ? <AgentPage ctx={ctx} id={id} /> : <Discover ctx={ctx} id={id} />)
+            : section === "explore" || section === "agents" ? <Explore ctx={ctx} />
+            : section === "approvals" ? <Approvals ctx={ctx} />
             : section === "subscription" ? <Subscription ctx={ctx} />
             : section === "more" ? <More ctx={ctx} />
             : section === "open" && id ? <OpenAgent ctx={ctx} id={id} />
