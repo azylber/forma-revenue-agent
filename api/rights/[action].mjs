@@ -1505,7 +1505,8 @@ async function runScan(db, ws, s, inp) {
     units,
     cost_usd: Math.round(cost * 1e4) / 1e4,
     cost_measured: measured,
-    summary: { ...summary, newFindings: inserted.length, seenAgain },
+    // A one-off upload is not in the catalog: keep where it is, so results are shown beside the image searched for.
+    summary: { ...summary, ...inp.uploadPath ? { upload_path: inp.uploadPath } : {}, newFindings: inserted.length, seenAgain },
     finished_at: (/* @__PURE__ */ new Date()).toISOString()
   });
   if (inp.assetImage) await db.update("rights_assets", `id=eq.${inp.assetImage.asset_id}&workspace_id=eq.${ws}`, { last_scanned_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => void 0);

@@ -395,6 +395,17 @@ with sync_playwright() as p:
             ok(any(a["kind"] == "seller" and a["value"] == "loja da ana" for a in db["rights_authorized"]) and not any(a["value"] == "shopee.com.br" for a in db["rights_authorized"]), "desk: the marketplace itself is never added to the allowlist")
             for x in (td, rs, mp): db["rights_candidates"].remove(x)
             db["rights_investigations"].remove(made[0]); db["rights_authorized"][:] = [a for a in db["rights_authorized"] if a["value"] not in ("parceiro.test", "loja da ana")]
+        # A one-off upload of something that is not in the catalog: the nearest catalog image is NOT shown as "yours"
+        if name == "desk":
+            img0 = db["rights_asset_images"][0]
+            up = {**db["rights_discovery_runs"][0], "id": str(uuid.uuid4()), "asset_image_id": None, "asset_id": None, "source_kind": "upload", "summary": {"upload_path": img0["storage_path"]}}
+            far = "".join("1" if ch == "0" else "0" for ch in img0["pdq"])
+            odd = {**full, "id": str(uuid.uuid4()), "url": "https://outra-marca.test/camisa", "domain": "outra-marca.test", "title": "Camisa de outra marca", "asset_image_id": None, "asset_id": None, "match_type": "similar", "pdq": far, "sha256": None, "status": "new", "investigation_id": None, "discovery_run_id": up["id"], "created_at": now()}
+            db["rights_discovery_runs"].append(up); db["rights_candidates"].append(odd)
+            pg.goto(f"{R}/revisao/{odd['id']}"); pg.reload(); pg.wait_for_selector("[data-testid=detail]", timeout=8000); pg.wait_for_timeout(600)
+            det = pg.inner_text("[data-testid=detail]")
+            ok("Imagem enviada (fora do catálogo)" in det and "Evidência incompleta" in det and pg.get_attribute("[data-testid=ivo-rec]", "data-action") == "check", "desk: an unrelated catalog image is never shown as the original of an uploaded search")
+            db["rights_candidates"].remove(odd); db["rights_discovery_runs"].remove(up)
         # A finding without images: incomplete evidence, image copy cannot be confirmed, original can be linked by hand
         bare = {"id": str(uuid.uuid4()), "source": "google_vision", "url": "https://rede-social.test/p/abc", "domain": "rede-social.test", "title": "Post sem imagem", "seller": None, "price": None, "currency": None,
                 "image_url": None, "storage_path": None, "pdq": None, "pdq_quality": None, "status": "new", "match_type": "partial", "asset_id": None, "asset_image_id": None, "violation_type": "copyright",

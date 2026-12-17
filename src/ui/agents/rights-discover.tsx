@@ -6,7 +6,7 @@ import { Icon, type IconName } from "../icons";
 import { cx } from "../ui";
 import {
   ACCEPT, assetImage, Badge, base, btn, canWrite, CLS, Empty, ExtLink, field, FindingImg, fmtDate, Img, MAX_IMAGE, money, Note, PageHead, Panel, Seg, STATUS, useAction, useEnriched, useStore,
-  type Enriched, type Run,
+  type Enriched, type Run, uploadImage,
 } from "./rights-shared";
 import { RunRow } from "./rights-overview";
 import { brandQueries } from "../../rights/queries";
@@ -233,7 +233,8 @@ const Fact = ({ title, children }: { title: string; children: ReactNode }) => <d
 
 function RefImg({ r, className }: { r: Enriched; className?: string }) {
   const s = useStore();
-  const img = s.images.find((i) => i.id === (r.f.asset_image_id ?? r.best?.asset_image_id));
+  const img = s.images.find((i) => i.id === r.evidence.originalId);
+  if (!img && r.uploadRef) return <Img load={uploadImage(s.c, r.uploadRef)} k={r.uploadRef} className={className} />;
   return img ? <Img load={assetImage(s.c, img)} k={img.id} className={className} /> : <span className={cx("grid place-items-center bg-r-elev text-center text-[11px] text-r-muted", className)}>{tx("Sem referência", "No reference")}</span>;
 }
 
@@ -243,7 +244,7 @@ function ResultCard({ r }: { r: Enriched }) {
   return (
     <li className="overflow-hidden rounded-2xl border border-r-line bg-r-surface" data-testid="result-card">
       <div className="grid grid-cols-2 gap-px bg-r-line">
-        <figure className="bg-r-bg"><RefImg r={r} className="aspect-square w-full" /><figcaption className="px-2 py-1 text-[11px] text-r-muted">{tx("Sua imagem", "Your image")}</figcaption></figure>
+        <figure className="bg-r-bg"><RefImg r={r} className="aspect-square w-full" /><figcaption className="px-2 py-1 text-[11px] text-r-muted">{r.uploadRef ? tx("Imagem enviada", "Uploaded image") : tx("Sua imagem", "Your image")}</figcaption></figure>
         <figure className="bg-r-bg"><FindingImg f={f} className="aspect-square w-full" /><figcaption className="px-2 py-1 text-[11px] text-r-muted">{tx("Encontrada", "Found")}</figcaption></figure>
       </div>
       <div className="p-3.5">

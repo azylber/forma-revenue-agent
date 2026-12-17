@@ -139,6 +139,10 @@ export function findingImage(c: AgentCtx, f: Finding): (() => Promise<Blob>) | n
   if (f.image_url || f.url) return () => cached(`c:${f.id}`, () => c.client.candidateImage(f.id));
   return null;
 }
+/** Fingerprint verdicts that mean "this is that catalog image" (identical file, same image, or a possible edit of it). */
+export const MATCHING = new Set(["exact_copy", "same_image", "possible"]);
+/** An image uploaded for a one-off search (not in the catalog). */
+export const uploadImage = (c: AgentCtx, path: string) => () => cached(`s:${path}`, () => c.client.file(path));
 export const assetImage = (c: AgentCtx, img: AssetImage) => () => cached(`s:${img.storage_path}`, () => c.client.file(img.storage_path));
 function cached(k: string, load: () => Promise<Blob>) {
   if (!blobs.has(k)) blobs.set(k, load().catch((e) => { blobs.delete(k); throw e; }));
@@ -275,9 +279,14 @@ export function useEnriched() {
     const weights = weightsFrom(s.settings.risk_weights);
     // Distinct catalog images found on each domain (exact or partial): "multiple original images" is about the site.
     const originals = new Map<string, Set<string>>();
-    for (const f of s.findings) { const img = f.asset_image_id ?? s.best.get(f.id)?.asset_image_id; if (f.domain && img && (f.match_type === "full" || f.match_type === "partial" || s.best.get(f.id))) (originals.get(f.domain) ?? originals.set(f.domain, new Set()).get(f.domain)!).add(img); }
+    for (const f of s.findings) { const img = f.asset_image_id ?? (MATCHING.has(s.best.get(f.id)?.verdict ?? "") ? s.best.get(f.id)?.asset_image_id : null); if (f.domain && img && (f.match_type === "full" || f.match_type === "partial" || MATCHING.has(s.best.get(f.id)?.verdict ?? ""))) (originals.get(f.domain) ?? originals.set(f.domain, new Set()).get(f.domain)!).add(img); }
     return s.findings.map((f) => {
-      const best = s.best.get(f.id);
+      // The closest catalog image only counts as "the original" when the fingerprints actually match. The nearest
+      // image of an unrelated product is not a reference for anything.
+      const near = s.best.get(f.id);
+      const best = near && MATCHING.has(near.verdict) ? near : undefined;
+      const run = runs.get(f.discovery_run_id ?? "");
+      const uploadRef = !f.asset_image_id && !best && typeof run?.summary?.upload_path === "string" ? run.summary.upload_path : null;
       const evidence = evidenceOf(f, best?.asset_image_id ?? null, runs.get(f.discovery_run_id ?? "")?.asset_image_id ?? null, imageIds);
       const asset = assets.get(f.asset_id ?? best?.asset_id ?? "") ?? null;
       const { cls, layers } = classify(f, best, asset);
@@ -298,7 +307,7 @@ export function useEnriched() {
         commercial: price != null || isMarketplace({ source: f.source, domain: f.domain }),
         originalsOnDomain: f.domain ? originals.get(f.domain)?.size ?? 0 : 0, officialClaim: Boolean(clone?.official), clone,
       }, weights);
-      return { f, best, asset, cls, layers, prio, sug, vt: (f.violation_type as VType | null) ?? null, evidence, risk };
+      return { f, best, asset, cls, layers, prio, sug, vt: (f.violation_type as VType | null) ?? null, evidence, risk, uploadRef };
     });
   }, [s.findings, s.best, s.assets, s.images, s.runs, s.c.wsName, s.settings.risk_weights]);
 }

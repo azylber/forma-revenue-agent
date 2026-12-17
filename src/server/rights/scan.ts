@@ -110,7 +110,8 @@ export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): 
   await storeThumbs(db, ws, inserted.map((x) => x.id)).catch(() => 0);
   await db.update("rights_discovery_runs", `id=eq.${run.id}`, {
     status: "done", results: found.length, units, cost_usd: Math.round(cost * 10000) / 10000, cost_measured: measured,
-    summary: { ...summary, newFindings: inserted.length, seenAgain }, finished_at: new Date().toISOString(),
+    // A one-off upload is not in the catalog: keep where it is, so results are shown beside the image searched for.
+    summary: { ...summary, ...(inp.uploadPath ? { upload_path: inp.uploadPath } : {}), newFindings: inserted.length, seenAgain }, finished_at: new Date().toISOString(),
   });
   if (inp.assetImage) await db.update("rights_assets", `id=eq.${inp.assetImage.asset_id}&workspace_id=eq.${ws}`, { last_scanned_at: new Date().toISOString() }).catch(() => undefined);
   return { runId: run.id, found: found.length, newCandidates: inserted.length, seenAgain, units, cached: !!hit, costUsd: cost, summary };
