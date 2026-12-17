@@ -72,13 +72,19 @@ function Frame({ ws, ctx, route, children }: { ws: string; ctx: AgentCtx | null;
   return (
     <div className="portal ci-dark min-h-dvh bg-[#0E1014] text-ink lg:grid lg:grid-cols-[236px_minmax(0,1fr)]" data-testid="ci-app">
       <aside className="sticky top-0 hidden h-dvh flex-col border-r border-[#2C2F37] bg-[#0B0C10] px-4 pb-5 pt-7 lg:flex" aria-label="Contract Intelligence">
-        <a href={ciBase(ws)} className="block px-2">{brand("text-[30px]")}<span className="mt-1.5 block text-[14px] text-ink/65">Contract Intelligence</span></a>
+        <div className="px-2">
+          <a href={`#/workspace?org=${ws}`} className="inline-block" aria-label={tx("Ir para a página da organização", "Go to the organization page")} title={tx("Ir para a página da organização", "Go to the organization page")} data-testid="brand-org">{brand("text-[30px]")}</a>
+          <a href={ciBase(ws)} className="mt-1.5 block text-[14px] text-ink/65 hover:text-ink">Contract Intelligence</a>
+        </div>
         <nav className="mt-7 grid gap-1">{items}</nav>
         <div className="mt-auto border-t border-[#2C2F37] pt-3">{back}</div>
       </aside>
       <header className="sticky top-0 z-40 border-b border-[#2C2F37] bg-[#0E1014]/95 pt-[env(safe-area-inset-top)] backdrop-blur lg:hidden">
         <div className="flex h-16 items-center justify-between gap-3 px-4">
-          <a href={ciBase(ws)} className="flex min-w-0 items-baseline gap-2">{brand("text-[26px]")}<span className="truncate text-[13.5px] text-ink/65">Contract Intelligence</span></a>
+          <div className="flex min-w-0 items-baseline gap-2">
+            <a href={`#/workspace?org=${ws}`} className="shrink-0" aria-label={tx("Ir para a página da organização", "Go to the organization page")} data-testid="brand-org-mobile">{brand("text-[26px]")}</a>
+            <a href={ciBase(ws)} className="truncate text-[13.5px] text-ink/65">Contract Intelligence</a>
+          </div>
           <button className="grid h-11 w-11 place-items-center rounded-xl border border-[#2C2F37] bg-white/[0.06]" aria-expanded={menu} aria-label={menu ? tx("Fechar menu", "Close menu") : tx("Abrir menu", "Open menu")} onClick={() => setMenu(!menu)} data-testid="ci-menu"><Icon name={menu ? "x" : "menu"} size={21} /></button>
         </div>
         {menu && <div className="border-t border-[#2C2F37] px-4 pb-4 pt-3"><nav className="grid gap-1">{items}</nav><div className="mt-2 border-t border-[#2C2F37] pt-2">{back}</div></div>}

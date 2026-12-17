@@ -190,6 +190,8 @@ with sync_playwright() as p:
         # Contract Intelligence — review workspace
         pg.goto(f"{BASE}/#/ci/{WS}"); pg.wait_for_timeout(900)
         ok(pg.locator("[data-testid=ci-new]").count() == 1 and "Revise seus contratos" in pg.inner_text("h1") and pg.locator("[data-testid=agent-hero-contract-intelligence]").count() == 1, f"{name}: CI opens on the new-analysis screen")
+        brand = "[data-testid=brand-org]" if pg.locator("[data-testid=brand-org]").is_visible() else "[data-testid=brand-org-mobile]"
+        ok(pg.get_attribute(brand, "href") == f"#/workspace?org={WS}", f"{name}: CI logo links back to the organization workspace")
         ok(pg.locator("[data-testid=mode-single]").is_disabled() and "Em breve" in pg.inner_text("[data-testid=mode-single]"), f"{name}: single-document mode disabled until implemented")
         pg.click("[data-testid=start]"); pg.wait_for_timeout(300)
         ok(len(db["ci_documents"]) == 0 and pg.locator("[role=alert]").count() >= 2, f"{name}: start asks for both documents and the party, sends nothing")

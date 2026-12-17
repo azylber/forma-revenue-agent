@@ -56,7 +56,7 @@ export function AgentShell({ agent, name, ws, tabs, tab, children }: {
         <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-3 px-4 sm:px-6">
           <a href={back} className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] text-white/75 hover:bg-white/8 hover:text-white"><Icon name="arrowLeft" size={15} /> Workspace</a>
           <span className="h-7 w-px bg-white/15" />
-          {ctx?.logo && <OrgLogo src={ctx.logo} name={ctx.wsName} />}
+          {ctx?.logo && <a href={back} aria-label={tx("Ir para a página da organização", "Go to the organization page")}><OrgLogo src={ctx.logo} name={ctx.wsName} /></a>}
           <AgentWord name={name} className="text-[26px] leading-none" />
           {ctx?.logo ? <PoweredBy className="hidden text-white/55 md:inline" /> : ctx?.wsName && <span className="hidden truncate text-[13px] text-white/60 sm:inline">· {ctx.wsName}</span>}
           {state === "ready" && (
