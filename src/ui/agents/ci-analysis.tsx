@@ -148,7 +148,7 @@ export function AnalysisView({ c, id }: { c: AgentCtx; id: string }) {
             <Overview c={c} cmp={cmp} side={side} fs={fs} expl={expl} explaining={explaining} explainErr={explainErr} onExplain={() => explain(side)} limits={limits} onJump={jump} />
           </div>}
           {tab === "changes" && <Changes cmp={cmp} side={side} fs={fs} open={open} setOpen={setOpen} onSource={toSource} />}
-          {tab === "negotiate" && <Negotiate side={side} fs={fs} onJump={jump} />}
+          {tab === "negotiate" && <Negotiate c={c} id={id} name={name} side={side} fs={fs} onJump={jump} />}
           {tab === "obligations" && <Obligations list={obligations} loading={!pages} />}
           {tab === "documents" && <DocumentsCompare stored={R.pairs} full={full?.pairs as Pair[] | undefined} fs={fs} pages={pages} focusPair={focusPair} names={[A?.title ?? tx("Original", "Original"), B?.title ?? tx("Revisada", "Revised")]} />}
         </section>
@@ -373,14 +373,31 @@ function Changes({ cmp, side, fs, open, setOpen, onSource }: { cmp: Cmp; side: S
 }
 
 // ───────────── Pontos para negociar ─────────────
-function Negotiate({ side, fs, onJump }: { side: Side; fs: Finding[]; onJump: (f: Finding) => void }) {
-  fs = fs.filter((f) => f.material !== false);
+function Negotiate({ c, id, name, side, fs: allFs, onJump }: { c: AgentCtx; id: string; name: string; side: Side; fs: AFinding[]; onJump: (f: Finding) => void }) {
+  let fs = allFs.filter((f) => f.material !== false);
   // Same rule as the counter on the tab: not favourable, and with something concrete to ask for.
   const points = fs.filter((f) => f.effect !== "favorable" && Boolean(f.negotiate));
   const rest = fs.filter((f) => !points.includes(f));
   const noAsk = rest.filter((f) => f.effect !== "favorable");
   const good = rest.filter((f) => f.effect === "favorable");
   const [more, setMore] = useState(false);
+  // Negotiation assistant: a draft written from the ticked points, for the person to copy and send themselves.
+  const [off, setOff] = useState<Set<string>>(new Set());
+  const [tone, setTone] = useState<"friendly" | "firm">("friendly");
+  const [channel, setChannel] = useState<"email" | "whatsapp">("email");
+  const [draft, setDraft] = useState<{ subject: string; message: string; model: string; n: number } | null>(null);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [copied, setCopied] = useState(false);
+  const chosen = points.filter((f) => !off.has(f.key));
+  useEffect(() => { setDraft(null); setErr(""); }, [side]);
+  const write = async () => {
+    setBusy(true); setErr(""); setCopied(false);
+    try {
+      const r = await c.client.post<{ subject: string; message: string; model: string; points: string[] }>("/api/ci/compare", { comparisonId: id, side, language: lang(), negotiate: { keys: chosen.map((f) => f.key), tone, channel, contract: name } });
+      setDraft({ subject: r.subject, message: r.message, model: r.model, n: r.points.length });
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  const copy = async () => { if (!draft) return; try { await navigator.clipboard.writeText(draft.subject ? `${tx("Assunto", "Subject")}: ${draft.subject}\n\n${draft.message}` : draft.message); setCopied(true); } catch { setErr(tx("Não foi possível copiar. Selecione o texto e copie manualmente.", "Could not copy. Select the text and copy it manually.")); } };
+  const sel = "h-10 rounded-xl border border-[#2C2F37] bg-[#17191E] px-3 text-[14px]";
   const row = (f: Finding) => (
     <li key={f.id} className="px-4 py-3.5 sm:px-5"><div className="flex items-start gap-3"><button type="button" onClick={() => onJump(f)} className="min-w-0 flex-1 text-left"><b className="block text-[15px] font-medium hover:underline">{changeTitle(f)}</b><small className="block text-[12.5px] text-ink/50">{clauseRef(f)}</small></button><Badge f={f} side={side} /></div><p className="mt-1 text-[13.5px] leading-relaxed text-ink/70">{f.impact}</p></li>
   );
@@ -391,7 +408,8 @@ function Negotiate({ side, fs, onJump }: { side: Side; fs: Finding[]; onJump: (f
         <ol className="space-y-3">{points.map((f, i) => (
           <li key={f.id} className="rounded-[20px] border border-[#2C2F37] bg-[#17191E] p-4 sm:p-5" data-testid="negotiate-point">
             <div className="flex items-start gap-3">
-              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-[#2C2F37] text-[13px] font-medium text-ink/60">{i + 1}</span>
+              {c.providers.ai && canWrite(c) ? <input type="checkbox" checked={!off.has(f.key)} onChange={() => setOff((p) => { const n = new Set(p); if (n.has(f.key)) n.delete(f.key); else n.add(f.key); return n; })} aria-label={tx("Incluir na mensagem", "Include in the message")} className="mt-1.5 h-4 w-4 shrink-0 accent-[#C3C9FF]" data-testid="negotiate-pick" />
+                : <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-[#2C2F37] text-[13px] font-medium text-ink/60">{i + 1}</span>}
               <div className="min-w-0 flex-1"><h3 className="serif text-[17px] font-semibold leading-snug">{changeTitle(f)}</h3><p className="text-[13px] text-ink/55">{clauseRef(f)}</p></div>
               <Badge f={f} side={side} />
             </div>
@@ -401,6 +419,25 @@ function Negotiate({ side, fs, onJump }: { side: Side; fs: Finding[]; onJump: (f
             </dl>
             <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-ink/45"><span>{f.basis === "ai" ? tx("Leitura da IA conferida com o texto", "AI reading checked against the text") : tx("Interpretação por regras", "Rule-based interpretation")}</span><button type="button" onClick={() => onJump(f)} className="inline-flex items-center gap-1 font-medium text-[#A8AFFF] hover:underline">{tx("Ver o texto antes e depois", "See the text before and after")} <Icon name="arrowRight" size={14} /></button></p>
           </li>))}</ol>
+      )}
+      {points.length > 0 && c.providers.ai && canWrite(c) && (
+        <section className="rounded-[22px] border border-[#3D5A33] bg-[#1A2018] p-4 sm:p-5" data-testid="negotiate-assistant">
+          <h2 className="flex items-center gap-2 text-[18px] font-medium"><Icon name="sparkle" size={17} className="text-[#A9C994]" /> {tx("Rascunho da mensagem de negociação", "Negotiation message draft")}</h2>
+          <p className="mt-1 text-[13.5px] text-ink/65">{tx("A Clara escreve a mensagem a partir dos pontos marcados acima, e só deles. Você revisa, copia e envia: a Clara não envia nada.", "Clara writes the message from the points ticked above, and only those. You review, copy and send it: Clara sends nothing.")}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <select className={sel} value={channel} onChange={(e) => setChannel(e.target.value as typeof channel)} aria-label={tx("Canal", "Channel")} data-testid="negotiate-channel"><option value="email">{tx("Para e-mail", "For e-mail")}</option><option value="whatsapp">{tx("Para WhatsApp", "For WhatsApp")}</option></select>
+            <select className={sel} value={tone} onChange={(e) => setTone(e.target.value as typeof tone)} aria-label={tx("Tom", "Tone")} data-testid="negotiate-tone"><option value="friendly">{tx("Tom cordial", "Cordial tone")}</option><option value="firm">{tx("Tom firme", "Firm tone")}</option></select>
+            <button type="button" className={cx(btnDark, "h-10")} disabled={busy || !chosen.length} onClick={write} data-testid="negotiate-write"><Icon name="edit" size={16} /> {busy ? tx("Escrevendo…", "Writing…") : draft ? tx("Escrever de novo", "Write again") : tx(`Escrever com ${chosen.length} ${chosen.length === 1 ? "ponto" : "pontos"}`, `Write with ${chosen.length} ${chosen.length === 1 ? "point" : "points"}`)}</button>
+          </div>
+          {busy && <div className="mt-3 flex items-center gap-3" data-testid="negotiate-progress"><PagesLoader className="h-9 w-11" /><p className="text-[14px] text-ink/65">{tx("Escrevendo e conferindo com o texto do contrato", "Writing and checking against the contract text")}<Dots /></p></div>}
+          {err && <div className="mt-3"><Alert>{err}</Alert></div>}
+          {draft && !busy && <div className="mt-4" data-testid="negotiate-draft">
+            {draft.subject && <p className="text-[13.5px]"><span className="text-ink/55">{tx("Assunto", "Subject")}:</span> <b className="font-medium">{draft.subject}</b></p>}
+            <textarea value={draft.message} onChange={(e) => { setDraft({ ...draft, message: e.target.value }); setCopied(false); }} rows={Math.min(22, Math.max(8, draft.message.split("\n").length + 3))} className="mt-2 block w-full resize-y rounded-2xl border border-[#2C2F37] bg-[#15171C] p-4 text-[14.5px] leading-relaxed outline-none focus:border-[#8F98FF]" aria-label={tx("Mensagem", "Message")} data-testid="negotiate-text" />
+            <div className="mt-2 flex flex-wrap items-center gap-3"><button type="button" className={btnLine} onClick={copy} data-testid="negotiate-copy"><Icon name={copied ? "check" : "copy"} size={16} /> {copied ? tx("Copiado", "Copied") : tx("Copiar mensagem", "Copy message")}</button>
+              <span className="text-[12px] text-ink/50">{tx(`Rascunho da IA (${draft.model}) com ${draft.n} ${draft.n === 1 ? "ponto" : "pontos"}, conferido com o contrato. Você pode editar aqui antes de copiar. Não fica salvo e não é aconselhamento jurídico.`, `AI draft (${draft.model}) with ${draft.n} ${draft.n === 1 ? "point" : "points"}, checked against the contract. You can edit it here before copying. It is not saved and is not legal advice.`)}</span></div>
+          </div>}
+        </section>
       )}
       {noAsk.length > 0 && <section data-testid="negotiate-check">
         <h2 className="flex items-center gap-2 text-[16px] font-semibold"><Icon name="info" size={18} className="text-[#ECC77F]" /> {tx("Para conferir, sem pedido sugerido", "To check, with no suggested ask")} <span className="text-ink/45">({noAsk.length})</span></h2>

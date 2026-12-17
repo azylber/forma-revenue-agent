@@ -167,3 +167,31 @@ test("tabela de números: uma linha por número alterado, vinda dos mesmos achad
   const pay = numberRows([one("1.1. A CONTRATANTE pagará em até 30 (trinta) dias após a emissão da nota fiscal.", "1.1. A CONTRATANTE pagará em até 60 (sessenta) dias após a emissão da nota fiscal.") as never]);
   assert.equal(pay.length, 1); assert.equal(pay[0].cat, "payment"); assert.equal(pay[0].effect, "unfavorable"); assert.equal(pay[0].verify, false);
 });
+
+test("rascunho de negociação: só dos pontos escolhidos, e nenhum número de fora do contrato", async () => {
+  const { acceptNegotiation, negotiable, negotiationRequest } = await import("../src/ci");
+  const { negotiate } = await import("../src/api/ci/compare");
+  const pts = negotiable(A.findings);
+  assert.ok(pts.length >= 1 && pts.every((f) => f.material && f.effect !== "favorable" && f.negotiate));
+  const req = negotiationRequest(pts.slice(0, 1), "supplier", "pt", { tone: "firm", channel: "whatsapp" });
+  assert.match(req.system, /WhatsApp/); assert.match(req.system, /firm/);
+  assert.ok(req.user.includes(pts[0].negotiate!) && !req.user.includes("Point 2"), "só o ponto escolhido vai para a IA");
+  const good = `Olá, tudo bem?\n\nRevisamos a nova versão do contrato e gostaríamos de conversar sobre a cláusula ${pts[0].numB ?? pts[0].numA}. ${pts[0].negotiate}\n\nFicamos à disposição.\n[seu nome]`;
+  assert.equal(acceptNegotiation({ subject: "Ajustes", message: good }, pts.slice(0, 1), "whatsapp").subject, "", "WhatsApp não tem assunto");
+  assert.throws(() => acceptNegotiation({ subject: "x", message: `${good} Propomos multa de 37% sobre o valor.` }, pts.slice(0, 1)), /number/);
+  assert.throws(() => acceptNegotiation({ subject: "x", message: good.slice(0, 120) + " e também" }, pts.slice(0, 1)), /incomplete/);
+  assert.throws(() => acceptNegotiation({ subject: "x", message: "Curto." }, pts.slice(0, 1)), /short/);
+  // Server: a bad first draft is retried; favourable or unknown keys never reach the AI; nothing is stored.
+  const calls: string[] = []; const writes: string[] = [];
+  const db = { rpc: async () => [], select: async () => [], one: async () => ({}), insert: async (t: string) => { writes.push(t); return [{}]; }, update: async (t: string) => { writes.push(t); } } as never;
+  let n = 0;
+  const fake = (async (_u: string, init: { body: string }) => { calls.push(init.body); n++; const message = n === 1 ? `${good} Multa de 37%.` : good;
+    return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify({ subject: "Ajustes no contrato", message }) }], usage: { input_tokens: 10, output_tokens: 10 }, stop_reason: "end_turn" }), { status: 200 }); }) as never;
+  process.env.ANTHROPIC_API_KEY ??= "test";
+  const fav = A.findings.find((f) => f.effect === "favorable")!;
+  const out = await negotiate({ db, ws: "w" }, R, "supplier", null, [pts[0].key, fav.key, "nao-existe"], { channel: "email" }, fake);
+  assert.equal(n, 2, "rascunho com número inventado é refeito"); assert.deepEqual(out.points, [pts[0].key]);
+  assert.ok(!calls[0].includes(fav.negotiate ?? "§§") || !fav.negotiate, "ponto favorável não vai para a IA");
+  assert.ok(!writes.includes("ci_comparisons"), "nada é gravado na análise");
+  await assert.rejects(() => negotiate({ db, ws: "w" }, R, "supplier", null, [fav.key], {}, fake), /Escolha pelo menos um ponto/);
+});

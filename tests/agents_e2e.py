@@ -48,6 +48,7 @@ open("/tmp/contrato_v1.txt", "w").write(V1); open("/tmp/contrato_v2.txt", "w").w
 # ───────────── mocked backend ─────────────
 db = {t: [] for t in ["rights_assets", "rights_asset_images", "rights_candidates", "rights_discovery_runs", "rights_investigations", "rights_drafts", "ci_documents", "ci_pages", "ci_comparisons", "ci_questions"]}
 storage, log, held = {}, [], []
+negotiated = []
 def release_explain():
     while held:
         route, body = held.pop(0)
@@ -149,6 +150,9 @@ def api(route, request):
         return J(route, {"done": True, "pages": len(pages)})
     if "/api/ci/compare" in url and body.get("comparisonId"):
         row = next(r for r in db["ci_comparisons"] if r["id"] == body["comparisonId"])
+        if body.get("negotiate"):
+            negotiated.append(body["negotiate"])
+            return J(route, {"subject": "Ajustes na nova versão do contrato", "message": "Olá,\n\nRevisamos a nova versão e gostaríamos de manter o prazo de pagamento da cláusula 4.1.\n\n[seu nome]", "model": "claude-test", "points": body["negotiate"]["keys"]})
         if not body.get("explain"):
             row["side"] = body.get("side", row["side"]); return J(route, {"id": row["id"], "side": row["side"], "explanations": row["explanations"]})
         if row["explanations"].get(body.get("side") or row["side"]): return J(route, {"id": row["id"], "explanations": row["explanations"]})
@@ -262,7 +266,14 @@ with sync_playwright() as p:
         neg = pg.inner_text("[data-testid=negotiate]")
         ok("O que pedir" in neg and "Por que importa" in neg, f"{name}: negotiation points say why it matters and what to ask for")
         ok(pg.locator("[data-testid=negotiate-point]").count() == int(pg.inner_text("[data-testid=tab-negotiate]").split()[-1]), f"{name}: the tab counter equals the points listed")
+        ok(pg.locator("[data-testid=negotiate-draft]").count() == 0 and "não envia nada" in pg.inner_text("[data-testid=negotiate-assistant]"), f"{name}: the assistant offers a draft and says it sends nothing")
+        pg.select_option("[data-testid=negotiate-channel]", "whatsapp"); pg.select_option("[data-testid=negotiate-tone]", "firm")
+        pg.click("[data-testid=negotiate-write]"); pg.wait_for_selector("[data-testid=negotiate-draft]", timeout=5000)
+        ok(negotiated[-1]["keys"] == ["4.1>4.1"] and negotiated[-1]["tone"] == "firm" and negotiated[-1]["channel"] == "whatsapp", f"{name}: only the ticked points, tone and channel are sent {negotiated[-1]}")
+        ok("cláusula 4.1" in pg.input_value("[data-testid=negotiate-text]") and "Não fica salvo" in pg.inner_text("[data-testid=negotiate-draft]"), f"{name}: the draft is shown editable, labelled as an AI draft that is not saved")
         if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-negotiate.png", full_page=True)
+        pg.uncheck("[data-testid=negotiate-pick]"); pg.wait_for_timeout(150)
+        ok(pg.locator("[data-testid=negotiate-write]").is_disabled(), f"{name}: no draft without at least one point")
         pg.click("[data-testid=tab-obligations]"); pg.wait_for_timeout(300)
         ok(pg.locator("[data-testid=obligations]").count() == 1, f"{name}: obligations tab")
         if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-obligations.png")

@@ -2,7 +2,7 @@
 // Claude with page citations. The explanation can only reference the provided pages.
 import { authorize, body, checkAiBudget, handle, HttpError, isUuid, json, recordLlmUsage, type Db } from "../../server/agents/http";
 import { claudeConfigured, claudeModel, structuredTurn, type CiteDoc } from "../../server/agents/claude";
-import { acceptAi, aiRequest, compareDocs, findingsFor, serialize, withKeys, type AiReading, type Comparison, type Side } from "../../ci";
+import { acceptAi, acceptNegotiation, aiRequest, analyze, compareDocs, findingsFor, negotiable, negotiationRequest, serialize, withKeys, type AiReading, type Channel, type Comparison, type NegotiationDraft, type Side } from "../../ci";
 
 export async function loadDoc(db: Db, ws: string, id: string): Promise<CiteDoc & { extraction_status: string }> {
   const d = await db.one<{ id: string; title: string; extraction_status: string }>(`ci_documents?id=eq.${id}&workspace_id=eq.${ws}&select=id,title,extraction_status`);
@@ -37,11 +37,34 @@ export async function explain(ctx: { db: Db; ws: string }, result: Comparison, s
   throw new HttpError(502, `${lang === "pt" ? "A análise da IA veio incompleta e não foi salva. Tente novamente." : "The AI analysis came back incomplete and was not saved. Please try again."} (${why.slice(0, 160)})`);
 }
 
+/** Draft of a negotiation message from chosen points of one analysis. The points are recomputed here from the stored
+ *  comparison (the browser only says which ones); the draft is checked against the contract text, retried once,
+ *  and refused if still unusable. Nothing is sent and nothing is stored: the person copies and sends it. */
+export async function negotiate(ctx: { db: Db; ws: string }, result: Comparison, side: Side, reading: AiReading | null, keys: string[], o: { language?: string; tone?: string; channel?: string; contract?: string | null }, f: typeof fetch = fetch): Promise<NegotiationDraft & { model: string; points: string[] }> {
+  const lang = o.language === "en" ? "en" : "pt";
+  const all = negotiable(analyze(result.pairs, side, lang, reading).findings);
+  const points = all.filter((x) => keys.includes(x.key)).slice(0, 12);
+  if (!points.length) throw new HttpError(400, lang === "pt" ? "Escolha pelo menos um ponto para negociar." : "Choose at least one point to negotiate.");
+  await checkAiBudget(ctx.db, ctx.ws, "contract-intelligence");
+  const channel: Channel = o.channel === "whatsapp" ? "whatsapp" : "email";
+  const req = negotiationRequest(points, side, lang, { tone: o.tone === "firm" ? "firm" : "friendly", channel, contract: o.contract ?? null });
+  const model = claudeModel();
+  let why = "";
+  for (const maxTokens of [2500, 6000]) {
+    try {
+      const r = await structuredTurn<unknown>({ system: req.system, messages: [{ role: "user", content: why ? `${req.user}\n\nYour previous draft was refused: ${why}. Write it again following the rules.` : req.user }], tool: { name: "negotiation_draft", description: "subject and message", input_schema: req.schema as unknown as Record<string, unknown> }, maxTokens }, f);
+      await recordLlmUsage(ctx.db, ctx.ws, "contract-intelligence", model, r.usage.input, r.usage.output, "negotiation draft");
+      return { ...acceptNegotiation(r.data, points, channel), model, points: points.map((x) => x.key) };
+    } catch (e) { why = e instanceof Error ? e.message : String(e); if (e instanceof HttpError && e.status !== 502) throw e; }
+  }
+  throw new HttpError(502, `${lang === "pt" ? "O rascunho da IA não passou na conferência com o contrato e não foi mostrado. Tente novamente." : "The AI draft did not pass the check against the contract and was not shown. Please try again."} (${why.slice(0, 160)})`);
+}
+
 /** Two steps so the UI can show real progress: (1) deterministic comparison, stored at once;
  *  (2) optional AI explanation of an existing comparison (`comparisonId` + `explain`). */
 export async function POST(req: Request): Promise<Response> {
   return handle(async () => {
-    const b = await body<{ workspaceId?: string; baseId?: string; revisedId?: string; side?: string; explain?: boolean; refresh?: boolean; recompute?: boolean; language?: string; comparisonId?: string; concerns?: string; focus?: string[] }>(req);
+    const b = await body<{ workspaceId?: string; baseId?: string; revisedId?: string; side?: string; explain?: boolean; refresh?: boolean; recompute?: boolean; language?: string; comparisonId?: string; concerns?: string; focus?: string[]; negotiate?: { keys?: string[]; tone?: string; channel?: string; contract?: string } }>(req);
     const ctx = await authorize(req, b.workspaceId, "contract-intelligence", true);
     if (b.comparisonId !== undefined) {
       // Existing analysis: change the perspective (interpretation only) and/or add the AI analysis for it.
@@ -56,6 +79,12 @@ export async function POST(req: Request): Promise<Response> {
         const result = serialize(compareDocs(asText(A), asText(B), { side, nameA: "Original", nameB: "Revised", lang: b.language === "en" ? "en" : "pt" }));
         const [row] = await ctx.db.insert<{ id: string }>("ci_comparisons", { workspace_id: ctx.ws, base_document_id: A.documentId, revised_document_id: B.documentId, side, result, explanation: null, citations: [], model: null, concerns: c.concerns, focus: c.focus ?? [], explanations: {}, created_by: ctx.userId });
         return json({ id: row.id, result, recomputed: true });
+      }
+      if (b.negotiate) {
+        if (!claudeConfigured()) throw new HttpError(503, "AI is not configured for this environment");
+        const keys = (Array.isArray(b.negotiate.keys) ? b.negotiate.keys : []).filter((x): x is string => typeof x === "string").slice(0, 40);
+        const stored = c.explanations?.[side];
+        return json(await negotiate(ctx, c.result, side, stored?.v === 2 ? stored.reading ?? null : null, keys, { language: b.language, tone: b.negotiate.tone, channel: b.negotiate.channel, contract: typeof b.negotiate.contract === "string" ? b.negotiate.contract.slice(0, 160) : null }));
       }
       const explanations = { ...(c.explanations ?? {}) };
       if (!explanations[side] && c.explanation && side === c.side) explanations[side] = { explanation: c.explanation, citations: c.citations, model: c.model ?? "" };
