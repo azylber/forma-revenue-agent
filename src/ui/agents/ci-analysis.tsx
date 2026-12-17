@@ -101,10 +101,10 @@ export function AnalysisView({ c, id }: { c: AgentCtx; id: string }) {
   return (
     <div className="min-h-dvh" data-testid="ci-analysis">
       {/* Header: what is being compared, for whom, and the two actions. */}
-      <div className="border-b border-[#2C2F37] px-4 pb-0 pt-5 sm:px-8">
+      <div className="border-b border-r-line px-4 pb-0 pt-5 sm:px-8">
         <div className="mx-auto max-w-[1240px]">
           <nav className="flex items-center gap-2 text-[13.5px] text-ink/55" aria-label="breadcrumb">
-            <a href={`${ciBase(c.ws)}/historico`} className="-ml-2 grid h-9 w-9 place-items-center rounded-lg hover:bg-white/[0.06]" aria-label={tx("Voltar ao histórico", "Back to history")}><Icon name="arrowLeft" size={17} /></a>
+            <a href={`${ciBase(c.ws)}/historico`} className="-ml-2 grid h-9 w-9 place-items-center rounded-lg hover:bg-r-text/[0.06]" aria-label={tx("Voltar ao histórico", "Back to history")}><Icon name="arrowLeft" size={17} /></a>
             <a href={`${ciBase(c.ws)}/historico`} className="hover:text-ink">{tx("Análises", "Analyses")}</a><span>/</span><span className="truncate text-ink/75">{name}</span>
           </nav>
           <div className="mt-2 flex flex-wrap items-end gap-x-6 gap-y-4">
@@ -113,12 +113,12 @@ export function AnalysisView({ c, id }: { c: AgentCtx; id: string }) {
               <p className="mt-1.5 text-[13.5px] text-ink/55" data-testid="analysis-docs">
                 <button type="button" onClick={() => setTab("documents")} className="underline-offset-2 hover:text-ink hover:underline" data-testid="see-docs">{A?.title ?? "—"}</button> <span className="text-ink/40">({tx("original", "original")}{A ? ` · ${docLabel(A)}` : ""})</span> → <button type="button" onClick={() => setTab("documents")} className="underline-offset-2 hover:text-ink hover:underline">{B?.title ?? "—"}</button> <span className="text-ink/40">({tx("revisada", "revised")}{B ? ` · ${docLabel(B)}` : ""})</span> · {tx("Analisado em", "Analysed on")} {fmtDate(cmp.created_at)}
               </p>
-              {partyList.length > 0 && <p className="mt-1 text-[13.5px] text-ink/55" data-testid="parties">{partyList.map((p, i) => <span key={p.role}>{i > 0 && " · "}{p.role}: <b className="font-medium text-ink/80">{p.name}</b>{side === p.side && <span className="text-[#A8AFFF]"> ({tx("você", "you")})</span>}</span>)}</p>}
+              {partyList.length > 0 && <p className="mt-1 text-[13.5px] text-ink/55" data-testid="parties">{partyList.map((p, i) => <span key={p.role}>{i > 0 && " · "}{p.role}: <b className="font-medium text-ink/80">{p.name}</b>{side === p.side && <span className="text-r-link"> ({tx("você", "you")})</span>}</span>)}</p>}
             </div>
             <div className="flex min-w-0 flex-wrap items-end gap-2">
               <label className="min-w-0 text-[12px] text-ink/55" htmlFor="ci-side" title={tx("Mudar a perspectiva só muda a interpretação. As diferenças entre os documentos continuam as mesmas.", "Changing perspective only changes the interpretation. The differences between documents stay the same.")}>{tx("Analisar como", "Analyse as")}
                 <span className="relative mt-1 block">
-                  <select id="ci-side" value={side} onChange={(e) => setSide(e.target.value as Side)} className="h-11 w-full min-w-[190px] appearance-none rounded-xl border border-[#2C2F37] bg-[#17191E] pl-3.5 pr-9 text-[14.5px] font-medium text-ink outline-none focus:border-[#5A66F0] focus:ring-4 focus:ring-[#C3C9FF]/30" data-testid="perspective">
+                  <select id="ci-side" value={side} onChange={(e) => setSide(e.target.value as Side)} className="h-11 w-full min-w-[190px] appearance-none rounded-xl border border-r-line bg-r-surface pl-3.5 pr-9 text-[14.5px] font-medium text-ink outline-none focus:border-[#5A66F0] focus:ring-4 focus:ring-r-accent/30" data-testid="perspective">
                     {SIDES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
                   </select>
                   <Icon name="chevronDown" size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink/50" />
@@ -132,7 +132,7 @@ export function AnalysisView({ c, id }: { c: AgentCtx; id: string }) {
             <div className="flex min-w-max gap-1" role="tablist">
               {tabs.map(([t, l, n]) => (
                 <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} data-testid={`tab-${t}`}
-                  className={cx("-mb-px flex h-11 items-center gap-1.5 border-b-2 px-3 text-[14.5px] transition-colors", tab === t ? "border-[#A8AFFF] font-medium text-ink" : "border-transparent text-ink/60 hover:text-ink")}>{l}{n !== null && <span className={cx("rounded-full px-1.5 text-[12px]", tab === t ? "bg-[#1E2238] text-[#A8AFFF]" : "bg-[#1F2229]")}>{n}</span>}</button>
+                  className={cx("-mb-px flex h-11 items-center gap-1.5 border-b-2 px-3 text-[14.5px] transition-colors", tab === t ? "border-r-link font-medium text-ink" : "border-transparent text-ink/60 hover:text-ink")}>{l}{n !== null && <span className={cx("rounded-full px-1.5 text-[12px]", tab === t ? "bg-r-tint text-r-link" : "bg-r-elev")}>{n}</span>}</button>
               ))}
             </div>
           </div>
@@ -175,28 +175,28 @@ function Numbers({ rows, side, onJump }: { rows: NumberRow[]; side: Side; onJump
   if (!rows.length) return null;
   const effect = (r: NumberRow) => r.verify ? <span className={cx("rounded-full px-2 py-0.5 text-[12px] font-medium", TONE.note)}>{tx("Verificar", "Verify")}</span> : side === "neutral" || !r.effect ? <span className="text-ink/45">—</span> : <span className={cx("rounded-full px-2 py-0.5 text-[12px] font-medium", TONE[EFFECT_TONE[r.effect]])}>{effectLabel(r.effect)}</span>;
   return (
-    <section className="min-w-0 rounded-[22px] border border-[#2C2F37] bg-[#15171C] p-4 sm:p-5" data-testid="numbers">
+    <section className="min-w-0 rounded-[22px] border border-r-line bg-r-surface p-4 sm:p-5" data-testid="numbers">
       <h2 className="text-[21px] font-medium tracking-[-0.02em]">{tx("O que mudou em números", "What changed in numbers")}</h2>
       <p className="mt-1 text-[13px] text-ink/55">{tx("Valores, percentuais, prazos e datas que são diferentes entre as versões, como estão escritos no contrato. Nada é calculado.", "Amounts, percentages, periods and dates that differ between the versions, as written in the contract. Nothing is calculated.")}</p>
-      <div className="mt-3 hidden overflow-hidden rounded-2xl border border-[#2C2F37] md:block">
+      <div className="mt-3 hidden overflow-hidden rounded-2xl border border-r-line md:block">
         <table className="w-full text-left text-[14px]">
-          <thead className="bg-[#1F2229] text-[12.5px] text-ink/55"><tr>{[tx("O que é", "What it is"), tx("Antes", "Before"), tx("Depois", "After"), tx("Mudança", "Change"), side === "neutral" ? "" : tx("Para você", "For you"), tx("Cláusula", "Clause")].map((h, i) => <th key={i} className="px-4 py-2.5 font-medium">{h}</th>)}</tr></thead>
-          <tbody className="divide-y divide-[#2C2F37]">{rows.map((r) => (
+          <thead className="bg-r-elev text-[12.5px] text-ink/55"><tr>{[tx("O que é", "What it is"), tx("Antes", "Before"), tx("Depois", "After"), tx("Mudança", "Change"), side === "neutral" ? "" : tx("Para você", "For you"), tx("Cláusula", "Clause")].map((h, i) => <th key={i} className="px-4 py-2.5 font-medium">{h}</th>)}</tr></thead>
+          <tbody className="divide-y divide-r-line">{rows.map((r) => (
             <tr key={r.key} className="align-top" data-testid="number-row">
               <td className="px-4 py-3"><b className="font-medium">{CAT[r.cat]?.() ?? r.cat}</b><small className="block text-[12px] text-ink/45">{KIND_TXT[r.type]()}</small></td>
               <td className="px-4 py-3 text-ink/70">{r.from ?? "—"}</td>
               <td className="px-4 py-3 font-medium">{r.to ?? "—"}</td>
               <td className="px-4 py-3 text-ink/70">{DIR[r.direction]()}</td>
               <td className="px-4 py-3">{effect(r)}</td>
-              <td className="px-4 py-3"><button type="button" onClick={() => onJump(r.finding)} className="text-left text-[13px] text-[#A8AFFF] hover:underline">{clauseRef(r.finding) || tx("Ver alteração", "See change")}</button></td>
+              <td className="px-4 py-3"><button type="button" onClick={() => onJump(r.finding)} className="text-left text-[13px] text-r-link hover:underline">{clauseRef(r.finding) || tx("Ver alteração", "See change")}</button></td>
             </tr>))}</tbody>
         </table>
       </div>
       <ul className="mt-3 space-y-2 md:hidden">{rows.map((r) => (
-        <li key={r.key} className="rounded-2xl border border-[#2C2F37] bg-[#17191E] p-3.5 text-[14px]" data-testid="number-row">
+        <li key={r.key} className="rounded-2xl border border-r-line bg-r-surface p-3.5 text-[14px]" data-testid="number-row">
           <div className="flex items-start justify-between gap-2"><b className="font-medium">{CAT[r.cat]?.() ?? r.cat}</b>{effect(r)}</div>
           <p className="mt-1.5"><span className="text-ink/60">{r.from ?? "—"}</span> <Icon name="arrowRight" size={14} className="inline text-ink/40" /> <b className="font-medium">{r.to ?? "—"}</b></p>
-          <button type="button" onClick={() => onJump(r.finding)} className="mt-1.5 text-left text-[12.5px] text-[#A8AFFF] hover:underline">{clauseRef(r.finding) || tx("Ver alteração", "See change")}</button>
+          <button type="button" onClick={() => onJump(r.finding)} className="mt-1.5 text-left text-[12.5px] text-r-link hover:underline">{clauseRef(r.finding) || tx("Ver alteração", "See change")}</button>
         </li>))}</ul>
     </section>
   );
@@ -257,15 +257,15 @@ function Overview({ cmp, side, fs, limits, onJump }: { c: AgentCtx; cmp: Cmp; si
   const t = f ? classify(f, side).tone : "muted";
   return (
     <div className="space-y-5" data-testid="overview">
-      {(focusLabels.length > 0 || cmp.concerns) && <p className="rounded-2xl bg-[#1E2238] px-4 py-3 text-[14px] text-[#A8AFFF]"><b className="font-semibold">{tx("Você pediu atenção a:", "You asked to focus on:")}</b> {[focusLabels.join(", "), cmp.concerns ? `“${cmp.concerns}”` : ""].filter(Boolean).join(" · ")}</p>}
+      {(focusLabels.length > 0 || cmp.concerns) && <p className="rounded-2xl bg-r-tint px-4 py-3 text-[14px] text-r-link"><b className="font-semibold">{tx("Você pediu atenção a:", "You asked to focus on:")}</b> {[focusLabels.join(", "), cmp.concerns ? `“${cmp.concerns}”` : ""].filter(Boolean).join(" · ")}</p>}
       {limits.length > 0 && <section className="space-y-2" data-testid="limits"><h3 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink/50">{tx("Limitações desta análise", "Limitations of this analysis")}</h3>{limits.map((l) => <Alert key={l} tone="warn">{l}</Alert>)}</section>}
-      {fs.length === 0 ? <p className="rounded-2xl border border-dashed border-[#2C2F37] px-5 py-8 text-center text-[14.5px] text-ink/60">{tx("Nenhuma mudança relevante encontrada pelas regras.", "No relevant change found by the rules.")}</p> : (
+      {fs.length === 0 ? <p className="rounded-2xl border border-dashed border-r-line px-5 py-8 text-center text-[14.5px] text-ink/60">{tx("Nenhuma mudança relevante encontrada pelas regras.", "No relevant change found by the rules.")}</p> : (
         <div className="grid gap-4 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-          <section className="min-w-0 rounded-[22px] border border-[#2C2F37] bg-[#15171C] p-4 sm:p-5">
+          <section className="min-w-0 rounded-[22px] border border-r-line bg-r-surface p-4 sm:p-5">
             <h2 className="text-[21px] font-medium tracking-[-0.02em]">{tx("Principais alterações", "Key changes")}</h2>
             <ul className="mt-3 grid grid-cols-1 gap-2 [&>li]:min-w-0">
               {fs.slice(0, 5).map((x) => (
-                <li key={x.id}><button type="button" onClick={() => setSel(x.id)} aria-pressed={f?.id === x.id} data-testid="key-change" className={cx("flex w-full min-w-0 flex-wrap items-center gap-3 sm:flex-nowrap rounded-2xl border px-3.5 py-3 text-left transition-colors", f?.id === x.id ? "border-[#A9C994] bg-[#1A2018]" : "border-[#2C2F37] bg-[#17191E] hover:border-[#3A3E48]")}>
+                <li key={x.id}><button type="button" onClick={() => setSel(x.id)} aria-pressed={f?.id === x.id} data-testid="key-change" className={cx("flex w-full min-w-0 flex-wrap items-center gap-3 sm:flex-nowrap rounded-2xl border px-3.5 py-3 text-left transition-colors", f?.id === x.id ? "border-r-good bg-r-good-soft" : "border-r-line bg-r-surface hover:border-r-line2")}>
                   <Icon name={iconFor(x)} size={19} className="shrink-0 text-ink/70" />
                   <span className="min-w-0 flex-1"><b className="block text-[14.5px] font-medium">{changeTitle(x)}</b><small className="block truncate text-[13px] text-ink/60">{clauseRef(x)}</small></span>
                   <Badge f={x} side={side} />
@@ -275,20 +275,20 @@ function Overview({ cmp, side, fs, limits, onJump }: { c: AgentCtx; cmp: Cmp; si
             </ul>
             {fs.length > 5 && <button type="button" onClick={() => onJump(fs[5])} className="mt-3 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-ink/80 hover:text-ink">{tx(`Ver todas as ${fs.length} alterações`, `See all ${fs.length} changes`)} <Icon name="arrowRight" size={15} /></button>}
           </section>
-          {f && <section className="min-w-0 rounded-[22px] border border-[#2C2F37] bg-[#15171C] p-4 sm:p-5" data-testid="key-change-detail">
+          {f && <section className="min-w-0 rounded-[22px] border border-r-line bg-r-surface p-4 sm:p-5" data-testid="key-change-detail">
             <div className="flex flex-wrap items-start justify-between gap-2"><h2 className="text-[20px] font-medium tracking-[-0.02em]">{changeTitle(f)}</h2><Badge f={f} side={side} /></div>
             <p className="mt-1 text-[13.5px] text-ink/60">{clauseRef(f)}</p>
             {p && <div className="mt-4 grid items-stretch gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
               {(["a", "b"] as const).map((w, k) => { const cl = w === "a" ? p.a : p.b; return [
                 k === 1 && <span key="arrow" className="hidden self-center text-ink/50 sm:block"><Icon name="arrowRight" size={18} /></span>,
-                <div key={w} className={cx("rounded-2xl p-3.5", w === "a" ? "bg-[#1F2229]" : "bg-[#1A2018]")}>
-                  <span className="inline-block rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[12px]">{w === "a" ? tx("Versão original", "Original version") : tx("Versão revisada", "Revised version")}{cl?.page ? ` · p. ${cl.page}` : ""}</span>
+                <div key={w} className={cx("rounded-2xl p-3.5", w === "a" ? "bg-r-elev" : "bg-r-good-soft")}>
+                  <span className="inline-block rounded-full bg-r-text/[0.08] px-2.5 py-0.5 text-[12px]">{w === "a" ? tx("Versão original", "Original version") : tx("Versão revisada", "Revised version")}{cl?.page ? ` · p. ${cl.page}` : ""}</span>
                   <p className="mt-2 line-clamp-6 text-[13.5px] leading-relaxed text-ink/85">{!cl ? <span className="italic text-ink/50">{w === "a" ? tx("Não existia na versão original.", "Not in the original version.") : tx("Removida na versão revisada.", "Removed in the revised version.")}</span> : p.ops ? <Highlighted ops={p.ops} which={w} /> : cl.text}</p>
                 </div>]; })}
             </div>}
-            <div className="mt-4 border-t border-[#2C2F37] pt-4"><p className="flex items-center gap-2 text-[15px] font-medium"><Icon name="info" size={17} /> {tx("Impacto", "Impact")} <span className="text-[12px] font-normal text-ink/45">· {f.basis === "ai" ? tx("leitura da IA conferida com o texto", "AI reading checked against the text") : tx("por regras", "rule-based")}</span></p><p className="mt-1 text-[14px] leading-relaxed text-ink/80">{f.impact}</p></div>
-            {f.negotiate && <div className={cx("mt-4 rounded-2xl border p-4", t === "good" ? "border-[#2C2F37] bg-[#17191E]" : "border-[#3D5A33] bg-[#1A2018]")} data-testid="clara-suggestion"><p className="flex items-center gap-2 text-[15px] font-medium"><Icon name="sparkle" size={16} className="text-[#A9C994]" /> {tx("Sugestão da Clara", "Clara's suggestion")}</p><p className="mt-1 text-[14px] leading-relaxed text-ink/85">{f.negotiate}</p></div>}
-            <button type="button" onClick={() => onJump(f)} className="mt-4 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#A8AFFF] hover:underline">{tx("Ver detalhe e fonte", "See detail and source")} <Icon name="arrowRight" size={15} /></button>
+            <div className="mt-4 border-t border-r-line pt-4"><p className="flex items-center gap-2 text-[15px] font-medium"><Icon name="info" size={17} /> {tx("Impacto", "Impact")} <span className="text-[12px] font-normal text-ink/45">· {f.basis === "ai" ? tx("leitura da IA conferida com o texto", "AI reading checked against the text") : tx("por regras", "rule-based")}</span></p><p className="mt-1 text-[14px] leading-relaxed text-ink/80">{f.impact}</p></div>
+            {f.negotiate && <div className={cx("mt-4 rounded-2xl border p-4", t === "good" ? "border-r-line bg-r-surface" : "border-r-good-line bg-r-good-soft")} data-testid="clara-suggestion"><p className="flex items-center gap-2 text-[15px] font-medium"><Icon name="sparkle" size={16} className="text-r-good" /> {tx("Sugestão da Clara", "Clara's suggestion")}</p><p className="mt-1 text-[14px] leading-relaxed text-ink/85">{f.negotiate}</p></div>}
+            <button type="button" onClick={() => onJump(f)} className="mt-4 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-r-link hover:underline">{tx("Ver detalhe e fonte", "See detail and source")} <Icon name="arrowRight" size={15} /></button>
           </section>}
         </div>
       )}
@@ -318,8 +318,8 @@ function Changes({ cmp, side, fs, open, setOpen, onSource }: { cmp: Cmp; side: S
   return (
     <div data-testid="changes">
       <div className="flex flex-wrap items-center gap-2">
-        {opts.map(([k, l]) => { const n = fs.filter((f) => match(f, k)).length; return <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className={cx("h-10 rounded-full border px-3.5 text-[13.5px]", filter === k ? "border-[#8F98FF] bg-[#1E2238] font-medium" : "border-[#2C2F37] bg-[#17191E] text-ink/70")} data-testid={`filter-${k}`}>{l} ({n})</button>; })}
-        {cats.length > 1 && <select aria-label={tx("Categoria", "Category")} value={cat} onChange={(e) => setCat(e.target.value)} className="h-10 rounded-full border border-[#2C2F37] bg-[#17191E] px-3 text-[13.5px]"><option value="">{tx("Todas as categorias", "All categories")}</option>{cats.map((x) => <option key={x}>{x}</option>)}</select>}
+        {opts.map(([k, l]) => { const n = fs.filter((f) => match(f, k)).length; return <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className={cx("h-10 rounded-full border px-3.5 text-[13.5px]", filter === k ? "border-r-link2 bg-r-tint font-medium" : "border-r-line bg-r-surface text-ink/70")} data-testid={`filter-${k}`}>{l} ({n})</button>; })}
+        {cats.length > 1 && <select aria-label={tx("Categoria", "Category")} value={cat} onChange={(e) => setCat(e.target.value)} className="h-10 rounded-full border border-r-line bg-r-surface px-3 text-[13.5px]"><option value="">{tx("Todas as categorias", "All categories")}</option>{cats.map((x) => <option key={x}>{x}</option>)}</select>}
       </div>
       <p className="mt-3 text-[12.5px] text-ink/50" data-testid="changes-note">{tx(`${fs.length} ${fs.length === 1 ? "alteração relevante" : "alterações relevantes"} e ${editorial.length} ${editorial.length === 1 ? "editorial" : "editoriais"}. As diferenças vêm da comparação de texto; impacto e ponto de negociação são interpretação.`, `${fs.length} relevant ${fs.length === 1 ? "change" : "changes"} and ${editorial.length} editorial. Differences come from the text comparison; impact and negotiation points are interpretation.`)}</p>
       <ol className="mt-3 space-y-3">
@@ -328,44 +328,44 @@ function Changes({ cmp, side, fs, open, setOpen, onSource }: { cmp: Cmp; side: S
           const isOpen = open === f.id;
           const t = classify(f, side).tone;
           return (
-            <li key={f.id} data-finding={f.id} className="scroll-mt-4 overflow-hidden rounded-[20px] border border-[#2C2F37] bg-[#17191E]" data-testid="finding">
+            <li key={f.id} data-finding={f.id} className="scroll-mt-4 overflow-hidden rounded-[20px] border border-r-line bg-r-surface" data-testid="finding">
               <button type="button" onClick={() => setOpen(isOpen ? null : f.id)} aria-expanded={isOpen} className="flex w-full items-center gap-3 px-4 py-3.5 text-left sm:px-5">
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-[#2C2F37] text-[13px] font-medium text-ink/60">{i + 1}</span>
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-r-line text-[13px] font-medium text-ink/60">{i + 1}</span>
                 <span className="min-w-0 flex-1"><b className="serif block text-[17px] font-semibold leading-snug" data-testid="finding-title">{changeTitle(f)}</b><small className="block truncate text-[13px] text-ink/55">{clauseRef(f) || clauseTitle(f)}</small></span>
                 <Badge f={f} side={side} />
                 <Icon name="chevronDown" size={18} className={cx("shrink-0 text-ink/45 transition-transform", isOpen && "rotate-180")} />
               </button>
               {isOpen && (
-                <div className="anim-rise space-y-3 border-t border-[#2C2F37] px-4 pb-5 pt-4 sm:px-5" data-testid="finding-detail">
+                <div className="anim-rise space-y-3 border-t border-r-line px-4 pb-5 pt-4 sm:px-5" data-testid="finding-detail">
                   {p && (
                     <div className="grid gap-3 md:grid-cols-2">
                       {(["a", "b"] as const).map((w) => { const cl = w === "a" ? p.a : p.b; return (
-                        <div key={w} className={cx("rounded-2xl border p-4", w === "a" ? "border-[#2C2F37] bg-[#1F2229]" : "border-[#2C2F37] bg-[#1E2238]")}>
+                        <div key={w} className={cx("rounded-2xl border p-4", w === "a" ? "border-r-line bg-r-elev" : "border-r-line bg-r-tint")}>
                           <p className="text-[12.5px] font-medium text-ink/55">{w === "a" ? tx("Versão original", "Original version") : tx("Versão revisada", "Revised version")}{cl ? ` · §${cl.num}${cl.page ? ` · p. ${cl.page}` : ""}` : ""}</p>
-                          <p className="mt-1.5 text-[14.5px] leading-relaxed">{!cl ? <span className="italic text-ink/50">{w === "a" ? tx("Não existia na versão original.", "Not in the original version.") : tx("Removida na versão revisada.", "Removed in the revised version.")}</span> : p.ops ? <Highlighted ops={p.ops} which={w} /> : <mark className={cx("rounded px-0.5", w === "a" ? "bg-[#5A2A22]" : "bg-[#2A3160]")}>{cl.text}</mark>}</p>
+                          <p className="mt-1.5 text-[14.5px] leading-relaxed">{!cl ? <span className="italic text-ink/50">{w === "a" ? tx("Não existia na versão original.", "Not in the original version.") : tx("Removida na versão revisada.", "Removed in the revised version.")}</span> : p.ops ? <Highlighted ops={p.ops} which={w} /> : <mark className={cx("rounded px-0.5", w === "a" ? "bg-r-del" : "bg-r-ins")}>{cl.text}</mark>}</p>
                         </div>); })}
                     </div>
                   )}
-                  <div className={cx("rounded-2xl p-4", t === "bad" ? "bg-[#3A2420]" : t === "good" ? "bg-[#1E2238]" : "bg-[#3A3020]")}>
+                  <div className={cx("rounded-2xl p-4", t === "bad" ? "bg-r-bad-soft" : t === "good" ? "bg-r-tint" : "bg-r-warn-soft")}>
                     <p className="flex flex-wrap items-center gap-2"><b className="serif text-[16px] font-semibold">{sideInfo(side).impact}</b>{side !== "neutral" && <span className={cx("rounded-full px-2 py-0.5 text-[12px] font-medium", TONE[t])}>{effectLabel(f.effect)}</span>}<span className="text-[12px] text-ink/45">{f.basis === "ai" ? tx("leitura da IA conferida com o texto", "AI reading checked against the text") : tx("interpretação por regras", "rule-based interpretation")}</span></p>
                     <p className="mt-1 text-[14.5px] leading-relaxed">{f.impact}</p>
                     {(f as AFinding).note && <p className="mt-2 text-[13px] text-ink/70" data-testid="finding-note">{(f as AFinding).note}</p>}
                   </div>
                   <dl className="grid gap-3 text-[14px] sm:grid-cols-[1fr_auto]">
                     <div><dt className="text-[12.5px] font-medium text-ink/55">{tx("Mudança objetiva", "Objective change")}</dt><dd className="mt-0.5">{f.what}</dd></div>
-                    {f.category && <div><dt className="text-[12.5px] font-medium text-ink/55">{tx("Classificação", "Category")}</dt><dd className="mt-1"><span className="rounded-full bg-[#1F2229] px-2.5 py-1 text-[12.5px]">{f.category}</span></dd></div>}
+                    {f.category && <div><dt className="text-[12.5px] font-medium text-ink/55">{tx("Classificação", "Category")}</dt><dd className="mt-1"><span className="rounded-full bg-r-elev px-2.5 py-1 text-[12.5px]">{f.category}</span></dd></div>}
                   </dl>
-                  {f.negotiate && <div className="rounded-2xl border border-[#2C2F37] p-4"><p className="text-[12.5px] font-medium text-ink/55">{tx("Ponto para revisar ou negociar", "Point to review or negotiate")}</p><p className="mt-0.5 text-[14.5px]">{f.negotiate}</p></div>}
+                  {f.negotiate && <div className="rounded-2xl border border-r-line p-4"><p className="text-[12.5px] font-medium text-ink/55">{tx("Ponto para revisar ou negociar", "Point to review or negotiate")}</p><p className="mt-0.5 text-[14.5px]">{f.negotiate}</p></div>}
                   <div className="flex flex-wrap items-center gap-2 text-[13px]">
                     <span className="text-ink/55">{tx("Fonte:", "Source:")}</span>
-                    {[f.refA, f.refB].filter(Boolean).map((r) => <button key={r} type="button" onClick={() => onSource(f)} className="rounded-full border border-[#2C2F37] bg-[#17191E] px-3 py-1.5 text-[13px] hover:border-[#A8AFFF]" data-testid="source-ref">{r}</button>)}
+                    {[f.refA, f.refB].filter(Boolean).map((r) => <button key={r} type="button" onClick={() => onSource(f)} className="rounded-full border border-r-line bg-r-surface px-3 py-1.5 text-[13px] hover:border-r-link" data-testid="source-ref">{r}</button>)}
                   </div>
                 </div>
               )}
             </li>
           );
         })}
-        {!shown.length && <li className="rounded-2xl border border-dashed border-[#2C2F37] px-5 py-8 text-center text-[14.5px] text-ink/60">{tx("Nada neste filtro.", "Nothing in this filter.")}</li>}
+        {!shown.length && <li className="rounded-2xl border border-dashed border-r-line px-5 py-8 text-center text-[14.5px] text-ink/60">{tx("Nada neste filtro.", "Nothing in this filter.")}</li>}
       </ol>
       {editorial.length > 0 && filter === "all" && !cat && <button type="button" onClick={() => setShowEditorial(!showEditorial)} aria-expanded={showEditorial} className={cx(btnGhost, "mt-3")} data-testid="toggle-editorial"><Icon name="chevronDown" size={16} className={cx("transition-transform", showEditorial && "rotate-180")} /> {showEditorial ? tx("Ocultar alterações editoriais", "Hide editorial changes") : tx(`Ver ${editorial.length} ${editorial.length === 1 ? "alteração editorial" : "alterações editoriais"} (formatação, grafia, marcadores)`, `See ${editorial.length} editorial ${editorial.length === 1 ? "change" : "changes"} (formatting, spelling, placeholders)`)}</button>}
     </div>
@@ -397,32 +397,32 @@ function Negotiate({ c, id, name, side, fs: allFs, onJump }: { c: AgentCtx; id: 
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
   const copy = async () => { if (!draft) return; try { await navigator.clipboard.writeText(draft.subject ? `${tx("Assunto", "Subject")}: ${draft.subject}\n\n${draft.message}` : draft.message); setCopied(true); } catch { setErr(tx("Não foi possível copiar. Selecione o texto e copie manualmente.", "Could not copy. Select the text and copy it manually.")); } };
-  const sel = "h-10 rounded-xl border border-[#2C2F37] bg-[#17191E] px-3 text-[14px]";
+  const sel = "h-10 rounded-xl border border-r-line bg-r-surface px-3 text-[14px]";
   const row = (f: Finding) => (
     <li key={f.id} className="px-4 py-3.5 sm:px-5"><div className="flex items-start gap-3"><button type="button" onClick={() => onJump(f)} className="min-w-0 flex-1 text-left"><b className="block text-[15px] font-medium hover:underline">{changeTitle(f)}</b><small className="block text-[12.5px] text-ink/50">{clauseRef(f)}</small></button><Badge f={f} side={side} /></div><p className="mt-1 text-[13.5px] leading-relaxed text-ink/70">{f.impact}</p></li>
   );
   return (
     <div className="space-y-5" data-testid="negotiate">
       <p className="text-[13px] text-ink/55">{tx(`Na ordem de importância para: ${sideInfo(side).label}. São pontos para você levar à conversa, não aconselhamento jurídico, e não dizem se o contrato é seguro para assinar.`, `In order of importance for: ${sideInfo(side).label}. These are points to take to the conversation, not legal advice, and they do not say whether the contract is safe to sign.`)}</p>
-      {!points.length ? <p className="rounded-2xl border border-dashed border-[#2C2F37] px-5 py-8 text-center text-[14.5px] text-ink/60" data-testid="negotiate-empty">{tx("Pelas regras, nenhuma alteração desta versão pede negociação.", "By the rules, no change in this version calls for negotiation.")}</p> : (
+      {!points.length ? <p className="rounded-2xl border border-dashed border-r-line px-5 py-8 text-center text-[14.5px] text-ink/60" data-testid="negotiate-empty">{tx("Pelas regras, nenhuma alteração desta versão pede negociação.", "By the rules, no change in this version calls for negotiation.")}</p> : (
         <ol className="space-y-3">{points.map((f, i) => (
-          <li key={f.id} className="rounded-[20px] border border-[#2C2F37] bg-[#17191E] p-4 sm:p-5" data-testid="negotiate-point">
+          <li key={f.id} className="rounded-[20px] border border-r-line bg-r-surface p-4 sm:p-5" data-testid="negotiate-point">
             <div className="flex items-start gap-3">
-              {c.providers.ai && canWrite(c) ? <input type="checkbox" checked={!off.has(f.key)} onChange={() => setOff((p) => { const n = new Set(p); if (n.has(f.key)) n.delete(f.key); else n.add(f.key); return n; })} aria-label={tx("Incluir na mensagem", "Include in the message")} className="mt-1.5 h-4 w-4 shrink-0 accent-[#C3C9FF]" data-testid="negotiate-pick" />
-                : <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-[#2C2F37] text-[13px] font-medium text-ink/60">{i + 1}</span>}
+              {c.providers.ai && canWrite(c) ? <input type="checkbox" checked={!off.has(f.key)} onChange={() => setOff((p) => { const n = new Set(p); if (n.has(f.key)) n.delete(f.key); else n.add(f.key); return n; })} aria-label={tx("Incluir na mensagem", "Include in the message")} className="mt-1.5 h-4 w-4 shrink-0 accent-r-accent" data-testid="negotiate-pick" />
+                : <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-r-line text-[13px] font-medium text-ink/60">{i + 1}</span>}
               <div className="min-w-0 flex-1"><h3 className="serif text-[17px] font-semibold leading-snug">{changeTitle(f)}</h3><p className="text-[13px] text-ink/55">{clauseRef(f)}</p></div>
               <Badge f={f} side={side} />
             </div>
             <dl className="mt-3 grid gap-3 md:grid-cols-2">
-              <div className="rounded-2xl bg-[#1F2229] p-3.5"><dt className="text-[12.5px] font-medium text-ink/55">{tx("Por que importa", "Why it matters")}</dt><dd className="mt-1 text-[14px] leading-relaxed">{f.impact}</dd></div>
-              <div className="rounded-2xl border border-[#3D5A33] bg-[#1A2018] p-3.5"><dt className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#A9C994]"><Icon name="sparkle" size={14} /> {tx("O que pedir", "What to ask for")}</dt><dd className="mt-1 text-[14px] leading-relaxed">{f.negotiate}</dd></div>
+              <div className="rounded-2xl bg-r-elev p-3.5"><dt className="text-[12.5px] font-medium text-ink/55">{tx("Por que importa", "Why it matters")}</dt><dd className="mt-1 text-[14px] leading-relaxed">{f.impact}</dd></div>
+              <div className="rounded-2xl border border-r-good-line bg-r-good-soft p-3.5"><dt className="flex items-center gap-1.5 text-[12.5px] font-medium text-r-good"><Icon name="sparkle" size={14} /> {tx("O que pedir", "What to ask for")}</dt><dd className="mt-1 text-[14px] leading-relaxed">{f.negotiate}</dd></div>
             </dl>
-            <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-ink/45"><span>{f.basis === "ai" ? tx("Leitura da IA conferida com o texto", "AI reading checked against the text") : tx("Interpretação por regras", "Rule-based interpretation")}</span><button type="button" onClick={() => onJump(f)} className="inline-flex items-center gap-1 font-medium text-[#A8AFFF] hover:underline">{tx("Ver o texto antes e depois", "See the text before and after")} <Icon name="arrowRight" size={14} /></button></p>
+            <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-ink/45"><span>{f.basis === "ai" ? tx("Leitura da IA conferida com o texto", "AI reading checked against the text") : tx("Interpretação por regras", "Rule-based interpretation")}</span><button type="button" onClick={() => onJump(f)} className="inline-flex items-center gap-1 font-medium text-r-link hover:underline">{tx("Ver o texto antes e depois", "See the text before and after")} <Icon name="arrowRight" size={14} /></button></p>
           </li>))}</ol>
       )}
       {points.length > 0 && c.providers.ai && canWrite(c) && (
-        <section className="rounded-[22px] border border-[#3D5A33] bg-[#1A2018] p-4 sm:p-5" data-testid="negotiate-assistant">
-          <h2 className="flex items-center gap-2 text-[18px] font-medium"><Icon name="sparkle" size={17} className="text-[#A9C994]" /> {tx("Rascunho da mensagem de negociação", "Negotiation message draft")}</h2>
+        <section className="rounded-[22px] border border-r-good-line bg-r-good-soft p-4 sm:p-5" data-testid="negotiate-assistant">
+          <h2 className="flex items-center gap-2 text-[18px] font-medium"><Icon name="sparkle" size={17} className="text-r-good" /> {tx("Rascunho da mensagem de negociação", "Negotiation message draft")}</h2>
           <p className="mt-1 text-[13.5px] text-ink/65">{tx("A Clara escreve a mensagem a partir dos pontos marcados acima, e só deles. Você revisa, copia e envia: a Clara não envia nada.", "Clara writes the message from the points ticked above, and only those. You review, copy and send it: Clara sends nothing.")}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <select className={sel} value={channel} onChange={(e) => setChannel(e.target.value as typeof channel)} aria-label={tx("Canal", "Channel")} data-testid="negotiate-channel"><option value="email">{tx("Para e-mail", "For e-mail")}</option><option value="whatsapp">{tx("Para WhatsApp", "For WhatsApp")}</option></select>
@@ -433,19 +433,19 @@ function Negotiate({ c, id, name, side, fs: allFs, onJump }: { c: AgentCtx; id: 
           {err && <div className="mt-3"><Alert>{err}</Alert></div>}
           {draft && !busy && <div className="mt-4" data-testid="negotiate-draft">
             {draft.subject && <p className="text-[13.5px]"><span className="text-ink/55">{tx("Assunto", "Subject")}:</span> <b className="font-medium">{draft.subject}</b></p>}
-            <textarea value={draft.message} onChange={(e) => { setDraft({ ...draft, message: e.target.value }); setCopied(false); }} rows={Math.min(22, Math.max(8, draft.message.split("\n").length + 3))} className="mt-2 block w-full resize-y rounded-2xl border border-[#2C2F37] bg-[#15171C] p-4 text-[14.5px] leading-relaxed outline-none focus:border-[#8F98FF]" aria-label={tx("Mensagem", "Message")} data-testid="negotiate-text" />
+            <textarea value={draft.message} onChange={(e) => { setDraft({ ...draft, message: e.target.value }); setCopied(false); }} rows={Math.min(22, Math.max(8, draft.message.split("\n").length + 3))} className="mt-2 block w-full resize-y rounded-2xl border border-r-line bg-r-surface p-4 text-[14.5px] leading-relaxed outline-none focus:border-r-link2" aria-label={tx("Mensagem", "Message")} data-testid="negotiate-text" />
             <div className="mt-2 flex flex-wrap items-center gap-3"><button type="button" className={btnLine} onClick={copy} data-testid="negotiate-copy"><Icon name={copied ? "check" : "copy"} size={16} /> {copied ? tx("Copiado", "Copied") : tx("Copiar mensagem", "Copy message")}</button>
               <span className="text-[12px] text-ink/50">{tx(`Rascunho da IA (${draft.model}) com ${draft.n} ${draft.n === 1 ? "ponto" : "pontos"}, conferido com o contrato. Você pode editar aqui antes de copiar. Não fica salvo e não é aconselhamento jurídico.`, `AI draft (${draft.model}) with ${draft.n} ${draft.n === 1 ? "point" : "points"}, checked against the contract. You can edit it here before copying. It is not saved and is not legal advice.`)}</span></div>
           </div>}
         </section>
       )}
       {noAsk.length > 0 && <section data-testid="negotiate-check">
-        <h2 className="flex items-center gap-2 text-[16px] font-semibold"><Icon name="info" size={18} className="text-[#ECC77F]" /> {tx("Para conferir, sem pedido sugerido", "To check, with no suggested ask")} <span className="text-ink/45">({noAsk.length})</span></h2>
-        <ul className="mt-3 divide-y divide-[#2C2F37] overflow-hidden rounded-[20px] border border-[#2C2F37] bg-[#17191E]">{noAsk.map(row)}</ul>
+        <h2 className="flex items-center gap-2 text-[16px] font-semibold"><Icon name="info" size={18} className="text-r-warn" /> {tx("Para conferir, sem pedido sugerido", "To check, with no suggested ask")} <span className="text-ink/45">({noAsk.length})</span></h2>
+        <ul className="mt-3 divide-y divide-r-line overflow-hidden rounded-[20px] border border-r-line bg-r-surface">{noAsk.map(row)}</ul>
       </section>}
       {good.length > 0 && <section data-testid="negotiate-good">
-        <button type="button" onClick={() => setMore(!more)} aria-expanded={more} className="flex items-center gap-2 text-[16px] font-semibold"><Icon name="checkCircle" size={18} className="text-[#A8AFFF]" /> {tx("Favoráveis a você: nada a pedir", "Favourable to you: nothing to ask")} <span className="text-ink/45">({good.length})</span><Icon name="chevronDown" size={16} className={cx("text-ink/45 transition-transform", more && "rotate-180")} /></button>
-        {more && <ul className="mt-3 divide-y divide-[#2C2F37] overflow-hidden rounded-[20px] border border-[#2C2F37] bg-[#17191E]">{good.map(row)}</ul>}
+        <button type="button" onClick={() => setMore(!more)} aria-expanded={more} className="flex items-center gap-2 text-[16px] font-semibold"><Icon name="checkCircle" size={18} className="text-r-link" /> {tx("Favoráveis a você: nada a pedir", "Favourable to you: nothing to ask")} <span className="text-ink/45">({good.length})</span><Icon name="chevronDown" size={16} className={cx("text-ink/45 transition-transform", more && "rotate-180")} /></button>
+        {more && <ul className="mt-3 divide-y divide-r-line overflow-hidden rounded-[20px] border border-r-line bg-r-surface">{good.map(row)}</ul>}
       </section>}
     </div>
   );
@@ -461,24 +461,24 @@ function Obligations({ list, loading }: { list: Obligation[]; loading: boolean }
   return (
     <div data-testid="obligations">
       <p className="text-[13.5px] text-ink/60">{tx("Obrigações e prazos escritos na versão revisada, extraídos por regras. Só listamos o prazo quando ele está no texto; nenhuma data é calculada.", "Obligations and deadlines written in the revised version, extracted by rules. A deadline is listed only when the text states it; no date is calculated.")}</p>
-      {partiesList.length > 1 && <div className="mt-3 flex flex-wrap gap-2">{["", ...partiesList].map((p) => <button key={p || "all"} type="button" aria-pressed={who === p} onClick={() => setWho(p)} className={cx("h-10 rounded-full border px-3.5 text-[13.5px]", who === p ? "border-[#8F98FF] bg-[#1E2238] font-medium" : "border-[#2C2F37] bg-[#17191E] text-ink/70")}>{p || tx("Todas as partes", "All parties")}</button>)}</div>}
-      {!shown.length ? <p className="mt-4 rounded-2xl border border-dashed border-[#2C2F37] px-5 py-8 text-center text-[14.5px] text-ink/60">{tx("Não encontramos obrigações ou prazos escritos de forma reconhecível.", "No recognisable obligations or deadlines found.")}</p> : (
+      {partiesList.length > 1 && <div className="mt-3 flex flex-wrap gap-2">{["", ...partiesList].map((p) => <button key={p || "all"} type="button" aria-pressed={who === p} onClick={() => setWho(p)} className={cx("h-10 rounded-full border px-3.5 text-[13.5px]", who === p ? "border-r-link2 bg-r-tint font-medium" : "border-r-line bg-r-surface text-ink/70")}>{p || tx("Todas as partes", "All parties")}</button>)}</div>}
+      {!shown.length ? <p className="mt-4 rounded-2xl border border-dashed border-r-line px-5 py-8 text-center text-[14.5px] text-ink/60">{tx("Não encontramos obrigações ou prazos escritos de forma reconhecível.", "No recognisable obligations or deadlines found.")}</p> : (
         <>
-          <div className="mt-4 hidden overflow-hidden rounded-[20px] border border-[#2C2F37] bg-[#17191E] md:block">
+          <div className="mt-4 hidden overflow-hidden rounded-[20px] border border-r-line bg-r-surface md:block">
             <table className="w-full text-left text-[14px]">
-              <thead className="bg-[#1F2229] text-[12.5px] text-ink/55"><tr>{[tx("Obrigação", "Obligation"), tx("Parte responsável", "Responsible party"), tx("Prazo", "Deadline"), tx("Condição ou consequência", "Condition or consequence"), tx("Referência", "Reference")].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
-              <tbody className="divide-y divide-[#2C2F37]">{shown.map((o) => (
+              <thead className="bg-r-elev text-[12.5px] text-ink/55"><tr>{[tx("Obrigação", "Obligation"), tx("Parte responsável", "Responsible party"), tx("Prazo", "Deadline"), tx("Condição ou consequência", "Condition or consequence"), tx("Referência", "Reference")].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
+              <tbody className="divide-y divide-r-line">{shown.map((o) => (
                 <tr key={o.id} className="align-top">
                   <td className="px-4 py-3 leading-snug">{o.text}<small className="mt-1 block text-[12px] text-ink/45">{o.category}</small></td>
                   <td className="px-4 py-3">{o.party ?? <span className="text-ink/45">{tx("Não especificada", "Not specified")}</span>}</td>
-                  <td className="px-4 py-3">{o.deadline ? <>{o.deadline}{o.explicitDate && <small className="block text-[12px] text-[#A8AFFF]">{tx("data escrita no contrato", "date written in the contract")}</small>}</> : <span className="text-ink/45">{tx("Não especificado", "Not specified")}</span>}</td>
+                  <td className="px-4 py-3">{o.deadline ? <>{o.deadline}{o.explicitDate && <small className="block text-[12px] text-r-link">{tx("data escrita no contrato", "date written in the contract")}</small>}</> : <span className="text-ink/45">{tx("Não especificado", "Not specified")}</span>}</td>
                   <td className="px-4 py-3">{o.condition ?? <span className="text-ink/45">—</span>}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-ink/70">{ref(o)}</td>
                 </tr>))}</tbody>
             </table>
           </div>
           <ul className="mt-4 space-y-3 md:hidden">{shown.map((o) => (
-            <li key={o.id} className="rounded-[18px] border border-[#2C2F37] bg-[#17191E] p-4 text-[14px]">
+            <li key={o.id} className="rounded-[18px] border border-r-line bg-r-surface p-4 text-[14px]">
               <p className="leading-snug">{o.text}</p>
               <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-[13px]">
                 <div><dt className="text-ink/50">{tx("Parte", "Party")}</dt><dd>{o.party ?? "—"}</dd></div>
@@ -539,47 +539,47 @@ function DocumentsCompare({ stored, full, fs, pages, focusPair, names }: { store
   return (
     <div data-testid="documents">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-xl border border-[#2C2F37] bg-[#17191E] p-1" role="tablist">{([["clauses", tx("Cláusulas alinhadas", "Aligned clauses")], ["full", tx("Documento completo", "Full document")]] as const).map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} type="button" onClick={() => setView(v)} className={cx("h-10 rounded-lg px-3.5 text-[14px]", view === v ? "bg-[#1E2238] font-medium" : "text-ink/65")} data-testid={`view-${v}`}>{l}</button>)}</div>
+        <div className="inline-flex rounded-xl border border-r-line bg-r-surface p-1" role="tablist">{([["clauses", tx("Cláusulas alinhadas", "Aligned clauses")], ["full", tx("Documento completo", "Full document")]] as const).map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} type="button" onClick={() => setView(v)} className={cx("h-10 rounded-lg px-3.5 text-[14px]", view === v ? "bg-r-tint font-medium" : "text-ink/65")} data-testid={`view-${v}`}>{l}</button>)}</div>
         {view === "clauses" && (
           <>
-            <label className="relative min-w-[180px] flex-1"><span className="sr-only">{tx("Buscar no texto", "Search text")}</span><Icon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/45" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Buscar no texto", "Search text")} className="h-11 w-full rounded-xl border border-[#2C2F37] bg-[#17191E] pl-9 pr-3 text-[15px] outline-none focus:border-[#5A66F0]" data-testid="doc-search" /></label>
-            <select aria-label={tx("Tipo de mudança", "Change type")} value={kind} onChange={(e) => setKind(e.target.value as Kind)} className="h-11 rounded-xl border border-[#2C2F37] bg-[#17191E] px-3 text-[14px]" data-testid="doc-kind">
+            <label className="relative min-w-[180px] flex-1"><span className="sr-only">{tx("Buscar no texto", "Search text")}</span><Icon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/45" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Buscar no texto", "Search text")} className="h-11 w-full rounded-xl border border-r-line bg-r-surface pl-9 pr-3 text-[15px] outline-none focus:border-[#5A66F0]" data-testid="doc-search" /></label>
+            <select aria-label={tx("Tipo de mudança", "Change type")} value={kind} onChange={(e) => setKind(e.target.value as Kind)} className="h-11 rounded-xl border border-r-line bg-r-surface px-3 text-[14px]" data-testid="doc-kind">
               <option value="changed">{tx("Só cláusulas com mudança", "Changed clauses only")}</option><option value="all">{tx("Todas as cláusulas", "All clauses")}</option>
               {Object.entries(KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
-            {cats.length > 0 && <select aria-label={tx("Impacto ou categoria", "Impact or category")} value={impact} onChange={(e) => setImpact(e.target.value)} className="h-11 rounded-xl border border-[#2C2F37] bg-[#17191E] px-3 text-[14px]"><option value="">{tx("Qualquer impacto", "Any impact")}</option><option value="finding">{tx("Com achado relevante", "With a relevant finding")}</option>{cats.map((x) => <option key={x} value={x}>{x}</option>)}</select>}
+            {cats.length > 0 && <select aria-label={tx("Impacto ou categoria", "Impact or category")} value={impact} onChange={(e) => setImpact(e.target.value)} className="h-11 rounded-xl border border-r-line bg-r-surface px-3 text-[14px]"><option value="">{tx("Qualquer impacto", "Any impact")}</option><option value="finding">{tx("Com achado relevante", "With a relevant finding")}</option>{cats.map((x) => <option key={x} value={x}>{x}</option>)}</select>}
             <div className="flex items-center gap-1"><button type="button" className={btnGhost} onClick={() => goTo(cur - 1)} disabled={!changedIdx.length} aria-label={tx("Mudança anterior", "Previous change")}><Icon name="arrowUp" size={16} /></button><span className="min-w-[56px] text-center text-[13px] tabular-nums text-ink/60">{changedIdx.length ? `${Math.min(cur + 1, changedIdx.length)}/${changedIdx.length}` : "0/0"}</span><button type="button" className={btnGhost} onClick={() => goTo(cur + 1)} disabled={!changedIdx.length} aria-label={tx("Próxima mudança", "Next change")} data-testid="next-change"><Icon name="arrowUp" size={16} className="rotate-180" /></button></div>
           </>
         )}
       </div>
       <p className="mt-2 text-[12.5px] text-ink/50">{tx("Comparação de texto por regras: marcado em vermelho o que saiu, em verde o que entrou. Interpretações ficam nas outras abas.", "Rule-based text comparison: red is removed, green is added. Interpretations live in the other tabs.")}{!full && pages && ` ${tx("Mostrando só as cláusulas alteradas salvas na análise.", "Showing only the changed clauses saved with the analysis.")}`}</p>
-      <div ref={box} className="mt-3 overflow-hidden rounded-[20px] border border-[#2C2F37] bg-[#17191E]">
-        <div className="hidden grid-cols-2 border-b border-[#2C2F37] text-[13.5px] font-medium md:grid">{names.map((n, i) => <div key={i} className={cx("truncate px-5 py-3", i === 1 && "border-l border-[#2C2F37]")}>{n}</div>)}</div>
+      <div ref={box} className="mt-3 overflow-hidden rounded-[20px] border border-r-line bg-r-surface">
+        <div className="hidden grid-cols-2 border-b border-r-line text-[13.5px] font-medium md:grid">{names.map((n, i) => <div key={i} className={cx("truncate px-5 py-3", i === 1 && "border-l border-r-line")}>{n}</div>)}</div>
         {view === "full" ? (
           <div className="grid md:grid-cols-2">{([pages?.a ?? [], pages?.b ?? []] as PageRow[][]).map((ps, i) => (
-            <div key={i} className={cx("px-5 py-5", i === 1 && "border-t border-[#2C2F37] md:border-l md:border-t-0")}>
+            <div key={i} className={cx("px-5 py-5", i === 1 && "border-t border-r-line md:border-l md:border-t-0")}>
               <p className="mb-2 text-[11.5px] font-semibold uppercase tracking-[0.08em] text-ink/40 md:hidden">{names[i]}</p>
               {ps.map((p) => <div key={p.page} className="mb-5"><p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-ink/40">{tx("Página", "Page")} {p.page}</p><p className="mt-1 whitespace-pre-wrap text-[14.5px] leading-[1.7]">{p.text}</p></div>)}
               {!ps.length && <p className="text-ink/50">—</p>}
             </div>))}</div>
         ) : !shown.length ? <p className="px-6 py-12 text-center text-[14.5px] text-ink/55">{tx("Nenhuma cláusula neste filtro.", "No clause in this filter.")}</p> : (
-          <div className="divide-y divide-[#2C2F37]">
+          <div className="divide-y divide-r-line">
             {shown.map((p, i) => {
               const ks = kindOf(p), f = findingFor(p);
               const head = (p.b ?? p.a)!;
               return (
-                <div key={key(p) + i} data-row={i} data-key={key(p)} className={cx("scroll-mt-24", focusPair === key(p) && "bg-[#f3f6ec]")}>
+                <div key={key(p) + i} data-row={i} data-key={key(p)} className={cx("scroll-mt-24", focusPair === key(p) && "bg-r-tint")}>
                   <div className="flex flex-wrap items-center gap-1.5 px-5 pt-3.5">
                     <b className="mr-1 text-[14px] font-semibold">{head.heading ? `${head.num} – ${head.heading}` : `${tx("Cláusula", "Clause")} ${head.num}`}</b>
-                    {ks.map((k) => <span key={k} className={cx("rounded-full px-2 py-0.5 text-[11.5px] font-medium", k === "added" ? "bg-[#1E2238] text-[#A8AFFF]" : k === "removed" ? "bg-[#3A2420] text-[#F0A38E]" : k === "uncertain" ? "bg-[#3A3020] text-[#ECC77F]" : "bg-[#1F2229] text-ink/65")}>{KIND_LABEL[k]}</span>)}
-                    {f && <span className="rounded-full border border-[#2C2F37] px-2 py-0.5 text-[11.5px] text-ink/65">{f.title}</span>}
+                    {ks.map((k) => <span key={k} className={cx("rounded-full px-2 py-0.5 text-[11.5px] font-medium", k === "added" ? "bg-r-tint text-r-link" : k === "removed" ? "bg-r-bad-soft text-r-bad" : k === "uncertain" ? "bg-r-warn-soft text-r-warn" : "bg-r-elev text-ink/65")}>{KIND_LABEL[k]}</span>)}
+                    {f && <span className="rounded-full border border-r-line px-2 py-0.5 text-[11.5px] text-ink/65">{f.title}</span>}
                   </div>
                   <div className="grid gap-3 px-5 pb-4 pt-2 md:grid-cols-2 md:gap-0 md:px-0">
                     {(["a", "b"] as const).map((w) => { const cl = w === "a" ? p.a : p.b; return (
-                      <div key={w} className={cx("md:px-5", w === "b" && "md:border-l md:border-[#2C2F37]")}>
+                      <div key={w} className={cx("md:px-5", w === "b" && "md:border-l md:border-r-line")}>
                         <span className="mb-1 block text-[11.5px] font-semibold uppercase tracking-[0.08em] text-ink/40 md:hidden">{w === "a" ? tx("Original", "Original") : tx("Revisada", "Revised")}</span>
-                        {cl ? <p className="text-[14.5px] leading-[1.7]"><span className="mr-1 font-semibold">{cl.num}.</span>{p.ops && (p.kind === "modified" || p.kind === "moved-modified") ? <Highlighted ops={p.ops} which={w} /> : p.kind === "added" || p.kind === "removed" ? <mark className={cx("rounded px-0.5", w === "a" ? "bg-[#5A2A22]" : "bg-[#2A3160]")}>{cl.text}</mark> : cl.text}<small className="ml-1 text-[12px] text-ink/40">{cl.page ? `p. ${cl.page}` : ""}</small></p>
-                          : <p className="flex min-h-[48px] items-center gap-2 rounded-xl border border-dashed border-[#dcd8cc] bg-[repeating-linear-gradient(135deg,#f4f2ec_0_8px,#faf9f5_8px_16px)] px-3 text-[13px] text-ink/50">{w === "b" ? <><Icon name="minusCircle" size={15} /> {tx("Cláusula removida", "Clause removed")}</> : <><Icon name="plus" size={15} /> {tx("Não existia", "Not present")}</>}</p>}
+                        {cl ? <p className="text-[14.5px] leading-[1.7]"><span className="mr-1 font-semibold">{cl.num}.</span>{p.ops && (p.kind === "modified" || p.kind === "moved-modified") ? <Highlighted ops={p.ops} which={w} /> : p.kind === "added" || p.kind === "removed" ? <mark className={cx("rounded px-0.5", w === "a" ? "bg-r-del" : "bg-r-ins")}>{cl.text}</mark> : cl.text}<small className="ml-1 text-[12px] text-ink/40">{cl.page ? `p. ${cl.page}` : ""}</small></p>
+                          : <p className="flex min-h-[48px] items-center gap-2 rounded-xl border border-dashed border-r-line2 bg-r-elev px-3 text-[13px] text-ink/50">{w === "b" ? <><Icon name="minusCircle" size={15} /> {tx("Cláusula removida", "Clause removed")}</> : <><Icon name="plus" size={15} /> {tx("Não existia", "Not present")}</>}</p>}
                       </div>); })}
                   </div>
                 </div>
@@ -618,25 +618,25 @@ function AskForma({ c, cmp, onClose }: { c: AgentCtx; cmp: Cmp; onClose: () => v
   const sugg = [tx("O que mudou nas condições de pagamento?", "What changed in the payment terms?"), tx("Quais são os maiores riscos para minha empresa?", "What are the biggest risks for my company?"), tx("Existem novas multas ou penalidades?", "Are there new penalties?"), tx("O que eu deveria negociar?", "What should I negotiate?"), tx("Quais obrigações preciso cumprir?", "Which obligations must I meet?")];
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/25 2xl:static 2xl:z-auto 2xl:block 2xl:bg-transparent" role="dialog" aria-modal="true" aria-labelledby="ask-title" data-testid="ask" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="flex h-dvh w-full max-w-[440px] flex-col border-l border-[#2C2F37] bg-[#17191E] 2xl:sticky 2xl:top-5 2xl:h-[calc(100dvh-40px)] 2xl:max-w-none 2xl:rounded-[22px] 2xl:border">
-        <div className="flex items-start gap-3 border-b border-[#2C2F37] px-5 pb-4 pt-[max(16px,env(safe-area-inset-top))]">
-          <div className="min-w-0 flex-1"><p className="flex items-center gap-1.5 text-[13px] font-medium text-[#A8AFFF]"><Icon name="sparkle" size={15} /> {tx("Pergunte à Forma", "Ask Forma")}</p><h2 id="ask-title" className="serif mt-1 text-[22px] font-semibold leading-tight">{tx("Pergunte sobre este contrato.", "Ask about this contract.")}</h2></div>
+      <div className="flex h-dvh w-full max-w-[440px] flex-col border-l border-r-line bg-r-surface 2xl:sticky 2xl:top-5 2xl:h-[calc(100dvh-40px)] 2xl:max-w-none 2xl:rounded-[22px] 2xl:border">
+        <div className="flex items-start gap-3 border-b border-r-line px-5 pb-4 pt-[max(16px,env(safe-area-inset-top))]">
+          <div className="min-w-0 flex-1"><p className="flex items-center gap-1.5 text-[13px] font-medium text-r-link"><Icon name="sparkle" size={15} /> {tx("Pergunte à Forma", "Ask Forma")}</p><h2 id="ask-title" className="serif mt-1 text-[22px] font-semibold leading-tight">{tx("Pergunte sobre este contrato.", "Ask about this contract.")}</h2></div>
           <button type="button" onClick={onClose} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl hover:bg-black/[0.05]" aria-label={tx("Fechar", "Close")}><Icon name="x" size={19} /></button>
         </div>
         <div ref={list} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4" aria-live="polite" data-testid="thread">
-          {!qa.length && !pending && <div className="grid gap-2">{sugg.map((s) => <button key={s} type="button" onClick={() => ask(s)} className="rounded-2xl border border-[#2C2F37] bg-[#17191E] px-4 py-3 text-left text-[14.5px] hover:border-[#A8AFFF]" data-testid="suggestion">{s}</button>)}</div>}
+          {!qa.length && !pending && <div className="grid gap-2">{sugg.map((s) => <button key={s} type="button" onClick={() => ask(s)} className="rounded-2xl border border-r-line bg-r-surface px-4 py-3 text-left text-[14.5px] hover:border-r-link" data-testid="suggestion">{s}</button>)}</div>}
           {qa.map((q) => (
             <div key={q.id} className="grid gap-2">
-              <p className="ml-auto max-w-[88%] rounded-2xl rounded-br-md bg-[#1E2238] px-4 py-2.5 text-[14.5px]">{q.question}</p>
-              <div className="rounded-2xl border border-[#2C2F37] bg-[#17191E] px-4 py-3"><Cited text={q.answer} citations={q.citations} model={q.model} compact /></div>
+              <p className="ml-auto max-w-[88%] rounded-2xl rounded-br-md bg-r-tint px-4 py-2.5 text-[14.5px]">{q.question}</p>
+              <div className="rounded-2xl border border-r-line bg-r-surface px-4 py-3"><Cited text={q.answer} citations={q.citations} model={q.model} compact /></div>
             </div>
           ))}
-          {pending && <div className="grid gap-2"><p className="ml-auto max-w-[88%] rounded-2xl rounded-br-md bg-[#1E2238] px-4 py-2.5 text-[14.5px]">{pending}</p><div className="flex items-center gap-3 rounded-2xl border border-[#2C2F37] bg-[#17191E] px-4 py-3" data-testid="ask-progress"><PagesLoader className="h-9 w-11" /><p className="text-[14px] text-ink/65">{tx("Procurando nos documentos", "Searching the documents")}<Dots /></p></div></div>}
+          {pending && <div className="grid gap-2"><p className="ml-auto max-w-[88%] rounded-2xl rounded-br-md bg-r-tint px-4 py-2.5 text-[14.5px]">{pending}</p><div className="flex items-center gap-3 rounded-2xl border border-r-line bg-r-surface px-4 py-3" data-testid="ask-progress"><PagesLoader className="h-9 w-11" /><p className="text-[14px] text-ink/65">{tx("Procurando nos documentos", "Searching the documents")}<Dots /></p></div></div>}
           {err && <Alert>{err}</Alert>}
         </div>
         {canWrite(c) && (
-          <form onSubmit={(e) => { e.preventDefault(); ask(draft); }} className="border-t border-[#2C2F37] px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
-            <div className="rounded-2xl border border-[#2C2F37] bg-[#17191E] p-2 focus-within:border-[#8F98FF]">
+          <form onSubmit={(e) => { e.preventDefault(); ask(draft); }} className="border-t border-r-line px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
+            <div className="rounded-2xl border border-r-line bg-r-surface p-2 focus-within:border-r-link2">
               <label htmlFor="ask-q" className="sr-only">{tx("Sua pergunta", "Your question")}</label>
               <textarea id="ask-q" rows={2} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(draft); } }} placeholder={tx("Ex.: O prazo de rescisão mudou?", "e.g. Did the termination notice change?")} className="block max-h-32 w-full resize-none bg-transparent px-2.5 py-2 text-[16px] outline-none" data-testid="question" />
               <div className="flex items-center justify-between gap-2 px-1"><span className="text-[11.5px] leading-tight text-ink/45">{tx("Respostas só com base nos documentos, com a página de origem.", "Answers only from the documents, with the source page.")}</span><button type="submit" disabled={draft.trim().length < 2 || !!pending} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#3F4CF2] text-white disabled:bg-[#3F4CF2]/35" aria-label={tx("Enviar", "Send")} data-testid="ask-send"><Icon name="arrowUp" size={18} /></button></div>

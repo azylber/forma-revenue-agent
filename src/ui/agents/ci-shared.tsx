@@ -53,7 +53,7 @@ export function classify(f: Finding, side: Side): { label: string; tone: "bad" |
   return { label: tx("Atenção", "Attention"), tone: "note" };
 }
 export const TONE: Record<string, string> = {
-  bad: "bg-[#3A2420] text-[#F0A38E]", warn: "bg-[#3A3020] text-[#ECC77F]", good: "bg-[#1E2238] text-[#A8AFFF]", note: "bg-[#1F2229] text-[#ECC77F]", muted: "bg-[#1F2229] text-ink/65",
+  bad: "bg-r-bad-soft text-r-bad", warn: "bg-r-warn-soft text-r-warn", good: "bg-r-tint text-r-link", note: "bg-r-elev text-r-warn", muted: "bg-r-elev text-ink/65",
 };
 export const DOT: Record<string, string> = { bad: "bg-[#c0573f]", warn: "bg-[#d39a2c]", good: "bg-[#5f9a3a]", note: "bg-[#b9a46a]", muted: "bg-ink/30" };
 export function Badge({ f, side }: { f: Finding; side: Side }) {
@@ -137,7 +137,7 @@ export const fmtDate = (iso: string) => new Date(iso).toLocaleString(lang(), { d
 // ───────────── UI pieces ─────────────
 export function PagesLoader({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 120 96" className={cx("h-12 w-14 shrink-0 text-[#A8AFFF]", className)} aria-hidden="true">
+    <svg viewBox="0 0 120 96" className={cx("h-12 w-14 shrink-0 text-r-link", className)} aria-hidden="true">
       <g>{[0, 1, 2].map((i) => <path key={i} className="ci-page" d={`M${26 + i * 16} ${80 - i * 9}V${30 - i * 9}L${64 + i * 16} ${18 - i * 9}V${68 - i * 9}Z`} fill="currentColor" fillOpacity={0.1 + i * 0.07} stroke="currentColor" strokeOpacity=".45" />)}</g>
       <line className="ci-scan" x1="54" x2="104" y1="6" y2="-8" stroke="#6f8f45" strokeWidth="2" strokeLinecap="round" />
     </svg>
@@ -145,15 +145,15 @@ export function PagesLoader({ className }: { className?: string }) {
 }
 export const Dots = () => <span aria-hidden="true"><span className="ci-dot">.</span><span className="ci-dot">.</span><span className="ci-dot">.</span></span>;
 export function Bar({ value }: { value: number | null }) {
-  return <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#1F2229]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value ?? undefined}>
+  return <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-r-elev" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value ?? undefined}>
     <div className={cx("h-full rounded-full bg-[#3F4CF2] transition-[width] duration-500", value == null && "ci-bar")} style={{ width: `${value == null ? 14 : Math.max(4, value)}%` }} /></div>;
 }
-export const btnDark = "inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#C3C9FF] px-5 text-[15px] font-medium text-[#0E1014] transition-colors hover:bg-[#D5D9FF] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#C3C9FF]/50 disabled:cursor-not-allowed disabled:opacity-40";
-export const btnLine = "inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#2C2F37] bg-[#17191E] px-4 text-[14.5px] font-medium text-ink hover:border-[#A8AFFF] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#C3C9FF]/50 disabled:opacity-50";
-export const btnGhost = "inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-[14px] font-medium text-[#A8AFFF] hover:bg-[#1E2238] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F98FF] disabled:opacity-50";
+export const btnDark = "inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-r-accent px-5 text-[15px] font-medium text-r-on transition-colors hover:bg-r-accent-hi focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-r-accent/50 disabled:cursor-not-allowed disabled:opacity-40";
+export const btnLine = "inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-r-line bg-r-surface px-4 text-[14.5px] font-medium text-ink hover:border-r-link focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-r-accent/50 disabled:opacity-50";
+export const btnGhost = "inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-[14px] font-medium text-r-link hover:bg-r-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-r-link2 disabled:opacity-50";
 export function Eyebrow({ children }: { children: ReactNode }) { return <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[#8BB876]">{children}</p>; }
 export function Alert({ children, tone = "bad" }: { children: ReactNode; tone?: "bad" | "warn" | "neutral" }) {
-  return <div role={tone === "bad" ? "alert" : "status"} className={cx("flex items-start gap-2.5 rounded-2xl px-4 py-3 text-[14px] leading-relaxed", tone === "bad" ? "bg-[#3A2420] text-[#F0A38E]" : tone === "warn" ? "bg-[#3A3020] text-[#ECC77F]" : "bg-[#1F2229] text-ink/70")}><Icon name={tone === "neutral" ? "info" : "alert"} size={16} className="mt-0.5 shrink-0" /><div className="min-w-0">{children}</div></div>;
+  return <div role={tone === "bad" ? "alert" : "status"} className={cx("flex items-start gap-2.5 rounded-2xl px-4 py-3 text-[14px] leading-relaxed", tone === "bad" ? "bg-r-bad-soft text-r-bad" : tone === "warn" ? "bg-r-warn-soft text-r-warn" : "bg-r-elev text-ink/70")}><Icon name={tone === "neutral" ? "info" : "alert"} size={16} className="mt-0.5 shrink-0" /><div className="min-w-0">{children}</div></div>;
 }
 
 export function Highlighted({ ops, which }: { ops: Op[]; which: "a" | "b" }) {
@@ -161,7 +161,7 @@ export function Highlighted({ ops, which }: { ops: Op[]; which: "a" | "b" }) {
   for (let i = 1; i < segs.length - 1; i++) if (!segs[i].hl && !segs[i].s.trim() && segs[i - 1].hl && segs[i + 1].hl) segs[i].hl = true;
   const merged: { hl: boolean; s: string }[] = [];
   for (const g of segs) { const last = merged[merged.length - 1]; if (last && last.hl === g.hl) last.s += g.s; else merged.push({ ...g }); }
-  return <>{merged.map((g, i) => g.hl ? <mark key={i} className={cx("rounded px-0.5", which === "a" ? "bg-[#5A2A22] text-[#F6C2B3] line-through decoration-[#F0A38E]/60" : "bg-[#2A3160] text-[#D5D9FF]")}>{g.s}</mark> : <span key={i}>{g.s}</span>)}</>;
+  return <>{merged.map((g, i) => g.hl ? <mark key={i} className={cx("rounded px-0.5", which === "a" ? "bg-r-del text-r-bad line-through decoration-r-bad/60" : "bg-r-ins text-r-text")}>{g.s}</mark> : <span key={i}>{g.s}</span>)}</>;
 }
 
 /** AI text: light markdown + clickable [n] citations, built as React elements (never HTML). */
@@ -170,7 +170,7 @@ function inline(text: string, key: string) {
     const k = `${key}-${i}`;
     if (/^\[\d+\]$/.test(part)) {
       const n = part.slice(1, -1);
-      return <button key={k} type="button" onClick={(e) => (e.currentTarget.closest("[data-cited]")?.querySelector(`[data-cit="${n}"]`) as HTMLElement | null)?.scrollIntoView({ behavior: "smooth", block: "nearest" })} className="mx-0.5 rounded bg-[#1E2238] px-1 align-baseline text-[11.5px] font-semibold text-[#A8AFFF]" aria-label={`${tx("Fonte", "Source")} ${n}`}>{n}</button>;
+      return <button key={k} type="button" onClick={(e) => (e.currentTarget.closest("[data-cited]")?.querySelector(`[data-cit="${n}"]`) as HTMLElement | null)?.scrollIntoView({ behavior: "smooth", block: "nearest" })} className="mx-0.5 rounded bg-r-tint px-1 align-baseline text-[11.5px] font-semibold text-r-link" aria-label={`${tx("Fonte", "Source")} ${n}`}>{n}</button>;
     }
     if (/^\*\*[^*]+\*\*$/.test(part)) return <strong key={k} className="font-semibold">{part.slice(2, -2)}</strong>;
     if (/^\*[^*]+\*$/.test(part)) return <em key={k}>{part.slice(1, -1)}</em>;
@@ -180,7 +180,7 @@ function inline(text: string, key: string) {
 export function Markdownish({ text }: { text: string }) {
   const blocks: JSX.Element[] = [];
   let list: string[] = [];
-  const flush = () => { if (list.length) { blocks.push(<ul key={`ul${blocks.length}`} className="ml-4 list-disc space-y-1.5 marker:text-[#8F98FF]">{list.map((li, i) => <li key={i}>{inline(li, `li${blocks.length}-${i}`)}</li>)}</ul>); list = []; } };
+  const flush = () => { if (list.length) { blocks.push(<ul key={`ul${blocks.length}`} className="ml-4 list-disc space-y-1.5 marker:text-r-link2">{list.map((li, i) => <li key={i}>{inline(li, `li${blocks.length}-${i}`)}</li>)}</ul>); list = []; } };
   text.split("\n").forEach((raw, i) => {
     const line = raw.trimEnd();
     const bullet = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/.exec(line);
@@ -199,7 +199,7 @@ export function Cited({ text, citations, model, compact }: { text: string; citat
     <div data-testid="cited" data-cited>
       <Markdownish text={text} />
       {citations.length > 0 && (
-        <details className={cx("mt-3 border-t border-[#2C2F37] pt-2.5", compact && "text-[12px]")} open>
+        <details className={cx("mt-3 border-t border-r-line pt-2.5", compact && "text-[12px]")} open>
           <summary className="cursor-pointer text-[13px] font-medium text-ink/60">{tx("Fontes", "Sources")} ({citations.length})</summary>
           <ol className="mt-2 space-y-2">{citations.map((ct) => <li key={ct.n} data-cit={ct.n} className="text-[12.5px] leading-snug"><b>[{ct.n}]</b> {ct.title} · {tx("p.", "p.")} {ct.page}<span className="block italic text-ink/60">“{ct.quote}”</span></li>)}</ol>
         </details>

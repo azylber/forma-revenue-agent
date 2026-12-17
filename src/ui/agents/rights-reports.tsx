@@ -60,7 +60,7 @@ export function Reports() {
           <div><dt className="text-r-muted">{tx("Com falha", "Failed")}</dt><dd className="text-[20px] font-medium">{runs.filter((r) => r.status === "error").length}</dd></div>
           <div><dt className="text-r-muted">{tx("Custo (US$)", "Cost (US$)")}</dt><dd className="text-[20px] font-medium">{runs.reduce((n, r) => n + Number(r.cost_usd ?? 0), 0).toFixed(2)}</dd></div>
         </dl>
-        {runs.some((r) => r.status === "error") && <ul className="mt-3 grid gap-1 text-[12.5px] text-[#f0a38e]">{runs.filter((r) => r.status === "error").slice(0, 5).map((r) => <li key={r.id}>{fmtDate(r.started_at, true)} · {r.provider} · {r.error}</li>)}</ul>}
+        {runs.some((r) => r.status === "error") && <ul className="mt-3 grid gap-1 text-[12.5px] text-r-bad">{runs.filter((r) => r.status === "error").slice(0, 5).map((r) => <li key={r.id}>{fmtDate(r.started_at, true)} · {r.provider} · {r.error}</li>)}</ul>}
       </Panel>
       <div className="mt-4"><ProviderStats /></div>
     </div>
@@ -175,7 +175,7 @@ export function Settings() {
       {!admin && <div className="mt-4"><Note>{tx("Só proprietários e administradores alteram estas configurações.", "Only owners and admins can change these settings.")}</Note></div>}
       <Panel className="mt-6 p-5" data-testid="schedule">
         <h2 className="serif text-[18px]">{tx("Monitoramento semanal", "Weekly monitoring")}</h2>
-        <label className="mt-3 flex items-center gap-3 text-[14px]"><input type="checkbox" className="h-4 w-4 accent-[#C3C9FF]" checked={v.weekly_scan} disabled={!admin} onChange={(e) => set("weekly_scan", e.target.checked)} data-testid="weekly" /> {tx("Varrer o catálogo toda semana", "Scan the catalog every week")}</label>
+        <label className="mt-3 flex items-center gap-3 text-[14px]"><input type="checkbox" className="h-4 w-4 accent-r-accent" checked={v.weekly_scan} disabled={!admin} onChange={(e) => set("weekly_scan", e.target.checked)} data-testid="weekly" /> {tx("Varrer o catálogo toda semana", "Scan the catalog every week")}</label>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="grid gap-1 text-[13px]"><span className="text-r-muted">{tx("Dia (UTC)", "Day (UTC)")}</span><select className={field} value={v.scan_weekday} disabled={!admin} onChange={(e) => set("scan_weekday", Number(e.target.value))}>{DAYS().map((d, i) => <option key={i} value={i}>{d}</option>)}</select></label>
           <label className="grid gap-1 text-[13px]"><span className="text-r-muted">{tx("Produtos por semana", "Products per week")}</span><input type="number" min={1} max={200} className={field} value={v.images_per_scan} disabled={!admin} onChange={(e) => set("images_per_scan", Number(e.target.value))} /></label>
@@ -188,7 +188,7 @@ export function Settings() {
         <ul className="mt-3 grid grid-cols-1 gap-2">
           <Prov name="Google Cloud Vision · Web Detection" ok={p.googleVision} on={v.use_google_vision} admin={admin} onToggle={(x) => set("use_google_vision", x)} desc={tx("Busca reversa de imagem: páginas com a imagem completa, parcial ou semelhante. Fonte principal. ~US$ 3,50 por 1.000 imagens após a cota gratuita do Google.", "Reverse image search: pages with full, partial or similar matches. Primary source. ~US$ 3.50 per 1,000 images after Google's free tier.")} />
           <Prov name="Apify · marketplaces" ok={Boolean(p.apify && p.apifyMarketplaces?.length)} on={v.use_apify} admin={admin} onToggle={(x) => set("use_apify", x)} desc={tx("Busca de anúncios por palavras-chave em marketplaces, com os créditos gratuitos do Apify. Custo real lido do Apify a cada execução.", "Keyword listing search on marketplaces using Apify's free credits. Real cost read from Apify on every run.")}>
-            {p.apifyMarketplaces?.length ? <div className="mt-2 flex flex-wrap gap-3 text-[13px]">{p.apifyMarketplaces.map((m) => <label key={m} className="inline-flex items-center gap-1.5"><input type="checkbox" className="accent-[#C3C9FF]" disabled={!admin || !v.use_apify} checked={v.apify_marketplaces.includes(m)} onChange={(e) => set("apify_marketplaces", e.target.checked ? [...v.apify_marketplaces, m] : v.apify_marketplaces.filter((x) => x !== m))} /> {m} {tx("(semanal)", "(weekly)")}</label>)}</div> : null}
+            {p.apifyMarketplaces?.length ? <div className="mt-2 flex flex-wrap gap-3 text-[13px]">{p.apifyMarketplaces.map((m) => <label key={m} className="inline-flex items-center gap-1.5"><input type="checkbox" className="accent-r-accent" disabled={!admin || !v.use_apify} checked={v.apify_marketplaces.includes(m)} onChange={(e) => set("apify_marketplaces", e.target.checked ? [...v.apify_marketplaces, m] : v.apify_marketplaces.filter((x) => x !== m))} /> {m} {tx("(semanal)", "(weekly)")}</label>)}</div> : null}
           </Prov>
           <Prov name={tx("Mercado Livre · API oficial", "Mercado Livre · official API")} ok={p.mercadolivre} desc={tx("Busca de anúncios por palavras-chave (sob demanda).", "Keyword listing search (on demand).")} />
           <Prov name={tx("PDQ (impressão visual) + CLIP (código aberto)", "PDQ (visual fingerprint) + CLIP (open source)")} ok desc={tx("Comparação e deduplicação no seu navegador, sem custo. O CLIP baixa o modelo na primeira vez.", "Comparison and deduplication in your browser, at no cost. CLIP downloads its model the first time.")} />
@@ -215,7 +215,7 @@ function Prov({ name, ok, on, admin, onToggle, desc, children }: { name: string;
     <li className="rounded-xl border border-r-line bg-r-bg/50 p-3">
       <div className="flex flex-wrap items-center gap-3"><Icon name={ok ? "checkCircle" : "minusCircle"} size={18} className={ok ? "text-r-accent" : "text-r-muted"} />
         <b className="min-w-0 flex-1 text-[14px] font-medium">{name}</b>
-        {!ok ? <Badge tone="muted">{tx("Não configurado", "Not configured")}</Badge> : onToggle ? <label className="inline-flex items-center gap-2 text-[13px]"><input type="checkbox" className="accent-[#C3C9FF]" checked={!!on} disabled={!admin} onChange={(e) => onToggle(e.target.checked)} /> {on ? tx("Ligado", "On") : tx("Desligado", "Off")}</label> : <Badge tone="good">{tx("Disponível", "Available")}</Badge>}</div>
+        {!ok ? <Badge tone="muted">{tx("Não configurado", "Not configured")}</Badge> : onToggle ? <label className="inline-flex items-center gap-2 text-[13px]"><input type="checkbox" className="accent-r-accent" checked={!!on} disabled={!admin} onChange={(e) => onToggle(e.target.checked)} /> {on ? tx("Ligado", "On") : tx("Desligado", "Off")}</label> : <Badge tone="good">{tx("Disponível", "Available")}</Badge>}</div>
       <p className="mt-1 pl-[30px] text-[12.5px] text-r-muted">{desc}</p>{children && <div className="pl-[30px]">{children}</div>}
     </li>
   );

@@ -11,6 +11,24 @@ export function useTitle(parts: (string | null | undefined | false)[]) {
   useEffect(() => { document.title = title; }, [title]);
 }
 
+// ───────────── theme of the agent apps: light by default, dark by choice, remembered on this device ─────────────
+export type Theme = "light" | "dark";
+const THEME_KEY = "forma-theme";
+export function storedTheme(): Theme { try { return localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light"; } catch { return "light"; } }
+export function applyTheme(t: Theme) { if (t === "dark") document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme; }
+export function ThemeToggle({ className }: { className?: string }) {
+  const [t, setT] = useState<Theme>(storedTheme);
+  const set = (n: Theme) => { setT(n); applyTheme(n); try { localStorage.setItem(THEME_KEY, n); } catch { /* private mode: the choice lasts for this visit */ } };
+  return (
+    <div role="group" aria-label="Tema" className={cx("flex items-center gap-2 px-3 text-[13px] text-r-muted", className)} data-testid="theme-toggle">
+      <span className="flex-1">Tema</span>
+      <span className="inline-flex rounded-lg border border-r-line p-0.5">
+        {(["light", "dark"] as const).map((k) => <button key={k} type="button" aria-pressed={t === k} onClick={() => set(k)} data-testid={`theme-${k}`} className={cx("h-7 rounded-md px-2.5", t === k ? "bg-r-elev font-medium text-r-text" : "hover:text-r-text")}>{k === "light" ? "Claro" : "Escuro"}</button>)}
+      </span>
+    </div>
+  );
+}
+
 export const fmtInt = (n: number) => Math.round(n).toLocaleString("pt-BR");
 export const fmtPct = (n: number, d = 1) => `${(n * 100).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d })}%`;
 export const fmtBRL = (n: number, d = 2) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: d, maximumFractionDigits: d });

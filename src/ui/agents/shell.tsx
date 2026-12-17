@@ -51,7 +51,7 @@ export function AgentShell({ agent, name, ws, tabs, tab, children }: {
   if (!session || !api) return <SignedOutAgent />;
   const back = `#/workspace?org=${ws}`;
   return (
-    <div className={cx("portal min-h-dvh", agent === "contract-intelligence" ? "ci-dark bg-[#0E1014] text-[#F1EEE7]" : "bg-[#f8f6f0] text-[#0E1014]")}>
+    <div className={cx("portal min-h-dvh", agent === "contract-intelligence" ? "ci-dark bg-r-bg text-r-text" : "bg-[#f8f6f0] text-[#0E1014]")}>
       <header className="sticky top-0 z-40 text-white" style={{ background: "#0E1014" }}>
         <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-3 px-4 sm:px-6">
           <a href={back} className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] text-white/75 hover:bg-white/8 hover:text-white"><Icon name="arrowLeft" size={15} /> Workspace</a>
@@ -77,7 +77,7 @@ export function AgentShell({ agent, name, ws, tabs, tab, children }: {
             <div className="mx-auto max-w-lg py-16 text-center" data-testid="denied">
               <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[#f0efe8]"><Icon name="lock" size={24} /></span>
               <h1 className="serif mt-5 text-[30px]">{tx("Este agente não está ativo neste workspace.", "This agent isn't active in this workspace.")}</h1>
-              <a href={back} className="mt-6 inline-block rounded-full bg-[#1B1E25] px-5 py-2.5 text-[14px] text-white">{tx("Voltar ao Workspace", "Back to Workspace")}</a>
+              <a href={back} className="mt-6 inline-block rounded-full bg-r-elev px-5 py-2.5 text-[14px] text-white">{tx("Voltar ao Workspace", "Back to Workspace")}</a>
             </div>)
           : state === "error" ? <p className="py-16 text-center text-[#a33a2c]">{err}</p>
           : ctx && <div className="anim-rise" key={tab}>{children(ctx)}</div>}

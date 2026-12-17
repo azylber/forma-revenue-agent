@@ -248,7 +248,13 @@ with sync_playwright() as p:
         nums = pg.inner_text("[data-testid=numbers]")
         ok(pg.locator("[data-testid=number-row]:visible").count() >= 1 and "Prazo de pagamento" in nums and "30" in nums and "60" in nums and "Nada é calculado" in nums, f"{name}: numbers that changed, before and after, as written")
         ok("Analisar como" in pg.inner_text("[data-testid=ci-analysis]") and pg.locator("[data-testid=analysis-docs]").count() == 1, f"{name}: header says what is compared and for whom")
-        if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-overview.png", full_page=True)
+        if name == "desk":
+            pg.screenshot(path=f"{SHOTS}/ci-overview.png", full_page=True)
+            pg.click("[data-testid=theme-dark]"); pg.wait_for_timeout(200)
+            ok(pg.evaluate("getComputedStyle(document.querySelector('[data-testid=ci-app]')).backgroundColor") == "rgb(14, 16, 20)", "Clara: dark theme by choice")
+            pg.screenshot(path=f"{SHOTS}/ci-overview-dark.png", full_page=True)
+            pg.click("[data-testid=theme-light]"); pg.wait_for_timeout(200)
+            ok(pg.evaluate("getComputedStyle(document.querySelector('[data-testid=ci-app]')).backgroundColor") == "rgb(248, 246, 240)", "Clara: light theme by default")
         # As the client: longer payment term is favourable, warranty removal is a risk
         pg.click("[data-testid=tab-changes]"); pg.wait_for_timeout(300)
         txt = pg.inner_text("[data-testid=changes]")

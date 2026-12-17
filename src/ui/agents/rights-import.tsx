@@ -73,10 +73,10 @@ export function CatalogImport({ onClose }: { onClose: () => void }) {
         <p className="text-[13.5px]">{list.items.length ? tx(`${list.items.length} produtos encontrados via ${METHOD[list.method] ?? list.method}.`, `${list.items.length} products found via ${METHOD[list.method] ?? list.method}.`) : tx("Nenhum produto com imagem encontrado nesta loja.", "No products with images found on this store.")}
           {list.notes.some((n) => n.startsWith("robots_blocked")) && <span className="text-r-muted"> {tx("Algumas páginas foram puladas por causa do robots.txt.", "Some pages were skipped because of robots.txt.")}</span>}</p>
         {list.items.length > 0 && <>
-          <label className="mt-2 inline-flex items-center gap-2 text-[13px]"><input type="checkbox" className="accent-[#C3C9FF]" checked={all} onChange={() => setPick(all ? new Set() : new Set(list.items.map((_, i) => i)))} /> {tx("Selecionar todos", "Select all")} · {pick.size}</label>
+          <label className="mt-2 inline-flex items-center gap-2 text-[13px]"><input type="checkbox" className="accent-r-accent" checked={all} onChange={() => setPick(all ? new Set() : new Set(list.items.map((_, i) => i)))} /> {tx("Selecionar todos", "Select all")} · {pick.size}</label>
           <ul className="scroll-thin mt-2 grid max-h-[340px] grid-cols-1 gap-1 overflow-y-auto rounded-xl border border-r-line p-1 sm:grid-cols-2">
             {list.items.map((it, i) => <li key={i}><label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] hover:bg-r-elev">
-              <input type="checkbox" className="accent-[#C3C9FF]" checked={pick.has(i)} onChange={() => setPick((p) => { const n = new Set(p); if (n.has(i)) n.delete(i); else n.add(i); return n; })} />
+              <input type="checkbox" className="accent-r-accent" checked={pick.has(i)} onChange={() => setPick((p) => { const n = new Set(p); if (n.has(i)) n.delete(i); else n.add(i); return n; })} />
               <span className="min-w-0 flex-1 truncate">{it.name}</span>
               <span className="shrink-0 text-[12px] text-r-muted">{[it.sku, it.price != null ? money(it.price, it.currency ?? "BRL") : null, `${it.images.length} img`].filter(Boolean).join(" · ")}</span>
               {existing.has((it.url ?? "").toLowerCase()) && <Badge tone="muted">{tx("já importado", "already imported")}</Badge>}

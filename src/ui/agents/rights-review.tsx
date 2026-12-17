@@ -35,7 +35,7 @@ const DONE: Record<string, () => string> = {
   confirmed: () => tx("Correspondência confirmada", "Match confirmed"), dismissed: () => tx("Descartado", "Dismissed"), authorized: () => tx("Marcado como autorizado", "Marked as authorized"),
   later: () => tx("Adiado", "Set aside for later"), new: () => tx("Reaberto", "Reopened"),
 };
-const TONE_TXT: Record<string, string> = { bad: "text-[#f0a38e]", warn: "text-[#ecc77f]", info: "text-[#a9c8db]", good: "text-[#a9d487]", accent: "text-r-accent", muted: "" };
+const TONE_TXT: Record<string, string> = { bad: "text-r-bad", warn: "text-r-warn", info: "text-r-info", good: "text-r-good", accent: "text-r-accent", muted: "" };
 const isUuid = (x?: string) => Boolean(x && /^[0-9a-f-]{36}$/i.test(x));
 /** A confirmation that claims the image itself was copied (as opposed to brand use or an unauthorized seller). */
 export const IMAGE_REASONS = () => [tx("Mesma imagem do catálogo", "Same image as the catalog"), tx("Produto idêntico ao original", "Identical product")];
@@ -162,15 +162,15 @@ export function Review({ openId }: { openId?: string }) {
       <div className="scroll-thin mt-4 flex gap-1 overflow-x-auto pb-1" role="tablist">
         {TABS.map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} title={TAB_HINT[k]?.()} onClick={() => { setTab(k); setSel(new Set()); }} data-testid={`tab-${k}`}
-            className={cx("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13.5px]", tab === k ? "bg-r-accent font-semibold text-[#0B0C10]" : "border border-r-line text-r-muted hover:text-r-text")}>
-            {l()}<span className={cx("text-[12px]", tab === k ? "text-[#0B0C10]/70" : "text-r-muted/70")}>{counts[k] ?? 0}</span>
+            className={cx("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13.5px]", tab === k ? "bg-r-accent font-semibold text-r-on" : "border border-r-line text-r-muted hover:text-r-text")}>
+            {l()}<span className={cx("text-[12px]", tab === k ? "text-r-on/70" : "text-r-muted/70")}>{counts[k] ?? 0}</span>
           </button>
         ))}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <label className="relative min-w-[180px] flex-1 sm:max-w-[420px]"><span className="sr-only">{tx("Buscar", "Search")}</span><Icon name="search" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-r-muted" />
           <input className={cx(field, "h-9 pl-9")} placeholder={tx("Domínio, título, vendedor…", "Domain, title, seller…")} value={q} onChange={(e) => setQ(e.target.value)} /></label>
-        <button className={cx(btn.ghost, "border border-r-line", (showFilters || active > 0) && "text-r-text")} onClick={() => setShowFilters(!showFilters)} aria-expanded={showFilters} data-testid="filters-toggle"><Icon name="filter" size={15} /> {tx("Filtros", "Filters")}{active > 0 && <span className="rounded-full bg-r-accent px-1.5 text-[11.5px] font-semibold text-[#0B0C10]">{active}</span>}</button>
+        <button className={cx(btn.ghost, "border border-r-line", (showFilters || active > 0) && "text-r-text")} onClick={() => setShowFilters(!showFilters)} aria-expanded={showFilters} data-testid="filters-toggle"><Icon name="filter" size={15} /> {tx("Filtros", "Filters")}{active > 0 && <span className="rounded-full bg-r-accent px-1.5 text-[11.5px] font-semibold text-r-on">{active}</span>}</button>
         {active > 0 && <button className={btn.ghost} onClick={clear} data-testid="filters-clear">{tx("Limpar filtros", "Clear filters")}</button>}
         <select className={cx(sel9, "ml-auto")} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label={tx("Ordenar", "Sort")}>
           <option value="priority">{tx("Ordem: prioridade", "Order: priority")}</option><option value="date">{tx("Ordem: mais recentes", "Order: newest")}</option><option value="domain">{tx("Ordem: por site", "Order: by site")}</option></select>
@@ -185,13 +185,13 @@ export function Review({ openId }: { openId?: string }) {
             <option value="all">{tx("Todos os problemas", "All problem types")}</option>{Object.keys(VT).map((k) => <option key={k} value={k}>{VT[k].short()}</option>)}</select>
           <select className={sel9} value={src} onChange={(e) => setSrc(e.target.value)} aria-label={tx("Fonte", "Source")}>
             <option value="all">{tx("Todas as fontes", "All sources")}</option>{["google_vision", "mercadolivre", "apify", "manual_link", "manual_upload"].map((k) => <option key={k} value={k}>{sourceLabel(k)}</option>)}</select>
-          <label className="inline-flex h-9 items-center gap-2 text-[13px] text-r-muted" title={tx("Mesma imagem, ou mesma página, vira uma linha só.", "The same image, or the same page, becomes one row.")}><input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} className="accent-[#C3C9FF]" data-testid="group-toggle" /> {tx("Juntar repetidas", "Group repeats")}</label>
+          <label className="inline-flex h-9 items-center gap-2 text-[13px] text-r-muted" title={tx("Mesma imagem, ou mesma página, vira uma linha só.", "The same image, or the same page, becomes one row.")}><input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} className="accent-r-accent" data-testid="group-toggle" /> {tx("Juntar repetidas", "Group repeats")}</label>
         </div>
       )}
       {sel.size > 0 && canWrite(s.c) && <BulkBar ids={[...sel]} busy={a.busy} onDecide={decide} onClear={() => setSel(new Set())} />}
       {a.err && <div className="mt-3"><Note tone="bad">{a.err}</Note></div>}
       {undo && !a.err ? (
-        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-[#8fbf6a]/40 bg-[#8fbf6a]/10 px-3.5 py-2 text-[13.5px] text-[#a9d487]" role="status" data-testid="undo">
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-r-good/40 bg-r-good/10 px-3.5 py-2 text-[13.5px] text-r-good" role="status" data-testid="undo">
           <Icon name="checkCircle" size={16} /><span className="min-w-0 flex-1">{undo.label}</span>
           {canWrite(s.c) && <button className="font-semibold underline underline-offset-2 disabled:opacity-40" disabled={a.busy} onClick={undoLast} data-testid="undo-go">{tx("Desfazer", "Undo")}</button>}
           <button className="opacity-70 hover:opacity-100" onClick={() => setUndo(null)} aria-label={tx("Fechar", "Close")}><Icon name="x" size={15} /></button>
@@ -204,7 +204,7 @@ export function Review({ openId }: { openId?: string }) {
               {tab === "new" && !active && !q ? tx("Quando uma varredura encontrar algo, aparece aqui para você decidir.", "When a scan finds something, it shows up here for you to decide.") : undefined}</Empty>
           ) : (<>
             <div className="flex items-center gap-3 border-b border-r-line px-3 py-2 text-[12.5px] text-r-muted sm:px-4">
-              {canWrite(s.c) && <input type="checkbox" checked={sel.size > 0 && sel.size === list.length} onChange={() => setSel(sel.size === list.length ? new Set() : new Set(list.map((r) => r.f.id)))} aria-label={tx("Selecionar todos", "Select all")} className="h-4 w-4 shrink-0 accent-[#C3C9FF]" data-testid="select-all" />}
+              {canWrite(s.c) && <input type="checkbox" checked={sel.size > 0 && sel.size === list.length} onChange={() => setSel(sel.size === list.length ? new Set() : new Set(list.map((r) => r.f.id)))} aria-label={tx("Selecionar todos", "Select all")} className="h-4 w-4 shrink-0 accent-r-accent" data-testid="select-all" />}
               <span data-testid="queue-count">{groups.length === list.length ? tx(`${list.length} ${list.length === 1 ? "ocorrência" : "ocorrências"}`, `${list.length} ${list.length === 1 ? "finding" : "findings"}`) : tx(`${list.length} ocorrências em ${groups.length} linhas`, `${list.length} findings in ${groups.length} rows`)}</span>
             </div>
             <ul className="scroll-thin max-h-[calc(100dvh-270px)] divide-y divide-r-line overflow-y-auto" role="listbox" aria-label={tx("Resultados", "Results")} data-testid="queue">
@@ -215,7 +215,7 @@ export function Review({ openId }: { openId?: string }) {
                   head && <li key={`h-${r.f.domain}`} className="bg-r-bg/70 px-4 py-1.5 text-[12px] font-medium text-r-muted">{r.f.domain ?? tx("Sem domínio", "No domain")}</li>,
                   <li key={g.key} id={`row-${r.f.id}`} role="option" aria-selected={on}
                     className={cx("flex items-center gap-2.5 border-l-2 px-3 py-2.5", on ? "border-l-r-accent bg-r-elev" : "border-l-transparent hover:bg-r-elev/40")}>
-                    {canWrite(s.c) && <input type="checkbox" checked={ids.every((id) => sel.has(id))} onChange={() => toggle(ids)} aria-label={tx("Selecionar", "Select")} className="h-4 w-4 shrink-0 accent-[#C3C9FF]" />}
+                    {canWrite(s.c) && <input type="checkbox" checked={ids.every((id) => sel.has(id))} onChange={() => toggle(ids)} aria-label={tx("Selecionar", "Select")} className="h-4 w-4 shrink-0 accent-r-accent" />}
                     <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => { setCur(r.f.id); setMobilePanel(true); }} data-testid="queue-row">
                       <FindingImg f={r.f} className="h-12 w-12 shrink-0 rounded-lg" />
                       <span className="min-w-0 flex-1">
@@ -434,7 +434,7 @@ function Detail({ r, group, pos, onMove, onPick, quick, clearQuick, onDecide, bu
                   {(["copyright", "counterfeit", "copycat", "impersonation", "unauthorized_seller"] as const).map((k) => <option key={k} value={k}>{VT[k].label()}</option>)}</select>}
                 {reason === tx("Outro", "Other") && <input className={cx(field, "sm:col-span-2")} placeholder={tx("Descreva o motivo", "Describe the reason")} value={note} onChange={(e) => setNote(e.target.value.slice(0, 480))} />}
               </div>
-              {others.length > 0 && <label className="mt-2 flex items-center gap-2 text-[13px]"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="h-4 w-4 accent-[#C3C9FF]" data-testid="apply-group" /> {tx(`Aplicar às ${group.length} repetidas`, `Apply to all ${group.length} repeats`)}{!sameSite(group.map((x) => x.f.domain)) && <span className="text-r-muted">· {tx("estão em sites diferentes", "they are on different sites")}</span>}</label>}
+              {others.length > 0 && <label className="mt-2 flex items-center gap-2 text-[13px]"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="h-4 w-4 accent-r-accent" data-testid="apply-group" /> {tx(`Aplicar às ${group.length} repetidas`, `Apply to all ${group.length} repeats`)}{!sameSite(group.map((x) => x.f.domain)) && <span className="text-r-muted">· {tx("estão em sites diferentes", "they are on different sites")}</span>}</label>}
               {pending === "confirmed" && <p className="mt-2 text-[12px] text-r-muted">{tx("Confirmar significa que a imagem corresponde ao seu ativo. Não é uma declaração de violação.", "Confirming means the image matches your asset. It is not a statement of infringement.")}</p>}
               {pending === "confirmed" && blocked && <div className="mt-2" data-testid="confirm-blocked"><Note tone="warn">{tx("Evidência incompleta. Para confirmar cópia de imagem, associe a imagem original acima. Se o problema é outro (uso da marca, vendedor não autorizado), escolha esse motivo e o tipo de problema.", "Incomplete evidence. To confirm an image copy, link the original image above. If the problem is something else (brand use, unauthorized seller), choose that reason and problem type.")}</Note></div>}
               <div className="mt-3 flex gap-2"><button className={btn.primary} disabled={busy || (pending === "confirmed" && blocked)} onClick={save} data-testid="reason-save">{tx("Salvar decisão", "Save decision")}</button><button className={btn.ghost} onClick={() => setPending(null)}>{tx("Cancelar", "Cancel")}</button></div>
@@ -474,7 +474,7 @@ function EvidenceBox({ r }: { r: Enriched }) {
   }, tx("Imagem original associada", "Original image linked"));
   return (
     <div className="rounded-xl border border-r-line bg-r-elev p-3" data-testid="evidence-box">
-      <p className="flex items-center gap-2 text-[13.5px] font-medium"><Icon name="alert" size={16} className="text-[#ECC77F]" /> {tx("Evidência incompleta", "Incomplete evidence")}</p>
+      <p className="flex items-center gap-2 text-[13.5px] font-medium"><Icon name="alert" size={16} className="text-r-warn" /> {tx("Evidência incompleta", "Incomplete evidence")}</p>
       <p className="mt-1 text-[13px] text-r-muted">{evidenceNote(r.evidence)} {tx("Sem as duas imagens não dá para afirmar que houve cópia.", "Without both images, a copy cannot be asserted.")}</p>
       {r.evidence.missing.includes("original") && canWrite(s.c) && (assets.length ? (
         <div className="mt-3 grid gap-2">

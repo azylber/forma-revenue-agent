@@ -30,7 +30,7 @@ export function Compare({ r, compact }: { r: Enriched; compact?: boolean }) {
         <span className="truncate pl-2">{side === "a" ? r.best?.asset_name ?? r.asset?.name ?? "" : r.f.domain ?? ""}</span>
       </figcaption>
       <div ref={side === "a" ? a : b} onScroll={() => (side === "a" ? sync(a.current, b.current) : sync(b.current, a.current))}
-        className={cx("scroll-thin overflow-auto rounded-xl border border-r-line bg-[#0b120d]", full ? "h-[calc(100dvh-150px)]" : compact ? "h-56" : "h-72 sm:h-80")}>
+        className={cx("scroll-thin overflow-auto rounded-xl border border-r-line bg-r-bg", full ? "h-[calc(100dvh-150px)]" : compact ? "h-56" : "h-72 sm:h-80")}>
         <div style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%` }}>
           {side === "a" ? (ref ? <Img load={assetImage(s.c, ref)} k={ref.id} fit="contain" className="h-full w-full !bg-transparent" /> : <span className="grid h-full place-items-center p-4 text-center text-[13px] text-r-muted">{tx("Nenhuma imagem do catálogo foi associada a este resultado ainda.", "No catalog image is linked to this result yet.")}</span>)
             : !r.f.storage_path && !r.f.image_url && embedUrl(r.f) ? <iframe src={embedUrl(r.f)!} title={r.f.title ?? tx("Post encontrado", "Found post")} className="h-full w-full border-0 bg-white" loading="lazy" referrerPolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" data-testid="post-embed" />

@@ -279,6 +279,14 @@ with sync_playwright() as p:
         ok("não prova violação" in d, f"{name}: similarity is not presented as infringement")
         if name == "desk":
             pg.screenshot(path=f"{SHOTS}/review.png", full_page=True)
+            # Theme: light by default, dark by choice, remembered
+            bg = lambda: pg.evaluate("getComputedStyle(document.querySelector('[data-testid=detail]')).backgroundColor")
+            ok(pg.evaluate("document.documentElement.dataset.theme") is None and bg() == "rgb(255, 255, 255)", f"light theme by default {bg()}")
+            pg.click("[data-testid=theme-dark]"); pg.wait_for_timeout(200)
+            ok(pg.evaluate("document.documentElement.dataset.theme") == "dark" and bg() == "rgb(23, 25, 30)" and pg.evaluate("localStorage.getItem('forma-theme')") == "dark", f"dark theme by choice, remembered {bg()}")
+            pg.screenshot(path=f"{SHOTS}/review-dark.png", full_page=True)
+            pg.click("[data-testid=theme-light]"); pg.wait_for_timeout(200)
+            ok(pg.evaluate("document.documentElement.dataset.theme") is None, "back to light")
             pg.click("[data-testid=detail] [data-testid=fullscreen]"); pg.wait_for_timeout(300)
             ok(pg.locator("[role=dialog][aria-modal=true]").count() == 1, "comparison opens fullscreen")
             pg.screenshot(path=f"{SHOTS}/compare-fullscreen.png")

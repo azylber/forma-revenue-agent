@@ -305,20 +305,20 @@ export const caseId = (n: number) => `RC-${String(n).padStart(4, "0")}`;
 export type Tone = "accent" | "good" | "warn" | "bad" | "info" | "muted";
 const TONES: Record<Tone, string> = {
   accent: "border-r-accent/40 bg-r-accent/10 text-r-accent",
-  good: "border-[#8fbf6a]/40 bg-[#8fbf6a]/10 text-[#a9d487]",
-  warn: "border-[#e2b866]/40 bg-[#e2b866]/10 text-[#ecc77f]",
-  bad: "border-[#e08b74]/45 bg-[#e08b74]/10 text-[#f0a38e]",
-  info: "border-[#8fb3c9]/40 bg-[#8fb3c9]/10 text-[#a9c8db]",
+  good: "border-r-good/40 bg-r-good/10 text-r-good",
+  warn: "border-r-warn/40 bg-r-warn/10 text-r-warn",
+  bad: "border-r-bad/45 bg-r-bad/10 text-r-bad",
+  info: "border-r-info/40 bg-r-info/10 text-r-info",
   muted: "border-r-line bg-r-elev/60 text-r-muted",
 };
 export function Badge({ tone = "muted", children, title }: { tone?: Tone; children: ReactNode; title?: string }) {
   return <span title={title} className={cx("inline-flex max-w-full items-center gap-1 truncate rounded-full border px-2.5 py-0.5 text-[12px] font-medium leading-5", TONES[tone])}>{children}</span>;
 }
 export const btn = {
-  primary: "inline-flex shrink-0 whitespace-nowrap h-10 items-center justify-center gap-2 rounded-xl bg-r-accent px-4 text-[14px] font-semibold text-[#0B0C10] transition hover:bg-[#D5D9FF] disabled:cursor-not-allowed disabled:opacity-40",
+  primary: "inline-flex shrink-0 whitespace-nowrap h-10 items-center justify-center gap-2 rounded-xl bg-r-accent px-4 text-[14px] font-semibold text-r-on transition hover:bg-r-accent-hi disabled:cursor-not-allowed disabled:opacity-40",
   line: "inline-flex shrink-0 whitespace-nowrap h-10 items-center justify-center gap-2 rounded-xl border border-r-line bg-r-surface px-3.5 text-[14px] font-medium text-r-text transition hover:border-r-accent/60 hover:bg-r-elev disabled:cursor-not-allowed disabled:opacity-40",
   ghost: "inline-flex shrink-0 whitespace-nowrap h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13.5px] font-medium text-r-muted transition hover:bg-r-elev hover:text-r-text disabled:opacity-40",
-  danger: "inline-flex shrink-0 whitespace-nowrap h-10 items-center justify-center gap-2 rounded-xl border border-[#e08b74]/50 bg-[#e08b74]/10 px-3.5 text-[14px] font-medium text-[#f0a38e] transition hover:bg-[#e08b74]/20 disabled:opacity-40",
+  danger: "inline-flex shrink-0 whitespace-nowrap h-10 items-center justify-center gap-2 rounded-xl border border-r-bad/50 bg-r-bad/10 px-3.5 text-[14px] font-medium text-r-bad transition hover:bg-r-bad/20 disabled:opacity-40",
 };
 export const field = "h-10 w-full min-w-0 rounded-xl border border-r-line bg-r-bg px-3 text-[14px] text-r-text placeholder:text-r-muted/60 outline-none focus:border-r-accent";
 export function Panel({ children, className, ...rest }: { children: ReactNode; className?: string; "data-testid"?: string }) {
@@ -347,7 +347,7 @@ export function Empty({ icon, title, children, action }: { icon: IconName; title
   );
 }
 export function Note({ tone = "muted", children }: { tone?: "muted" | "bad" | "warn" | "good"; children: ReactNode }) {
-  return <p role="status" className={cx("rounded-xl border px-3.5 py-2.5 text-[13.5px]", tone === "bad" ? "border-[#e08b74]/40 bg-[#e08b74]/10 text-[#f0a38e]" : tone === "warn" ? "border-[#e2b866]/40 bg-[#e2b866]/10 text-[#ecc77f]" : tone === "good" ? "border-[#8fbf6a]/40 bg-[#8fbf6a]/10 text-[#a9d487]" : "border-r-line bg-r-elev/50 text-r-muted")}>{children}</p>;
+  return <p role="status" className={cx("rounded-xl border px-3.5 py-2.5 text-[13.5px]", tone === "bad" ? "border-r-bad/40 bg-r-bad/10 text-r-bad" : tone === "warn" ? "border-r-warn/40 bg-r-warn/10 text-r-warn" : tone === "good" ? "border-r-good/40 bg-r-good/10 text-r-good" : "border-r-line bg-r-elev/50 text-r-muted")}>{children}</p>;
 }
 /** A feature planned for a later phase: says so plainly, with no simulated data. */
 export function Unavailable({ phase, title, children }: { phase: 2 | 3; title: string; children: ReactNode }) {

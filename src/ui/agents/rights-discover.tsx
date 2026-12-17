@@ -61,7 +61,7 @@ function Budget() {
   return (
     <div className="mt-3" data-testid="budget">
       <div className="flex justify-between text-[13px]"><span>{tx("Gasto com provedores no mês", "Provider spend this month")}</span><b>US$ {b.spent_usd.toFixed(2)} / {b.budget_usd.toFixed(2)}</b></div>
-      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-r-bg" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}><div className={cx("h-full rounded-full", pct >= 90 ? "bg-[#e08b74]" : "bg-r-accent")} style={{ width: `${pct}%` }} /></div>
+      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-r-bg" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}><div className={cx("h-full rounded-full", pct >= 90 ? "bg-r-bad" : "bg-r-accent")} style={{ width: `${pct}%` }} /></div>
       <p className="mt-1 text-[11.5px] text-r-muted">{tx(`US$ ${b.measured_usd.toFixed(2)} informados pelo provedor · US$ ${b.estimated_usd.toFixed(2)} estimados pelo preço de tabela · ${b.cached_runs} varreduras vieram do cache.`, `US$ ${b.measured_usd.toFixed(2)} reported by the provider · US$ ${b.estimated_usd.toFixed(2)} estimated from list price · ${b.cached_runs} scans came from cache.`)}</p>
     </div>
   );

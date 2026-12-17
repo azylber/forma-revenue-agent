@@ -18,14 +18,31 @@
   --color-bad: #a33a2c;
   --color-bad-soft: #f6e4e0;
   --color-wa: #ece5dd;
-  --color-r-bg: #0E1014;
-  --color-r-side: #121419;
-  --color-r-surface: #17191E;
-  --color-r-elev: #1F2229;
-  --color-r-line: #2C2F37;
-  --color-r-accent: #C3C9FF;
-  --color-r-text: #F1EEE7;
-  --color-r-muted: #9EA0A8;
+  /* Agent apps (Ivo, Clara, Revenue): light by default; the dark values live under [data-theme="dark"] below. */
+  --color-r-bg: #F8F6F0;
+  --color-r-side: #F1EEE7;
+  --color-r-surface: #FFFFFF;
+  --color-r-elev: #F1EEE7;
+  --color-r-line: #E2DED3;
+  --color-r-line2: #CFCABD;
+  --color-r-accent: #3F4CF2;
+  --color-r-accent-hi: #2B35C2;
+  --color-r-on: #FFFFFF;
+  --color-r-text: #0E1014;
+  --color-r-muted: #66655F;
+  --color-r-link: #3F4CF2;
+  --color-r-link2: #5A66F0;
+  --color-r-tint: #ECEEFF;
+  --color-r-good: #2F6B4F;
+  --color-r-warn: #8A5F0E;
+  --color-r-bad: #A33A2C;
+  --color-r-info: #2F5F7A;
+  --color-r-good-soft: #E6EFE9;
+  --color-r-good-line: #B9D3BF;
+  --color-r-warn-soft: #F6EEDC;
+  --color-r-bad-soft: #F6E4E0;
+  --color-r-del: #F6C9C0;
+  --color-r-ins: #D5D9FF;
   --font-sans: "Host Grotesk", "Inter", ui-sans-serif, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
   --font-mono: "Sometype Mono", ui-monospace, "SF Mono", Menlo, monospace;
 }
@@ -94,13 +111,23 @@
 .ci-bar { background-image: linear-gradient(45deg, rgb(255 255 255 / .22) 25%, transparent 25%, transparent 50%, rgb(255 255 255 / .22) 50%, rgb(255 255 255 / .22) 75%, transparent 75%); background-size: 28px 28px; animation: ci-bar .9s linear infinite; transition: width .5s cubic-bezier(.2,.7,.2,1); }
 @media (prefers-reduced-motion: reduce) { .ci-page, .ci-scan, .ci-dot, .ci-bar { animation: none; } }
 
-/* Forma Rights (dark forest). */
-.rights { color-scheme: dark; }
-.rights ::selection { background: #b8cf91; color: #111a13; }
-.rights :focus-visible { outline: 2px solid #b8cf91; outline-offset: 2px; }
-.rights .scroll-thin { scrollbar-width: thin; scrollbar-color: #354437 transparent; }
 
-/* Contract Intelligence runs on the dark theme of agentsbyforma.com; .ci-light marks cream islands inside it. */
-.ci-dark { --color-ink: #F1EEE7; --color-card: #17191E; --color-soft: #1F2229; --color-line: rgb(255 255 255 / 0.1); --color-paper: #0E1014; color-scheme: dark; }
+/* Optional dark theme of the agent apps. Chosen by the person (Tema: escuro) and remembered on the device. */
+:root[data-theme="dark"] {
+  --color-r-bg: #0E1014; --color-r-side: #0B0C10; --color-r-surface: #17191E; --color-r-elev: #1F2229; --color-r-line: #2C2F37; --color-r-line2: #3A3E48;
+  --color-r-accent: #C3C9FF; --color-r-accent-hi: #D5D9FF; --color-r-on: #0B0C10; --color-r-text: #F1EEE7; --color-r-muted: #9EA0A8;
+  --color-r-link: #A8AFFF; --color-r-link2: #8F98FF; --color-r-tint: #1E2238;
+  --color-r-good: #A9D487; --color-r-warn: #ECC77F; --color-r-bad: #F0A38E; --color-r-info: #A9C8DB;
+  --color-r-good-soft: #1A2018; --color-r-good-line: #3D5A33; --color-r-warn-soft: #3A3020; --color-r-bad-soft: #3A2420; --color-r-del: #5A2A22; --color-r-ins: #2A3160;
+}
+/* Forma Rights. */
+.rights { color-scheme: light; }
+:root[data-theme="dark"] .rights, :root[data-theme="dark"] .ci-dark { color-scheme: dark; }
+.rights ::selection { background: var(--color-r-tint); color: var(--color-r-text); }
+.rights :focus-visible { outline: 2px solid var(--color-r-link2); outline-offset: 2px; }
+.rights .scroll-thin { scrollbar-width: thin; scrollbar-color: var(--color-r-line2) transparent; }
+
+/* Contract Intelligence follows the agent theme; .ci-light marks cream islands that stay light in both themes. */
+.ci-dark { --color-ink: var(--color-r-text); --color-card: var(--color-r-surface); --color-soft: var(--color-r-elev); --color-line: var(--color-r-line); --color-paper: var(--color-r-bg); color-scheme: light; }
 .ci-dark .ci-light { --color-ink: #0E1014; --color-card: #FBFAF7; --color-soft: #E8E4DA; --color-line: rgb(14 16 20 / 0.1); --color-paper: #F1EEE7; color-scheme: light; }
-.ci-dark select option { background: #17191E; color: #F1EEE7; }
+.ci-dark select option { background: var(--color-r-surface); color: var(--color-r-text); }

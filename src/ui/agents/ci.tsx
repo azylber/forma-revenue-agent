@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { lang, tx } from "../../agents/client";
 import { pagesText, parties as findParties, type Party, type Side } from "../../ci";
 import { Icon, type IconName } from "../icons";
-import { useTitle, cx } from "../ui";
+import { useTitle, cx, ThemeToggle } from "../ui";
 import { Wave } from "../portal/art";
 import { OrgLogo } from "../portal/logo";
 import { AgentHero } from "../portal/personas";
@@ -37,9 +37,9 @@ export function CiApp({ ws, tab = "", id }: { ws: string; tab?: string; id?: str
 function Denied({ ws }: { ws: string }) {
   return (
     <div className="mx-auto max-w-lg px-6 py-20 text-center" data-testid="denied">
-      <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[#1F2229]"><Icon name="lock" size={24} /></span>
+      <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-r-elev"><Icon name="lock" size={24} /></span>
       <h1 className="serif mt-5 text-[30px]">{tx("Este agente não está ativo neste workspace.", "This agent isn't active in this workspace.")}</h1>
-      <a href={`#/workspace?org=${ws}`} className="mt-6 inline-block rounded-full bg-[#1B1E25] px-5 py-2.5 text-[14px] text-white">{tx("Voltar ao workspace", "Back to workspace")}</a>
+      <a href={`#/workspace?org=${ws}`} className="mt-6 inline-block rounded-full bg-r-elev px-5 py-2.5 text-[14px] text-r-text">{tx("Voltar ao workspace", "Back to workspace")}</a>
     </div>
   );
 }
@@ -53,42 +53,43 @@ function Frame({ ws, ctx, route, children }: { ws: string; ctx: AgentCtx | null;
   const on = (id: string) => id === route || (id === "history" && route === "analysis");
   const brand = (size: string) => ctx?.logo
     ? <OrgLogo src={ctx.logo} name={ctx.wsName} className="!h-7" />
-    : <span className={cx("serif font-semibold leading-none tracking-[-0.035em]", size)}>forma<span className="text-[#8F98FF]">.</span></span>;
+    : <span className={cx("serif font-semibold leading-none tracking-[-0.035em]", size)}>forma<span className="text-r-link2">.</span></span>;
   const items = (
     <>
-      <a href={ciBase(ws)} onClick={() => setMenu(false)} className="mb-3 flex h-12 items-center gap-2.5 rounded-xl bg-[#C3C9FF] px-4 text-[15px] font-medium text-[#0E1014] hover:bg-[#D5D9FF]" aria-current={route === "new" ? "page" : undefined} data-testid="nav-new"><Icon name="plus" size={19} /> {tx("Nova análise", "New analysis")}</a>
+      <a href={ciBase(ws)} onClick={() => setMenu(false)} className="mb-3 flex h-12 items-center gap-2.5 rounded-xl bg-r-accent px-4 text-[15px] font-medium text-r-on hover:bg-r-accent-hi" aria-current={route === "new" ? "page" : undefined} data-testid="nav-new"><Icon name="plus" size={19} /> {tx("Nova análise", "New analysis")}</a>
       {nav.map(([id, label, ic, href]) => (
         <a key={id} href={href} onClick={() => setMenu(false)} aria-current={on(id) ? "page" : undefined} data-testid={`nav-${id}`}
-          className={cx("flex h-11 items-center gap-3 rounded-xl px-3 text-[15px] transition-colors", on(id) ? "bg-[#1E2238] font-medium text-ink" : "text-ink/70 hover:bg-white/[0.06] hover:text-ink")}>
+          className={cx("flex h-11 items-center gap-3 rounded-xl px-3 text-[15px] transition-colors", on(id) ? "bg-r-tint font-medium text-ink" : "text-ink/70 hover:bg-r-text/[0.06] hover:text-ink")}>
           <Icon name={ic} size={19} /> {label}
         </a>
       ))}
     </>
   );
-  const back = (
-    <a href={`#/workspace?org=${ws}`} className="flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-1.5 text-[14.5px] text-ink/70 hover:bg-white/[0.06] hover:text-ink" data-testid="back-workspace">
+  const back = (<>
+    <ThemeToggle className="mb-1 h-10" />
+    <a href={`#/workspace?org=${ws}`} className="flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-1.5 text-[14.5px] text-ink/70 hover:bg-r-text/[0.06] hover:text-ink" data-testid="back-workspace">
       <Icon name="arrowLeft" size={18} /> <span className="min-w-0 truncate">{tx("Voltar ao workspace", "Back to workspace")}{ctx?.wsName ? <small className="block truncate text-[12px] text-ink/45">{ctx.wsName}</small> : null}</span>
     </a>
-  );
+  </>);
   return (
-    <div className="portal ci-dark min-h-dvh bg-[#0E1014] text-ink lg:grid lg:grid-cols-[236px_minmax(0,1fr)]" data-testid="ci-app">
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-[#2C2F37] bg-[#0B0C10] px-4 pb-5 pt-7 lg:flex" aria-label="Contract Intelligence">
+    <div className="portal ci-dark min-h-dvh bg-r-bg text-ink lg:grid lg:grid-cols-[236px_minmax(0,1fr)]" data-testid="ci-app">
+      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-r-line bg-r-side px-4 pb-5 pt-7 lg:flex" aria-label="Contract Intelligence">
         <div className="px-2">
           <a href={`#/workspace?org=${ws}`} className="inline-block" aria-label={tx("Ir para a página da organização", "Go to the organization page")} title={tx("Ir para a página da organização", "Go to the organization page")} data-testid="brand-org">{brand("text-[30px]")}</a>
           <a href={ciBase(ws)} className="mt-1.5 block text-[14px] text-ink/65 hover:text-ink">Contract Intelligence</a>
         </div>
         <nav className="mt-7 grid gap-1">{items}</nav>
-        <div className="mt-auto border-t border-[#2C2F37] pt-3">{back}</div>
+        <div className="mt-auto border-t border-r-line pt-3">{back}</div>
       </aside>
-      <header className="sticky top-0 z-40 border-b border-[#2C2F37] bg-[#0E1014]/95 pt-[env(safe-area-inset-top)] backdrop-blur lg:hidden">
+      <header className="sticky top-0 z-40 border-b border-r-line bg-r-bg/95 pt-[env(safe-area-inset-top)] backdrop-blur lg:hidden">
         <div className="flex h-16 items-center justify-between gap-3 px-4">
           <div className="flex min-w-0 items-baseline gap-2">
             <a href={`#/workspace?org=${ws}`} className="shrink-0" aria-label={tx("Ir para a página da organização", "Go to the organization page")} data-testid="brand-org-mobile">{brand("text-[26px]")}</a>
             <a href={ciBase(ws)} className="truncate text-[13.5px] text-ink/65">Contract Intelligence</a>
           </div>
-          <button className="grid h-11 w-11 place-items-center rounded-xl border border-[#2C2F37] bg-white/[0.06]" aria-expanded={menu} aria-label={menu ? tx("Fechar menu", "Close menu") : tx("Abrir menu", "Open menu")} onClick={() => setMenu(!menu)} data-testid="ci-menu"><Icon name={menu ? "x" : "menu"} size={21} /></button>
+          <button className="grid h-11 w-11 place-items-center rounded-xl border border-r-line bg-r-text/[0.06]" aria-expanded={menu} aria-label={menu ? tx("Fechar menu", "Close menu") : tx("Abrir menu", "Open menu")} onClick={() => setMenu(!menu)} data-testid="ci-menu"><Icon name={menu ? "x" : "menu"} size={21} /></button>
         </div>
-        {menu && <div className="border-t border-[#2C2F37] px-4 pb-4 pt-3"><nav className="grid gap-1">{items}</nav><div className="mt-2 border-t border-[#2C2F37] pt-2">{back}</div></div>}
+        {menu && <div className="border-t border-r-line px-4 pb-4 pt-3"><nav className="grid gap-1">{items}</nav><div className="mt-2 border-t border-r-line pt-2">{back}</div></div>}
       </header>
       <main id="conteudo" className="min-w-0">{children}</main>
     </div>
@@ -205,7 +206,7 @@ function NewAnalysis({ c }: { c: AgentCtx }) {
   return (
     <div className="relative mx-auto max-w-[1240px] overflow-x-clip px-4 pb-24 pt-6 sm:px-8" data-testid="ci-new">
       <section className="grid gap-4 md:grid-cols-[minmax(0,0.7fr)_minmax(0,1.6fr)]" data-testid="agent-hero-contract-intelligence">
-        <div className="relative min-h-[300px] overflow-hidden rounded-[26px] border border-white/10" style={{ background: "#6E9A5A" }}>
+        <div className="relative min-h-[300px] overflow-hidden rounded-[26px] border border-r-text/10" style={{ background: "#6E9A5A" }}>
           <img src="/agents/clara.webp" alt={tx("Retrato da Clara", "Portrait of Clara")} className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: "50% 22%" }} />
           <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-gradient-to-t from-[#0B0C10]/90 to-transparent p-5 text-white">
             <div><div className="font-mono text-[11px] uppercase leading-relaxed tracking-[0.14em] text-white/80">Contract<br />Intelligence</div><div className="text-[46px] font-medium leading-none tracking-[-0.04em]">Clara</div></div>
@@ -217,7 +218,7 @@ function NewAnalysis({ c }: { c: AgentCtx }) {
           <h1 className="mt-2 text-[32px] font-medium leading-[1.02] tracking-[-0.035em] sm:text-[46px]">{tx("Revise seus contratos", "Review your contracts")}<br /><span className="serif-i text-[#4F7A3E]">{tx("com confiança.", "with confidence.")}</span></h1>
           <p className="mt-3 text-[16px] text-[#3b3b38]">{tx("Identifique alterações, riscos e obrigações antes de assinar.", "Spot changes, risks and obligations before you sign.")}</p>
           <div className="mt-6 grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label={tx("Tipo de análise", "Analysis type")}>
-            <button type="button" role="radio" aria-checked="true" className="flex items-center gap-3.5 rounded-2xl border border-[#A9C994] bg-[#E6EFDD] px-4 py-4 text-left" data-testid="mode-compare">
+            <button type="button" role="radio" aria-checked="true" className="flex items-center gap-3.5 rounded-2xl border border-r-good bg-[#E6EFDD] px-4 py-4 text-left" data-testid="mode-compare">
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/80 text-[#3F4CF2]"><Icon name="layers" size={21} /></span>
               <span className="min-w-0 flex-1"><b className="block text-[16px] font-semibold">{tx("Comparar versões", "Compare versions")}</b><small className="text-[13.5px] text-[#4a4a47]">{tx("Descubra o que mudou entre dois contratos.", "See what changed between two contracts.")}</small></span>
               <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#4F9A4A] text-white"><Icon name="check" size={15} /></span>
@@ -233,7 +234,7 @@ function NewAnalysis({ c }: { c: AgentCtx }) {
       {!c.providers.ai && <div className="mt-6"><Alert tone="warn">{tx("IA não configurada neste ambiente: a comparação de arquivos TXT funciona; leitura de PDF, resumo e perguntas ficam indisponíveis.", "AI isn't configured here: comparing TXT files works; PDF reading, summary and questions are unavailable.")}</Alert></div>}
 
       <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <section className="min-w-0 rounded-[26px] border border-white/10 bg-[#15171C] p-5 sm:p-6">
+        <section className="min-w-0 rounded-[26px] border border-r-text/10 bg-r-surface p-5 sm:p-6">
           <h2 className="text-[19px] font-medium tracking-[-0.01em]">{tx("Adicione seus documentos", "Add your documents")}</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <SlotCard k="a" label={tx("Versão original", "Original version")} slot={slots.a} docs={ready} invalid={tried && missing.a} disabled={!canWrite(c)} onFile={(f) => takeFile("a", f)} onPick={(d) => set("a", { ...empty, doc: d })} onClear={() => set("a", empty)} />
@@ -243,14 +244,14 @@ function NewAnalysis({ c }: { c: AgentCtx }) {
           <div className="mt-7">
             <div className="flex items-baseline gap-2"><label htmlFor="ci-concerns" className="text-[16px] font-medium">{tx("Alguma preocupação específica?", "Any specific concern?")}</label><span className="text-[13px] text-ink/50">({tx("Opcional", "Optional")})</span></div>
             <textarea id="ci-concerns" rows={3} maxLength={1000} value={concerns} onChange={(e) => setConcerns(e.target.value)} placeholder={tx("Ex.: Verifique alterações nas multas, prazos de pagamento ou responsabilidades.", "e.g. Check changes to penalties, payment terms or liability.")}
-          className="mt-2 block w-full resize-y rounded-2xl border border-[#2C2F37] bg-[#17191E] px-4 py-3 text-[16px] outline-none placeholder:text-ink/35 focus:border-[#5A66F0] focus:ring-4 focus:ring-[#C3C9FF]/30" data-testid="concerns" />
+          className="mt-2 block w-full resize-y rounded-2xl border border-r-line bg-r-surface px-4 py-3 text-[16px] outline-none placeholder:text-ink/35 focus:border-[#5A66F0] focus:ring-4 focus:ring-r-accent/30" data-testid="concerns" />
             <div className="mt-3 flex flex-wrap gap-2" aria-label={tx("Prioridades", "Priorities")}>
-              {FOCUS.map((f) => <button key={f.id} type="button" aria-pressed={focus.includes(f.id)} onClick={() => toggleFocus(f.id)} className={cx("min-h-[40px] rounded-full border px-3.5 text-[13.5px] transition-colors", focus.includes(f.id) ? "border-[#8F98FF] bg-[#1E2238] font-medium text-ink" : "border-[#2C2F37] bg-[#17191E] text-ink/70 hover:border-[#A8AFFF]")} data-testid={`focus-${f.id}`}>{focus.includes(f.id) && <Icon name="check" size={13} className="-ml-0.5 mr-1 inline" />}{f.label}</button>)}
+              {FOCUS.map((f) => <button key={f.id} type="button" aria-pressed={focus.includes(f.id)} onClick={() => toggleFocus(f.id)} className={cx("min-h-[40px] rounded-full border px-3.5 text-[13.5px] transition-colors", focus.includes(f.id) ? "border-r-link2 bg-r-tint font-medium text-ink" : "border-r-line bg-r-surface text-ink/70 hover:border-r-link")} data-testid={`focus-${f.id}`}>{focus.includes(f.id) && <Icon name="check" size={13} className="-ml-0.5 mr-1 inline" />}{f.label}</button>)}
             </div>
             <p className="mt-2 text-[12.5px] text-ink/50">{tx("Os temas escolhidos aparecem primeiro; os demais achados relevantes continuam no relatório.", "Chosen topics come first; other relevant findings stay in the report.")}</p>
           </div>
         </section>
-        <section className="flex min-w-0 flex-col rounded-[26px] border border-white/10 bg-[#15171C] p-5 sm:p-6">
+        <section className="flex min-w-0 flex-col rounded-[26px] border border-r-text/10 bg-r-surface p-5 sm:p-6">
           <fieldset>
             <legend className="text-[19px] font-medium tracking-[-0.01em]">{tx("Qual parte você representa?", "Which party do you represent?")}</legend>
             <p className="mt-1 text-[13.5px] text-ink/60">{tx("Personalizamos a análise de riscos de acordo com a sua posição no contrato.", "We tailor the risk review to your position in the contract.")}</p>
@@ -259,20 +260,20 @@ function NewAnalysis({ c }: { c: AgentCtx }) {
             const p = partyList.find((x) => x.side === s.id);
             return (
               <button key={s.id} type="button" role="radio" aria-checked={side === s.id} onClick={() => setSide(s.id)} data-testid={`side-${s.id}`}
-                className={cx("rounded-2xl border px-4 py-3.5 text-left transition-colors", side === s.id ? "border-[#8F98FF] bg-[#1E2238]" : tried && !side ? "border-[#c0573f] bg-[#17191E]" : "border-[#2C2F37] bg-[#17191E] hover:border-[#3A3E48]")}>
-                <span className="flex items-center gap-2"><span className={cx("grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border", side === s.id ? "border-[#2B35C2] bg-[#2B35C2]" : "border-[#2C2F37]")}>{side === s.id && <span className="h-1.5 w-1.5 rounded-full bg-[#17191E]" />}</span><b className="text-[14.5px] font-semibold">{s.label}</b></span>
+                className={cx("rounded-2xl border px-4 py-3.5 text-left transition-colors", side === s.id ? "border-r-link2 bg-r-tint" : tried && !side ? "border-[#c0573f] bg-r-surface" : "border-r-line bg-r-surface hover:border-r-line2")}>
+                <span className="flex items-center gap-2"><span className={cx("grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border", side === s.id ? "border-[#2B35C2] bg-[#2B35C2]" : "border-r-line")}>{side === s.id && <span className="h-1.5 w-1.5 rounded-full bg-r-surface" />}</span><b className="text-[14.5px] font-semibold">{s.label}</b></span>
                 <small className="mt-1 block text-[13px] leading-snug text-ink/60">{s.sub}</small>
-                {p && <small className="mt-1.5 block text-[12.5px] font-medium text-[#A8AFFF]" data-testid="party">{p.role}: {p.name}</small>}
+                {p && <small className="mt-1.5 block text-[12.5px] font-medium text-r-link" data-testid="party">{p.role}: {p.name}</small>}
               </button>
             );
           })}
             </div>
-            {tried && !side && <p className="mt-2 text-[13.5px] text-[#F0A38E]" role="alert">{tx("Escolha qual parte você representa.", "Choose which party you represent.")}</p>}
+            {tried && !side && <p className="mt-2 text-[13.5px] text-r-bad" role="alert">{tx("Escolha qual parte você representa.", "Choose which party you represent.")}</p>}
             {partyList.length > 0 && <p className="mt-2 text-[13px] text-ink/55">{tx("Partes encontradas no contrato. Confira se estão certas antes de continuar.", "Parties found in the contract. Check them before continuing.")}</p>}
           </fieldset>
           <div className="mt-auto pt-6">
             <button type="button" className={cx(btnDark, "h-14 w-full rounded-full text-[16px]")} onClick={start} disabled={!canWrite(c)} data-testid="start">{tx("Iniciar análise", "Start analysis")} <Icon name="arrowRight" size={18} /></button>
-            {tried && (missing.a || missing.b) && <p className="mt-2 text-center text-[13.5px] text-[#F0A38E]" role="alert">{tx("Adicione a versão original e a revisada.", "Add the original and the revised version.")}</p>}
+            {tried && (missing.a || missing.b) && <p className="mt-2 text-center text-[13.5px] text-r-bad" role="alert">{tx("Adicione a versão original e a revisada.", "Add the original and the revised version.")}</p>}
       {!canWrite(c) && <p className="mt-2 text-center text-[13.5px] text-ink/55">{tx("Seu acesso é só de leitura neste workspace.", "Your access is read-only in this workspace.")}</p>}
       <p className="mt-4 flex items-center justify-center gap-2 text-[13.5px] text-ink/55"><Icon name="lock" size={15} /> {tx("Seus documentos permanecem privados neste workspace.", "Your documents stay private in this workspace.")}</p>
       <p className="mx-auto mt-2 max-w-[38rem] text-center text-[12.5px] leading-relaxed text-ink/45">{tx("As diferenças são calculadas por regras, sem IA. A IA explica e sempre cita as páginas. Não é aconselhamento jurídico.", "Differences are computed by rules, without AI. AI explains and always cites pages. Not legal advice.")}</p>
@@ -291,10 +292,10 @@ function SlotCard({ k, label, slot, docs, invalid, disabled, onFile, onPick, onC
     const name = slot.file?.name ?? slot.doc!.title;
     const meta = slot.file ? [/\.pdf$/i.test(slot.file.name) || slot.file.type === "application/pdf" ? "PDF" : "TXT", kb(slot.file.size), slot.pages ? `${slot.pages} ${tx(slot.pages === 1 ? "página" : "páginas", "pages")}` : null].filter(Boolean).join(" · ") : docLabel(slot.doc);
     return (
-      <div className={cx(box, "border-[#2C2F37] bg-[#17191E]")} data-testid={`slot-${k}`} data-ready="true">
+      <div className={cx(box, "border-r-line bg-r-surface")} data-testid={`slot-${k}`} data-ready="true">
         <p className="text-[12.5px] font-semibold uppercase tracking-[0.08em] text-ink/50">{label}</p>
         <div className="mt-3 flex items-start gap-3">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#17191E] text-[#A8AFFF] ring-1 ring-[#2C2F37]"><Icon name="file" size={20} /></span>
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-r-surface text-r-link ring-1 ring-r-line"><Icon name="file" size={20} /></span>
           <span className="min-w-0 flex-1"><b className="block truncate text-[15.5px] font-medium" title={name}>{name}</b><small className="text-[13px] text-ink/55">{meta}{slot.doc ? ` · ${tx("já está nos seus contratos", "already in your contracts")}` : ""}</small></span>
         </div>
         <div className="mt-auto flex flex-wrap gap-1 pt-3">
@@ -306,20 +307,20 @@ function SlotCard({ k, label, slot, docs, invalid, disabled, onFile, onPick, onC
     );
   }
   if (choosing) return (
-    <div className={cx(box, "border-[#2C2F37] bg-[#17191E]")} data-testid={`slot-${k}`}>
-      <div className="flex items-center justify-between gap-2"><b className="text-[14.5px] font-semibold">{label}: {tx("meus contratos", "my contracts")}</b><button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg hover:bg-white/[0.06]" aria-label={tx("Fechar", "Close")} onClick={() => setChoosing(false)}><Icon name="x" size={17} /></button></div>
-      <ul className="mt-1 max-h-[210px] space-y-1 overflow-y-auto">{docs.map((d) => <li key={d.id}><button type="button" onClick={() => { onPick(d); setChoosing(false); }} className="w-full rounded-xl px-3 py-2.5 text-left hover:bg-[#1F2229]" data-testid="pick-doc"><b className="block truncate text-[14px] font-medium">{d.title}</b><small className="text-[12.5px] text-ink/55">{docLabel(d)}</small></button></li>)}</ul>
+    <div className={cx(box, "border-r-line bg-r-surface")} data-testid={`slot-${k}`}>
+      <div className="flex items-center justify-between gap-2"><b className="text-[14.5px] font-semibold">{label}: {tx("meus contratos", "my contracts")}</b><button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg hover:bg-r-text/[0.06]" aria-label={tx("Fechar", "Close")} onClick={() => setChoosing(false)}><Icon name="x" size={17} /></button></div>
+      <ul className="mt-1 max-h-[210px] space-y-1 overflow-y-auto">{docs.map((d) => <li key={d.id}><button type="button" onClick={() => { onPick(d); setChoosing(false); }} className="w-full rounded-xl px-3 py-2.5 text-left hover:bg-r-elev" data-testid="pick-doc"><b className="block truncate text-[14px] font-medium">{d.title}</b><small className="text-[12.5px] text-ink/55">{docLabel(d)}</small></button></li>)}</ul>
     </div>
   );
   return (
-    <label className={cx(box, "cursor-pointer items-center justify-center border-dashed bg-[#17191E] text-center", over ? "border-[#5A66F0] bg-[#1E2238]" : invalid ? "border-[#c0573f]" : "border-[#2C2F37] hover:border-[#A8AFFF]", disabled && "pointer-events-none opacity-60")} data-testid={`slot-${k}`}
+    <label className={cx(box, "cursor-pointer items-center justify-center border-dashed bg-r-surface text-center", over ? "border-[#5A66F0] bg-r-tint" : invalid ? "border-[#c0573f]" : "border-r-line hover:border-r-link", disabled && "pointer-events-none opacity-60")} data-testid={`slot-${k}`}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) onFile(f); }}>
-      <span className="text-[#A8AFFF]"><Icon name="upload" size={26} /></span>
+      <span className="text-r-link"><Icon name="upload" size={26} /></span>
       <b className="mt-2.5 text-[16px] font-semibold">{label}</b>
-      <span className="mt-1 text-[13.5px] text-ink/60">{tx("Arraste o arquivo ou", "Drop the file or")} <span className="font-medium text-[#A8AFFF] underline decoration-[#3A3E48] underline-offset-4">{tx("selecione", "browse")}</span></span>
-      <span className="mt-2 rounded-full bg-[#1F2229] px-2.5 py-1 text-[12px] text-ink/60">{tx("PDF (inclusive escaneado) ou TXT · máx. 32 MB", "PDF (scans too) or TXT · max 32 MB")}</span>
+      <span className="mt-1 text-[13.5px] text-ink/60">{tx("Arraste o arquivo ou", "Drop the file or")} <span className="font-medium text-r-link underline decoration-r-line2 underline-offset-4">{tx("selecione", "browse")}</span></span>
+      <span className="mt-2 rounded-full bg-r-elev px-2.5 py-1 text-[12px] text-ink/60">{tx("PDF (inclusive escaneado) ou TXT · máx. 32 MB", "PDF (scans too) or TXT · max 32 MB")}</span>
       <input type="file" accept="application/pdf,text/plain,.pdf,.txt" className="sr-only" disabled={disabled} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onFile(f); }} data-testid={`file-${k}`} />
-      {docs.length > 0 && !disabled && <button type="button" onClick={(e) => { e.preventDefault(); setChoosing(true); }} className="mt-2 inline-flex min-h-[40px] items-center text-[13.5px] font-medium text-[#A8AFFF] underline decoration-[#3A3E48] underline-offset-4" data-testid={`pick-${k}`}>{tx("ou escolha dos meus contratos", "or choose from my contracts")}</button>}
+      {docs.length > 0 && !disabled && <button type="button" onClick={(e) => { e.preventDefault(); setChoosing(true); }} className="mt-2 inline-flex min-h-[40px] items-center text-[13.5px] font-medium text-r-link underline decoration-r-line2 underline-offset-4" data-testid={`pick-${k}`}>{tx("ou escolha dos meus contratos", "or choose from my contracts")}</button>}
     </label>
   );
 }
@@ -330,18 +331,18 @@ function Processing({ steps, onRetry, onBack, onOpen }: { steps: Step[]; onRetry
   const active = useMemo(() => steps.find((s) => s.state === "active"), [steps]);
   return (
     <div className="relative mx-auto flex min-h-[80dvh] max-w-[640px] flex-col justify-center overflow-x-clip px-5 py-12 sm:px-8" data-testid="ci-processing" aria-live="polite">
-      <Wave className={cx("pointer-events-none mx-auto h-[110px] w-full max-w-[460px] text-[#8F98FF]", failed ? "opacity-30" : "opacity-80")} n={30} />
+      <Wave className={cx("pointer-events-none mx-auto h-[110px] w-full max-w-[460px] text-r-link2", failed ? "opacity-30" : "opacity-80")} n={30} />
       <h1 className="serif mt-6 text-center text-[30px] leading-tight sm:text-[40px]">{failed ? tx("A análise parou.", "The analysis stopped.") : <>{tx("Analisando seus contratos", "Analysing your contracts")}<Dots /></>}</h1>
       <p className="mt-2 text-center text-[15px] text-ink/60">{failed ? tx("O que já foi feito está salvo. Você pode tentar de novo a partir da etapa que falhou.", "What's done is saved. You can retry from the step that failed.") : active?.label ?? ""}</p>
-      <ol className="mt-8 grid gap-3.5 rounded-[22px] border border-[#2C2F37] bg-[#17191E] p-5 sm:p-6">
+      <ol className="mt-8 grid gap-3.5 rounded-[22px] border border-r-line bg-r-surface p-5 sm:p-6">
         {steps.map((s) => (
           <li key={s.key} className="flex items-start gap-3" data-state={s.state} data-testid={`step-${s.key}`}>
-            <span className={cx("mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full", s.state === "done" ? "bg-[#3F4CF2] text-white" : s.state === "active" ? "animate-spin border-2 border-[#3F4CF2] border-t-transparent" : s.state === "error" ? "bg-[#c0573f] text-white" : "border border-[#2C2F37]")}>
+            <span className={cx("mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full", s.state === "done" ? "bg-[#3F4CF2] text-white" : s.state === "active" ? "animate-spin border-2 border-[#3F4CF2] border-t-transparent" : s.state === "error" ? "bg-[#c0573f] text-white" : "border border-r-line")}>
               {s.state === "done" ? <Icon name="check" size={13} /> : s.state === "error" ? <Icon name="x" size={13} /> : s.state === "skipped" ? <span className="h-0.5 w-2.5 bg-ink/30" /> : null}
             </span>
             <span className="min-w-0 flex-1">
               <span className={cx("block text-[15px]", s.state === "pending" || s.state === "skipped" ? "text-ink/45" : "font-medium")}>{s.label}</span>
-              {s.detail && <small className={cx("mt-0.5 block break-words text-[13px]", s.state === "error" ? "text-[#F0A38E]" : "text-ink/55")}>{s.detail}</small>}
+              {s.detail && <small className={cx("mt-0.5 block break-words text-[13px]", s.state === "error" ? "text-r-bad" : "text-ink/55")}>{s.detail}</small>}
               {s.state === "active" && s.progress !== undefined && <Bar value={s.progress ?? null} />}
             </span>
           </li>
@@ -350,7 +351,7 @@ function Processing({ steps, onRetry, onBack, onOpen }: { steps: Step[]; onRetry
       {failed && (
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <button type="button" className={btnDark} onClick={onRetry} data-testid="retry">{tx("Tentar novamente", "Try again")}</button>
-          {cmpDone && onOpen && <button type="button" className="inline-flex h-12 items-center rounded-xl border border-[#2C2F37] bg-[#17191E] px-5 text-[15px] font-medium" onClick={onOpen}>{tx("Abrir sem o resumo da IA", "Open without the AI summary")}</button>}
+          {cmpDone && onOpen && <button type="button" className="inline-flex h-12 items-center rounded-xl border border-r-line bg-r-surface px-5 text-[15px] font-medium" onClick={onOpen}>{tx("Abrir sem o resumo da IA", "Open without the AI summary")}</button>}
           <button type="button" className={cx(btnGhost, "h-12")} onClick={onBack}>{tx("Voltar", "Back")}</button>
         </div>
       )}

@@ -79,7 +79,7 @@ export function Overview() {
             {steps.map(([ok, title, sub, href], i) => (
               <li key={title}>
                 <a href={href} className={cx("flex items-start gap-3 rounded-xl border p-3.5 transition-colors", ok ? "border-r-line/60 bg-r-bg/40" : "border-r-line bg-r-elev/40 hover:border-r-accent/50")}>
-                  <span className={cx("grid h-7 w-7 shrink-0 place-items-center rounded-full border text-[13px] font-semibold", ok ? "border-r-accent bg-r-accent text-[#0B0C10]" : "border-r-line text-r-muted")}>{ok ? <Icon name="check" size={15} /> : i + 1}</span>
+                  <span className={cx("grid h-7 w-7 shrink-0 place-items-center rounded-full border text-[13px] font-semibold", ok ? "border-r-accent bg-r-accent text-r-on" : "border-r-line text-r-muted")}>{ok ? <Icon name="check" size={15} /> : i + 1}</span>
                   <span className="min-w-0"><b className={cx("block text-[14.5px] font-medium", ok && "text-r-muted line-through decoration-r-muted/50")}>{title}</b><span className="block text-[13px] text-r-muted">{sub}</span></span>
                 </a>
               </li>
@@ -183,7 +183,7 @@ export function RunRow({ r, plain }: { r: Run; plain?: boolean }) {
   return (
     <li className="px-5 py-3">
       <div className="flex items-center gap-2 text-[13.5px]">
-        <span className={cx("h-2 w-2 shrink-0 rounded-full", r.status === "done" ? "bg-r-accent" : r.status === "error" ? "bg-[#e08b74]" : "bg-[#e2b866]")} aria-hidden="true" />
+        <span className={cx("h-2 w-2 shrink-0 rounded-full", r.status === "done" ? "bg-r-accent" : r.status === "error" ? "bg-r-bad" : "bg-r-warn")} aria-hidden="true" />
         <b className="truncate font-medium">{plain ? `${tx("Varredura", "Scan")} · ${kind}` : `${sourceLabel(r.provider)} · ${kind}`}</b>
         <span className="ml-auto shrink-0 text-[12px] text-r-muted">{fmtDate(r.started_at, true)}</span>
       </div>

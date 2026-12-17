@@ -1,4 +1,5 @@
 import { StrictMode } from "react";
+import { applyTheme, storedTheme } from "./ui";
 import { createRoot } from "react-dom/client";
 import { AgencyPage } from "./pages/agency";
 import { AgentPage } from "./pages/agent";
@@ -84,6 +85,7 @@ if (!takeLinkSession() && (!location.hash || location.hash === "#")) history.rep
 // Same tab already open on the app: the link only changes the hash, so pick it up and start fresh.
 window.addEventListener("hashchange", () => { if (takeLinkSession()) location.reload(); });
 
+applyTheme(storedTheme());
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <StoreProvider>

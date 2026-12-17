@@ -52,7 +52,7 @@ export function Enforcement({ c, main, approvedDraft, hasDraft }: { c: Case; mai
       </div>}
       {rc && <p className="mt-3 rounded-xl border border-r-line bg-r-bg/50 px-3 py-2 text-[12.5px]" data-testid="removal-check">
         <b className="font-medium">{tx("Verificação do servidor", "Server check")}:</b> {RES[rc.result]?.() ?? rc.result}{rc.status ? ` · HTTP ${rc.status}` : ""} · {fmtDate(rc.at, true)}
-        {st === "removed" && rc.result !== "gone" && <span className="block text-[#ecc77f]">{tx("Remoção registrada por uma pessoa, não confirmada pelo servidor.", "Removal recorded by a person, not confirmed by the server.")}</span>}
+        {st === "removed" && rc.result !== "gone" && <span className="block text-r-warn">{tx("Remoção registrada por uma pessoa, não confirmada pelo servidor.", "Removal recorded by a person, not confirmed by the server.")}</span>}
       </p>}
       {(a.err || a.msg) && <div className="mt-2"><Note tone={a.err ? "bad" : "good"}>{a.err || a.msg}</Note></div>}
     </Panel>
