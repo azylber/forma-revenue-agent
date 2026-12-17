@@ -98,7 +98,7 @@ export function Help() {
           <p>{tx("Não declara violação com base em semelhança visual, não envia notificações, não marca anúncios como removidos sem uma pessoa registrar (e mostra separadamente quando o servidor verificou a página fora do ar), não apresenta estimativas como fato e não acessa páginas que exigem login ou CAPTCHA.", "It does not declare infringement from visual similarity, send notices, mark listings as removed unless a person records it (and shows separately when the server verified the page is down), present estimates as fact, or access pages that require login or CAPTCHA.")}</p>
         </H>
         <H t={tx("Atalhos da fila de revisão", "Review queue shortcuts")}>
-          <p><Kbd>J</Kbd>/<Kbd>K</Kbd> {tx("navegar", "move")} · <Kbd>C</Kbd> {tx("confirmar", "confirm")} · <Kbd>D</Kbd> {tx("descartar", "dismiss")} · <Kbd>A</Kbd> {tx("autorizado", "authorized")} · <Kbd>I</Kbd> {tx("investigar", "investigate")} · <Kbd>L</Kbd> {tx("revisar depois", "review later")} · <Kbd>X</Kbd> {tx("selecionar", "select")}</p>
+          <p><Kbd>J</Kbd>/<Kbd>K</Kbd> {tx("navegar", "move")} · <Kbd>C</Kbd> {tx("confirmar", "confirm")} · <Kbd>D</Kbd> {tx("descartar", "dismiss")} · <Kbd>A</Kbd> {tx("autorizado", "authorized")} · <Kbd>I</Kbd> {tx("investigar", "investigate")} · <Kbd>L</Kbd> {tx("revisar depois", "review later")} · <Kbd>X</Kbd> {tx("selecionar", "select")} · <Kbd>Z</Kbd> {tx("desfazer a última decisão", "undo the last decision")}</p>
         </H>
       </div>
     </div>

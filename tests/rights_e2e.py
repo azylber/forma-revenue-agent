@@ -264,6 +264,17 @@ with sync_playwright() as p:
         ok("Correspondência exata" in q and "Correspondência parcial" in q and "Visualmente semelhante" in q, f"{name}: similarity classes")
         pg.locator("[data-testid=queue-row]").first.click(); pg.wait_for_selector("[data-testid=detail]")
         d = pg.inner_text("[data-testid=detail]")
+        ok("/256 bits" not in d and pg.locator("[data-testid=type-box]").count() == 0, f"{name}: technical layers start folded away")
+        found = pg.inner_text("[data-testid=ivo-found]"); rec = pg.inner_text("[data-testid=ivo-rec]")
+        ok("mesma do seu catálogo" in found and "Está em loja-exemplo.test" in found, f"{name}: what Ivo found is said in plain sentences")
+        ok(pg.get_attribute("[data-testid=ivo-rec]", "data-action") in ("confirm", "investigate") and "sugestão" in rec.lower(), f"{name}: Ivo recommends an action for an exact match, as a suggestion")
+        order = pg.evaluate("""['compare','ivo-found','ivo-rec','tech-toggle','actions'].map(t => document.querySelector(`[data-testid=detail] [data-testid=${t}]`).getBoundingClientRect().top)""")
+        if name == "mob": order = order[:4]  # on a phone the decision bar stays pinned to the bottom of the screen
+        ok(order == sorted(order), f"{name}: panel order is images, what was found, recommendation, details, decision {order}")
+        ok(pg.locator("[data-testid=detail-pos]").inner_text().strip().startswith("1 de 3"), f"{name}: position in the queue is shown")
+        if name == "mob": pg.screenshot(path=f"{SHOTS}/review-mobile-panel.png")
+        pg.click("[data-testid=tech-toggle]"); pg.wait_for_selector("[data-testid=tech]")
+        d = pg.inner_text("[data-testid=detail]")
         ok("/256 bits" in d and "Google Vision" in d and "%" not in d, f"{name}: separate evidence layers, PDQ in bits, no percentages")
         ok("não prova violação" in d, f"{name}: similarity is not presented as infringement")
         if name == "desk":
@@ -288,6 +299,9 @@ with sync_playwright() as p:
             pg.click("[data-testid=act-dismiss]")
         pg.select_option("[data-testid=reason]", label="Imagem diferente"); pg.click("[data-testid=reason-save]"); pg.wait_for_timeout(900)
         ok(part["status"] == "dismissed" and part["review_reason"] == "Imagem diferente", f"{name}: dismissed with a reason")
+        ok(pg.locator("[data-testid=undo]").count() == 1 and "Descartado" in pg.inner_text("[data-testid=undo]"), f"{name}: the decision is acknowledged with an undo")
+        ok(pg.locator("[data-testid=detail]").count() == 1 and "Post de blog" not in pg.inner_text("[data-testid=detail] h2"), f"{name}: the panel moves on to the next result by itself")
+        ok(pg.locator("[data-testid=type-box]").count() == 1, f"{name}: technical details stay open while moving through the queue")
         if name == "mob": pg.keyboard.press("Escape"); pg.goto(f"{R}/revisao"); pg.wait_for_selector("[data-testid=queue]"); pg.wait_for_timeout(600)
         # Bulk: review later
         pg.locator("[data-testid=queue] input[type=checkbox]").last.check(); pg.wait_for_selector("[data-testid=bulk]")
@@ -299,7 +313,7 @@ with sync_playwright() as p:
             pg.goto(f"{R}/revisao"); pg.wait_for_selector("[data-testid=queue]"); pg.wait_for_timeout(700)
             ok("Tênis" in pg.inner_text("[data-testid=detail] h2") or pg.locator("[data-testid=detail]").count() == 1, "desk: first valid result is selected on arrival")
             first_title = pg.inner_text("[data-testid=detail] h2")
-            pg.click("[data-testid=tab-dismissed]"); pg.wait_for_timeout(400)
+            pg.click("[data-testid=tab-closed]"); pg.wait_for_timeout(400)
             ok("Post de blog" in pg.inner_text("[data-testid=detail] h2") and pg.locator("[data-testid=queue-row]").count() == 1, "desk: changing tab moves the panel to a result of that tab")
             pg.click("[data-testid=tab-confirmed]"); pg.wait_for_timeout(400)
             ok(pg.locator("[data-testid=detail]").count() == 0 and "Selecione um resultado" in pg.inner_text("[data-testid=review]"), "desk: panel is cleared when the filtered list is empty")
@@ -310,6 +324,39 @@ with sync_playwright() as p:
             pg.fill("[data-testid=review] input[placeholder]", "zzz-nada"); pg.wait_for_timeout(300)
             ok(pg.locator("[data-testid=detail]").count() == 0, "desk: search with no results clears the panel")
             pg.fill("[data-testid=review] input[placeholder]", ""); pg.wait_for_timeout(300)
+            # Undo: the last decision goes back to what it was, and the panel returns to that result
+            pg.locator("[data-testid=queue-row]").first.click(); pg.wait_for_timeout(200)
+            pg.keyboard.press("l"); pg.wait_for_selector("[data-testid=undo]"); pg.wait_for_timeout(600)
+            ok(full["status"] == "later" and pg.locator("[data-testid=queue-row]").count() == 0, "desk: 'later' with the keyboard empties the queue")
+            pg.keyboard.press("z"); pg.wait_for_timeout(1000)
+            ok(full["status"] == "new" and full["review_reason"] is None and pg.locator("[data-testid=undo]").count() == 0, "desk: undo restores the previous decision")
+            ok(pg.inner_text("[data-testid=detail] h2") == first_title and pg.locator("[data-testid=tab-new]").get_attribute("aria-selected") == "true", "desk: after undo the panel is back on that result")
+            # Filters are folded away, and say how many are on
+            ok(pg.locator("[data-testid=filters]").count() == 0, "desk: filters start folded")
+            pg.click("[data-testid=filters-toggle]"); pg.select_option("[data-testid=filter-level]", "low"); pg.wait_for_timeout(300)
+            ok(pg.locator("[data-testid=queue-row]").count() == 0 and "1" in pg.inner_text("[data-testid=filters-toggle]"), "desk: priority filter applies and is counted")
+            pg.click("[data-testid=filters-clear]"); pg.wait_for_timeout(300)
+            ok(pg.locator("[data-testid=queue-row]").count() == 1, "desk: clearing filters brings the list back")
+            # Repeats: the same image file on another page is one row; the decision covers one site by default
+            twin = {**full, "id": str(uuid.uuid4()), "url": "https://outra-loja.test/produto/9", "domain": "outra-loja.test", "title": "Bolsa em outra loja", "created_at": now()}
+            same = {**full, "id": str(uuid.uuid4()), "url": full["url"] + "?utm_source=x", "title": "Mesma página de novo", "image_url": None, "storage_path": None, "pdq": None, "created_at": now()}
+            db["rights_candidates"] += [twin, same]
+            pg.reload(); pg.wait_for_selector("[data-testid=queue]", timeout=8000); pg.wait_for_timeout(900)
+            ok(pg.locator("[data-testid=queue-row]").count() == 2 and "×2" in pg.inner_text("[data-testid=queue]"), f"desk: the same image on two pages is one row {pg.locator('[data-testid=queue-row]').count()}")
+            ok("3 ocorrências em 2 linhas" in pg.inner_text("[data-testid=queue-count]"), "desk: the count says findings and rows")
+            pg.locator("[data-testid=queue-row]", has_text="Bolsa").first.click(); pg.wait_for_selector("[data-testid=group-box]")
+            ok(pg.locator("[data-testid=group-item]").count() == 2 and "2 páginas de 2 sites" in pg.inner_text("[data-testid=ivo-found]"), "desk: the panel lists the repeats and says where they are")
+            pg.screenshot(path=f"{SHOTS}/review-group.png", full_page=True)
+            pg.click("[data-testid=act-dismiss]"); pg.wait_for_selector("[data-testid=apply-group]")
+            ok(not pg.locator("[data-testid=apply-group]").is_checked() and "sites diferentes" in pg.inner_text("[data-testid=reason-box]"), "desk: repeats on different sites are not decided together by default")
+            pg.check("[data-testid=apply-group]"); pg.click("[data-testid=reason-save]"); pg.wait_for_timeout(900)
+            ok(twin["status"] == "dismissed" and full["status"] == "dismissed", "desk: the decision covers the whole group when asked")
+            pg.keyboard.press("z"); pg.wait_for_timeout(1000)
+            ok(twin["status"] == "new" and full["status"] == "new", "desk: undo restores every finding of the group")
+            pg.click("[data-testid=filters-toggle]") if pg.locator("[data-testid=filters]").count() == 0 else None
+            pg.uncheck("[data-testid=group-toggle]"); pg.wait_for_timeout(300)
+            ok(pg.locator("[data-testid=queue-row]").count() == 3, "desk: grouping can be turned off")
+            db["rights_candidates"].remove(twin); db["rights_candidates"].remove(same)
         # A finding without images: incomplete evidence, image copy cannot be confirmed, original can be linked by hand
         bare = {"id": str(uuid.uuid4()), "source": "google_vision", "url": "https://rede-social.test/p/abc", "domain": "rede-social.test", "title": "Post sem imagem", "seller": None, "price": None, "currency": None,
                 "image_url": None, "storage_path": None, "pdq": None, "pdq_quality": None, "status": "new", "match_type": "partial", "asset_id": None, "asset_image_id": None, "violation_type": "copyright",
@@ -317,7 +364,7 @@ with sync_playwright() as p:
         db["rights_candidates"].append(bare)
         pg.goto(f"{R}/revisao/{bare['id']}"); pg.reload(); pg.wait_for_selector("[data-testid=evidence-box]", timeout=8000)
         ok("Faltam a imagem original e a imagem encontrada" in pg.inner_text("[data-testid=evidence-box]"), f"{name}: incomplete evidence is stated, with what is missing")
-        ok("Alta" not in pg.inner_text("[data-testid=detail]").split("\n")[1], f"{name}: a finding without images is never high priority")
+        ok("Alta" not in pg.inner_text("[data-testid=detail-priority]") and pg.get_attribute("[data-testid=ivo-rec]", "data-action") == "check", f"{name}: a finding without images is never high priority, and Ivo says to check first")
         pg.click("[data-testid=act-confirm]"); pg.wait_for_selector("[data-testid=reason-box]")
         ok(pg.locator("[data-testid=confirm-blocked]").count() == 1 and pg.locator("[data-testid=reason-save]").is_disabled(), f"{name}: image copy cannot be confirmed without both images")
         pg.select_option("[data-testid=confirm-type]", "impersonation"); pg.wait_for_timeout(200)
