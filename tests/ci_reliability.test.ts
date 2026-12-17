@@ -150,3 +150,20 @@ test("resposta incompleta da IA é recusada e nunca aparece como concluída", ()
   const bad = analyze(R.pairs, "supplier", "pt", reading([], "O prazo passou para 999 dias."));
   assert.equal(bad.summaryBasis, "rules", "resumo com número que não existe nos achados é trocado pelo resumo por regras");
 });
+
+test("tabela de números: uma linha por número alterado, vinda dos mesmos achados", async () => {
+  const { numberRows } = await import("../src/ci");
+  const rows = numberRows(A.findings);
+  const notice = rows.find((r) => r.finding.key === "6.2>6.2")!;
+  assert.equal(notice.cat, "notice"); assert.equal(notice.direction, "up");
+  assert.match(notice.from ?? "", /15/); assert.match(notice.to ?? "", /30/);
+  assert.ok(rows.every((r) => r.finding.material), "alterações editoriais não entram");
+  assert.ok(rows.every((r) => A.findings.includes(r.finding)), "nenhuma linha fora da análise única");
+  for (const r of rows) {
+    const n = (r.finding.changes ?? []).length;
+    if (n > 1) assert.equal(r.effect, null, "com vários números na mesma cláusula, não se afirma efeito por número");
+    if (r.cat === "other") assert.ok(r.verify && r.effect === null, "número sem contexto claro pede verificação");
+  }
+  const pay = numberRows([one("1.1. A CONTRATANTE pagará em até 30 (trinta) dias após a emissão da nota fiscal.", "1.1. A CONTRATANTE pagará em até 60 (sessenta) dias após a emissão da nota fiscal.") as never]);
+  assert.equal(pay.length, 1); assert.equal(pay[0].cat, "payment"); assert.equal(pay[0].effect, "unfavorable"); assert.equal(pay[0].verify, false);
+});

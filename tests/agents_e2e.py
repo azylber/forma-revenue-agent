@@ -227,7 +227,7 @@ with sync_playwright() as p:
             bad = []
             for w in [320, 375, 390, 430, 768, 1024, 1440]:
                 pg.set_viewport_size({"width": w, "height": 900}); pg.wait_for_timeout(250)
-                for t in ["overview", "changes", "risks", "obligations", "documents"]:
+                for t in ["overview", "changes", "negotiate", "obligations", "documents"]:
                     pg.click(f"[data-testid=tab-{t}]"); pg.wait_for_timeout(120)
                     if pg.evaluate("document.documentElement.scrollWidth") > w + 1: bad.append((w, t))
                 pg.screenshot(path=f"{SHOTS}/ci-analysis-{w}.png")
@@ -240,7 +240,11 @@ with sync_playwright() as p:
         cnt = pg.inner_text("[data-testid=counts]")
         ok("Podem prejudicar" in cnt and "Alterações favoráveis" in cnt and "2 relevantes e 0 editoriais" in cnt, f"{name}: overview counts from the single analysis")
         ok(pg.inner_text("[data-testid=tab-changes]").strip().endswith("2"), f"{name}: tab counter equals the summary counter")
-        if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-overview.png")
+        ok([pg.inner_text(f"[data-testid=tab-{t}]").split("\n")[0].strip() for t in ["overview", "changes", "negotiate", "obligations", "documents"]] == ["Resumo", "Todas as alterações", "Pontos para negociar", "Obrigações e prazos", "Documentos"], f"{name}: the five tabs, in order")
+        nums = pg.inner_text("[data-testid=numbers]")
+        ok(pg.locator("[data-testid=number-row]:visible").count() >= 1 and "Prazo de pagamento" in nums and "30" in nums and "60" in nums and "Nada é calculado" in nums, f"{name}: numbers that changed, before and after, as written")
+        ok("Analisar como" in pg.inner_text("[data-testid=ci-analysis]") and pg.locator("[data-testid=analysis-docs]").count() == 1, f"{name}: header says what is compared and for whom")
+        if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-overview.png", full_page=True)
         # As the client: longer payment term is favourable, warranty removal is a risk
         pg.click("[data-testid=tab-changes]"); pg.wait_for_timeout(300)
         txt = pg.inner_text("[data-testid=changes]")
@@ -254,8 +258,11 @@ with sync_playwright() as p:
         ok(db["ci_comparisons"][0]["side"] == "supplier" and not held, f"{name}: perspective saved without re-uploading or re-running AI")
         pg.click("[data-testid=tab-overview]"); pg.wait_for_timeout(200)
         ok(pg.locator("[data-testid=explain]").count() == 1, f"{name}: AI summary for the new perspective is offered, not invented")
-        pg.click("[data-testid=tab-risks]"); pg.wait_for_timeout(200)
-        ok("O que negociar" in pg.inner_text("[data-testid=risks]"), f"{name}: negotiation points")
+        pg.click("[data-testid=tab-negotiate]"); pg.wait_for_timeout(200)
+        neg = pg.inner_text("[data-testid=negotiate]")
+        ok("O que pedir" in neg and "Por que importa" in neg, f"{name}: negotiation points say why it matters and what to ask for")
+        ok(pg.locator("[data-testid=negotiate-point]").count() == int(pg.inner_text("[data-testid=tab-negotiate]").split()[-1]), f"{name}: the tab counter equals the points listed")
+        if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-negotiate.png", full_page=True)
         pg.click("[data-testid=tab-obligations]"); pg.wait_for_timeout(300)
         ok(pg.locator("[data-testid=obligations]").count() == 1, f"{name}: obligations tab")
         if name == "desk": pg.screenshot(path=f"{SHOTS}/ci-obligations.png")

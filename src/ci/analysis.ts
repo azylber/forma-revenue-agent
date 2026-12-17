@@ -172,6 +172,25 @@ export function analyze(pairs: Pair[], side: Side, lang: "pt" | "en" = "pt", ai?
   return { findings, counts: countsOf(findings), conflicts: merged.conflicts, dropped: merged.dropped, summary: ok ? aiSummary : ruleSummary(findings, side, lang), summaryBasis: ok ? "ai" : "rules", top };
 }
 
+// ───────────── numbers that changed (values, percentages, periods, dates) ─────────────
+export interface NumberRow { key: string; finding: AFinding; cat: string; type: "duration" | "percent" | "money" | "date"; from: string | null; to: string | null; direction: "up" | "down" | "new" | "removed" | "changed"; effect: Effect | null; verify: boolean }
+/** One row per number that differs between the versions, taken from the same findings as everything else.
+ *  Whether it helps or hurts is only stated when the finding is about that one number; a row whose meaning the
+ *  rules could not pin down is marked for verification instead of being given a category. */
+export function numberRows(fs: AFinding[]): NumberRow[] {
+  const out: NumberRow[] = [];
+  for (const f of fs) {
+    if (!f.material) continue;
+    const list = f.changes ?? [];
+    list.forEach((c, i) => {
+      const unclear = c.strength === "ambiguous" || c.cat === "other";
+      const direction = c.from == null ? "new" : c.to == null ? "removed" : c.fromN != null && c.toN != null && c.toN !== c.fromN ? (c.toN > c.fromN ? "up" : "down") : "changed";
+      out.push({ key: `${f.key}/${i}`, finding: f, cat: unclear ? "other" : c.cat, type: c.type, from: c.from, to: c.to, direction, effect: list.length === 1 && !f.verify && !unclear ? f.effect ?? "review" : null, verify: f.verify || unclear });
+    });
+  }
+  return out;
+}
+
 // ───────────── the AI request (built here so it can be tested without a network) ─────────────
 export const AI_SCHEMA = {
   type: "object",
