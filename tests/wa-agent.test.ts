@@ -679,3 +679,73 @@ test("pacote montado: 5 sugestões com suggest_pack viram oferta de 2 de cada co
   assert.match(bodies[0], /Levando 2 de cada \(10 pratos\) sai por \*R\$\s?270,00\*, já com 10% de desconto/);
   assert.ok(st.history.some((h) => h.body.includes("[pacote montado oferecido")));
 });
+
+// ───────────── taxa de entrega por distância (Leve à Mesa) ─────────────
+const ORIGIN = { lat: -22.9130, lng: -43.2130 };
+const at = (km: number) => ({ ok: true as const, point: { lat: ORIGIN.lat + km / 111.195, lng: ORIGIN.lng }, label: "" });
+const withGeo = (repo: WaRepo, where: (address: string) => ReturnType<typeof at> | { ok: false; why: "not_found" | "unavailable" }) => {
+  const asked: string[] = [];
+  repo.locate = async (a) => { asked.push(a); return /Matoso/.test(a) ? { ok: true, point: ORIGIN, label: "saída" } : where(a); };
+  return asked;
+};
+const small = { lines: [{ id: "P2", name: "Carne com abobrinha", qty: 2, unit: 32, total: 64 }], subtotal: 64, freeDelivery: false, name: "Ana", address: "Rua Barão de Mesquita, 314, Tijuca", payment: "pix" as const };
+const confirm = () => msg("Confirmar pedido", undefined, { kind: "interactive", payload: "confirm:yes" });
+
+test("entrega a 3 km: taxa de R$ 6,90 no resumo e o Pix já sai com o total", async () => {
+  const { st, repo } = fakeRepo({}, { orderData: small });
+  withGeo(repo, () => at(3));
+  await handleCustomerMessages([confirm()], repo, brainOf({ reply: "x" }).brain, NOW);
+  const all = st.sent.join("\n---\n");
+  assert.match(all, /Pagamento por Pix[\s\S]*Valor: \*R\$\s?70,90\* \(já com a entrega de R\$\s?6,90\)/);
+  assert.match(st.notices.join("\n"), /entrega R\$\s?6,90 \(3,0 km\) · total R\$\s?70,90/);
+  assert.deepEqual(st.conv.lastOrder?.delivery ?? st.conv.orderData?.delivery, { kind: "fee", fee: 6.9, km: 3, address: small.address });
+});
+test("entrega a 8 km: R$ 9,90; a 12 km a equipe confirma e o Pix não é enviado", async () => {
+  const a = fakeRepo({}, { orderData: small }); withGeo(a.repo, () => at(8));
+  await handleCustomerMessages([confirm()], a.repo, brainOf({ reply: "x" }).brain, NOW);
+  assert.match(a.st.sent.join("\n"), /Valor: \*R\$\s?73,90\*/);
+  const b = fakeRepo({}, { orderData: small }); withGeo(b.repo, () => at(12));
+  await handleCustomerMessages([confirm()], b.repo, brainOf({ reply: "x" }).brain, NOW);
+  assert.doesNotMatch(b.st.sent.join("\n"), /Pagamento por Pix/);
+  assert.match(b.st.notices.join("\n"), /entrega a confirmar pela equipe \(12,0 km, fora da área de taxa fixa\)/);
+});
+test("frete grátis a partir de R$ 200 só vale até 10 km; endereço não localizado não vira chute", async () => {
+  const big = { ...small, lines: [{ id: "P2", name: "Carne com abobrinha", qty: 7, unit: 32, total: 224 }], subtotal: 224, freeDelivery: true };
+  const near = fakeRepo({}, { orderData: big }); withGeo(near.repo, () => at(9));
+  await handleCustomerMessages([confirm()], near.repo, brainOf({ reply: "x" }).brain, NOW);
+  assert.match(near.st.sent.join("\n"), /Valor: \*R\$\s?224,00\*/);
+  const far = fakeRepo({}, { orderData: big }); withGeo(far.repo, () => at(14));
+  await handleCustomerMessages([confirm()], far.repo, brainOf({ reply: "x" }).brain, NOW);
+  assert.doesNotMatch(far.st.sent.join("\n"), /Pagamento por Pix/);
+  const lost = fakeRepo({}, { orderData: small }); withGeo(lost.repo, () => ({ ok: false, why: "not_found" }));
+  await handleCustomerMessages([confirm()], lost.repo, brainOf({ reply: "x" }).brain, NOW);
+  assert.doesNotMatch(lost.st.sent.join("\n"), /Pagamento por Pix/);
+  assert.match(lost.st.notices.join("\n"), /taxa de entrega a confirmar \(distância não calculada\)/);
+});
+test("o endereço é localizado uma vez; o resumo de confirmação mostra taxa e total; a IA recebe a taxa no estado", async () => {
+  const { st, repo } = fakeRepo({});
+  repo.sender = async () => ({ sendText: async (_to, body) => { st.sent.push(body); return { wamid: "o" }; }, sendButtons: async (_to, body) => { st.sent.push(body); return { wamid: "b" }; } });
+  const asked = withGeo(repo, () => at(3));
+  const b = brainOf({ reply: "Qual a forma de pagamento?", cart: [{ id: "P2", qty: 2 }], name: "Ana", address: "Rua Barão de Mesquita, 314, Tijuca", stage: "montando" },
+    { reply: "Confere?", cart: [{ id: "P2", qty: 2 }], name: "Ana", address: "Rua Barão de Mesquita, 314, Tijuca", payment: "pix", stage: "montando", ask: "confirm" });
+  await handleCustomerMessages([msg("2 carnes, Ana, Rua Barão de Mesquita 314 Tijuca")], repo, b.brain, NOW);
+  await handleCustomerMessages([msg("pix")], repo, b.brain, NOW);
+  assert.equal(asked.filter((x) => /Mesquita/.test(x)).length, 1, "mesmo endereço não é localizado de novo");
+  assert.match(st.sent[st.sent.length - 1], /Entrega: R\$\s?6,90 \(3,0 km em linha reta\)\nTotal: \*R\$\s?70,90\*/);
+  assert.match(JSON.stringify(b.calls[1].messages), /taxa de entrega: entrega R\$\s?6,90 \(3,0 km\); total com entrega: R\$\s?70,90/);
+  assert.match(b.calls[0].system, /até 6 km R\$ 6,90; de 6 a 10 km R\$ 9,90/);
+});
+test("Niterói vai para a equipe sem localizar; serviço fora do ar é tentado de novo na mensagem seguinte", async () => {
+  const n = fakeRepo({}, { orderData: { ...small, address: "Rua Gavião Peixoto, 30, Icaraí, Niterói" } });
+  const asked = withGeo(n.repo, () => at(1));
+  await handleCustomerMessages([confirm()], n.repo, brainOf({ reply: "x" }).brain, NOW);
+  assert.ok(!asked.some((x) => /Icaraí/.test(x))); assert.match(n.st.notices.join("\n"), /região com regra própria/);
+  let up = false;
+  const r = fakeRepo({}, { orderData: { ...small, payment: undefined } }); withGeo(r.repo, () => (up ? at(2) : { ok: false, why: "unavailable" }));
+  const pay = (p: string) => msg("x", undefined, { kind: "interactive", payload: p });
+  await handleCustomerMessages([pay("pay:cartao_entrega")], r.repo, brainOf({ reply: "ok" }, { reply: "ok" }).brain, NOW);
+  assert.equal(r.st.conv.orderData?.delivery?.kind, "team");
+  up = true;
+  await handleCustomerMessages([pay("pay:pix")], r.repo, brainOf({ reply: "ok" }, { reply: "ok" }).brain, NOW);
+  assert.deepEqual(r.st.conv.orderData?.delivery, { kind: "fee", fee: 6.9, km: 2, address: small.address });
+});

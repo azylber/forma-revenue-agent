@@ -1,6 +1,8 @@
 // Pedido montado no WhatsApp: o modelo só escolhe produtos (por código) e quantidades; preço, subtotal e
 // regra de frete são calculados aqui, a partir do catálogo publicado pela empresa. Nada de conta feita por IA.
 
+import type { DeliveryQuote } from "./delivery";
+
 export interface MenuItem { name: string; price: number; was?: number; weight?: string; category: string; tags: string[]; url?: string; image?: string; code?: string }
 export interface Picked { id: string; qty: number }
 export interface OrderLine { id: string; name: string; qty: number; unit: number; total: number }
@@ -17,6 +19,8 @@ export interface OrderData {
   freeFrom?: number | null;
   /** Desconto por quantidade já aplicado no subtotal (full: soma pelo preço cheio; dishes: pratos contados). */
   discount?: Discount | null;
+  /** Taxa de entrega calculada pela distância (só para lojas com essa regra); ausente = a equipe confirma, como antes. */
+  delivery?: DeliveryQuote | null;
 }
 export interface Discount { pct: number; amount: number; dishes: number; full: number }
 /** Desconto por quantidade de pratos. Um pacote pronto conta como packSize pratos e, junto com avulsos, entra pelo preço cheio. */
@@ -103,28 +107,47 @@ const discountRow = (o: OrderData) => (o.discount ? [`Desconto de ${o.discount.p
 
 export const PAYMENT_LABEL: Record<Payment, string> = { pix: "Pix", cartao_entrega: "Cartão na entrega (maquininha)", outro: "Outra forma (ver observações)" };
 
+const kmTxt = (km: number) => `${km.toFixed(1).replace(".", ",")} km`;
+/** Entrega do pedido: `fee` é o valor final (0 = grátis) ou null quando a equipe ainda precisa confirmar.
+ *  A entrega grátis por valor só vale dentro da faixa de distância atendida. */
+export function deliveryOf(o: OrderData): { fee: number | null; line: string; short: string } {
+  const free = o.freeFrom === undefined ? FREE_DELIVERY_FROM : o.freeFrom;
+  const q = o.delivery;
+  if (!q) {
+    if (o.freeDelivery && free != null) return { fee: 0, line: `Entrega: grátis (pedido a partir de ${brl(free)})`, short: "entrega grátis" };
+    return { fee: null, line: free != null ? `Entrega: a taxa depende do endereço; a equipe confirma (grátis a partir de ${brl(free)})` : "Entrega: a equipe confirma a taxa", short: "taxa de entrega a confirmar" };
+  }
+  if (q.kind === "fee") {
+    if (o.freeDelivery && free != null) return { fee: 0, line: `Entrega: grátis (pedido a partir de ${brl(free)})`, short: "entrega grátis" };
+    return { fee: q.fee, line: `Entrega: ${brl(q.fee)} (${kmTxt(q.km)} em linha reta)`, short: `entrega ${brl(q.fee)} (${kmTxt(q.km)})` };
+  }
+  if (q.reason === "far") return { fee: null, line: `Entrega: o endereço fica a ${kmTxt(q.km ?? 0)} em linha reta, fora da área de taxa fixa; a equipe confirma a entrega e o valor`, short: `entrega a confirmar pela equipe (${kmTxt(q.km ?? 0)}, fora da área de taxa fixa)` };
+  if (q.reason === "area") return { fee: null, line: "Entrega: para esta região a equipe confirma pedido mínimo, prazo e taxa", short: "entrega a confirmar pela equipe (região com regra própria)" };
+  return { fee: null, line: "Entrega: não consegui calcular a distância deste endereço; a equipe confirma a taxa", short: "taxa de entrega a confirmar (distância não calculada)" };
+}
+/** Total a pagar, quando já é final; null enquanto a taxa depende da equipe. */
+export const orderTotal = (o: OrderData): number | null => { const d = deliveryOf(o); return d.fee == null ? null : Math.round((o.subtotal + d.fee) * 100) / 100; };
+
 /** Resumo que vai para o cliente, sempre com os números calculados acima. */
 export function orderSummary(o: OrderData): string {
   if (!o.lines.length) return "";
   const rows = o.lines.map((l) => `${l.qty}x ${l.name} — ${brl(l.total)}`);
-  const free = o.freeFrom === undefined ? FREE_DELIVERY_FROM : o.freeFrom;
-  const delivery = o.freeDelivery && free != null ? `Entrega: grátis (pedido a partir de ${brl(free)})`
-    : free != null ? `Entrega: a taxa depende do endereço; a equipe confirma (grátis a partir de ${brl(free)})`
-    : "Entrega: a equipe confirma a taxa";
+  const d = deliveryOf(o);
+  const delivery = d.fee ? `${d.line}\nTotal: *${brl(o.subtotal + d.fee)}*` : d.line;
   const extra = [o.name && `Nome: ${o.name}`, o.address && `Endereço: ${o.address}`, o.payment && `Pagamento: ${PAYMENT_LABEL[o.payment]}`, o.notes && `Obs.: ${o.notes}`].filter(Boolean);
   return ["*Resumo do pedido*", ...rows, ...discountRow(o), `Subtotal: *${brl(o.subtotal)}*`, delivery, ...extra].join("\n");
 }
 
 /** Texto para a equipe (painel e aviso ao dono). */
 export function teamSummary(o: OrderData, contact: string): string {
-  return [`Pedido de ${o.name || contact} pelo WhatsApp`, ...o.lines.map((l) => `• ${l.qty}x ${l.name} (${brl(l.total)})`), ...discountRow(o), `Subtotal: ${brl(o.subtotal)}${o.freeDelivery ? " · entrega grátis" : " · taxa de entrega a confirmar"}`,
+  return [`Pedido de ${o.name || contact} pelo WhatsApp`, ...o.lines.map((l) => `• ${l.qty}x ${l.name} (${brl(l.total)})`), ...discountRow(o), `Subtotal: ${brl(o.subtotal)} · ${deliveryOf(o).short}${deliveryOf(o).fee ? ` · total ${brl(o.subtotal + deliveryOf(o).fee!)}` : ""}`,
     o.address ? `Endereço: ${o.address}` : "", o.payment ? `Pagamento: ${PAYMENT_LABEL[o.payment]}` : "", o.notes ? `Obs.: ${o.notes}` : ""].filter(Boolean).join("\n");
 }
 
 /** Mensagem que o cliente envia para o WhatsApp principal da empresa ao fechar o pedido. */
 export function orderHandoffText(o: OrderData, ref: string): string {
   return [`Olá! Quero confirmar meu pedido (${ref}):`, ...o.lines.map((l) => `${l.qty}x ${l.name} — ${brl(l.total)}`), ...discountRow(o),
-    `Subtotal: ${brl(o.subtotal)}${o.freeDelivery ? " · Entrega grátis" : " · Taxa de entrega a confirmar"}`,
+    `Subtotal: ${brl(o.subtotal)} · ${deliveryOf(o).short.replace(/^./, (c) => c.toUpperCase())}${deliveryOf(o).fee ? ` · Total ${brl(o.subtotal + deliveryOf(o).fee!)}` : ""}`,
     o.name ? `Nome: ${o.name}` : "", o.address ? `Endereço: ${o.address}` : "", o.payment ? `Pagamento: ${PAYMENT_LABEL[o.payment]}` : "", o.notes ? `Obs.: ${o.notes}` : ""].filter(Boolean).join("\n");
 }
 

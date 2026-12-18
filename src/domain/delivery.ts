@@ -1,0 +1,34 @@
+// Taxa de entrega por distância em linha reta a partir do ponto de saída da loja. Puro: a localização do endereço
+// vem de fora (src/server/geocode.ts). Sem localização confiável não há chute: a equipe confirma.
+export interface Point { lat: number; lng: number }
+export interface DeliveryRule {
+  /** Endereço de saída (é localizado uma vez); `origin`, se informado, dispensa a localização. */
+  originAddress: string; origin?: Point;
+  /** Faixas em ordem crescente: até `upToKm`, cobra `fee`. Acima da última faixa, a equipe decide caso a caso. */
+  tiers: { upToKm: number; fee: number }[];
+  /** Endereços que a equipe sempre confirma (outra cidade com regra própria). */
+  teamAreas?: RegExp;
+}
+export type TeamReason = "far" | "not_found" | "unavailable" | "area";
+/** Resultado guardado no pedido. `address` é o endereço para o qual a conta foi feita (para não refazer à toa). */
+export type DeliveryQuote =
+  | { kind: "fee"; fee: number; km: number; address: string }
+  | { kind: "team"; reason: TeamReason; km?: number; address: string };
+
+export function distanceKm(a: Point, b: Point): number {
+  const R = 6371.0088, rad = (x: number) => (x * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+export const maxKm = (rule: DeliveryRule) => Math.max(...rule.tiers.map((t) => t.upToKm));
+
+/** Faixa pela distância. A distância guardada tem uma casa decimal, e é ela que decide a faixa (o que o cliente vê é o que vale). */
+export function quoteDelivery(rule: DeliveryRule, origin: Point | null, dest: Point | null, address: string, why: TeamReason = "not_found"): DeliveryQuote {
+  if (rule.teamAreas?.test(address)) return { kind: "team", reason: "area", address };
+  if (!origin || !dest) return { kind: "team", reason: why, address };
+  const km = Math.round(distanceKm(origin, dest) * 10) / 10;
+  const tier = [...rule.tiers].sort((a, b) => a.upToKm - b.upToKm).find((t) => km <= t.upToKm);
+  return tier ? { kind: "fee", fee: tier.fee, km, address } : { kind: "team", reason: "far", km, address };
+}
+export const sameAddress = (a: string | undefined, b: string | undefined) => (a ?? "").trim().toLowerCase().replace(/\s+/g, " ") === (b ?? "").trim().toLowerCase().replace(/\s+/g, " ");

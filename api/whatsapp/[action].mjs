@@ -1084,11 +1084,32 @@ function priceOrder(menu, picked, freeFrom = FREE_DELIVERY_FROM, rule = null) {
 }
 var discountRow = (o) => o.discount ? [`Desconto de ${o.discount.pct}% (${o.discount.dishes} pratos): \u2212${brl2(o.discount.amount)}`] : [];
 var PAYMENT_LABEL = { pix: "Pix", cartao_entrega: "Cart\xE3o na entrega (maquininha)", outro: "Outra forma (ver observa\xE7\xF5es)" };
+var kmTxt = (km) => `${km.toFixed(1).replace(".", ",")} km`;
+function deliveryOf(o) {
+  const free = o.freeFrom === void 0 ? FREE_DELIVERY_FROM : o.freeFrom;
+  const q = o.delivery;
+  if (!q) {
+    if (o.freeDelivery && free != null) return { fee: 0, line: `Entrega: gr\xE1tis (pedido a partir de ${brl2(free)})`, short: "entrega gr\xE1tis" };
+    return { fee: null, line: free != null ? `Entrega: a taxa depende do endere\xE7o; a equipe confirma (gr\xE1tis a partir de ${brl2(free)})` : "Entrega: a equipe confirma a taxa", short: "taxa de entrega a confirmar" };
+  }
+  if (q.kind === "fee") {
+    if (o.freeDelivery && free != null) return { fee: 0, line: `Entrega: gr\xE1tis (pedido a partir de ${brl2(free)})`, short: "entrega gr\xE1tis" };
+    return { fee: q.fee, line: `Entrega: ${brl2(q.fee)} (${kmTxt(q.km)} em linha reta)`, short: `entrega ${brl2(q.fee)} (${kmTxt(q.km)})` };
+  }
+  if (q.reason === "far") return { fee: null, line: `Entrega: o endere\xE7o fica a ${kmTxt(q.km ?? 0)} em linha reta, fora da \xE1rea de taxa fixa; a equipe confirma a entrega e o valor`, short: `entrega a confirmar pela equipe (${kmTxt(q.km ?? 0)}, fora da \xE1rea de taxa fixa)` };
+  if (q.reason === "area") return { fee: null, line: "Entrega: para esta regi\xE3o a equipe confirma pedido m\xEDnimo, prazo e taxa", short: "entrega a confirmar pela equipe (regi\xE3o com regra pr\xF3pria)" };
+  return { fee: null, line: "Entrega: n\xE3o consegui calcular a dist\xE2ncia deste endere\xE7o; a equipe confirma a taxa", short: "taxa de entrega a confirmar (dist\xE2ncia n\xE3o calculada)" };
+}
+var orderTotal = (o) => {
+  const d = deliveryOf(o);
+  return d.fee == null ? null : Math.round((o.subtotal + d.fee) * 100) / 100;
+};
 function orderSummary(o) {
   if (!o.lines.length) return "";
   const rows = o.lines.map((l) => `${l.qty}x ${l.name} \u2014 ${brl2(l.total)}`);
-  const free = o.freeFrom === void 0 ? FREE_DELIVERY_FROM : o.freeFrom;
-  const delivery = o.freeDelivery && free != null ? `Entrega: gr\xE1tis (pedido a partir de ${brl2(free)})` : free != null ? `Entrega: a taxa depende do endere\xE7o; a equipe confirma (gr\xE1tis a partir de ${brl2(free)})` : "Entrega: a equipe confirma a taxa";
+  const d = deliveryOf(o);
+  const delivery = d.fee ? `${d.line}
+Total: *${brl2(o.subtotal + d.fee)}*` : d.line;
   const extra = [o.name && `Nome: ${o.name}`, o.address && `Endere\xE7o: ${o.address}`, o.payment && `Pagamento: ${PAYMENT_LABEL[o.payment]}`, o.notes && `Obs.: ${o.notes}`].filter(Boolean);
   return ["*Resumo do pedido*", ...rows, ...discountRow(o), `Subtotal: *${brl2(o.subtotal)}*`, delivery, ...extra].join("\n");
 }
@@ -1097,7 +1118,7 @@ function teamSummary(o, contact) {
     `Pedido de ${o.name || contact} pelo WhatsApp`,
     ...o.lines.map((l) => `\u2022 ${l.qty}x ${l.name} (${brl2(l.total)})`),
     ...discountRow(o),
-    `Subtotal: ${brl2(o.subtotal)}${o.freeDelivery ? " \xB7 entrega gr\xE1tis" : " \xB7 taxa de entrega a confirmar"}`,
+    `Subtotal: ${brl2(o.subtotal)} \xB7 ${deliveryOf(o).short}${deliveryOf(o).fee ? ` \xB7 total ${brl2(o.subtotal + deliveryOf(o).fee)}` : ""}`,
     o.address ? `Endere\xE7o: ${o.address}` : "",
     o.payment ? `Pagamento: ${PAYMENT_LABEL[o.payment]}` : "",
     o.notes ? `Obs.: ${o.notes}` : ""
@@ -1108,7 +1129,7 @@ function orderHandoffText(o, ref) {
     `Ol\xE1! Quero confirmar meu pedido (${ref}):`,
     ...o.lines.map((l) => `${l.qty}x ${l.name} \u2014 ${brl2(l.total)}`),
     ...discountRow(o),
-    `Subtotal: ${brl2(o.subtotal)}${o.freeDelivery ? " \xB7 Entrega gr\xE1tis" : " \xB7 Taxa de entrega a confirmar"}`,
+    `Subtotal: ${brl2(o.subtotal)} \xB7 ${deliveryOf(o).short.replace(/^./, (c) => c.toUpperCase())}${deliveryOf(o).fee ? ` \xB7 Total ${brl2(o.subtotal + deliveryOf(o).fee)}` : ""}`,
     o.name ? `Nome: ${o.name}` : "",
     o.address ? `Endere\xE7o: ${o.address}` : "",
     o.payment ? `Pagamento: ${PAYMENT_LABEL[o.payment]}` : "",
@@ -1248,6 +1269,80 @@ var FAQS = [
 ];
 var TAG_LABEL = { vegano: "vegano", vegetariano: "vegetariano", sem_gluten: "sem gl\xFAten", sem_lactose: "sem lactose", low_carb: "low carb" };
 var CATEGORY_LABEL = { carnes: "Carnes", frango: "Frango", cremes_sopas: "Cremes e sopas", vegetarianos: "Vegetarianos e veganos", pacotes: "Pacotes" };
+
+// src/domain/delivery.ts
+function distanceKm(a, b) {
+  const R = 6371.0088, rad = (x) => x * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+function quoteDelivery(rule, origin, dest, address, why = "not_found") {
+  if (rule.teamAreas?.test(address)) return { kind: "team", reason: "area", address };
+  if (!origin || !dest) return { kind: "team", reason: why, address };
+  const km = Math.round(distanceKm(origin, dest) * 10) / 10;
+  const tier = [...rule.tiers].sort((a, b) => a.upToKm - b.upToKm).find((t) => km <= t.upToKm);
+  return tier ? { kind: "fee", fee: tier.fee, km, address } : { kind: "team", reason: "far", km, address };
+}
+var sameAddress = (a, b) => (a ?? "").trim().toLowerCase().replace(/\s+/g, " ") === (b ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+
+// src/server/geocode.ts
+var RIO_BOX = "-43.80,-22.70,-42.95,-23.10";
+var UA = "FormaAgents/1.0 (https://app.agentsbyforma.com)";
+var norm3 = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+var STREET_WORDS = /* @__PURE__ */ new Set(["rua", "r", "avenida", "av", "travessa", "tv", "estrada", "estr", "praca", "pca", "largo", "alameda", "al", "ladeira", "rodovia", "beco", "de", "da", "do", "das", "dos", "e"]);
+var tokens = (s) => norm3(s).replace(/[^a-z0-9]+/g, " ").split(" ").filter((t) => t.length >= 3 && !STREET_WORDS.has(t) && !/^\d+$/.test(t));
+function cleanAddress(raw) {
+  return raw.replace(/\bcep:?\s*/gi, " ").replace(/\b\d{5}-?\d{3}\b/g, " ").replace(/\b(?:apartamento|apto|apt|ap|bloco|bl|casa|cs|sala|sl|cobertura|cob|loja|lj|andar|fundos|frente|sobrado)\b\.?\s*(?:n[ºo°.]?\s*)?[\w-]{0,6}/gi, " ").replace(/\s*[-–]\s*/g, ", ").replace(/\s*,(\s*,)+/g, ",").replace(/\s+/g, " ").replace(/^[\s,]+|[\s,]+$/g, "").trim();
+}
+function queriesFor(raw) {
+  const a = cleanAddress(raw);
+  if (a.length < 5) return [];
+  const city = /rio de janeiro|niter[oó]i|\brj\b/i.test(a) ? "" : ", Rio de Janeiro, RJ";
+  const street = /^(.*?\d+[a-z]?)(?=\s*(?:,|$))/i.exec(a)?.[1];
+  return [...new Set([`${a}${city}`, street && street !== a ? `${street}, Rio de Janeiro, RJ` : ""].filter(Boolean))];
+}
+async function search(q, f) {
+  const u = new URL("https://nominatim.openstreetmap.org/search");
+  u.searchParams.set("q", q);
+  u.searchParams.set("format", "jsonv2");
+  u.searchParams.set("addressdetails", "1");
+  u.searchParams.set("limit", "4");
+  u.searchParams.set("countrycodes", "br");
+  u.searchParams.set("viewbox", RIO_BOX);
+  u.searchParams.set("bounded", "1");
+  u.searchParams.set("accept-language", "pt-BR");
+  try {
+    const r = await f(u, { headers: { "User-Agent": UA, Accept: "application/json" }, signal: AbortSignal.timeout(3500) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return Array.isArray(j) ? j : null;
+  } catch {
+    return null;
+  }
+}
+async function geocode(address, f = fetch) {
+  const want = tokens(cleanAddress(address).split(",")[0] ?? "");
+  const qs = queriesFor(address);
+  if (!qs.length || !want.length) return { ok: false, why: "not_found" };
+  let failed = 0;
+  for (const q of qs) {
+    const hits = await search(q, f);
+    if (!hits) {
+      failed++;
+      continue;
+    }
+    const good = hits.filter((h) => {
+      const road = h.address?.road ?? h.address?.pedestrian;
+      return !!road && tokens(road).some((t) => want.includes(t));
+    }).map((h) => ({ lat: Number(h.lat), lng: Number(h.lon), label: h.display_name ?? "" })).filter((p2) => Number.isFinite(p2.lat) && Number.isFinite(p2.lng));
+    if (!good.length) continue;
+    const spread = Math.max(...good.map((p2) => Math.hypot((p2.lat - good[0].lat) * 111, (p2.lng - good[0].lng) * 102)));
+    if (spread > 1.2) continue;
+    return { ok: true, point: { lat: good[0].lat, lng: good[0].lng }, label: good[0].label.slice(0, 200) };
+  }
+  return { ok: false, why: failed === qs.length ? "unavailable" : "not_found" };
+}
 
 // src/domain/flow-templates.ts
 var PAYMENT_OPTIONS = [
@@ -1435,12 +1530,13 @@ function menuLink(page, filter) {
   return MENU_TAGS.has(f) ? `${page}?tag=${f}` : MENU_CATS.has(f) ? `${page}?cat=${f}` : page;
 }
 function pixFor(order, s, ref) {
-  if (s.flow?.params || s.catalogClient !== "leveamesa" || order.payment !== "pix" || !order.freeDelivery || !(order.subtotal > 0)) return null;
+  const total = orderTotal(order);
+  if (s.flow?.params || s.catalogClient !== "leveamesa" || order.payment !== "pix" || total == null || !(order.subtotal > 0)) return null;
   if (/cupom|cupon|PEDIDO1/i.test((order.notes ?? "").replace(/cupo[mn]s?\s+PACOTE1[05]/gi, ""))) return null;
   const p2 = BUSINESS.pix;
-  const code = pixCopiaECola({ key: p2.key, name: p2.name, city: p2.city, amount: order.subtotal, txid: `LEVE${ref}` });
+  const code = pixCopiaECola({ key: p2.key, name: p2.name, city: p2.city, amount: total, txid: `LEVE${ref}` });
   return { code, text: `*Pagamento por Pix*
-Valor: *${brl2(order.subtotal)}*
+Valor: *${brl2(total)}*${deliveryOf(order).fee ? ` (j\xE1 com a entrega de ${brl2(deliveryOf(order).fee)})` : ""}
 Chave: ${p2.keyLabel} (${BUSINESS.name}, ${p2.bank})
 
 Se preferir, copie o c\xF3digo da pr\xF3xima mensagem e cole no app do seu banco em "Pix Copia e Cola": o valor j\xE1 vem preenchido. Depois \xE9 s\xF3 mandar o comprovante pra equipe \u{1F60A}` };
@@ -1483,6 +1579,31 @@ function photoRule(menu) {
   return menu.some((m) => m.image) ? `escolha at\xE9 5 pratos que combinam, s\xF3 entre os marcados com "foto", e coloque os c\xF3digos em "photos". O sistema mostra esses pratos em cart\xF5es com foto, nome, pre\xE7o e o bot\xE3o "Quero este". Comece a resposta com UMA frase curta sozinha na primeira linha (at\xE9 60 caracteres, ex.: "Separei op\xE7\xF5es de frango pra voc\xEA \u{1F447}"), sem cumprimento longo e sem falar de bot\xE3o ou card\xE1pio nessa linha. Nas linhas seguintes escreva os mesmos pratos, um por linha, s\xF3 com nome e pre\xE7o, e pergunte qual ele quer (essas linhas s\xF3 aparecem se os cart\xF5es falharem).` : `sugira no m\xE1ximo 5 pratos que combinam, um por linha, s\xF3 com nome e pre\xE7o, e pergunte qual ele quer. Deixe "photos" vazio.`;
 }
 var LEVE_DISCOUNT = { tiers: [{ min: 10, pct: 10 }, { min: 15, pct: 15 }], packCategory: "pacotes", packSize: 10 };
+var LEVE_DELIVERY = { originAddress: "Rua do Matoso, 26, Pra\xE7a da Bandeira, Rio de Janeiro, RJ", tiers: [{ upToKm: 6, fee: 6.9 }, { upToKm: 10, fee: 9.9 }], teamAreas: /\bniter[oó]i\b/i };
+var deliveryRuleOf = (s) => !s.flow && s.catalogClient === "leveamesa" ? LEVE_DELIVERY : null;
+var ORIGINS = /* @__PURE__ */ new Map();
+async function withDelivery(order, prev, s, repo) {
+  const rule = deliveryRuleOf(s);
+  if (!rule) return order;
+  const address = order.address?.trim();
+  if (!address) return { ...order, delivery: null };
+  if (prev && sameAddress(prev.address, address) && !(prev.kind === "team" && prev.reason === "unavailable")) return { ...order, delivery: prev };
+  if (!repo.locate) return { ...order, delivery: null };
+  try {
+    const known = rule.origin ?? ORIGINS.get(rule.originAddress);
+    const [o, d] = await Promise.all([known ? Promise.resolve({ ok: true, point: known, label: "" }) : repo.locate(rule.originAddress), rule.teamAreas?.test(address) ? Promise.resolve({ ok: false, why: "not_found" }) : repo.locate(address)]);
+    if (o.ok && !known) {
+      ORIGINS.set(rule.originAddress, o.point);
+      console.info("[wa-agent] delivery origin", JSON.stringify(o.point), o.label);
+    }
+    const quote = quoteDelivery(rule, o.ok ? o.point : null, d.ok ? d.point : null, address, !o.ok ? "unavailable" : d.ok ? "not_found" : d.why);
+    console.info("[wa-agent] delivery", JSON.stringify({ kind: quote.kind, km: quote.km ?? null, reason: quote.kind === "team" ? quote.reason : null }));
+    return { ...order, delivery: quote };
+  } catch (e) {
+    console.error("[wa-agent] delivery", e instanceof Error ? e.message : "erro");
+    return { ...order, delivery: { kind: "team", reason: "unavailable", address } };
+  }
+}
 var discountOf = (s) => !s.flow && s.catalogClient === "leveamesa" ? LEVE_DISCOUNT : null;
 function freeFromOf(s) {
   const p2 = s.flow?.params;
@@ -1496,7 +1617,7 @@ function systemPrompt(menu, s) {
   const lam = s.catalogClient === "leveamesa";
   const human = humanWhatsappOf(s);
   const menuPage = menuPageOf(s);
-  const facts = lam ? FAQS.filter((f) => f.id !== "como_pedir" && f.id !== "pagamento").map((f) => `- ${f.answer}`).join("\n") : "";
+  const facts = lam ? FAQS.filter((f) => f.id !== "como_pedir" && f.id !== "pagamento" && f.id !== "frete").map((f) => `- ${f.answer}`).join("\n") : "";
   const name = lam ? BUSINESS.name : "a empresa";
   return `Voc\xEA \xE9 o atendente virtual de ${name} no WhatsApp. Fale em portugu\xEAs do Brasil, com simpatia e frases curtas, como uma pessoa da equipe escreveria no WhatsApp (sem t\xEDtulos, no m\xE1ximo um emoji por mensagem, *negrito* s\xF3 quando ajudar).
 ${lam ? 'Muitas clientes s\xE3o mulheres e h\xE1 bastante gente mais velha: seja acolhedor e delicado ("que bom ter voc\xEA por aqui", "fico feliz em ajudar"), sem ser formal nem exagerado, e sempre objetivo. Use frases sem g\xEAnero: nunca "bem-vindo" ou "obrigado"; prefira "que bom ter voc\xEA por aqui" e "agrade\xE7o".\n' : ""}O dia e a hora de agora v\xEAm no estado do pedido; se estiver fora do hor\xE1rio de atendimento, siga ajudando normalmente e avise que a equipe confirma quando abrir.
@@ -1550,7 +1671,7 @@ COMO FECHAR UM PEDIDO PELO WHATSAPP
 4. Pergunte a forma de pagamento: *Pix*, ${lam ? "*link de pagamento* no cr\xE9dito ou d\xE9bito (a equipe envia o link) ou *na entrega* (cart\xE3o na maquininha, dinheiro ou vale-refei\xE7\xE3o/alimenta\xE7\xE3o)" : "*cart\xE3o na entrega* (o entregador leva a maquininha) ou *outra forma*"}. Use payment="pix", "cartao_entrega" (na entrega) ou "outro". ${lam ? `Para link de pagamento use payment="outro" e escreva em notes "${PAY_LINK_NOTE}". ` : ""}Com "outro", pergunte qual \xE9 e escreva em notes (ex.: "dinheiro, troco para R$ 100", "vale-refei\xE7\xE3o Alelo"); se for uma forma que a empresa n\xE3o aceita, diga que a equipe confirma.
 5. Quando tiver carrinho, nome, endere\xE7o e pagamento e o cliente confirmar, marque stage="confirmado" e diga que o pedido foi anotado${human ? ", que logo abaixo vai um bot\xE3o para enviar o pedido \xE0 equipe no WhatsApp principal e que a equipe confirma l\xE1 o dia/hor\xE1rio da entrega" : " e que a equipe vai confirmar por aqui o dia/hor\xE1rio da entrega"}${lam ? " (entregas em at\xE9 2 dias \xFAteis)" : ""}${lam ? " (com Pix e entrega gr\xE1tis, diga que a chave e o c\xF3digo copia e cola chegam na mensagem seguinte)" : ""}${lam ? " (se for link de pagamento, a equipe envia o link)" : ""}.
 - stage: "conversa" (d\xFAvidas), "montando" (pedido em andamento), "confirmado" (cliente confirmou tudo).
-- Entrega: gr\xE1tis a partir de ${brl2(freeFromOf(s) ?? FREE_DELIVERY_FROM)}; abaixo disso a taxa depende do CEP e a equipe confirma.${lam ? " Para Niter\xF3i h\xE1 pedido m\xEDnimo e prazo diferente: avise que a equipe confirma." : ""}
+- Entrega: ${lam ? `gr\xE1tis a partir de ${brl2(freeFromOf(s) ?? FREE_DELIVERY_FROM)} para endere\xE7os a at\xE9 10 km. Abaixo disso a taxa \xE9 pela dist\xE2ncia em linha reta a partir da nossa cozinha (Pra\xE7a da Bandeira): at\xE9 6 km R$ 6,90; de 6 a 10 km R$ 9,90; acima de 10 km a equipe avalia caso a caso. Quem calcula \xE9 o sistema, depois que o cliente informa o endere\xE7o: quando o estado trouxer "taxa de entrega", use exatamente o que est\xE1 l\xE1 (valor, ou que a equipe confirma) e nunca calcule dist\xE2ncia nem taxa por conta pr\xF3pria. Antes de ter o endere\xE7o, explique as faixas se perguntarem. Para Niter\xF3i h\xE1 pedido m\xEDnimo e prazo diferente: avise que a equipe confirma.` : `gr\xE1tis a partir de ${brl2(freeFromOf(s) ?? FREE_DELIVERY_FROM)}; abaixo disso a taxa depende do CEP e a equipe confirma.`}
 
 INFORMA\xC7\xD5ES DA EMPRESA
 ${facts || "- (sem informa\xE7\xF5es adicionais publicadas)"}
@@ -1701,7 +1822,7 @@ function stateLine(order, menu, last, rule = null) {
       if (next) money += `; faltam ${next.missing} ${next.missing === 1 ? "prato" : "pratos"} para ${next.pct}% de desconto`;
     }
   }
-  return `[Estado do pedido, informado pelo sistema \u2014 n\xE3o \xE9 mensagem do cliente] carrinho: ${cart.join(", ") || "vazio"}; nome: ${order?.name || "-"}; endere\xE7o: ${order?.address || "-"}; pagamento: ${order?.payment || "-"}; observa\xE7\xF5es: ${order?.notes || "-"}${money}${cart.length ? `; entrega gr\xE1tis: ${order?.freeDelivery ? "sim" : "n\xE3o"}` : ""}${prev}; agora: ${nowSP()}`;
+  return `[Estado do pedido, informado pelo sistema \u2014 n\xE3o \xE9 mensagem do cliente] carrinho: ${cart.join(", ") || "vazio"}; nome: ${order?.name || "-"}; endere\xE7o: ${order?.address || "-"}; pagamento: ${order?.payment || "-"}; observa\xE7\xF5es: ${order?.notes || "-"}${money}${cart.length ? `; entrega gr\xE1tis: ${order?.freeDelivery ? "sim" : "n\xE3o"}` : ""}${order?.delivery ? `; taxa de entrega: ${deliveryOf(order).short}${orderTotal(order) != null && deliveryOf(order).fee ? `; total com entrega: ${brl2(orderTotal(order))}` : ""}` : ""}${prev}; agora: ${nowSP()}`;
 }
 function nowSP(d = /* @__PURE__ */ new Date()) {
   return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", hour: "2-digit", minute: "2-digit" }).format(d);
@@ -1800,7 +1921,7 @@ Responda pelo painel da Forma (Sales \u2192 WhatsApp).`,
       const business = typeof s.flow?.params?.businessName === "string" && s.flow.params.businessName.trim() ? s.flow.params.businessName.trim() : s.catalogClient === "leveamesa" ? BUSINESS.name : null;
       const prefill = `${forwardedTag(business)}
 ${order2 ? orderHandoffText(order2, ref) : personHandoffText(ref, kind === "person" ? reason : null, c.orderData?.name ?? c.contactName)}${pix2 ? `
-Pix: c\xF3digo copia e cola de ${brl2(order2.subtotal)} j\xE1 enviado ao cliente pelo atendente virtual` : ""}`;
+Pix: c\xF3digo copia e cola de ${brl2(orderTotal(order2) ?? order2.subtotal)} j\xE1 enviado ao cliente pelo atendente virtual` : ""}`;
       const ctaBody = kind === "order" ? FIXED.orderLink : kind === "fallback" ? FIXED.fallbackLink : FIXED.personLink;
       const label = kind === "order" ? "Enviar para a equipe" : "Falar com a equipe";
       const url = waLink(human, prefill);
@@ -1837,7 +1958,8 @@ ${orderSummary(order2)}` : body2);
   }
   const menu = await menuP;
   if (e.payload === "repeat:yes" && c.lastOrder?.lines?.length) {
-    const order2 = repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s));
+    const rep = repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s));
+    const order2 = rep ? await withDelivery(rep, c.lastOrder.delivery, s, repo) : null;
     if (order2) {
       await handOff("pedido repetido", "Fechado! Repeti seu \xFAltimo pedido \u{1F60A}", order2);
       return "order";
@@ -1848,12 +1970,12 @@ ${orderSummary(order2)}` : body2);
     const pay = /^pay:(pix|cartao_entrega|outro|link)$/.exec(e.payload)?.[1];
     const patch = pay === "link" ? { payment: "outro", notes: cur.notes?.includes(PAY_LINK_NOTE) ? cur.notes : [cur.notes, PAY_LINK_NOTE].filter(Boolean).join(" \xB7 ") } : pay ? { payment: pay } : e.payload === "addr:same" && c.lastOrder?.address ? { address: c.lastOrder.address, name: cur.name || c.lastOrder.name } : null;
     if (patch) {
-      const next = { ...cur, ...patch };
+      const next = await withDelivery({ ...cur, ...patch }, cur.delivery, s, repo);
       await repo.update(c.id, { order_data: next, order_status: orderComplete(next) ? "ready" : "building" });
       c = { ...c, orderData: next };
     }
     if (e.payload === "confirm:yes" && orderComplete(cur)) {
-      await handOff("pedido confirmado", "Pedido confirmado! \u{1F60A}", cur);
+      await handOff("pedido confirmado", "Pedido confirmado! \u{1F60A}", await withDelivery(cur, cur.delivery, s, repo));
       return "order";
     }
   }
@@ -1878,7 +2000,7 @@ ${orderSummary(order2)}` : body2);
   const freeFrom = freeFromOf(s);
   const priced = priceOrder(menu, Array.isArray(turn.cart) ? turn.cart : [], freeFrom, discountOf(s));
   const prev = c.orderData;
-  const order = {
+  const order = await withDelivery({
     lines: priced.lines,
     subtotal: priced.subtotal,
     freeDelivery: priced.freeDelivery,
@@ -1888,7 +2010,7 @@ ${orderSummary(order2)}` : body2);
     address: clip(turn.address, 240) ?? prev?.address,
     payment: turn.payment === "pix" || turn.payment === "cartao_entrega" || turn.payment === "outro" ? turn.payment : prev?.payment,
     notes: clip(turn.notes, 300) ?? prev?.notes
-  };
+  }, prev?.delivery, s, repo);
   const reply = (turn.reply ?? "").trim().slice(0, 3e3) || "Pode me contar um pouco mais?";
   if (turn.stage === "confirmado" && orderComplete(order)) {
     await handOff("pedido confirmado", reply, order);
@@ -2007,9 +2129,14 @@ var CONV_COLS = "id,workspace_id,wa_id,contact_name,status,order_data,order_stat
 var DbWaRepo = class {
   constructor(db, env2, f = fetch) {
     this.db = db;
+    this.f = f;
     this.copilot = copilotRepoFromEnv({ ...env2, COPILOT: "on" }, f);
   }
   db;
+  f;
+  locate(address) {
+    return geocode(address, this.f);
+  }
   copilot;
   workspaceForPhoneNumber(pnid) {
     return this.copilot ? this.copilot.workspaceForPhoneNumber(pnid) : Promise.resolve(null);

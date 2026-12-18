@@ -14,6 +14,9 @@ import { FREE_DELIVERY_FROM,
   type MenuItem, type OrderData, type Payment, type Picked, type QtyDiscount,
 } from "../domain/wa-order";
 import { BUSINESS, CATEGORY_LABEL, FAQS, PRODUCTS, TAG_LABEL } from "../widget/kb-leveamesa";
+import { quoteDelivery, sameAddress, type DeliveryQuote, type DeliveryRule, type Point } from "../domain/delivery";
+import { geocode, type GeoResult } from "./geocode";
+import { deliveryOf, orderTotal } from "../domain/wa-order";
 import { parseMenu, PAYMENT_OPTIONS, type Faq, type Params } from "../domain/flow-templates";
 import { checkAiBudget, Db, recordLlmUsage } from "./agents/http";
 import { structuredTurn } from "./agents/claude";
@@ -61,6 +64,8 @@ export interface WaRepo {
   recordUsage(ws: string, model: string, input: number, output: number): Promise<void>;
   /** text: aviso completo (copiloto); short: uma linha, sem quebras (parâmetro do modelo da Meta). */
   notifyTeam(ws: string, text: string, short: string): Promise<void>;
+  /** Localiza um endereço (para a taxa de entrega por distância). Sem isso, a equipe confirma a taxa. */
+  locate?(address: string): Promise<GeoResult>;
 }
 
 export interface Turn {
@@ -176,13 +181,14 @@ export function menuLink(page: string, filter: string | null | undefined): strin
   return MENU_TAGS.has(f) ? `${page}?tag=${f}` : MENU_CATS.has(f) ? `${page}?cat=${f}` : page;
 }
 
-/** Pix automático: só quando o total é final (entrega grátis, sem cupom) e a loja tem chave cadastrada. */
+/** Pix automático: só quando o total é final (entrega grátis ou taxa calculada, sem cupom) e a loja tem chave cadastrada. */
 export function pixFor(order: OrderData, s: Pick<WaSettings, "catalogClient" | "flow">, ref: string): { text: string; code: string } | null {
-  if (s.flow?.params || s.catalogClient !== "leveamesa" || order.payment !== "pix" || !order.freeDelivery || !(order.subtotal > 0)) return null;
+  const total = orderTotal(order); // subtotal + taxa de entrega; null enquanto a equipe precisa confirmar a taxa
+  if (s.flow?.params || s.catalogClient !== "leveamesa" || order.payment !== "pix" || total == null || !(order.subtotal > 0)) return null;
   if (/cupom|cupon|PEDIDO1/i.test((order.notes ?? "").replace(/cupo[mn]s?\s+PACOTE1[05]/gi, ""))) return null;
   const p = BUSINESS.pix;
-  const code = pixCopiaECola({ key: p.key, name: p.name, city: p.city, amount: order.subtotal, txid: `LEVE${ref}` });
-  return { code, text: `*Pagamento por Pix*\nValor: *${brl(order.subtotal)}*\nChave: ${p.keyLabel} (${BUSINESS.name}, ${p.bank})\n\nSe preferir, copie o código da próxima mensagem e cole no app do seu banco em "Pix Copia e Cola": o valor já vem preenchido. Depois é só mandar o comprovante pra equipe 😊` };
+  const code = pixCopiaECola({ key: p.key, name: p.name, city: p.city, amount: total, txid: `LEVE${ref}` });
+  return { code, text: `*Pagamento por Pix*\nValor: *${brl(total)}*${deliveryOf(order).fee ? ` (já com a entrega de ${brl(deliveryOf(order).fee!)})` : ""}\nChave: ${p.keyLabel} (${BUSINESS.name}, ${p.bank})\n\nSe preferir, copie o código da próxima mensagem e cole no app do seu banco em "Pix Copia e Cola": o valor já vem preenchido. Depois é só mandar o comprovante pra equipe 😊` };
 }
 
 export const PAY_LINK_NOTE = "Pagar por link de pagamento (crédito/débito) — a equipe envia o link";
@@ -239,6 +245,28 @@ export function photoRule(menu: MenuItem[]): string {
 /** Entrega grátis: a do modelo da empresa; sem modelo, a regra da Leve à Mesa (FREE_DELIVERY_FROM). */
 /** Desconto por quantidade da Leve à Mesa: 10 a 14 pratos, 10%; 15 ou mais, 15%. Pacote pronto conta como 10 pratos. */
 export const LEVE_DISCOUNT: QtyDiscount = { tiers: [{ min: 10, pct: 10 }, { min: 15, pct: 15 }], packCategory: "pacotes", packSize: 10 };
+/** Leve à Mesa: saída da Rua do Matoso; até 6 km R$ 6,90, de 6 a 10 km R$ 9,90, acima disso a equipe decide. Niterói tem regra própria. */
+export const LEVE_DELIVERY: DeliveryRule = { originAddress: "Rua do Matoso, 26, Praça da Bandeira, Rio de Janeiro, RJ", tiers: [{ upToKm: 6, fee: 6.9 }, { upToKm: 10, fee: 9.9 }], teamAreas: /\bniter[oó]i\b/i };
+export const deliveryRuleOf = (s: Pick<WaSettings, "catalogClient" | "flow">): DeliveryRule | null => (!s.flow && s.catalogClient === "leveamesa" ? LEVE_DELIVERY : null);
+const ORIGINS = new Map<string, Point>(); // o ponto de saída é localizado uma vez por instância
+/** Põe no pedido a taxa de entrega pela distância. Reaproveita a conta enquanto o endereço for o mesmo; uma falha
+ *  do serviço de localização é tentada de novo na mensagem seguinte. Nunca derruba o atendimento. */
+export async function withDelivery(order: OrderData, prev: DeliveryQuote | null | undefined, s: Pick<WaSettings, "catalogClient" | "flow">, repo: Pick<WaRepo, "locate">): Promise<OrderData> {
+  const rule = deliveryRuleOf(s);
+  if (!rule) return order;
+  const address = order.address?.trim();
+  if (!address) return { ...order, delivery: null };
+  if (prev && sameAddress(prev.address, address) && !(prev.kind === "team" && prev.reason === "unavailable")) return { ...order, delivery: prev };
+  if (!repo.locate) return { ...order, delivery: null };
+  try {
+    const known = rule.origin ?? ORIGINS.get(rule.originAddress);
+    const [o, d] = await Promise.all([known ? Promise.resolve<GeoResult>({ ok: true, point: known, label: "" }) : repo.locate(rule.originAddress), rule.teamAreas?.test(address) ? Promise.resolve<GeoResult>({ ok: false, why: "not_found" }) : repo.locate(address)]);
+    if (o.ok && !known) { ORIGINS.set(rule.originAddress, o.point); console.info("[wa-agent] delivery origin", JSON.stringify(o.point), o.label); }
+    const quote = quoteDelivery(rule, o.ok ? o.point : null, d.ok ? d.point : null, address, !o.ok ? "unavailable" : d.ok ? "not_found" : d.why);
+    console.info("[wa-agent] delivery", JSON.stringify({ kind: quote.kind, km: quote.km ?? null, reason: quote.kind === "team" ? quote.reason : null }));
+    return { ...order, delivery: quote };
+  } catch (e) { console.error("[wa-agent] delivery", e instanceof Error ? e.message : "erro"); return { ...order, delivery: { kind: "team", reason: "unavailable", address } }; }
+}
 export const discountOf = (s: Pick<WaSettings, "catalogClient" | "flow">): QtyDiscount | null => (!s.flow && s.catalogClient === "leveamesa" ? LEVE_DISCOUNT : null);
 export function freeFromOf(s: Pick<WaSettings, "flow">): number | null {
   const p = s.flow?.params;
@@ -253,7 +281,7 @@ export function systemPrompt(menu: MenuItem[], s: Pick<WaSettings, "catalogClien
   const lam = s.catalogClient === "leveamesa";
   const human = humanWhatsappOf(s);
   const menuPage = menuPageOf(s);
-  const facts = lam ? FAQS.filter((f) => f.id !== "como_pedir" && f.id !== "pagamento").map((f) => `- ${f.answer}`).join("\n") : "";
+  const facts = lam ? FAQS.filter((f) => f.id !== "como_pedir" && f.id !== "pagamento" && f.id !== "frete").map((f) => `- ${f.answer}`).join("\n") : "";
   const name = lam ? BUSINESS.name : "a empresa";
   return `Você é o atendente virtual de ${name} no WhatsApp. Fale em português do Brasil, com simpatia e frases curtas, como uma pessoa da equipe escreveria no WhatsApp (sem títulos, no máximo um emoji por mensagem, *negrito* só quando ajudar).
 ${lam ? "Muitas clientes são mulheres e há bastante gente mais velha: seja acolhedor e delicado (\"que bom ter você por aqui\", \"fico feliz em ajudar\"), sem ser formal nem exagerado, e sempre objetivo. Use frases sem gênero: nunca \"bem-vindo\" ou \"obrigado\"; prefira \"que bom ter você por aqui\" e \"agradeço\".\n" : ""}O dia e a hora de agora vêm no estado do pedido; se estiver fora do horário de atendimento, siga ajudando normalmente e avise que a equipe confirma quando abrir.
@@ -307,7 +335,7 @@ COMO FECHAR UM PEDIDO PELO WHATSAPP
 4. Pergunte a forma de pagamento: *Pix*, ${lam ? "*link de pagamento* no crédito ou débito (a equipe envia o link) ou *na entrega* (cartão na maquininha, dinheiro ou vale-refeição/alimentação)" : "*cartão na entrega* (o entregador leva a maquininha) ou *outra forma*"}. Use payment="pix", "cartao_entrega" (na entrega) ou "outro". ${lam ? `Para link de pagamento use payment="outro" e escreva em notes "${PAY_LINK_NOTE}". ` : ""}Com "outro", pergunte qual é e escreva em notes (ex.: "dinheiro, troco para R$ 100", "vale-refeição Alelo"); se for uma forma que a empresa não aceita, diga que a equipe confirma.
 5. Quando tiver carrinho, nome, endereço e pagamento e o cliente confirmar, marque stage="confirmado" e diga que o pedido foi anotado${human ? ", que logo abaixo vai um botão para enviar o pedido à equipe no WhatsApp principal e que a equipe confirma lá o dia/horário da entrega" : " e que a equipe vai confirmar por aqui o dia/horário da entrega"}${lam ? " (entregas em até 2 dias úteis)" : ""}${lam ? " (com Pix e entrega grátis, diga que a chave e o código copia e cola chegam na mensagem seguinte)" : ""}${lam ? " (se for link de pagamento, a equipe envia o link)" : ""}.
 - stage: "conversa" (dúvidas), "montando" (pedido em andamento), "confirmado" (cliente confirmou tudo).
-- Entrega: grátis a partir de ${brl(freeFromOf(s) ?? FREE_DELIVERY_FROM)}; abaixo disso a taxa depende do CEP e a equipe confirma.${lam ? " Para Niterói há pedido mínimo e prazo diferente: avise que a equipe confirma." : ""}
+- Entrega: ${lam ? `grátis a partir de ${brl(freeFromOf(s) ?? FREE_DELIVERY_FROM)} para endereços a até 10 km. Abaixo disso a taxa é pela distância em linha reta a partir da nossa cozinha (Praça da Bandeira): até 6 km R$ 6,90; de 6 a 10 km R$ 9,90; acima de 10 km a equipe avalia caso a caso. Quem calcula é o sistema, depois que o cliente informa o endereço: quando o estado trouxer "taxa de entrega", use exatamente o que está lá (valor, ou que a equipe confirma) e nunca calcule distância nem taxa por conta própria. Antes de ter o endereço, explique as faixas se perguntarem. Para Niterói há pedido mínimo e prazo diferente: avise que a equipe confirma.` : `grátis a partir de ${brl(freeFromOf(s) ?? FREE_DELIVERY_FROM)}; abaixo disso a taxa depende do CEP e a equipe confirma.`}
 
 INFORMAÇÕES DA EMPRESA
 ${facts || "- (sem informações adicionais publicadas)"}
@@ -447,7 +475,7 @@ export function stateLine(order: OrderData | null, menu: MenuItem[], last?: Orde
       if (next) money += `; faltam ${next.missing} ${next.missing === 1 ? "prato" : "pratos"} para ${next.pct}% de desconto`;
     }
   }
-  return `[Estado do pedido, informado pelo sistema — não é mensagem do cliente] carrinho: ${cart.join(", ") || "vazio"}; nome: ${order?.name || "-"}; endereço: ${order?.address || "-"}; pagamento: ${order?.payment || "-"}; observações: ${order?.notes || "-"}${money}${cart.length ? `; entrega grátis: ${order?.freeDelivery ? "sim" : "não"}` : ""}${prev}; agora: ${nowSP()}`;
+  return `[Estado do pedido, informado pelo sistema — não é mensagem do cliente] carrinho: ${cart.join(", ") || "vazio"}; nome: ${order?.name || "-"}; endereço: ${order?.address || "-"}; pagamento: ${order?.payment || "-"}; observações: ${order?.notes || "-"}${money}${cart.length ? `; entrega grátis: ${order?.freeDelivery ? "sim" : "não"}` : ""}${order?.delivery ? `; taxa de entrega: ${deliveryOf(order).short}${orderTotal(order) != null && deliveryOf(order).fee ? `; total com entrega: ${brl(orderTotal(order)!)}` : ""}` : ""}${prev}; agora: ${nowSP()}`;
 }
 
 /** "quarta-feira, 16:20" no horário de Brasília. */
@@ -545,7 +573,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       const pix = order && kind === "order" ? pixFor(order, s, ref) : null;
       if (pix) { await send("system", pix.text); await send("system", pix.code); }
       const business = typeof s.flow?.params?.businessName === "string" && s.flow.params.businessName.trim() ? s.flow.params.businessName.trim() : s.catalogClient === "leveamesa" ? BUSINESS.name : null;
-      const prefill = `${forwardedTag(business)}\n${order ? orderHandoffText(order, ref) : personHandoffText(ref, kind === "person" ? reason : null, c.orderData?.name ?? c.contactName)}${pix ? `\nPix: código copia e cola de ${brl(order!.subtotal)} já enviado ao cliente pelo atendente virtual` : ""}`;
+      const prefill = `${forwardedTag(business)}\n${order ? orderHandoffText(order, ref) : personHandoffText(ref, kind === "person" ? reason : null, c.orderData?.name ?? c.contactName)}${pix ? `\nPix: código copia e cola de ${brl(orderTotal(order!) ?? order!.subtotal)} já enviado ao cliente pelo atendente virtual` : ""}`;
       const ctaBody = kind === "order" ? FIXED.orderLink : kind === "fallback" ? FIXED.fallbackLink : FIXED.personLink;
       const label = kind === "order" ? "Enviar para a equipe" : "Falar com a equipe";
       const url = waLink(human, prefill);
@@ -577,7 +605,8 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
 
   // "Sim, manda": repete o último pedido com os preços de hoje, sem passar pela IA.
   if (e.payload === "repeat:yes" && c.lastOrder?.lines?.length) {
-    const order = repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s));
+    const rep = repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s));
+    const order = rep ? await withDelivery(rep, c.lastOrder.delivery, s, repo) : null;
     if (order) { await handOff("pedido repetido", "Fechado! Repeti seu último pedido 😊", order); return "order"; }
   }
   // Botões do fechamento: aplicados direto, sem depender da IA entender o toque.
@@ -588,9 +617,9 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       : pay ? { payment: pay as Payment }
       : e.payload === "addr:same" && c.lastOrder?.address ? { address: c.lastOrder.address, name: cur.name || c.lastOrder.name }
       : null;
-    if (patch) { const next = { ...cur, ...patch }; await repo.update(c.id, { order_data: next, order_status: orderComplete(next) ? "ready" : "building" }); c = { ...c, orderData: next }; }
+    if (patch) { const next = await withDelivery({ ...cur, ...patch }, cur.delivery, s, repo); await repo.update(c.id, { order_data: next, order_status: orderComplete(next) ? "ready" : "building" }); c = { ...c, orderData: next }; }
     // "Confirmar pedido": fecha na hora, com o que já está no pedido.
-    if (e.payload === "confirm:yes" && orderComplete(cur)) { await handOff("pedido confirmado", "Pedido confirmado! 😊", cur); return "order"; }
+    if (e.payload === "confirm:yes" && orderComplete(cur)) { await handOff("pedido confirmado", "Pedido confirmado! 😊", await withDelivery(cur, cur.delivery, s, repo)); return "order"; }
   }
 
   const [budget, history] = await Promise.all([repo.budgetOk(ws), repo.history(c.id, HISTORY), typing]);
@@ -614,12 +643,12 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const freeFrom = freeFromOf(s);
   const priced = priceOrder(menu, Array.isArray(turn.cart) ? turn.cart : [], freeFrom, discountOf(s));
   const prev = c.orderData;
-  const order: OrderData = {
+  const order: OrderData = await withDelivery({
     lines: priced.lines, subtotal: priced.subtotal, freeDelivery: priced.freeDelivery, freeFrom, discount: priced.discount,
     name: clip(turn.name, 80) ?? prev?.name, address: clip(turn.address, 240) ?? prev?.address,
     payment: turn.payment === "pix" || turn.payment === "cartao_entrega" || turn.payment === "outro" ? turn.payment : prev?.payment,
     notes: clip(turn.notes, 300) ?? prev?.notes,
-  };
+  }, prev?.delivery, s, repo);
   const reply = (turn.reply ?? "").trim().slice(0, 3000) || "Pode me contar um pouco mais?";
 
   if (turn.stage === "confirmado" && orderComplete(order)) {
@@ -724,8 +753,9 @@ const toConv = (r: ConvRow): Conversation => ({ id: r.id, workspaceId: r.workspa
 const CONV_COLS = "id,workspace_id,wa_id,contact_name,status,order_data,order_status,handoff_at,last_order";
 
 export class DbWaRepo implements WaRepo {
+  locate(address: string) { return geocode(address, this.f); }
   private copilot;
-  constructor(private db: Db, env: Record<string, string | undefined>, f: typeof fetch = fetch) {
+  constructor(private db: Db, env: Record<string, string | undefined>, private f: typeof fetch = fetch) {
     this.copilot = copilotRepoFromEnv({ ...env, COPILOT: "on" }, f);
   }
   workspaceForPhoneNumber(pnid: string) { return this.copilot ? this.copilot.workspaceForPhoneNumber(pnid) : Promise.resolve(null); }
