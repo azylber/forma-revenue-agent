@@ -53,6 +53,8 @@ export interface AuditEntry { at: string; actor: string; action: string; target?
 
 export interface Snapshot {
   mode: "demo" | "live";
+  /** Invitations accepted when this snapshot was loaded (access granted to new organizations just now). */
+  joined?: number;
   me: Me;
   catalog: CatalogAgent[];
   orgs: Org[];
@@ -79,7 +81,7 @@ export interface NewWorkspace {
 /** Everything the portals can do. Demo and live implement the same contract. */
 export interface PortalActions {
   createWorkspace(w: NewWorkspace): Promise<string>;
-  invite(orgId: string, email: string, role: Role): Promise<void>;
+  invite(orgId: string, email: string, role: Role): Promise<{ existing: boolean; emailed: boolean } | void>;
   setAgent(orgId: string, agentId: string, status: EntStatus | null, pricing?: { setupFee?: number; monthlyFee?: number; currency?: Currency }): Promise<void>;
   setWorkspaceStatus(orgId: string, status: Org["status"]): Promise<void>;
   decideRequest(id: string, approve: boolean): Promise<void>;

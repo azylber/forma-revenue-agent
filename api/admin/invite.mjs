@@ -29,12 +29,12 @@ async function POST(req) {
     body: JSON.stringify({ email })
   });
   if (invite.ok) return json({ sent: "invite" });
-  const otp = await fetch(`${url}/auth/v1/recover?redirect_to=${encodeURIComponent(redirect)}`, {
+  const otp = await fetch(`${url}/auth/v1/otp?redirect_to=${encodeURIComponent(redirect)}`, {
     method: "POST",
     headers: { apikey: anon ?? service, "content-type": "application/json" },
-    body: JSON.stringify({ email })
+    body: JSON.stringify({ email, create_user: false })
   });
-  if (otp.ok) return json({ sent: "password_link" });
+  if (otp.ok) return json({ sent: "sign_in_link", existing: true });
   return json({ error: "email not sent", status: otp.status }, 502);
 }
 export {

@@ -267,6 +267,7 @@ export function Home({ ctx }: { ctx: PageCtx }) {
   const attention = imp?.attention ?? [];
   return (
     <div data-testid="home">
+      {(snap.joined ?? 0) > 0 && snap.orgs.length > 1 && <p className="mb-4 rounded-2xl border border-[#c9cdfb] bg-[#eef0ff] px-4 py-3 text-[14px] text-[#2B35C2]" role="status" data-testid="joined">{L(ctx, snap.joined === 1 ? "Você foi adicionado a uma nova organização. Troque de organização no menu para acessá-la." : `Você foi adicionado a ${snap.joined} novas organizações. Troque de organização no menu para acessá-las.`, snap.joined === 1 ? "You were added to a new organization. Switch organization in the menu to open it." : `You were added to ${snap.joined} new organizations. Switch organization in the menu to open them.`)}</p>}
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 basis-[300px] grow">
           <h1 className="serif text-[28px] leading-[1.1] sm:text-[32px]" data-testid="greeting">{L(ctx, `Olá, ${org.name}.`, `Hello, ${org.name}.`)}</h1>

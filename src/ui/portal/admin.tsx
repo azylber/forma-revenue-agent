@@ -554,7 +554,7 @@ function CustomerOutcomes({ ctx, orgId }: { ctx: AdminCtx; orgId: string }) {
 function UsersTab({ ctx, org }: { ctx: AdminCtx; org: Org }) {
   const { snap } = ctx;
   const { actions } = usePortal();
-  const [email, setEmail] = useState(""); const [role, setRole] = useState<"owner" | "admin" | "operator" | "viewer">("admin");
+  const [email, setEmail] = useState(""); const [role, setRole] = useState<"owner" | "admin" | "operator" | "viewer">("admin"); const [note, setNote] = useState("");
   const { busy, err, ok, run } = useAsync();
   const members = snap.members[org.id] ?? [];
   const invites = snap.invites.filter((i) => i.orgId === org.id);
@@ -568,8 +568,9 @@ function UsersTab({ ctx, org }: { ctx: AdminCtx; org: Org }) {
       <Card className="p-6"><h2 className="text-[15px] font-semibold">Invite a person</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_170px]"><input type="email" className={inputCls} placeholder="email@company.com" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="E-mail" />
           <select className={inputCls} value={role} onChange={(e) => setRole(e.target.value as typeof role)} aria-label="Role"><option value="owner">Customer owner</option><option value="admin">Customer administrator</option><option value="operator">Customer member (edit)</option><option value="viewer">Customer member (view)</option></select></div>
-        <Btn className="mt-3" disabled={busy || !/\S+@\S+\.\S+/.test(email)} onClick={() => run(async () => { await actions.invite(org.id, email, role); setEmail(""); }, "Invitation sent")}>Send invitation</Btn>
+        <Btn className="mt-3" disabled={busy || !/\S+@\S+\.\S+/.test(email)} onClick={() => run(async () => { const r = await actions.invite(org.id, email, role); setEmail(""); setNote(r && r.existing ? "Esta pessoa já tem conta: o acesso aparece no próximo login ou ao recarregar o app. Ela recebe um link de entrada, sem precisar trocar a senha." : r && !r.emailed ? "Convite registrado, mas o e-mail não saiu. A pessoa ganha acesso ao entrar com este e-mail." : ""); }, "Invitation sent")}>Send invitation</Btn>
         {(err || ok) && <p className={cx("mt-3 text-[13.5px]", err ? "text-[#a33a2c]" : "text-[#2B35C2]")}>{err || ok}</p>}
+        {note && !err && <p className="mt-2 text-[13px] text-ink/65" data-testid="invite-note">{note}</p>}
         <p className="mt-4 text-[12.5px] text-ink/50">Roles: owner/administrator manage people and request agents; members use the active agents. Forma roles (super admin, operator) are set in Settings.</p>
       </Card>
     </div>

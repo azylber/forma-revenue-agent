@@ -3,7 +3,8 @@
 //   1. verify the caller's token with Supabase Auth;
 //   2. check (with the caller's own token) that the invite exists — RLS only shows it to Forma staff or the
 //      workspace's owner/admin, so this doubles as the authorization check;
-//   3. ask Supabase Auth to e-mail an invitation (new user) or a sign-in link (existing user).
+//   3. ask Supabase Auth to e-mail an invitation (new user) or a one-time sign-in link (existing user). An existing
+//      account never gets a "reset your password" e-mail for this: its password stays as it is.
 // On first sign-in the app calls accept_my_invites(), which adds the membership in the database.
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
@@ -31,10 +32,11 @@ export async function POST(req: Request): Promise<Response> {
     method: "POST", headers: { apikey: service, authorization: `Bearer ${service}`, "content-type": "application/json" }, body: JSON.stringify({ email }),
   });
   if (invite.ok) return json({ sent: "invite" });
-  // Existing account: send a "set your password" link instead (it also signs them in); the invite is accepted on sign-in.
-  const otp = await fetch(`${url}/auth/v1/recover?redirect_to=${encodeURIComponent(redirect)}`, {
-    method: "POST", headers: { apikey: anon ?? service, "content-type": "application/json" }, body: JSON.stringify({ email }),
+  // Existing account: a one-time sign-in link (never creates a user, never touches the password). The access itself
+  // is granted on their next sign-in or page load, whether or not they click it.
+  const otp = await fetch(`${url}/auth/v1/otp?redirect_to=${encodeURIComponent(redirect)}`, {
+    method: "POST", headers: { apikey: anon ?? service, "content-type": "application/json" }, body: JSON.stringify({ email, create_user: false }),
   });
-  if (otp.ok) return json({ sent: "password_link" });
+  if (otp.ok) return json({ sent: "sign_in_link", existing: true });
   return json({ error: "email not sent", status: otp.status }, 502);
 }

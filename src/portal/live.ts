@@ -39,7 +39,7 @@ export class LivePortal implements PortalActions {
   }
 
   async load(): Promise<Snapshot> {
-    await this.api.rpc("accept_my_invites").catch(() => 0);
+    const joined = await this.api.rpc<number>("accept_my_invites").catch(() => 0);
     const [catalogRows, staffRows] = await Promise.all([
       this.get("agent_catalog?select=*&order=sort.asc").catch(() => []),
       this.get<{ role: StaffRole }[]>("agency_staff?select=role").catch(() => []),
@@ -53,7 +53,7 @@ export class LivePortal implements PortalActions {
     // site. is now a capability of sales.: retired catalog entries and their closed ('migrated') entitlements are
     // never shown as products, for customers or for Forma staff.
     const current = catalog.filter((c) => c.availability !== "retired");
-    const snap: Snapshot = staff ? await this.loadStaff(current, staff) : await this.loadCustomer(current);
+    const snap: Snapshot = { ...(staff ? await this.loadStaff(current, staff) : await this.loadCustomer(current)), joined: Number(joined) || 0 };
     this.state = snap;
     this.subs.forEach((f) => f());
     return snap;
@@ -150,7 +150,9 @@ export class LivePortal implements PortalActions {
   async invite(orgId: string, email: string, role: Role) {
     await this.api.rpc("admin_invite", { p_ws: orgId, p_email: email, p_role: role });
     // Sends the secure sign-in invitation e-mail (server-side, service role never reaches the browser).
-    await fetch("/api/admin/invite", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${await this.token()}` }, body: JSON.stringify({ workspaceId: orgId, email }) }).catch(() => undefined);
+    const r = await fetch("/api/admin/invite", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${await this.token()}` }, body: JSON.stringify({ workspaceId: orgId, email }) }).catch(() => null);
+    const out = r ? await r.json().catch(() => ({})) as { sent?: string; existing?: boolean; error?: string } : { error: "network" };
+    return { existing: Boolean(out.existing), emailed: Boolean(out.sent) };
   }
   async setAgent(orgId: string, agentId: string, status: EntStatus | null, p: { setupFee?: number; monthlyFee?: number; currency?: Currency } = {}) {
     await this.api.rpc("admin_set_agent", { p_ws: orgId, p_agent: agentId, p_status: status, p_setup_fee: p.setupFee ?? null, p_monthly_fee: p.monthlyFee ?? null, p_currency: p.currency ?? null });
