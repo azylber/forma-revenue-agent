@@ -67,6 +67,7 @@ function Frame({ ws, ctx, route, children }: { ws: string; ctx: AgentCtx | null;
   );
   const back = (<>
     <ThemeToggle className="mb-1 h-10" />
+    {ctx?.staff && <a href="#/admin" className="flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-1.5 text-[14.5px] text-ink/70 hover:bg-r-text/[0.06] hover:text-ink" data-testid="to-control"><Icon name="cpu" size={18} /> {tx("Painel da Forma (Control)", "Forma panel (Control)")}</a>}
     <a href={`#/workspace?org=${ws}`} className="flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-1.5 text-[14.5px] text-ink/70 hover:bg-r-text/[0.06] hover:text-ink" data-testid="back-workspace">
       <Icon name="arrowLeft" size={18} /> <span className="min-w-0 truncate">{tx("Voltar ao workspace", "Back to workspace")}{ctx?.wsName ? <small className="block truncate text-[12px] text-ink/45">{ctx.wsName}</small> : null}</span>
     </a>

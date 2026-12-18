@@ -121,7 +121,8 @@ function UserMenu({ ctx, setLang }: { ctx: PageCtx; setLang: (l: Lang) => void }
   const ref = useOutside(open, useCallback(() => setOpen(false), []));
   const initials = org.name.split(/\s+/).filter((w) => /^[A-ZÀ-Ú]/.test(w)).slice(0, 2).map((w) => w[0]).join("") || "F";
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative flex items-center gap-1.5" ref={ref}>
+      {snap.me.staff && <a href="#/admin" className="flex h-9 items-center gap-1.5 rounded-full border border-white/25 px-3 text-[13px] font-medium hover:bg-white/8 lg:border-[#d9d6ca] lg:hover:bg-[#ecebe3]" data-testid="to-control"><Icon name="cpu" size={15} /> Control</a>}
       <button onClick={() => setOpen((o) => !o)} className="flex items-center gap-1.5 rounded-full py-1 pl-1 pr-2 hover:bg-white/8 lg:hover:bg-[#ecebe3]" aria-label="Account" aria-expanded={open}>
         <span className="grid h-9 w-9 place-items-center rounded-full bg-[#f6f3e8] text-[13px] font-semibold text-[#0E1014]">{initials}</span>
         <Icon name="chevronDown" size={15} className="hidden text-white/70 sm:block lg:text-[#6B6B66]" />

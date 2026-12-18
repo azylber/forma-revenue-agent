@@ -108,6 +108,7 @@ function Shell({ c, route, children }: { c: AgentCtx; route: Route; children: Re
     <div className="grid grid-cols-1 gap-0.5 border-t border-r-line pt-3">
       {foot.map(link)}
       <ThemeToggle className="h-10" />
+      {c.staff && <a href="#/admin" className="flex h-10 items-center gap-3 rounded-xl px-3 text-[14.5px] text-r-muted hover:bg-r-surface hover:text-r-text" data-testid="to-control"><Icon name="cpu" size={18} /> {tx("Painel da Forma (Control)", "Forma panel (Control)")}</a>}
       <a href={`#/workspace?org=${c.ws}`} className="flex h-10 items-center gap-3 rounded-xl px-3 text-[14.5px] text-r-muted hover:bg-r-surface hover:text-r-text" data-testid="back-workspace">
         <Icon name="arrowLeft" size={18} /> {tx("Voltar ao workspace", "Back to workspace")}
       </a>

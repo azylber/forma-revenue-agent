@@ -83,6 +83,7 @@ def supabase(route, request):
         p = json.loads(request.post_data)
         if p["p_ws"] != WS: return J(route, {"message": "agent not enabled for this workspace"}, 400)
         return J(route, f"#/{p['p_agent']}/{WS}" if "open_agent" in url else "owner")
+    if "/rpc/is_agency_staff" in url: return J(route, False)
     if "/rpc/workspace_logo" in url: return J(route, LOGO)
     if url.endswith("/rpc/my_workspaces"): return J(route, [{"id": WS, "name": "Ateliê Teste", "role": "owner", "is_demo": False, "real_sending": False}])
     if "/rpc/rights_matches" in url: return J(route, matches(json.loads(request.post_data)["p_candidate"]))

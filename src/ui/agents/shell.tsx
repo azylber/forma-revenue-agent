@@ -10,7 +10,7 @@ import { cx } from "../ui";
 import { AgentWord } from "../portal/art";
 import { OrgLogo, PoweredBy } from "../portal/logo";
 
-export interface AgentCtx { client: AgentClient; providers: Providers; role: string; ws: string; wsName: string; logo?: string | null }
+export interface AgentCtx { client: AgentClient; providers: Providers; role: string; ws: string; wsName: string; logo?: string | null; /** Forma staff: gets a way back to Control from every agent screen. */ staff?: boolean }
 
 /** Session + database check that the agent is active for this workspace (open_agent), then the agent context. */
 export function useAgentAccess(agent: "rights" | "contract-intelligence", ws: string) {
@@ -26,12 +26,13 @@ export function useAgentAccess(agent: "rights" | "contract-intelligence", ws: st
     (async () => {
       try {
         await api.rpc("open_agent", { p_ws: ws, p_agent: agent });
-        const [role, providers, wsRows, logo] = await Promise.all([
+        const [role, providers, wsRows, logo, staff] = await Promise.all([
           api.rpc<string>("agent_access", { p_ws: ws, p_agent: agent }), client.providers(), api.workspaces(),
           api.rpc<string | null>("workspace_logo", { p_ws: ws }).catch(() => null),
+          api.isStaff().then(Boolean).catch(() => false),
         ]);
         if (!alive) return;
-        setCtx({ client, providers, role, ws, wsName: wsRows.find((w) => w.id === ws)?.name ?? "", logo });
+        setCtx({ client, providers, role, ws, wsName: wsRows.find((w) => w.id === ws)?.name ?? "", logo, staff });
         setState("ready");
       } catch (e) {
         if (!alive) return;

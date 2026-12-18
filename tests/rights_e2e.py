@@ -73,6 +73,7 @@ def supabase(route, request):
         if "agent_access" in url: return J(route, "owner")
         if "workspace_logo" in url: return J(route, None)
         if "rights_agency_overview" in url: return J(route, agency)
+        if "is_agency_staff" in url: return J(route, bool(agency))
         if "rights_best_matches" in url: return J(route, [matches(c)[0] for c in db["rights_candidates"] if c.get("pdq") and db["rights_asset_images"]])
         if "rights_usage" in url: return J(route, [{"runs": len(db["rights_discovery_runs"]), "units": sum(r["units"] for r in db["rights_discovery_runs"]), "run_limit": 100}])
         if "rights_spend" in url: return J(route, [{"spent_usd": 0.0035 * len(db["rights_discovery_runs"]), "measured_usd": 0, "estimated_usd": 0.0035 * len(db["rights_discovery_runs"]), "budget_usd": 30, "runs": len(db["rights_discovery_runs"]), "cached_runs": 0}])
@@ -445,7 +446,11 @@ with sync_playwright() as p:
             ok(pg.locator("[data-testid=client-switch] option").count() == 2 and "Outra · 5" in pg.inner_text("[data-testid=client-switch]"), "desk: Forma staff can switch client from inside Ivo, with what is waiting in each")
             pg.select_option("[data-testid=client-switch] select", "99999999-2222-3333-4444-555555555555"); pg.wait_for_timeout(300)
             ok(pg.evaluate("location.hash") == "#/rights/99999999-2222-3333-4444-555555555555/revisao", f"desk: switching keeps the same screen {pg.evaluate('location.hash')}")
+            pg.goto(f"{R}/revisao"); pg.reload(); pg.wait_for_selector("[data-testid=to-control]", timeout=8000)
+            ok(pg.get_attribute("[data-testid=to-control]", "href") == "#/admin", "desk: Forma staff have a link back to Control inside the agent")
             agency[:] = []
+            pg.reload(); pg.wait_for_selector("[data-testid=back-workspace]", timeout=8000); pg.wait_for_timeout(600)
+            ok(pg.locator("[data-testid=to-control]").count() == 0, "desk: a customer never sees the Control link")
         # Minha marca: one place for the site, bulk references (photos and logos), what is protected and the scan
         if name == "desk":
             pg.goto(f"{R}/marca"); pg.wait_for_selector("[data-testid=brand-page]", timeout=8000); pg.wait_for_timeout(500)
