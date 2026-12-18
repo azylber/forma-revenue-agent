@@ -112,3 +112,13 @@ test("rigor 'só cópias': imagens só parecidas não vão para a revisão, e o 
   assert.equal(r.found, 4, "o que o provedor devolveu continua contado");
   assert.equal(r.summary.leftOutSimilar, 2); assert.equal(r.summary.scope, "strict");
 });
+
+test("aviso de site não verificado: só some em grandes plataformas e no site da própria marca", async () => {
+  const { knownSite } = await import("../src/rights/allow");
+  assert.equal(knownSite("produto.mercadolivre.com.br"), true);
+  assert.equal(knownSite("www.instagram.com"), true);
+  assert.equal(knownSite("loja.osklen.com.br", ["https://www.osklen.com.br"]), true);
+  assert.equal(knownSite("osklen-outlet.shop", ["https://www.osklen.com.br"]), false, "domínio parecido com a marca não é o site da marca");
+  assert.equal(knownSite("pc-ap.rtrcdn.com", ["osklen.com.br"]), false);
+  assert.equal(knownSite(null), false);
+});

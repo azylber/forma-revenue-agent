@@ -510,6 +510,7 @@ with sync_playwright() as p:
         links = pg.locator("[data-testid=source-links] a")
         hrefs = [links.nth(i).get_attribute("href") for i in range(links.count())]
         ok(full["url"] in hrefs and (full["image_url"] in hrefs or full["image_url"] == full["url"]), f"{name}: page link and matched-image link both offered")
+        ok(pg.locator("[data-testid=detail] [data-testid=site-warning]").count() == 1 and "não baixe nada" in pg.inner_text("[data-testid=detail] [data-testid=site-warning]"), f"{name}: an unknown site carries a caution next to its link")
         pg.click("[data-testid=act-investigate]"); pg.click("[data-testid=investigate-go]"); pg.wait_for_selector("[data-testid=case]", timeout=6000); pg.wait_for_timeout(700)
         inv = db["rights_investigations"][0]
         ok(full["status"] == "investigating" and full["investigation_id"] == inv["id"], f"{name}: finding linked to the new case")

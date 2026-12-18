@@ -8,6 +8,15 @@ const SHARED = /(^|\.)(mercadolivre|mercadolibre|shopee|amazon|magazineluiza|mag
 /** Marketplaces and social networks: shared by many sellers, so they cannot be authorized as a whole domain. */
 export const isSharedHost = (host: string) => SHARED.test(host.replace(/^www\.|^m\./i, "").toLowerCase());
 const host = (u: string) => { try { return new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`).hostname.replace(/^www\.|^m\./i, "").toLowerCase(); } catch { return ""; } };
+/** A site the person can be expected to recognise: a large marketplace or social network, or the brand's own
+ *  site. Everything else gets a "not verified" caution next to its link. It says nothing about the site being
+ *  safe or dangerous: nothing here checks that. */
+export function knownSite(domain: string | null | undefined, own: (string | null | undefined)[] = []): boolean {
+  const d = (domain ?? "").replace(/^www\.|^m\./i, "").toLowerCase();
+  if (!d) return false;
+  if (isSharedHost(d)) return true;
+  return own.map((o) => (o ? host(o) : "")).filter(Boolean).some((o) => d === o || d.endsWith(`.${o}`));
+}
 /** A page address without scheme, www, query or trailing slash. */
 export const urlKey = (u: string) => { try { const x = new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`); return `${x.hostname.replace(/^www\.|^m\./i, "").toLowerCase()}${x.pathname.replace(/\/+$/, "")}`; } catch { return u.trim().toLowerCase(); } };
 /** A social account as "network/handle" from a profile address or "@handle" text: "instagram.com/loja.x/" → "instagram.com/loja.x". */

@@ -18,6 +18,7 @@ import { similarityPct } from "../../agents/rights-queue";
 import { riskScore, weightsFrom, type Risk, type RiskLevel } from "../../rights/risk";
 import type { CloneSignals } from "../../rights/clone";
 import { isMarketplace } from "../../rights/classify";
+import { knownSite } from "../../rights/allow";
 import type { BrandProfile } from "../../rights/queries";
 export { evidenceOf, type Evidence };
 
@@ -460,10 +461,13 @@ export const isPreview = (f: Finding) => !!f.storage_path && f.storage_path.incl
 /** Links of a finding: the page (post/listing) and, when Google returned it, the matched image itself. */
 export function SourceLinks({ f, className }: { f: Finding; className?: string }) {
   const img = f.image_url && f.image_url !== f.url ? f.image_url : null;
+  const s = useStore();
   if (!f.url && !img) return null;
+  const unknown = !!f.url && !knownSite(f.domain ?? f.url, [s.settings.brand?.website]);
   return <span className={cx("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[13px]", className)} data-testid="source-links">
     {f.url && <ExtLink href={f.url}>{tx("Abrir página", "Open page")} · {f.domain ?? f.url}</ExtLink>}
     {img && <ExtLink href={img}>{tx("Abrir imagem", "Open image")}</ExtLink>}
+    {unknown && <span className="inline-flex basis-full items-center gap-1.5 text-[12.5px] text-r-warn" data-testid="site-warning" title={tx("O Ivo não verifica se o site é seguro. Este aviso aparece em todo site que não é um grande marketplace, rede social ou o site da própria marca.", "Ivo does not check whether the site is safe. This notice shows on every site that is not a large marketplace, a social network or the brand's own site.")}><Icon name="alert" size={13} className="shrink-0" />{tx("Site não verificado. Ao abrir, não baixe nada, não digite dados e não aceite notificações.", "Site not verified. When you open it, do not download anything, type data or accept notifications.")}</span>}
   </span>;
 }
 
