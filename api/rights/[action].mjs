@@ -1462,7 +1462,7 @@ async function runScan(db, ws, s, inp) {
     await db.insert("rights_cache", { workspace_id: ws, provider: cacheProvider, key: cacheKey, result: { findings: found, summary }, units }, { upsert: "workspace_id,provider,key" }).catch(() => void 0);
     await db.update("rights_cache", `workspace_id=eq.${ws}&provider=eq.${encodeURIComponent(cacheProvider)}&key=eq.${encodeURIComponent(cacheKey)}`, { result: { findings: found, summary }, units, fetched_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => void 0);
   }
-  const scope = inp.scope ?? s.match_scope ?? "broad";
+  const scope = inp.scope ?? "broad";
   const kept = inp.provider === "google_vision" && scope === "strict" ? found.filter((x) => x.raw?.match !== "similar") : found;
   const leftOut = found.length - kept.length;
   let inserted = [];

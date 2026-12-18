@@ -15,7 +15,7 @@ import { isSharedHost, normalizeEntry, type AllowKind } from "../../rights/allow
 import { Compare, Layers, Timeline } from "./rights-compare";
 import { ClipBox, PageBox, TypeBox } from "./rights-signals";
 import { VT } from "./rights-shared";
-import { byRank, groupRows, recommend, sameSite, TAB_STATUSES, tabOf, type Group, type RecAction } from "../../agents/rights-queue";
+import { byRank, groupRows, passesCut, recommend, sameSite, SIM_MAX, SIM_MIN, simBand, TAB_STATUSES, tabOf, type Group, type RecAction } from "../../agents/rights-queue";
 
 type Decision = "confirmed" | "dismissed" | "authorized" | "later" | "new";
 type Opts = { type?: string | null };
@@ -56,6 +56,12 @@ export function Review({ openId }: { openId?: string }) {
   const [tab, setTab] = useState(opened ? tabOf(opened.f.status) : "new");
   const [cls, setCls] = useState(openId === "exata" ? "exact" : "all");
   const [src, setSrc] = useState("all"); const [q, setQ] = useState(""); const [vt, setVt] = useState("all"); const [lvl, setLvl] = useState("all");
+  // Cut by image similarity: starts at the brand's setting; moving it here is for trying levels, search by search.
+  const [cut, setCut] = useState<number | null>(null);
+  const min = cut ?? s.settings.min_similarity ?? SIM_MIN;
+  const [below, setBelow] = useState(false); // look at what is under the cut without changing it
+  const cutAct = useAction();
+  const saveCut = () => cutAct.run(async () => { const { updated_at: _u, ...row } = s.settings; void _u; await s.c.client.upsert("rights_settings", { ...row, min_similarity: min }, "workspace_id"); await s.refresh(); setCut(null); }, tx("Corte salvo como padrão desta marca", "Cut saved as this brand's default"));
   const [grouped, setGrouped] = useState(true); const [sort, setSort] = useState<"priority" | "date" | "domain">("priority");
   const [showFilters, setShowFilters] = useState(openId === "exata");
   const [cur, setCur] = useState<string | null>(opened?.f.id ?? null);
@@ -70,9 +76,10 @@ export function Review({ openId }: { openId?: string }) {
   const active = [cls, src, vt, lvl].filter((x) => x !== "all").length;
   const list = useMemo(() => {
     const ql = q.trim().toLowerCase(); const st = TAB_STATUSES[tab];
-    return rows.filter((r) => (!st || st.includes(r.f.status)) && (cls === "all" || r.cls === cls) && (src === "all" || r.f.source === src) && (vt === "all" || (r.vt ?? r.sug.type) === vt) && (lvl === "all" || r.prio.level === lvl)
+    return rows.filter((r) => (!st || st.includes(r.f.status)) && (tab !== "new" || below || r.f.id === openId || passesCut({ sim: r.sim, match_type: r.f.match_type }, min)) && (cls === "all" || r.cls === cls) && (src === "all" || r.f.source === src) && (vt === "all" || (r.vt ?? r.sug.type) === vt) && (lvl === "all" || r.prio.level === lvl)
       && (!ql || [r.f.title, r.f.domain, r.f.url, r.f.seller].some((v) => v?.toLowerCase().includes(ql))));
-  }, [rows, tab, cls, src, q, vt, lvl]);
+  }, [rows, tab, cls, src, q, vt, lvl, min, below, openId]); // a finding opened by its link is shown even under the cut
+  const hidden = useMemo(() => rows.filter((r) => r.f.status === "new" && !passesCut({ sim: r.sim, match_type: r.f.match_type }, min)).length, [rows, min]);
   // Repeated findings are one row. The row stands where its best ranked member would.
   const groups = useMemo(() => {
     const rank = (r: Enriched, size = 1) => ({ level: r.prio.level, score: r.risk.score * 100 + r.sug.score, size, created: r.f.created_at });
@@ -178,6 +185,18 @@ export function Review({ openId }: { openId?: string }) {
         <select className={cx(sel9, "ml-auto")} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label={tx("Ordenar", "Sort")}>
           <option value="priority">{tx("Ordem: prioridade", "Order: priority")}</option><option value="date">{tx("Ordem: mais recentes", "Order: newest")}</option><option value="domain">{tx("Ordem: por site", "Order: by site")}</option></select>
       </div>
+      {tab === "new" && (
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-r-line bg-r-surface px-4 py-2.5" data-testid="sim-cut">
+          <label htmlFor="sim-range" className="text-[13.5px] font-medium">{tx("Semelhança mínima da imagem", "Minimum image similarity")}</label>
+          <input id="sim-range" type="range" min={SIM_MIN} max={SIM_MAX} step={1} value={min} onChange={(e) => setCut(Number(e.target.value))} className="h-2 min-w-[160px] flex-1 accent-r-accent sm:max-w-[320px]" data-testid="sim-range" />
+          <b className="w-12 text-[15px] tabular-nums" data-testid="sim-value">{min}%</b>
+          <span className="text-[12.5px] text-r-muted">{simBand(min) === "same" ? tx("só o que é praticamente a mesma imagem", "only what is practically the same image") : simBand(min) === "edited" ? tx("mesma imagem e possíveis edições", "same image and possible edits") : tx("inclui imagens só parecidas", "includes merely similar images")}</span>
+          <span className="text-[12.5px] text-r-muted" data-testid="sim-hidden">{hidden > 0 ? (below ? tx(`${hidden} abaixo do corte, à mostra`, `${hidden} below the cut, showing`) : tx(`${hidden} abaixo do corte, fora da fila`, `${hidden} below the cut, out of the queue`)) : tx("nada abaixo do corte", "nothing below the cut")}</span>
+          {hidden > 0 && <button className="text-[12.5px] font-medium text-r-link hover:underline" onClick={() => setBelow(!below)} data-testid="sim-show">{below ? tx("Ocultar", "Hide") : tx("Mostrar", "Show")}</button>}
+          {cut !== null && cut !== s.settings.min_similarity && (s.c.role === "owner" || s.c.role === "admin") && <button className={btn.ghost} disabled={cutAct.busy} onClick={saveCut} data-testid="sim-save">{tx("Salvar como padrão", "Save as default")}</button>}
+          {cutAct.msg && <span className="text-[12.5px] text-r-good">{cutAct.msg}</span>}
+        </div>
+      )}
       {showFilters && (
         <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="filters">
           <select className={sel9} value={lvl} onChange={(e) => setLvl(e.target.value)} aria-label={tx("Prioridade", "Priority")} data-testid="filter-level">
@@ -229,6 +248,7 @@ export function Review({ openId }: { openId?: string }) {
                           {!r.evidence.complete && <Badge tone="muted" title={evidenceNote(r.evidence)}>{tx("Evidência incompleta", "Incomplete evidence")}</Badge>}
                           {tab !== "new" && tab !== "later" && <Badge tone={STATUS[r.f.status]?.tone}>{STATUS[r.f.status]?.label()}</Badge>}</span>}
                       </span>
+                      <span className={cx("shrink-0 text-[12.5px] tabular-nums", r.sim == null ? "text-r-muted" : r.sim >= 88 ? "font-semibold text-r-bad" : r.sim >= 75 ? "font-medium text-r-warn" : "text-r-muted")} title={r.sim == null ? tx("Sem imagem para medir a semelhança", "No image to measure similarity") : tx("Semelhança com a imagem mais próxima do seu catálogo", "Similarity to the closest image in your catalog")} data-testid="row-sim">{r.sim == null ? "—" : `${r.sim}%`}</span>
                       {(r.risk.level === "critical" || r.risk.level === "high") && <span className="h-2 w-2 shrink-0 rounded-full bg-r-bad" title={tx("Sinais fortes: veja primeiro", "Strong signals: look at this first")} data-testid="row-hot" />}
                     </button>
                   </li>,
@@ -370,7 +390,7 @@ function Detail({ r, group, pos, onMove, onPick, quick, clearQuick, onDecide, on
     <Panel className="flex flex-col xl:sticky xl:top-6 xl:max-h-[calc(100dvh-48px)]" data-testid="detail" data-risk={r.risk.score} data-priority={r.prio.level} data-category={r.risk.category}>
       <div className="flex items-start gap-2 border-b border-r-line p-4">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] text-r-muted" data-testid="detail-facts"><Badge tone={STATUS[f.status]?.tone}>{STATUS[f.status]?.label() ?? f.status}</Badge><Badge tone={CLS[r.cls].tone}>{CLS[r.cls].label()}</Badge><span>{platformOf(f) ?? f.domain ?? sourceLabel(f.source)} · {tx("encontrada em", "found on")} {fmtDate(f.created_at)}</span></div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] text-r-muted" data-testid="detail-facts"><Badge tone={STATUS[f.status]?.tone}>{STATUS[f.status]?.label() ?? f.status}</Badge><Badge tone={CLS[r.cls].tone}>{CLS[r.cls].label()}</Badge><span data-testid="detail-sim"><Badge tone={r.sim == null ? "muted" : r.sim >= 88 ? "bad" : r.sim >= 75 ? "warn" : "muted"} title={tx("Semelhança entre a imagem encontrada e a mais próxima do seu catálogo, pela impressão digital. Não é probabilidade de infração.", "Similarity between the found image and the closest one in your catalog, by fingerprint. Not a probability of infringement.")}>{r.sim == null ? tx("Semelhança: sem medida", "Similarity: no measure") : `${tx("Semelhança", "Similarity")} ${r.sim}%`}</Badge></span><span>{platformOf(f) ?? f.domain ?? sourceLabel(f.source)} · {tx("encontrada em", "found on")} {fmtDate(f.created_at)}</span></div>
           <h2 className="mt-2 break-words text-[17px] font-semibold leading-snug">{f.title || f.domain || tx("Sem título", "Untitled")}</h2>
           <SourceLinks f={f} className="mt-0.5 max-w-full" />
         </div>

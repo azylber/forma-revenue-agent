@@ -61,3 +61,14 @@ test("every status belongs to exactly one tab", () => {
   for (const s of ["new", "later", "confirmed", "investigating", "authorized", "dismissed"]) assert.equal(Object.values(TAB_STATUSES).filter((l) => l?.includes(s)).length, 1, s);
   assert.equal(tabOf("investigating"), "confirmed"); assert.equal(tabOf("authorized"), "closed"); assert.equal(tabOf("estranho"), "all");
 });
+
+test("semelhança em %: bits iguais da impressão digital; o corte esconde só o que tem medida abaixo dele", async () => {
+  const { passesCut, simBand, similarityPct } = await import("../src/agents/rights-queue");
+  assert.equal(similarityPct(0), 100); assert.equal(similarityPct(31), 88); assert.equal(similarityPct(63), 75); assert.equal(similarityPct(128), 50); assert.equal(similarityPct(null), null);
+  assert.deepEqual([98, 80, 65].map(simBand), ["same", "edited", "alike"]);
+  assert.equal(passesCut({ sim: 70, match_type: "similar" }, 80), false);
+  assert.equal(passesCut({ sim: 80, match_type: "similar" }, 80), true);
+  assert.equal(passesCut({ sim: null, match_type: "page" }, 100), true, "sem imagem para medir: sempre aparece");
+  assert.equal(passesCut({ sim: 62, match_type: "partial" }, 98), true, "recorte marcado como parcial pelo buscador: sempre aparece");
+  assert.equal(passesCut({ sim: 62, match_type: "full" }, 98), true);
+});

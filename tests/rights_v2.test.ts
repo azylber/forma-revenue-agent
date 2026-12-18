@@ -107,7 +107,7 @@ test("rigor 'só cópias': imagens só parecidas não vão para a revisão, e o 
     update: async (_t: string, _w: string, patch: Record<string, unknown>) => { updates.push(patch); },
     download: async () => ({ bytes: new Uint8Array([1, 2, 3]) }),
   } as never;
-  const r = await runScan(db, "ws", { ...DEFAULT_SETTINGS, match_scope: "strict" }, { provider: "google_vision", trigger: "manual", userId: null, assetImage: { id: "i", asset_id: "a", storage_path: "ws/rights/x.jpg" } }).catch((e) => { throw e; });
+  const r = await runScan(db, "ws", DEFAULT_SETTINGS, { provider: "google_vision", trigger: "manual", userId: null, scope: "strict", assetImage: { id: "i", asset_id: "a", storage_path: "ws/rights/x.jpg" } }).catch((e) => { throw e; });
   assert.deepEqual(inserted.flat().map((x) => x.url), ["https://a.test/1", "https://b.test/2"]);
   assert.equal(r.found, 4, "o que o provedor devolveu continua contado");
   assert.equal(r.summary.leftOutSimilar, 2); assert.equal(r.summary.scope, "strict");

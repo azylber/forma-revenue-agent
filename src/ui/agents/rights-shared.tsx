@@ -5,7 +5,8 @@
 //   • Visually similar  — Google Vision "visually similar image" only.
 //   • Possible brand    — no image match, but Logo Detection on the found image reports a logo matching the asset's brand.
 //   • Insufficient      — none of the above (e.g. no image to compare).
-// PDQ distance is shown as bits out of 256; no percentages are derived from it.
+// PDQ distance is shown as bits out of 256 in the technical details, and as an image-similarity percentage
+// (equal bits out of 256) for the cut of the review queue. That percentage is similarity, never a probability.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { hashImage, lang, sha256Hex, tx } from "../../agents/client";
 import { Icon, type IconName } from "../icons";
@@ -13,6 +14,7 @@ import { cx } from "../ui";
 import type { AgentCtx } from "./shell";
 import { classify as suggestType, type ViolationType } from "../../rights/classify";
 import { evidenceOf, type Evidence } from "../../agents/rights-evidence";
+import { similarityPct } from "../../agents/rights-queue";
 import { riskScore, weightsFrom, type Risk, type RiskLevel } from "../../rights/risk";
 import type { CloneSignals } from "../../rights/clone";
 import { isMarketplace } from "../../rights/classify";
@@ -68,11 +70,11 @@ export interface Case { id: string; case_number: number; title: string | null; c
   platform: string | null; enforcement_status: string; filed_at: string | null; resolved_at: string | null; removal_check: { at: string; status: number | null; result: string } | null }
 export interface Run { id: string; provider: string; source_kind: string | null; query: string | null; asset_id: string | null; asset_image_id: string | null; status: string; results: number; units: number; error: string | null; summary: Record<string, unknown>; started_at: string;
   trigger_kind: string; cost_usd: number | null; cost_measured: boolean; cached: boolean }
-export interface Settings { weekly_scan: boolean; scan_weekday: number; images_per_scan: number; monthly_budget_usd: number; use_google_vision: boolean; use_apify: boolean; apify_marketplaces: string[]; cache_days: number; updated_at?: string; brand: BrandProfile; risk_weights: Record<string, unknown>; use_web_search: boolean; web_queries_per_scan: number; scan_frequency: "weekly" | "daily"; match_scope: "strict" | "broad" }
+export interface Settings { weekly_scan: boolean; scan_weekday: number; images_per_scan: number; monthly_budget_usd: number; use_google_vision: boolean; use_apify: boolean; apify_marketplaces: string[]; cache_days: number; updated_at?: string; brand: BrandProfile; risk_weights: Record<string, unknown>; use_web_search: boolean; web_queries_per_scan: number; scan_frequency: "weekly" | "daily"; match_scope: "strict" | "broad"; min_similarity: number }
 export interface Spend { spent_usd: number; measured_usd: number; estimated_usd: number; budget_usd: number; runs: number; cached_runs: number }
 export interface Authorized { id: string; kind: string; value: string; note: string | null; created_at: string }
 export const AUTH_KIND: Record<string, () => string> = { domain: () => tx("Domínio", "Domain"), seller: () => tx("Vendedor", "Seller"), url: () => tx("Página", "Page"), social: () => tx("Conta em rede social", "Social account") };
-export const DEFAULT_SETTINGS: Settings = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7, brand: {}, risk_weights: {}, use_web_search: false, web_queries_per_scan: 5, scan_frequency: "weekly", match_scope: "broad" };
+export const DEFAULT_SETTINGS: Settings = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7, brand: {}, risk_weights: {}, use_web_search: false, web_queries_per_scan: 5, scan_frequency: "weekly", match_scope: "broad", min_similarity: 60 };
 export interface Usage { runs: number; units: number; run_limit: number }
 
 export const FINDING_COLS = "id,source,url,domain,title,seller,price,currency,image_url,storage_path,pdq,pdq_quality,status,match_type,asset_id,asset_image_id,review_reason,reviewed_at,investigation_id,logo,last_seen_at,discovery_run_id,raw,created_at,suggested_type,signals,confidence,violation_type,clip_similarity,page_meta,page_checked_at,http_status,removed_verified_at";
@@ -113,7 +115,7 @@ export function StoreProvider({ c, children }: { c: AgentCtx; children: ReactNod
         c.client.select<Case>("rights_investigations", `select=${CASE_COLS}&order=case_number.desc`),
         c.client.select<Run>("rights_discovery_runs", `select=${RUN_COLS}&order=started_at.desc&limit=30`),
         c.client.rpc<Usage[]>("rights_usage", { p_ws: c.ws }).then((r) => r[0] ?? null).catch(() => null),
-        c.client.select<Settings>("rights_settings", "select=weekly_scan,scan_weekday,images_per_scan,monthly_budget_usd,use_google_vision,use_apify,apify_marketplaces,cache_days,updated_at,brand,risk_weights,use_web_search,web_queries_per_scan,scan_frequency,match_scope").then((r) => r[0] ? { ...DEFAULT_SETTINGS, ...r[0], brand: r[0].brand ?? {}, risk_weights: r[0].risk_weights ?? {}, monthly_budget_usd: Number(r[0].monthly_budget_usd) } : DEFAULT_SETTINGS).catch(() => DEFAULT_SETTINGS),
+        c.client.select<Settings>("rights_settings", "select=weekly_scan,scan_weekday,images_per_scan,monthly_budget_usd,use_google_vision,use_apify,apify_marketplaces,cache_days,updated_at,brand,risk_weights,use_web_search,web_queries_per_scan,scan_frequency,match_scope,min_similarity").then((r) => r[0] ? { ...DEFAULT_SETTINGS, ...r[0], brand: r[0].brand ?? {}, risk_weights: r[0].risk_weights ?? {}, monthly_budget_usd: Number(r[0].monthly_budget_usd) } : DEFAULT_SETTINGS).catch(() => DEFAULT_SETTINGS),
         c.client.rpc<Spend[]>("rights_spend", { p_ws: c.ws }).then((r) => r[0] ? { ...r[0], spent_usd: Number(r[0].spent_usd), measured_usd: Number(r[0].measured_usd), estimated_usd: Number(r[0].estimated_usd), budget_usd: Number(r[0].budget_usd) } : null).catch(() => null),
         c.client.select<Authorized>("rights_authorized", "select=id,kind,value,note,created_at&order=created_at.desc").catch(() => [] as Authorized[]),
       ]);
@@ -307,7 +309,7 @@ export function useEnriched() {
         commercial: price != null || isMarketplace({ source: f.source, domain: f.domain }),
         originalsOnDomain: f.domain ? originals.get(f.domain)?.size ?? 0 : 0, officialClaim: Boolean(clone?.official), clone,
       }, weights);
-      return { f, best, asset, cls, layers, prio, sug, vt: (f.violation_type as VType | null) ?? null, evidence, risk, uploadRef };
+      return { f, best, asset, cls, layers, prio, sug, vt: (f.violation_type as VType | null) ?? null, evidence, risk, uploadRef, sim: similarityPct(near?.pdq_distance) };
     });
   }, [s.findings, s.best, s.assets, s.images, s.runs, s.c.wsName, s.settings.risk_weights]);
 }

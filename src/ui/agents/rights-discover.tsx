@@ -95,7 +95,6 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
   const [img, setImg] = useState(pre?.id ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [url, setUrl] = useState(""); const [q, setQ] = useState("");
-  const [scope, setScope] = useState<"strict" | "broad">(s.settings.match_scope ?? "broad");
   useEffect(() => { if (pre) { setAssetId(pre.asset_id); setImg(pre.id); } }, [pre?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const imgs = s.images.filter((i) => i.asset_id === assetId);
   useEffect(() => { if (!imgs.some((i) => i.id === img)) setImg(imgs[0]?.id ?? ""); }, [assetId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -110,7 +109,7 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
     const st = { done: 0, total: queue.length, found: 0, fresh: 0, errors: [] as string[] }; setProg({ ...st });
     let last: DiscoverResult | null = null;
     for (const i of queue) {
-      try { last = await s.c.client.post<DiscoverResult>("/api/rights/discover", { provider: "google_vision", assetImageId: i.id, scope }); st.found += last.found; st.fresh += last.newCandidates; }
+      try { last = await s.c.client.post<DiscoverResult>("/api/rights/discover", { provider: "google_vision", assetImageId: i.id }); st.found += last.found; st.fresh += last.newCandidates; }
       catch (e) { const m = e instanceof Error ? e.message : String(e); st.errors.push(m); if (/budget|limit/i.test(m)) { st.done++; setProg({ ...st }); break; } }
       st.done++; setProg({ ...st });
     }
@@ -119,11 +118,11 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
   });
   const go = () => method === "batch" ? batch() : a.run(async () => {
     let payload: Record<string, unknown>;
-    if (method === "catalog") payload = { provider: "google_vision", assetImageId: img, scope };
+    if (method === "catalog") payload = { provider: "google_vision", assetImageId: img };
     else if (method === "upload") {
       if (!file || !ACCEPT.includes(file.type) || file.size > MAX_IMAGE) throw new Error(tx("Use JPG, PNG ou WebP de até 10 MB.", "Use JPG, PNG or WebP up to 10 MB."));
-      payload = { provider: "google_vision", uploadPath: await s.c.client.upload("rights", file, extOf(file)), scope };
-    } else if (method === "image_url") payload = { provider: "google_vision", imageUrl: url.trim(), scope };
+      payload = { provider: "google_vision", uploadPath: await s.c.client.upload("rights", file, extOf(file)) };
+    } else if (method === "image_url") payload = { provider: "google_vision", imageUrl: url.trim() };
     else if (method === "marketplace") payload = { provider: "apify", query: q.trim(), marketplace: market };
     else if (method === "brand") payload = { provider: "web_search", query: q.trim() };
     else payload = { provider: "mercadolivre", query: q.trim() };
@@ -171,15 +170,6 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
         <p className="mt-2 text-[12.5px] text-r-muted">{tx("Sugestões montadas com o nome da marca e dos produtos do catálogo. Cada busca é uma requisição paga ao provedor; se ela falhar, aparece como erro, nunca como “nada encontrado”.", "Suggestions built from the brand name and the catalog's product names. Each search is one paid request to the provider; if it fails it shows as an error, never as “nothing found”.")}</p>
       </div>}
       {method === "keywords" && <label className="block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Palavras-chave", "Keywords")}</span><input className={field} placeholder={tx("Ex.: bolsa linha verão", "e.g. summer line bag")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="ml-query" /></label>}
-      {(method === "catalog" || method === "upload" || method === "image_url" || method === "batch") && (
-        <fieldset className="mt-4" data-testid="scope">
-          <legend className="mb-1.5 text-[12.5px] text-r-muted">{tx("O que mandar para a revisão nesta busca", "What to send to review in this search")}</legend>
-          <div className="inline-flex flex-wrap rounded-xl border border-r-line p-0.5 text-[13.5px]">
-            {([["strict", tx("Só cópias: iguais e parciais", "Copies only: identical and partial")], ["broad", tx("Também as parecidas", "Similar ones too")]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={scope === k} onClick={() => setScope(k)} data-testid={`scope-${k}`} className={cx("h-9 rounded-lg px-3", scope === k ? "bg-r-elev font-medium text-r-text" : "text-r-muted hover:text-r-text")}>{l}</button>)}
-          </div>
-          <p className="mt-1.5 text-[12px] text-r-muted">{scope === "strict" ? tx("Recomendado. Fotos de outros produtos que só se parecem com a sua ficam de fora; quantas foram deixadas de fora aparece no resultado.", "Recommended. Photos of other products that only look like yours are left out; how many were left out is shown in the result.") : tx("Mostra também imagens só parecidas. Pega uma cópia muito editada, mas traz muito ruído (outros produtos do mesmo tipo).", "Also shows merely similar images. Catches a heavily edited copy, but brings a lot of noise (other products of the same kind).")}</p>
-        </fieldset>
-      )}
       <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-r-line pt-4">
         <button className={btn.primary} disabled={a.busy || !ready || over} onClick={go} data-testid="run-search">{a.busy ? tx("Buscando…", "Searching…") : <><Icon name="scan" size={16} /> {tx("Buscar", "Search")}</>}</button>
         <span className="text-[12.5px] text-r-muted">{over ? tx("Limite mensal atingido.", "Monthly limit reached.") : tx(`Usa ${units} ${units === 1 ? "requisição" : "requisições"} do provedor e 1 varredura do limite mensal.`, `Uses ${units} provider ${units === 1 ? "request" : "requests"} and 1 scan from the monthly limit.`)}</span>

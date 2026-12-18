@@ -75,3 +75,21 @@ export const TAB_STATUSES: Record<string, string[] | null> = {
   new: ["new"], later: ["later"], confirmed: ["confirmed", "investigating"], closed: ["authorized", "dismissed"], all: null,
 };
 export const tabOf = (status: string): string => Object.keys(TAB_STATUSES).find((k) => TAB_STATUSES[k]?.includes(status)) ?? "all";
+
+// ───────────── image similarity (percent) and the cut of the queue ─────────────
+/** Similarity between a found image and the closest catalog image, from the PDQ fingerprint: share of the 256
+ *  bits that are equal. Unrelated images sit near 50%; the same image is usually 88% or more. It measures how alike
+ *  two images are; it is not a probability of infringement. */
+export const similarityPct = (pdqDistance: number | null | undefined): number | null =>
+  pdqDistance == null || !Number.isFinite(pdqDistance) ? null : Math.max(0, Math.min(100, Math.round(((256 - pdqDistance) / 256) * 100)));
+export const SIM_MIN = 60, SIM_MAX = 100;
+/** What a level usually is, for the label beside the slider. */
+export const simBand = (pct: number): "same" | "edited" | "alike" => (pct >= 88 ? "same" : pct >= 75 ? "edited" : "alike");
+/** Does a finding stay in the queue at this cut? Below the cut it is hidden (never deleted). Two cases are never
+ *  hidden: a finding with no measure (no image to compare), and one the search provider marked as the same image
+ *  or a partial copy (a crop can score low on the fingerprint and still be a copy). */
+export function passesCut(f: { sim: number | null; match_type: string | null }, min: number): boolean {
+  if (f.sim == null) return true;
+  if (f.match_type === "full" || f.match_type === "partial") return true;
+  return f.sim >= min;
+}

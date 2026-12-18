@@ -9,6 +9,7 @@ import { cx } from "../ui";
 import { ACCEPT, assetImage, Badge, base, btn, canWrite, field, Img, MAX_IMAGE, Note, PageHead, Panel, useAction, useStore } from "./rights-shared";
 import { CatalogSync, requestSync } from "./rights-import";
 import { cleanProfile } from "../../rights/queries";
+import { SIM_MAX, SIM_MIN } from "../../agents/rights-queue";
 
 const BATCH = 60;
 type Kind = "photo" | "logo";
@@ -24,6 +25,8 @@ export function Brand() {
   const typed = useRef(false);
   useEffect(() => { if (typed.current) return; setName(s.settings.brand.name ?? ""); setSite(s.settings.brand.website ?? ""); }, [s.settings.brand.name, s.settings.brand.website]);
   const [kind, setKind] = useState<Kind>("photo");
+  const [sim, setSim] = useState(s.settings.min_similarity ?? SIM_MIN);
+  useEffect(() => { setSim(s.settings.min_similarity ?? SIM_MIN); }, [s.settings.min_similarity]);
   const [prog, setProg] = useState<{ done: number; total: number; added: number; same: number; bad: string[] } | null>(null);
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -140,9 +143,15 @@ export function Brand() {
           {admin && <label className="inline-flex items-center gap-2 text-[14px]"><input type="checkbox" className="h-4 w-4 accent-r-accent" checked={s.settings.weekly_scan} disabled={a.busy} onChange={(e) => monitor({ weekly_scan: e.target.checked })} data-testid="bp-auto" /> {tx("Varrer sozinho", "Scan automatically")}</label>}
           {admin && s.settings.weekly_scan && <select className={cx(field, "h-10 w-auto")} value={s.settings.scan_frequency} disabled={a.busy} onChange={(e) => monitor({ scan_frequency: e.target.value as "weekly" | "daily" })} aria-label={tx("Frequência", "Frequency")} data-testid="bp-frequency"><option value="weekly">{tx("toda semana", "every week")}</option><option value="daily">{tx("todo dia", "every day")}</option></select>}
         </div>
-        {admin && <div className="mt-3 sm:pl-10" data-testid="bp-scope"><p className="text-[13px] text-r-muted">{tx("O que mandar para a revisão", "What to send to review")}</p>
-          <div className="mt-1.5 inline-flex flex-wrap rounded-xl border border-r-line p-0.5 text-[13.5px]">{([["strict", tx("Só cópias: iguais e parciais", "Copies only: identical and partial")], ["broad", tx("Também as parecidas", "Similar ones too")]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={s.settings.match_scope === k} disabled={a.busy} onClick={() => monitor({ match_scope: k })} data-testid={`bp-scope-${k}`} className={cx("h-9 rounded-lg px-3", s.settings.match_scope === k ? "bg-r-elev font-medium text-r-text" : "text-r-muted hover:text-r-text")}>{l}</button>)}</div>
-          <p className="mt-1 text-[12px] text-r-muted">{tx("Vale para as varreduras automáticas e é o padrão das buscas manuais, que podem trocar caso a caso.", "Applies to automatic scans and is the default for manual searches, which can change it case by case.")}</p></div>}
+        <div className="mt-4 sm:pl-10" data-testid="bp-sim">
+          <label htmlFor="bp-sim-range" className="text-[13.5px] font-medium">{tx("Semelhança mínima da imagem para entrar na fila", "Minimum image similarity to enter the queue")}</label>
+          <div className="mt-1.5 flex flex-wrap items-center gap-3">
+            <input id="bp-sim-range" type="range" min={SIM_MIN} max={SIM_MAX} step={1} value={sim} disabled={!admin || a.busy} onChange={(e) => setSim(Number(e.target.value))} onPointerUp={() => sim !== s.settings.min_similarity && monitor({ min_similarity: sim })} onKeyUp={() => sim !== s.settings.min_similarity && monitor({ min_similarity: sim })} className="h-2 w-full max-w-[360px] accent-r-accent" data-testid="bp-sim-range" />
+            <b className="text-[16px] tabular-nums" data-testid="bp-sim-value">{sim}%</b>
+          </div>
+          <p className="mt-1.5 text-[12.5px] text-r-muted">{tx("88% ou mais: praticamente a mesma imagem. 75% a 88%: possível edição da sua imagem. 60% a 75%: só parecida, quase sempre outro produto. É semelhança entre imagens, não probabilidade de infração.", "88% or more: practically the same image. 75% to 88%: a possible edit of your image. 60% to 75%: merely similar, almost always another product. It is similarity between images, not a probability of infringement.")}</p>
+          <p className="mt-1 text-[12.5px] text-r-muted">{tx("O que fica abaixo do corte sai da fila, mas não é apagado. Dá para testar outros níveis na própria Fila de revisão. Cópias recortadas que o Google marca como parciais, e ocorrências sem imagem para medir, aparecem sempre.", "What falls below the cut leaves the queue but is not deleted. You can try other levels in the Review queue itself. Cropped copies that Google marks as partial, and findings with no image to measure, always show.")}</p>
+        </div>
         <p className="mt-2 text-[12.5px] text-r-muted sm:pl-10">{tx("O que for encontrado vai para a Fila de revisão. Nada é denunciado ou enviado sozinho.", "Whatever is found goes to the Review queue. Nothing is reported or sent on its own.")}</p>
       </Panel>
     </div>

@@ -89,7 +89,8 @@ export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): 
 
   // Strict: an image that only "looks similar" is not saved for review. The count of what was left out is kept
   // with the run, so a strict scan never reads as "nothing found" when the provider did return something.
-  const scope = inp.scope ?? s.match_scope ?? "broad";
+  // Everything the provider returns is saved; what shows in the queue is decided by the brand's similarity cut.
+  const scope = inp.scope ?? "broad";
   const kept = inp.provider === "google_vision" && scope === "strict" ? found.filter((x) => x.raw?.match !== "similar") : found;
   const leftOut = found.length - kept.length;
   let inserted: { id: string }[] = []; let seenAgain = 0;

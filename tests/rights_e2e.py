@@ -253,9 +253,8 @@ with sync_playwright() as p:
         ok(pg.locator("[data-testid=method-keywords]").is_disabled() and pg.locator("[data-testid=method-marketplace]").is_disabled() and pg.locator("[data-testid=method-brand]").is_disabled(), f"{name}: methods without a working provider are disabled")
         ok(not pg.locator("[data-testid=method-catalog]").is_disabled() and not pg.locator("[data-testid=method-upload]").is_disabled(), f"{name}: Vision-backed methods enabled")
         ok("1 requisição" in pg.inner_text("[data-testid=search-form]") and "50 resultados" in pg.inner_text("[data-testid=limits]"), f"{name}: request cost and provider limitations stated")
-        ok(pg.locator("[data-testid=scope]").count() == 1 and pg.get_attribute("[data-testid=scope-broad]", "aria-pressed") == "true", f"{name}: the strictness of this search is visible, starting at the brand setting")
         pg.click("[data-testid=run-search]"); pg.wait_for_timeout(2500)
-        ok(discover_calls and discover_calls[0].get("scope") == "broad", f"{name}: the chosen strictness goes with the search")
+        ok(pg.locator("[data-testid=scope]").count() == 0, f"{name}: no per-search strictness switch; the similarity cut decides what shows")
         ok(len(discover_calls) == 1 and discover_calls[0].get("assetImageId") == img.get("id") and discover_calls[0]["provider"] == "google_vision", f"{name}: one controlled Vision search for the chosen image")
         ok(pg.locator("[data-testid=result-card]").count() == 3, f"{name}: results shown as cards")
         ok("Sua imagem" in pg.inner_text("[data-testid=results]") and "Encontrada" in pg.inner_text("[data-testid=results]"), f"{name}: reference vs discovered image")
@@ -267,6 +266,8 @@ with sync_playwright() as p:
 
         # Review queue
         pg.goto(f"{R}/revisao"); pg.wait_for_selector("[data-testid=queue]", timeout=6000); pg.wait_for_timeout(1200)
+        ok(pg.locator("[data-testid=queue-row]").count() == 2 and "1 abaixo do corte, fora da fila" in pg.inner_text("[data-testid=sim-hidden]"), f"{name}: an unrelated 'visually similar' image is under the 60% floor and out of the queue, and the screen says so")
+        pg.click("[data-testid=sim-show]"); pg.wait_for_timeout(300)
         ok(pg.locator("[data-testid=queue-row]").count() == 3, f"{name}: three results awaiting review")
         ok(full.get("pdq") is not None, f"{name}: found image hashed for the database comparison")
         q = pg.inner_text("[data-testid=queue]")
@@ -288,7 +289,7 @@ with sync_playwright() as p:
         if name == "mob": pg.screenshot(path=f"{SHOTS}/review-mobile-panel.png")
         pg.click("[data-testid=tech-toggle]"); pg.wait_for_selector("[data-testid=tech]")
         d = pg.inner_text("[data-testid=detail]")
-        ok("/256 bits" in d and "Google Vision" in d and "%" not in d, f"{name}: separate evidence layers, PDQ in bits, no percentages")
+        ok("/256 bits" in d and "Google Vision" in d and re.search(r"Semelhança \d+%", pg.inner_text("[data-testid=detail-sim]")), f"{name}: separate evidence layers, PDQ in bits, and the image similarity as a percentage")
         ok("não prova violação" in d, f"{name}: similarity is not presented as infringement")
         rb = pg.inner_text("[data-testid=risk-box]")
         ok("50/100" in rb and "Imagem idêntica" in rb and "+50" in rb and "não é probabilidade" in rb, f"{name}: the score explains which signals added points, and is not a probability")
@@ -387,6 +388,27 @@ with sync_playwright() as p:
             pg.click("[data-testid=act-notmine]"); pg.wait_for_timeout(900)
             ok(nm["status"] == "dismissed" and nm["review_reason"] == "Não é meu produto" and pg.locator("[data-testid=undo]").count() == 1, f"desk: 'not my product' is one click, with a reason and an undo ({nm['status']}, {nm['review_reason']})")
             db["rights_candidates"].remove(nm)
+        # Similarity cut: a percentage per finding, a slider from 60% to 100%, nothing deleted
+        if name == "desk":
+            img0 = db["rights_asset_images"][0]
+            p70 = "".join(("1" if ch == "0" else "0") if i < 77 else ch for i, ch in enumerate(img0["pdq"]))
+            alike = {**full, "id": str(uuid.uuid4()), "url": "https://parecida.test/x", "domain": "parecida.test", "title": "Produto só parecido", "image_url": "https://parecida.test/foto.jpg", "match_type": "similar", "asset_image_id": None, "pdq": p70, "sha256": None, "status": "new", "investigation_id": None, "created_at": now()}
+            db["rights_candidates"].append(alike)
+            pg.goto(f"{R}/revisao"); pg.reload(); pg.wait_for_selector("[data-testid=sim-cut]", timeout=8000); pg.wait_for_timeout(700)
+            row = pg.locator("[data-testid=queue-row]", has_text="Produto só parecido")
+            ok(pg.inner_text("[data-testid=sim-value]") == "60%" and row.count() == 1 and "70%" in row.inner_text(), f"desk: each finding shows its similarity; the cut starts at the brand's level ({row.inner_text() if row.count() else '-'})")
+            pg.fill("[data-testid=sim-range]", "80"); pg.wait_for_timeout(300)
+            ok(pg.locator("[data-testid=queue-row]", has_text="Produto só parecido").count() == 0 and "1 abaixo do corte" in pg.inner_text("[data-testid=sim-hidden]"), f"desk: raising the cut takes the merely similar one out of the queue, and says so ({pg.inner_text('[data-testid=sim-hidden]')})")
+            ok(alike["status"] == "new" and pg.locator("[data-testid=queue-row]").count() >= 1, "desk: nothing is deleted or decided by the cut; exact and partial matches stay")
+            pg.click("[data-testid=tab-all]"); pg.wait_for_timeout(300)
+            ok(pg.locator("[data-testid=queue-row]", has_text="Produto só parecido").count() == 1, "desk: what is below the cut is still in 'Todas'")
+            pg.click("[data-testid=tab-new]"); pg.click("[data-testid=sim-save]"); pg.wait_for_timeout(700)
+            ok(db["rights_settings"] and db["rights_settings"][0].get("min_similarity") == 80, "desk: the level can be saved as the brand's default")
+            db["rights_settings"].clear(); db["rights_candidates"].remove(alike)
+        if name == "desk":
+            pg.goto(f"{R}/marca"); pg.reload(); pg.wait_for_selector("[data-testid=bp-sim-range]", timeout=8000); pg.wait_for_timeout(600)
+            ok(pg.get_attribute("[data-testid=bp-sim-range]", "min") == "60" and pg.get_attribute("[data-testid=bp-sim-range]", "max") == "100" and pg.inner_text("[data-testid=bp-sim-value]") == "60%" and pg.locator("[data-testid=bp-scope]").count() == 0, "desk: Minha marca has the 60-100% similarity slider in place of the two-option switch")
+            pg.goto(f"{R}/revisao"); pg.wait_for_selector("[data-testid=queue]", timeout=8000); pg.wait_for_timeout(500)
         # Removal request and allowlist (desk): the brand asks, a case is created, nothing is sent; authorizing can cover future uses
         if name == "desk":
             mk = lambda t, u, d: {**full, "id": str(uuid.uuid4()), "url": u, "domain": d, "title": t, "image_url": full["image_url"], "status": "new", "investigation_id": None, "created_at": now()}
