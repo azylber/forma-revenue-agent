@@ -423,6 +423,9 @@ with sync_playwright() as p:
             page_txt = pg.inner_text("[data-testid=brand-page]")
             ok(all(pg.locator(f"[data-testid={t}]").count() == 1 for t in ["brand-site", "brand-drop", "brand-library", "brand-scan"]) and "Arraste as imagens" in page_txt, "desk: brand set-up has site, bulk references, library and scan in one place")
             ok(pg.locator("nav a", has_text="Minha marca").count() >= 1, "desk: 'Minha marca' is in the sidebar")
+            if db["rights_settings"] and db["rights_settings"][0].get("brand", {}).get("website"):
+                pg.reload(); pg.wait_for_selector("[data-testid=brand-page]", timeout=8000); pg.wait_for_timeout(900)
+                ok(pg.input_value("[data-testid=bp-site]") == db["rights_settings"][0]["brand"]["website"], f"desk: opening the page directly shows the saved brand and site ({pg.input_value('[data-testid=bp-site]')})")
             n_a, n_i = len(db["rights_assets"]), len(db["rights_asset_images"])
             pg.click("[data-testid=bp-kind-logo]")
             pg.set_input_files("[data-testid=bp-files]", ["/tmp/rights_evidence.png", "/tmp/rights_original.jpg"]); pg.wait_for_timeout(3500)

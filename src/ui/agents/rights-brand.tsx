@@ -2,7 +2,7 @@
 // reference images dropped in bulk (product and campaign photos, logos), what is being monitored, and the first
 // scan. After set-up it stays as the place to add references. Each dropped image becomes one reference of its
 // own, fingerprinted here in the browser like every other catalog image.
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { extOf, hashImage, sha256Hex, tx } from "../../agents/client";
 import { Icon } from "../icons";
 import { cx } from "../ui";
@@ -20,6 +20,9 @@ export function Brand() {
   const write = canWrite(s.c);
   const [name, setName] = useState(s.settings.brand.name ?? "");
   const [site, setSite] = useState(s.settings.brand.website ?? "");
+  // The page can render before the settings arrive: fill the fields when they do, unless the person already typed.
+  const typed = useRef(false);
+  useEffect(() => { if (typed.current) return; setName(s.settings.brand.name ?? ""); setSite(s.settings.brand.website ?? ""); }, [s.settings.brand.name, s.settings.brand.website]);
   const [kind, setKind] = useState<Kind>("photo");
   const [prog, setProg] = useState<{ done: number; total: number; added: number; same: number; bad: string[] } | null>(null);
   const [over, setOver] = useState(false);
@@ -83,8 +86,8 @@ export function Brand() {
         <div className="flex items-center gap-3"><Step n={1} done={Boolean(s.settings.brand.website)} /><h2 className={H}>{tx("Marca e site oficial", "Brand and official site")}</h2></div>
         <p className="mt-1.5 text-[13.5px] text-r-muted sm:pl-10">{tx("Ao salvar, o Ivo lê o catálogo do site e importa cada produto com as fotos. Depois confere uma vez por dia se há produtos novos.", "On save, Ivo reads the site's catalog and imports each product with its photos. After that it checks once a day for new products.")}</p>
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:pl-10">
-          <label className="grid gap-1 text-[13px]"><span className="text-r-muted">{tx("Nome da marca", "Brand name")}</span><input className={field} maxLength={80} value={name} disabled={!admin} onChange={(e) => setName(e.target.value)} data-testid="bp-name" /></label>
-          <label className="grid gap-1 text-[13px]"><span className="text-r-muted">{tx("Site oficial", "Official website")}</span><input className={field} inputMode="url" placeholder="https://" value={site} disabled={!admin} onChange={(e) => setSite(e.target.value)} data-testid="bp-site" /></label>
+          <label className="grid gap-1 text-[13px]"><span className="text-r-muted">{tx("Nome da marca", "Brand name")}</span><input className={field} maxLength={80} value={name} disabled={!admin} onChange={(e) => { typed.current = true; setName(e.target.value); }} data-testid="bp-name" /></label>
+          <label className="grid gap-1 text-[13px]"><span className="text-r-muted">{tx("Site oficial", "Official website")}</span><input className={field} inputMode="url" placeholder="https://" value={site} disabled={!admin} onChange={(e) => { typed.current = true; setSite(e.target.value); }} data-testid="bp-site" /></label>
           {admin && <button className={cx(btn.primary, "self-end")} disabled={a.busy} onClick={saveBrand} data-testid="bp-save">{s.settings.brand.website ? tx("Salvar", "Save") : tx("Salvar e importar", "Save and import")}</button>}
         </div>
         {!admin && <p className="mt-2 text-[12.5px] text-r-muted sm:pl-10">{tx("Só o dono ou um admin da organização altera a marca.", "Only the organization's owner or an admin changes the brand.")}</p>}
