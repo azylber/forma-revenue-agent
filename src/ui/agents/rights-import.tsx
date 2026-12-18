@@ -58,11 +58,11 @@ export const requestSync = (ws: string) => { try { localStorage.removeItem(syncK
  *  day, it reads the site's catalog and imports the products that are not in the library yet (also the first
  *  time, right after the site is saved). It runs in this browser because image fingerprints are computed here, so
  *  it does not run while nobody has Ivo open. Archived products are not imported again. */
-export function CatalogSync() {
+export function CatalogSync({ control = false }: { control?: boolean } = {}) {
   const s = useStore();
   const site = (s.settings.brand?.website ?? "").trim();
   const on = Boolean(site) && s.settings.brand?.auto_sync !== false && canWrite(s.c) && s.loaded;
-  const [st, setSt] = useState<{ phase: "reading" | "importing" | "done" | "error"; prog?: Prog; left?: number; err?: string } | null>(null);
+  const [st, setSt] = useState<{ phase: "reading" | "importing" | "done" | "error"; prog?: Prog; left?: number; read?: number; err?: string } | null>(null);
   const busy = useRef(false);
   const go = async (force = false) => {
     if (busy.current) return; 
@@ -73,22 +73,30 @@ export function CatalogSync() {
       const have = new Set(s.assets.map((x) => (x.source_url ?? x.official_url ?? "").toLowerCase()).filter(Boolean));
       const fresh = list.items.filter((x) => x.url && !have.has(x.url.toLowerCase()));
       try { localStorage.setItem(syncKey(s.c.ws), String(Date.now())); } catch { /* fine */ }
-      if (!fresh.length) { setSt(null); return; }
-      const batch = fresh.slice(0, SYNC_BATCH);
+      if (!fresh.length) { setSt(force ? { phase: "done", prog: { done: 0, total: 0, failed: 0 }, left: 0, read: list.items.length } : null); return; }
+      // By itself it takes a small batch; when the person asks, it takes everything that is left.
+      const batch = force ? fresh : fresh.slice(0, SYNC_BATCH);
       const r = await importItems(s, list, batch, (prog) => setSt({ phase: "importing", prog }));
       await s.refresh();
-      setSt({ phase: "done", prog: r, left: fresh.length - batch.length });
+      setSt({ phase: "done", prog: r, left: fresh.length - batch.length, read: list.items.length });
     } catch (e) { setSt({ phase: "error", err: e instanceof Error ? e.message : String(e) }); }
     finally { busy.current = false; }
   };
   useEffect(() => { if (on) void go(); }, [on, site]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (on && !st && control) return (
+    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-r-line bg-r-surface px-4 py-3 text-[13.5px]" data-testid="catalog-sync-idle">
+      <span className="min-w-0 flex-1">{tx(`${s.assets.filter((x) => !x.archived_at && (x.source_url ?? x.official_url)).length} produtos importados de ${site}.`, `${s.assets.filter((x) => !x.archived_at && (x.source_url ?? x.official_url)).length} products imported from ${site}.`)} <span className="text-r-muted">{tx("O Ivo confere sozinho uma vez por dia e traz até 25 novos por vez.", "Ivo checks by itself once a day and brings up to 25 new ones at a time.")}</span></span>
+      <button className={btn.line} onClick={() => void go(true)} data-testid="catalog-sync-now"><Icon name="download" size={15} /> {tx("Importar tudo o que falta agora", "Import everything that is left now")}</button>
+    </div>
+  );
   if (!on || !st) return null;
   return (
     <div className="mb-4 rounded-xl border border-r-line bg-r-surface px-4 py-3 text-[13.5px]" role="status" data-testid="catalog-sync">
       {st.phase === "reading" && <p className="text-r-muted">{tx(`Conferindo o catálogo de ${site}…`, `Checking the catalog of ${site}…`)}</p>}
       {st.phase === "importing" && st.prog && <><p>{tx(`Importando produtos novos do site: ${st.prog.done} de ${st.prog.total}`, `Importing new products from the site: ${st.prog.done} of ${st.prog.total}`)}{st.prog.failed ? ` · ${st.prog.failed} ${tx("com erro", "failed")}` : ""}</p>
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-r-bg" role="progressbar" aria-valuemin={0} aria-valuemax={st.prog.total} aria-valuenow={st.prog.done}><div className="h-full bg-r-accent" style={{ width: `${(st.prog.done / Math.max(1, st.prog.total)) * 100}%` }} /></div></>}
-      {st.phase === "done" && st.prog && <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><span>{tx(`${st.prog.done - st.prog.failed} produtos novos do site entraram no catálogo${st.prog.failed ? ` (${st.prog.failed} com erro)` : ""}.`, `${st.prog.done - st.prog.failed} new products from the site were added to the catalog${st.prog.failed ? ` (${st.prog.failed} failed)` : ""}.`)}{st.left ? ` ${tx(`Faltam ${st.left}.`, `${st.left} left.`)}` : ""}</span>
+      {st.phase === "done" && st.prog && st.prog.total === 0 && <p className="flex items-center gap-3"><span>{tx(`O catálogo está em dia: os ${st.read ?? 0} produtos que o Ivo conseguiu ler no site já estão aqui.`, `The catalog is up to date: the ${st.read ?? 0} products Ivo could read on the site are already here.`)}</span><button className="ml-auto text-r-muted hover:text-r-text" onClick={() => setSt(null)} aria-label={tx("Fechar", "Close")}><Icon name="x" size={15} /></button></p>}
+      {st.phase === "done" && st.prog && st.prog.total > 0 && <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><span>{tx(`${st.prog.done - st.prog.failed} produtos novos do site entraram no catálogo${st.prog.failed ? ` (${st.prog.failed} com erro)` : ""}.`, `${st.prog.done - st.prog.failed} new products from the site were added to the catalog${st.prog.failed ? ` (${st.prog.failed} failed)` : ""}.`)}{st.left ? ` ${tx(`Faltam ${st.left}.`, `${st.left} left.`)}` : ""}</span>
         {st.left ? <button className="font-medium text-r-link hover:underline" onClick={() => void go(true)} data-testid="catalog-sync-more">{tx("Importar os próximos", "Import the next ones")}</button> : null}
         <a className="text-r-link hover:underline" href={`${base(s.c.ws)}/ativos`}>{tx("Ver catálogo", "See catalog")}</a><button className="ml-auto text-r-muted hover:text-r-text" onClick={() => setSt(null)} aria-label={tx("Fechar", "Close")}><Icon name="x" size={15} /></button></p>}
       {st.phase === "error" && <p className="flex flex-wrap items-center gap-3 text-r-bad"><span>{tx("Não consegui ler o catálogo do site agora. O catálogo não foi alterado.", "Could not read the site's catalog right now. The catalog was not changed.")} <span className="text-r-muted">{st.err?.slice(0, 140)}</span></span><button className="font-medium underline" onClick={() => void go(true)}>{tx("Tentar de novo", "Try again")}</button></p>}

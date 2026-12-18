@@ -80,7 +80,7 @@ export function Brand() {
     <div className="mx-auto max-w-[1100px]" data-testid="brand-page">
       <PageHead eyebrow={tx("Configuração", "Set-up")} title={tx("Minha marca", "My brand")} sub={tx("Tudo o que o Ivo usa como referência fica aqui: o site, as fotos e os logotipos. Cada imagem vira uma peça que ele procura na internet.", "Everything Ivo uses as a reference lives here: the site, the photos and the logos. Each image becomes a piece it looks for on the internet.")} />
       {(a.err || a.msg) && <div className="mt-4"><Note tone={a.err ? "bad" : "good"}>{a.err || a.msg}</Note></div>}
-      <div className="mt-4"><CatalogSync /></div>
+      <div className="mt-4"><CatalogSync control /></div>
 
       <Panel className="p-5 sm:p-6" data-testid="brand-site">
         <div className="flex items-center gap-3"><Step n={1} done={Boolean(s.settings.brand.website)} /><h2 className={H}>{tx("Marca e site oficial", "Brand and official site")}</h2></div>
