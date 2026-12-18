@@ -92,3 +92,23 @@ test("busca na web: falha é erro, nunca 'zero resultados'; sem chave, diz que n
   assert.match(asked, /api\.search\.brave\.com.*country=BR.* k$/);
   if (old === undefined) delete process.env.BRAVE_SEARCH_API_KEY; else process.env.BRAVE_SEARCH_API_KEY = old;
 });
+
+test("rigor 'só cópias': imagens só parecidas não vão para a revisão, e o resultado diz quantas ficaram de fora", async () => {
+  const { runScan, DEFAULT_SETTINGS } = await import("../src/server/rights/scan");
+  const inserted: Record<string, unknown>[][] = []; const updates: Record<string, unknown>[] = [];
+  const db = {
+    rpc: async () => [{ runs: 0, units: 0, run_limit: 100, spent_usd: 0, budget_usd: 30 }], one: async () => ({}),
+    select: async (path: string) => (path.startsWith("rights_cache") ? [{ result: { findings: [
+      { url: "https://a.test/1", imageUrl: "https://a.test/1.jpg", raw: { match: "full" } },
+      { url: "https://b.test/2", imageUrl: "https://b.test/2.jpg", raw: { match: "partial" } },
+      { url: "https://c.test/3", imageUrl: "https://c.test/3.jpg", raw: { match: "similar" } },
+      { url: "https://d.test/4", imageUrl: "https://d.test/4.jpg", raw: { match: "similar" } }], summary: {} }, fetched_at: "2026-12-18" }] : []),
+    insert: async (t: string, rows: unknown) => { const list = (Array.isArray(rows) ? rows : [rows]) as Record<string, unknown>[]; if (t === "rights_candidates") inserted.push(list); return t === "rights_discovery_runs" ? [{ id: "run1" }] : list.map((_, i) => ({ id: `c${i}` })); },
+    update: async (_t: string, _w: string, patch: Record<string, unknown>) => { updates.push(patch); },
+    download: async () => ({ bytes: new Uint8Array([1, 2, 3]) }),
+  } as never;
+  const r = await runScan(db, "ws", { ...DEFAULT_SETTINGS, match_scope: "strict" }, { provider: "google_vision", trigger: "manual", userId: null, assetImage: { id: "i", asset_id: "a", storage_path: "ws/rights/x.jpg" } }).catch((e) => { throw e; });
+  assert.deepEqual(inserted.flat().map((x) => x.url), ["https://a.test/1", "https://b.test/2"]);
+  assert.equal(r.found, 4, "o que o provedor devolveu continua contado");
+  assert.equal(r.summary.leftOutSimilar, 2); assert.equal(r.summary.scope, "strict");
+});

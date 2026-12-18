@@ -3,7 +3,7 @@
 import { assertPath, authorize, body, handle, HttpError, isUuid, json } from "../../server/agents/http";
 import { runScan, settingsFor } from "../../server/rights/scan";
 
-type Body = { workspaceId?: string; provider?: string; query?: string; assetImageId?: string; uploadPath?: string; imageUrl?: string; marketplace?: string };
+type Body = { workspaceId?: string; provider?: string; query?: string; assetImageId?: string; uploadPath?: string; imageUrl?: string; marketplace?: string; scope?: string };
 
 export async function POST(req: Request): Promise<Response> {
   return handle(async () => {
@@ -21,7 +21,7 @@ export async function POST(req: Request): Promise<Response> {
     } else if (String(b.query ?? "").trim().length < 2) throw new HttpError(400, "search query is too short");
     if (b.provider === "apify" && !/^[a-z0-9_-]{2,30}$/.test(b.marketplace ?? "")) throw new HttpError(400, "choose a marketplace");
     const s = await settingsFor(ctx.db, ctx.ws);
-    const r = await runScan(ctx.db, ctx.ws, s, { provider: b.provider, trigger: "manual", userId: ctx.userId, assetImage, uploadPath: b.uploadPath, imageUrl: b.imageUrl, query: b.query, marketplace: b.marketplace });
+    const r = await runScan(ctx.db, ctx.ws, s, { provider: b.provider, trigger: "manual", userId: ctx.userId, assetImage, uploadPath: b.uploadPath, imageUrl: b.imageUrl, query: b.query, marketplace: b.marketplace, scope: b.scope === "strict" || b.scope === "broad" ? b.scope : undefined });
     return json(r);
   });
 }

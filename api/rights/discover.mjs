@@ -807,7 +807,7 @@ async function webSearch(query, f = fetch, opts = {}) {
 }
 
 // src/server/rights/scan.ts
-var DEFAULT_SETTINGS = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7, brand: {}, risk_weights: {}, use_web_search: false, web_queries_per_scan: 5, scan_frequency: "weekly" };
+var DEFAULT_SETTINGS = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7, brand: {}, risk_weights: {}, use_web_search: false, web_queries_per_scan: 5, scan_frequency: "weekly", match_scope: "broad" };
 async function settingsFor(db, ws) {
   const [row] = await db.select(`rights_settings?workspace_id=eq.${ws}&select=*`);
   return { ...DEFAULT_SETTINGS, ...row ?? {}, monthly_budget_usd: Number(row?.monthly_budget_usd ?? DEFAULT_SETTINGS.monthly_budget_usd) };
@@ -905,11 +905,14 @@ async function runScan(db, ws, s, inp) {
     await db.insert("rights_cache", { workspace_id: ws, provider: cacheProvider, key: cacheKey, result: { findings: found, summary }, units }, { upsert: "workspace_id,provider,key" }).catch(() => void 0);
     await db.update("rights_cache", `workspace_id=eq.${ws}&provider=eq.${encodeURIComponent(cacheProvider)}&key=eq.${encodeURIComponent(cacheKey)}`, { result: { findings: found, summary }, units, fetched_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => void 0);
   }
+  const scope = inp.scope ?? s.match_scope ?? "broad";
+  const kept = inp.provider === "google_vision" && scope === "strict" ? found.filter((x) => x.raw?.match !== "similar") : found;
+  const leftOut = found.length - kept.length;
   let inserted = [];
   let seenAgain = 0;
   try {
     const seen = /* @__PURE__ */ new Set();
-    const fresh = found.filter((x) => x.url && !seen.has(x.url) && seen.add(x.url));
+    const fresh = kept.filter((x) => x.url && !seen.has(x.url) && seen.add(x.url));
     const existing = fresh.length ? new Map((await db.select(`rights_candidates?workspace_id=eq.${ws}&source=eq.${inp.provider}&select=id,url&limit=20000`)).map((r) => [r.url, r.id])) : /* @__PURE__ */ new Map();
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const again = fresh.filter((x) => existing.has(x.url)).map((x) => existing.get(x.url));
@@ -949,11 +952,11 @@ async function runScan(db, ws, s, inp) {
     cost_usd: Math.round(cost * 1e4) / 1e4,
     cost_measured: measured,
     // A one-off upload is not in the catalog: keep where it is, so results are shown beside the image searched for.
-    summary: { ...summary, ...inp.uploadPath ? { upload_path: inp.uploadPath } : {}, newFindings: inserted.length, seenAgain },
+    summary: { ...summary, ...inp.uploadPath ? { upload_path: inp.uploadPath } : {}, ...inp.provider === "google_vision" ? { scope, leftOutSimilar: leftOut } : {}, newFindings: inserted.length, seenAgain },
     finished_at: (/* @__PURE__ */ new Date()).toISOString()
   });
   if (inp.assetImage) await db.update("rights_assets", `id=eq.${inp.assetImage.asset_id}&workspace_id=eq.${ws}`, { last_scanned_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => void 0);
-  return { runId: run.id, found: found.length, newCandidates: inserted.length, seenAgain, units, cached: !!hit, costUsd: cost, summary };
+  return { runId: run.id, found: found.length, newCandidates: inserted.length, seenAgain, units, cached: !!hit, costUsd: cost, summary: { ...summary, ...inp.provider === "google_vision" ? { scope, leftOutSimilar: leftOut } : {} } };
 }
 
 // src/api/rights/discover.ts
@@ -973,7 +976,7 @@ async function POST(req) {
     } else if (String(b.query ?? "").trim().length < 2) throw new HttpError(400, "search query is too short");
     if (b.provider === "apify" && !/^[a-z0-9_-]{2,30}$/.test(b.marketplace ?? "")) throw new HttpError(400, "choose a marketplace");
     const s = await settingsFor(ctx.db, ctx.ws);
-    const r = await runScan(ctx.db, ctx.ws, s, { provider: b.provider, trigger: "manual", userId: ctx.userId, assetImage, uploadPath: b.uploadPath, imageUrl: b.imageUrl, query: b.query, marketplace: b.marketplace });
+    const r = await runScan(ctx.db, ctx.ws, s, { provider: b.provider, trigger: "manual", userId: ctx.userId, assetImage, uploadPath: b.uploadPath, imageUrl: b.imageUrl, query: b.query, marketplace: b.marketplace, scope: b.scope === "strict" || b.scope === "broad" ? b.scope : void 0 });
     return json(r);
   });
 }

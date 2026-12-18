@@ -10,8 +10,8 @@ import { applySuggestions, suggestionContext } from "./suggest";
 import { storeThumbs } from "./thumb";
 import { webSearch, webSearchReady, webSearchUnitUsd } from "./websearch";
 
-export interface Settings { weekly_scan: boolean; scan_weekday: number; images_per_scan: number; monthly_budget_usd: number; use_google_vision: boolean; use_apify: boolean; apify_marketplaces: string[]; cache_days: number; brand?: Record<string, unknown>; risk_weights?: Record<string, unknown>; use_web_search?: boolean; web_queries_per_scan?: number; scan_frequency?: "weekly" | "daily" }
-export const DEFAULT_SETTINGS: Settings = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7, brand: {}, risk_weights: {}, use_web_search: false, web_queries_per_scan: 5, scan_frequency: "weekly" };
+export interface Settings { weekly_scan: boolean; scan_weekday: number; images_per_scan: number; monthly_budget_usd: number; use_google_vision: boolean; use_apify: boolean; apify_marketplaces: string[]; cache_days: number; brand?: Record<string, unknown>; risk_weights?: Record<string, unknown>; use_web_search?: boolean; web_queries_per_scan?: number; scan_frequency?: "weekly" | "daily"; match_scope?: "strict" | "broad" }
+export const DEFAULT_SETTINGS: Settings = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7, brand: {}, risk_weights: {}, use_web_search: false, web_queries_per_scan: 5, scan_frequency: "weekly", match_scope: "broad" };
 export async function settingsFor(db: Db, ws: string): Promise<Settings> {
   const [row] = await db.select<Settings>(`rights_settings?workspace_id=eq.${ws}&select=*`);
   return { ...DEFAULT_SETTINGS, ...(row ?? {}), monthly_budget_usd: Number(row?.monthly_budget_usd ?? DEFAULT_SETTINGS.monthly_budget_usd) };
@@ -32,6 +32,8 @@ export interface ScanInput {
   userId: string | null;
   assetImage?: { id: string; asset_id: string; storage_path: string };
   uploadPath?: string; imageUrl?: string; query?: string; marketplace?: string;
+  /** Overrides the brand setting for this one scan. */
+  scope?: "strict" | "broad";
 }
 export interface ScanResult { runId: string; found: number; newCandidates: number; seenAgain: number; units: number; cached: boolean; costUsd: number; summary: Record<string, unknown> }
 
@@ -85,10 +87,15 @@ export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): 
     await db.update("rights_cache", `workspace_id=eq.${ws}&provider=eq.${encodeURIComponent(cacheProvider)}&key=eq.${encodeURIComponent(cacheKey)}`, { result: { findings: found, summary }, units, fetched_at: new Date().toISOString() }).catch(() => undefined);
   }
 
+  // Strict: an image that only "looks similar" is not saved for review. The count of what was left out is kept
+  // with the run, so a strict scan never reads as "nothing found" when the provider did return something.
+  const scope = inp.scope ?? s.match_scope ?? "broad";
+  const kept = inp.provider === "google_vision" && scope === "strict" ? found.filter((x) => x.raw?.match !== "similar") : found;
+  const leftOut = found.length - kept.length;
   let inserted: { id: string }[] = []; let seenAgain = 0;
   try {
     const seen = new Set<string>();
-    const fresh = found.filter((x) => x.url && !seen.has(x.url) && seen.add(x.url));
+    const fresh = kept.filter((x) => x.url && !seen.has(x.url) && seen.add(x.url));
     const existing = fresh.length ? new Map((await db.select<{ id: string; url: string }>(`rights_candidates?workspace_id=eq.${ws}&source=eq.${inp.provider}&select=id,url&limit=20000`)).map((r) => [r.url, r.id])) : new Map<string, string>();
     const now = new Date().toISOString();
     const again = fresh.filter((x) => existing.has(x.url)).map((x) => existing.get(x.url)!);
@@ -111,10 +118,10 @@ export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): 
   await db.update("rights_discovery_runs", `id=eq.${run.id}`, {
     status: "done", results: found.length, units, cost_usd: Math.round(cost * 10000) / 10000, cost_measured: measured,
     // A one-off upload is not in the catalog: keep where it is, so results are shown beside the image searched for.
-    summary: { ...summary, ...(inp.uploadPath ? { upload_path: inp.uploadPath } : {}), newFindings: inserted.length, seenAgain }, finished_at: new Date().toISOString(),
+    summary: { ...summary, ...(inp.uploadPath ? { upload_path: inp.uploadPath } : {}), ...(inp.provider === "google_vision" ? { scope, leftOutSimilar: leftOut } : {}), newFindings: inserted.length, seenAgain }, finished_at: new Date().toISOString(),
   });
   if (inp.assetImage) await db.update("rights_assets", `id=eq.${inp.assetImage.asset_id}&workspace_id=eq.${ws}`, { last_scanned_at: new Date().toISOString() }).catch(() => undefined);
-  return { runId: run.id, found: found.length, newCandidates: inserted.length, seenAgain, units, cached: !!hit, costUsd: cost, summary };
+  return { runId: run.id, found: found.length, newCandidates: inserted.length, seenAgain, units, cached: !!hit, costUsd: cost, summary: { ...summary, ...(inp.provider === "google_vision" ? { scope, leftOutSimilar: leftOut } : {}) } };
 }
 
 /** Weekly plan: high-priority products first, then products with confirmed violations, then least recently scanned. */
