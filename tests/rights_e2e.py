@@ -256,6 +256,13 @@ with sync_playwright() as p:
         pg.click("[data-testid=run-search]"); pg.wait_for_timeout(2500)
         ok(pg.locator("[data-testid=scope]").count() == 0, f"{name}: no per-search strictness switch; the similarity cut decides what shows")
         ok(len(discover_calls) == 1 and discover_calls[0].get("assetImageId") == img.get("id") and discover_calls[0]["provider"] == "google_vision", f"{name}: one controlled Vision search for the chosen image")
+        pg.wait_for_timeout(1500)
+        ok(pg.locator("[data-testid=dsim-cut]").count() == 1 and pg.inner_text("[data-testid=dsim-value]") == "60%" and "Semelhança" in pg.inner_text("[data-testid=result-card] >> nth=0"), f"{name}: search results carry the similarity % and the same 60-100% cut as the queue")
+        if pg.locator("[data-testid=dsim-show]").count(): 
+            ok(pg.locator("[data-testid=result-card]").count() == 2, f"{name}: a result under the cut is hidden from the search results, and said so ({pg.inner_text('[data-testid=dsim-hidden]')})")
+            pg.fill("[data-testid=dsim-range]", "100"); pg.wait_for_timeout(300)
+            ok(pg.locator("[data-testid=result-card]").count() >= 1 and all("semelhante" not in t.lower() for t in pg.locator("[data-testid=result-card]").all_inner_texts()), f"{name}: at 100% the merely similar ones are gone; Google's exact and partial matches stay")
+            pg.fill("[data-testid=dsim-range]", "60"); pg.click("[data-testid=dsim-show]"); pg.wait_for_timeout(300)
         ok(pg.locator("[data-testid=result-card]").count() == 3, f"{name}: results shown as cards")
         ok("Sua imagem" in pg.inner_text("[data-testid=results]") and "Encontrada" in pg.inner_text("[data-testid=results]"), f"{name}: reference vs discovered image")
         ok("bolsa estampada" in pg.inner_text("[data-testid=run-summary]"), f"{name}: Vision entities / best guess shown")

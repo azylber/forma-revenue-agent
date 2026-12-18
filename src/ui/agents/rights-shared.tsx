@@ -151,14 +151,31 @@ function cached(k: string, load: () => Promise<Blob>) {
   return blobs.get(k)!;
 }
 /** After a found image loads, compute its PDQ once (same-origin proxy) so the database can compare it. */
-async function hashFound(s: Store, f: Finding, blob: Blob) {
+async function hashFound(s: Store, f: Finding, blob: Blob, quiet = false) {
   if (f.pdq || !f.image_url || hashed.has(f.id) || !canWrite(s.c)) return;
   hashed.add(f.id);
   try {
     const [h, sha] = await Promise.all([hashImage(blob), sha256Hex(blob)]);
     await s.c.client.post("/api/rights/hash", { candidateId: f.id, pdq: h.bitstring, quality: h.pdq.quality, sha256: sha });
-    s.refreshBest();
+    if (!quiet) s.refreshBest();
   } catch { /* image cannot be decoded: stays "insufficient evidence" */ }
+}
+
+/** Measures the findings that have an image but no fingerprint yet, a few at a time, without waiting for each
+ *  picture to scroll into view: the similarity cut needs the number for the whole list. Returns how many are left. */
+let measuring = false;
+export function useMeasure(list: Finding[]) {
+  const s = useStore();
+  const todo = list.filter((f) => !f.pdq && f.image_url && !hashed.has(f.id));
+  const key = todo.map((f) => f.id).join(",");
+  useEffect(() => {
+    if (!todo.length || measuring || !canWrite(s.c)) return;
+    measuring = true;
+    const queue = todo.slice(0, 60);
+    const one = async () => { for (let f = queue.shift(); f; f = queue.shift()) { const load = findingImage(s.c, f); try { if (load) await hashFound(s, f, await load(), true); else hashed.add(f.id); } catch { hashed.add(f.id); } } };
+    void Promise.all([one(), one(), one()]).finally(() => { measuring = false; void s.refresh(); });
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return todo.length;
 }
 
 function useVisible<T extends Element>() {

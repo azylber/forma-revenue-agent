@@ -6,10 +6,11 @@ import { Icon, type IconName } from "../icons";
 import { cx } from "../ui";
 import {
   ACCEPT, assetImage, Badge, base, btn, canWrite, CLS, Empty, ExtLink, field, FindingImg, fmtDate, Img, MAX_IMAGE, money, Note, PageHead, Panel, Seg, STATUS, useAction, useEnriched, useStore,
-  type Enriched, type Run, uploadImage,
+  type Enriched, type Run, uploadImage, useMeasure,
 } from "./rights-shared";
 import { RunRow } from "./rights-overview";
 import { brandQueries } from "../../rights/queries";
+import { passesCut, SIM_MAX, SIM_MIN, simBand } from "../../agents/rights-queue";
 
 type Method = "catalog" | "batch" | "upload" | "image_url" | "marketplace" | "brand" | "keywords";
 interface DiscoverResult { runId: string; found: number; newCandidates: number; seenAgain: number; units: number; cached?: boolean; costUsd?: number; summary?: { leftOutSimilar?: number; scope?: string } }
@@ -187,7 +188,15 @@ function Results({ runId, onPick }: { runId: string | null; onPick: (id: string)
   const [type, setType] = useState("all"); const [status, setStatus] = useState("all");
   const runs = s.runs.filter((r) => r.source_kind !== "logo_check");
   const run = runs.find((r) => r.id === runId);
-  const list = useMemo(() => rows.filter((r) => r.f.discovery_run_id === runId && (type === "all" || r.cls === type) && (status === "all" || r.f.status === status)), [rows, runId, type, status]);
+  // Same similarity cut as the review queue: it starts at the brand's level and can be tried per search.
+  const [cut, setCut] = useState<number | null>(null); const [below, setBelow] = useState(false);
+  const min = cut ?? s.settings.min_similarity ?? SIM_MIN;
+  const cutAct = useAction();
+  const saveCut = () => cutAct.run(async () => { const { updated_at: _u, ...row } = s.settings; void _u; await s.c.client.upsert("rights_settings", { ...row, min_similarity: min }, "workspace_id"); await s.refresh(); setCut(null); }, tx("Corte salvo como padrão desta marca", "Cut saved as this brand's default"));
+  const inRun = useMemo(() => rows.filter((r) => r.f.discovery_run_id === runId && (type === "all" || r.cls === type) && (status === "all" || r.f.status === status)), [rows, runId, type, status]);
+  const list = useMemo(() => inRun.filter((r) => below || passesCut({ sim: r.sim, match_type: r.f.match_type }, min)), [inRun, below, min]);
+  const pending = useMeasure(useMemo(() => inRun.map((r) => r.f), [inRun]));
+  const hidden = inRun.length - inRun.filter((r) => passesCut({ sim: r.sim, match_type: r.f.match_type }, min)).length;
   if (!runs.length) return null;
   return (
     <section className="mt-8" data-testid="results">
@@ -206,7 +215,20 @@ function Results({ runId, onPick }: { runId: string | null; onPick: (id: string)
         </div>
       </div>
       {run && <RunSummary run={run} />}
-      {!list.length ? <Panel className="mt-4"><Empty icon="search" title={tx("Nenhum resultado com estes filtros", "No results with these filters")}>{run?.status === "error" ? run.error : run && (run.summary as { seenAgain?: number }).seenAgain ? tx("Os resultados desta varredura já estavam na sua fila (marcados como encontrados novamente).", "This scan's results were already in your queue (marked as found again).") : undefined}</Empty></Panel>
+      {inRun.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-r-line bg-r-surface px-4 py-2.5" data-testid="dsim-cut">
+          <label htmlFor="dsim-range" className="text-[13.5px] font-medium">{tx("Semelhança mínima da imagem", "Minimum image similarity")}</label>
+          <input id="dsim-range" type="range" min={SIM_MIN} max={SIM_MAX} step={1} value={min} onChange={(e) => setCut(Number(e.target.value))} className="h-2 min-w-[160px] flex-1 accent-r-accent sm:max-w-[320px]" data-testid="dsim-range" />
+          <b className="w-12 text-[15px] tabular-nums" data-testid="dsim-value">{min}%</b>
+          <span className="text-[12.5px] text-r-muted">{simBand(min) === "same" ? tx("só o que é praticamente a mesma imagem", "only what is practically the same image") : simBand(min) === "edited" ? tx("mesma imagem e possíveis edições", "same image and possible edits") : tx("inclui imagens só parecidas", "includes merely similar images")}</span>
+          <span className="text-[12.5px] text-r-muted" data-testid="dsim-hidden">{hidden > 0 ? (below ? tx(`${hidden} abaixo do corte, à mostra`, `${hidden} below the cut, showing`) : tx(`${hidden} de ${inRun.length} abaixo do corte, ocultos`, `${hidden} of ${inRun.length} below the cut, hidden`)) : tx("nada abaixo do corte", "nothing below the cut")}</span>
+          {pending > 0 && <span className="text-[12.5px] text-r-muted" data-testid="dsim-pending">{tx(`medindo ${pending} imagens…`, `measuring ${pending} images…`)}</span>}
+          {hidden > 0 && <button className="text-[12.5px] font-medium text-r-link hover:underline" onClick={() => setBelow(!below)} data-testid="dsim-show">{below ? tx("Ocultar", "Hide") : tx("Mostrar", "Show")}</button>}
+          {cut !== null && cut !== s.settings.min_similarity && (s.c.role === "owner" || s.c.role === "admin") && <button className={btn.ghost} disabled={cutAct.busy} onClick={saveCut} data-testid="dsim-save">{tx("Salvar como padrão", "Save as default")}</button>}
+          {cutAct.msg && <span className="text-[12.5px] text-r-good">{cutAct.msg}</span>}
+        </div>
+      )}
+      {!list.length ? <Panel className="mt-4"><Empty icon="search" title={hidden > 0 ? tx(`Nenhum resultado com ${min}% ou mais de semelhança`, `No results at ${min}% similarity or more`) : tx("Nenhum resultado com estes filtros", "No results with these filters")}>{hidden > 0 ? tx(`${hidden} resultados ficaram abaixo do corte. Baixe o nível ou clique em Mostrar para vê-los.`, `${hidden} results fell below the cut. Lower the level or click Show to see them.`) : run?.status === "error" ? run.error : run && (run.summary as { seenAgain?: number }).seenAgain ? tx("Os resultados desta varredura já estavam na sua fila (marcados como encontrados novamente).", "This scan's results were already in your queue (marked as found again).") : undefined}</Empty></Panel>
         : view === "grid" ? <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{list.map((r) => <ResultCard key={r.f.id} r={r} />)}</ul>
         : <Panel className="mt-4"><ul className="divide-y divide-r-line">{list.map((r) => <ResultLine key={r.f.id} r={r} />)}</ul></Panel>}
     </section>
@@ -239,6 +261,8 @@ function RefImg({ r, className }: { r: Enriched; className?: string }) {
   return img ? <Img load={assetImage(s.c, img)} k={img.id} className={className} /> : <span className={cx("grid place-items-center bg-r-elev text-center text-[11px] text-r-muted", className)}>{tx("Sem referência", "No reference")}</span>;
 }
 
+const SimBadge = ({ sim }: { sim: number | null }) => <span data-testid="card-sim"><Badge tone={sim == null ? "muted" : sim >= 88 ? "bad" : sim >= 75 ? "warn" : "muted"} title={tx("Semelhança entre a imagem encontrada e a mais próxima do seu catálogo. Não é probabilidade de infração.", "Similarity between the found image and the closest one in your catalog. Not a probability of infringement.")}>{sim == null ? tx("Semelhança: sem medida", "Similarity: not measured") : tx(`Semelhança ${sim}%`, `Similarity ${sim}%`)}</Badge></span>;
+
 function ResultCard({ r }: { r: Enriched }) {
   const s = useStore();
   const f = r.f;
@@ -249,7 +273,7 @@ function ResultCard({ r }: { r: Enriched }) {
         <figure className="bg-r-bg"><FindingImg f={f} className="aspect-square w-full" /><figcaption className="px-2 py-1 text-[11px] text-r-muted">{tx("Encontrada", "Found")}</figcaption></figure>
       </div>
       <div className="p-3.5">
-        <div className="flex flex-wrap gap-1.5"><Badge tone={CLS[r.cls].tone}>{CLS[r.cls].label()}</Badge><Badge tone={STATUS[f.status]?.tone}>{STATUS[f.status]?.label() ?? f.status}</Badge></div>
+        <div className="flex flex-wrap gap-1.5"><Badge tone={CLS[r.cls].tone}>{CLS[r.cls].label()}</Badge><SimBadge sim={r.sim} /><Badge tone={STATUS[f.status]?.tone}>{STATUS[f.status]?.label() ?? f.status}</Badge></div>
         <b className="mt-2 block truncate text-[14px] font-medium">{f.title || f.domain || tx("Sem título", "Untitled")}</b>
         {f.url && <ExtLink href={f.url} className="max-w-full text-[12.5px]">{f.domain ?? f.url}</ExtLink>}
         <p className="mt-1 text-[12px] text-r-muted">{[f.seller, f.price != null ? money(f.price, f.currency) : null, fmtDate(f.created_at)].filter(Boolean).join(" · ")}</p>
@@ -266,7 +290,7 @@ function ResultLine({ r }: { r: Enriched }) {
       <RefImg r={r} className="h-12 w-12 shrink-0 rounded-lg" /><Icon name="arrowRight" size={14} className="text-r-muted" /><FindingImg f={f} className="h-12 w-12 shrink-0 rounded-lg" />
       <span className="min-w-0 flex-1 basis-[200px]"><b className="block truncate text-[14px] font-medium">{f.title || f.domain || f.url}</b>
         {f.url && <ExtLink href={f.url} className="max-w-full text-[12.5px]">{f.url}</ExtLink>}</span>
-      <Badge tone={CLS[r.cls].tone}>{CLS[r.cls].label()}</Badge><Badge tone={STATUS[f.status]?.tone}>{STATUS[f.status]?.label() ?? f.status}</Badge>
+      <Badge tone={CLS[r.cls].tone}>{CLS[r.cls].label()}</Badge><SimBadge sim={r.sim} /><Badge tone={STATUS[f.status]?.tone}>{STATUS[f.status]?.label() ?? f.status}</Badge>
       <a href={`${base(s.c.ws)}/revisao/${f.id}`} className={btn.ghost}>{tx("Revisar", "Review")} <Icon name="chevronRight" size={15} /></a>
     </li>
   );

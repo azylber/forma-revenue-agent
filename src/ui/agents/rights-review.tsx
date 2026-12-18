@@ -14,7 +14,7 @@ import {
 import { isSharedHost, normalizeEntry, type AllowKind } from "../../rights/allow";
 import { Compare, Layers, Timeline } from "./rights-compare";
 import { ClipBox, PageBox, TypeBox } from "./rights-signals";
-import { VT } from "./rights-shared";
+import { useMeasure, VT } from "./rights-shared";
 import { byRank, groupRows, passesCut, recommend, sameSite, SIM_MAX, SIM_MIN, simBand, TAB_STATUSES, tabOf, type Group, type RecAction } from "../../agents/rights-queue";
 
 type Decision = "confirmed" | "dismissed" | "authorized" | "later" | "new";
@@ -79,6 +79,7 @@ export function Review({ openId }: { openId?: string }) {
     return rows.filter((r) => (!st || st.includes(r.f.status)) && (tab !== "new" || below || r.f.id === openId || passesCut({ sim: r.sim, match_type: r.f.match_type }, min)) && (cls === "all" || r.cls === cls) && (src === "all" || r.f.source === src) && (vt === "all" || (r.vt ?? r.sug.type) === vt) && (lvl === "all" || r.prio.level === lvl)
       && (!ql || [r.f.title, r.f.domain, r.f.url, r.f.seller].some((v) => v?.toLowerCase().includes(ql))));
   }, [rows, tab, cls, src, q, vt, lvl, min, below, openId]); // a finding opened by its link is shown even under the cut
+  const pending = useMeasure(useMemo(() => rows.filter((r) => r.f.status === "new").map((r) => r.f), [rows]));
   const hidden = useMemo(() => rows.filter((r) => r.f.status === "new" && !passesCut({ sim: r.sim, match_type: r.f.match_type }, min)).length, [rows, min]);
   // Repeated findings are one row. The row stands where its best ranked member would.
   const groups = useMemo(() => {
@@ -192,6 +193,7 @@ export function Review({ openId }: { openId?: string }) {
           <b className="w-12 text-[15px] tabular-nums" data-testid="sim-value">{min}%</b>
           <span className="text-[12.5px] text-r-muted">{simBand(min) === "same" ? tx("só o que é praticamente a mesma imagem", "only what is practically the same image") : simBand(min) === "edited" ? tx("mesma imagem e possíveis edições", "same image and possible edits") : tx("inclui imagens só parecidas", "includes merely similar images")}</span>
           <span className="text-[12.5px] text-r-muted" data-testid="sim-hidden">{hidden > 0 ? (below ? tx(`${hidden} abaixo do corte, à mostra`, `${hidden} below the cut, showing`) : tx(`${hidden} abaixo do corte, fora da fila`, `${hidden} below the cut, out of the queue`)) : tx("nada abaixo do corte", "nothing below the cut")}</span>
+          {pending > 0 && <span className="text-[12.5px] text-r-muted" data-testid="sim-pending">{tx(`medindo ${pending} imagens…`, `measuring ${pending} images…`)}</span>}
           {hidden > 0 && <button className="text-[12.5px] font-medium text-r-link hover:underline" onClick={() => setBelow(!below)} data-testid="sim-show">{below ? tx("Ocultar", "Hide") : tx("Mostrar", "Show")}</button>}
           {cut !== null && cut !== s.settings.min_similarity && (s.c.role === "owner" || s.c.role === "admin") && <button className={btn.ghost} disabled={cutAct.busy} onClick={saveCut} data-testid="sim-save">{tx("Salvar como padrão", "Save as default")}</button>}
           {cutAct.msg && <span className="text-[12.5px] text-r-good">{cutAct.msg}</span>}
