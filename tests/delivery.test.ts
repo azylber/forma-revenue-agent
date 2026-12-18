@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { distanceKm, quoteDelivery, sameAddress, type DeliveryRule } from "../src/domain/delivery";
-import { cleanAddress, geocode, queriesFor } from "../src/server/geocode";
+import { cleanAddress, geocode as geocodeAny, geocodeGoogle, geocodeOsm as geocode, queriesFor } from "../src/server/geocode";
 
 const RULE: DeliveryRule = { originAddress: "x", tiers: [{ upToKm: 6, fee: 6.9 }, { upToKm: 10, fee: 9.9 }], teamAreas: /niter[oó]i/i };
 const O = { lat: -22.9130, lng: -43.2130 };
@@ -47,4 +47,31 @@ test("falha do serviço é 'indisponível', não 'endereço não encontrado'", a
   assert.deepEqual(await geocode("Rua A Bela, 10, Tijuca", fake([503])), { ok: false, why: "unavailable" });
   assert.deepEqual(await geocode("Rua A Bela, 10, Tijuca", fake([new Error("timeout")])), { ok: false, why: "unavailable" });
   assert.deepEqual(await geocode("Rua A Bela, 10, Tijuca", fake([503, []])), { ok: false, why: "not_found" });
+});
+
+const g = (lat: number, lng: number, road: string | null, type = "street_address", loc = "ROOFTOP") => ({ geometry: { location: { lat, lng }, location_type: loc }, types: [type], formatted_address: `${road}, Rio`, address_components: road ? [{ long_name: road, types: ["route"] }] : [] });
+const gfetch = (body: unknown, status = 200) => { const seen: string[] = []; return Object.assign((async (u: URL) => { seen.push(String(u)); return new Response(JSON.stringify(body), { status }); }) as never, { seen }); };
+
+test("Google: aceita ponto em nível de rua, da rua certa e dentro da região; o resto é 'não achei'", async () => {
+  const f = gfetch({ status: "OK", results: [g(-22.925, -43.235, "Rua Barão de Mesquita")] });
+  assert.deepEqual(await geocodeGoogle("Rua Barão de Mesquita, 314, apto 302, Tijuca", "K", f), { ok: true, point: { lat: -22.925, lng: -43.235 }, label: "Rua Barão de Mesquita, Rio" });
+  const url = (f as unknown as { seen: string[] }).seen[0];
+  assert.match(url, /maps\.googleapis\.com\/maps\/api\/geocode\/json/); assert.match(url, /components=country%3ABR/); assert.match(url, /key=K/); assert.doesNotMatch(url, /apto|302/);
+  const nf = { ok: false, why: "not_found" };
+  assert.deepEqual(await geocodeGoogle("Rua Barão de Mesquita, 314", "K", gfetch({ status: "OK", results: [g(-22.92, -43.23, null, "sublocality", "APPROXIMATE")] })), nf, "só o bairro");
+  assert.deepEqual(await geocodeGoogle("Rua Barão de Mesquita, 314", "K", gfetch({ status: "OK", results: [g(-22.92, -43.23, "Rua das Flores")] })), nf, "outra rua");
+  assert.deepEqual(await geocodeGoogle("Rua Barão de Mesquita, 314", "K", gfetch({ status: "OK", results: [g(-23.55, -46.63, "Rua Barão de Mesquita")] })), nf, "fora da região");
+  assert.deepEqual(await geocodeGoogle("Rua São João, 10", "K", gfetch({ status: "OK", results: [g(-22.90, -43.20, "Rua São João", "route", "GEOMETRIC_CENTER"), g(-22.98, -43.40, "Rua São João", "route", "GEOMETRIC_CENTER")] })), nf, "ambíguo");
+  assert.deepEqual(await geocodeGoogle("Rua Barão de Mesquita, 314", "K", gfetch({ status: "ZERO_RESULTS", results: [] })), nf);
+});
+test("chave recusada ou Google fora do ar: cai no OpenStreetMap; sem chave, nem chama o Google", async () => {
+  assert.equal(await geocodeGoogle("Rua Barão de Mesquita, 314", "K", gfetch({ status: "REQUEST_DENIED" })), null);
+  assert.equal(await geocodeGoogle("Rua Barão de Mesquita, 314", "K", gfetch({}, 500)), null);
+  const seen: string[] = [];
+  const both = (async (u: URL) => { seen.push(u.hostname); return u.hostname.includes("googleapis") ? new Response(JSON.stringify({ status: "REQUEST_DENIED" }), { status: 200 }) : new Response(JSON.stringify([hit(-22.925, -43.235, "Rua Barão de Mesquita")]), { status: 200 }); }) as never;
+  assert.equal((await geocodeAny("Rua Barão de Mesquita, 314, Tijuca", both, { GOOGLE_MAPS_API_KEY: "K" })).ok, true);
+  assert.deepEqual(seen, ["maps.googleapis.com", "nominatim.openstreetmap.org"]);
+  seen.length = 0;
+  await geocodeAny("Rua Barão de Mesquita, 314, Tijuca", both, {});
+  assert.deepEqual(seen, ["nominatim.openstreetmap.org"]);
 });

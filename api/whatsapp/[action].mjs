@@ -1321,7 +1321,51 @@ async function search(q, f) {
     return null;
   }
 }
-async function geocode(address, f = fetch) {
+var G_STREET = /* @__PURE__ */ new Set(["street_address", "premise", "subpremise", "route", "intersection", "establishment", "point_of_interest"]);
+var inBox = (p2) => p2.lng >= -43.8 && p2.lng <= -42.95 && p2.lat <= -22.7 && p2.lat >= -23.1;
+async function geocodeGoogle(address, key, f = fetch) {
+  const a = cleanAddress(address);
+  const want = tokens(a.split(",")[0] ?? "");
+  if (a.length < 5 || !want.length) return { ok: false, why: "not_found" };
+  const u = new URL("https://maps.googleapis.com/maps/api/geocode/json");
+  u.searchParams.set("address", /rio de janeiro|niter[oó]i|\brj\b/i.test(a) ? a : `${a}, Rio de Janeiro, RJ`);
+  u.searchParams.set("components", "country:BR");
+  u.searchParams.set("region", "br");
+  u.searchParams.set("language", "pt-BR");
+  u.searchParams.set("bounds", "-23.10,-43.80|-22.70,-42.95");
+  u.searchParams.set("key", key);
+  let j;
+  try {
+    const r = await f(u, { signal: AbortSignal.timeout(3500) });
+    if (!r.ok) return null;
+    j = await r.json();
+  } catch {
+    return null;
+  }
+  if (j.status === "ZERO_RESULTS") return { ok: false, why: "not_found" };
+  if (j.status !== "OK" || !Array.isArray(j.results)) {
+    console.error("[geocode] google", j.status ?? "sem status");
+    return null;
+  }
+  const good = j.results.filter((h) => {
+    const p2 = h.geometry?.location;
+    const road = h.address_components?.find((c) => c.types.includes("route"))?.long_name;
+    return !!p2 && inBox(p2) && h.geometry?.location_type !== "APPROXIMATE" && (h.types ?? []).some((t) => G_STREET.has(t)) && !!road && tokens(road).some((t) => want.includes(t));
+  });
+  if (!good.length) return { ok: false, why: "not_found" };
+  const first = good[0].geometry.location;
+  if (good.some((h) => Math.hypot((h.geometry.location.lat - first.lat) * 111, (h.geometry.location.lng - first.lng) * 102) > 1.2)) return { ok: false, why: "not_found" };
+  return { ok: true, point: { lat: first.lat, lng: first.lng }, label: (good[0].formatted_address ?? "").slice(0, 200) };
+}
+async function geocode(address, f = fetch, env2 = process.env) {
+  const key = env2.GOOGLE_MAPS_API_KEY;
+  if (key) {
+    const g = await geocodeGoogle(address, key, f);
+    if (g) return g;
+  }
+  return geocodeOsm(address, f);
+}
+async function geocodeOsm(address, f = fetch) {
   const want = tokens(cleanAddress(address).split(",")[0] ?? "");
   const qs = queriesFor(address);
   if (!qs.length || !want.length) return { ok: false, why: "not_found" };
