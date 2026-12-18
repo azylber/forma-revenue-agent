@@ -395,6 +395,23 @@ with sync_playwright() as p:
             ok(any(a["kind"] == "seller" and a["value"] == "loja da ana" for a in db["rights_authorized"]) and not any(a["value"] == "shopee.com.br" for a in db["rights_authorized"]), "desk: the marketplace itself is never added to the allowlist")
             for x in (td, rs, mp): db["rights_candidates"].remove(x)
             db["rights_investigations"].remove(made[0]); db["rights_authorized"][:] = [a for a in db["rights_authorized"] if a["value"] not in ("parceiro.test", "loja da ana")]
+        # Minha marca: one place for the site, bulk references (photos and logos), what is protected and the scan
+        if name == "desk":
+            pg.goto(f"{R}/marca"); pg.wait_for_selector("[data-testid=brand-page]", timeout=8000); pg.wait_for_timeout(500)
+            page_txt = pg.inner_text("[data-testid=brand-page]")
+            ok(all(pg.locator(f"[data-testid={t}]").count() == 1 for t in ["brand-site", "brand-drop", "brand-library", "brand-scan"]) and "Arraste as imagens" in page_txt, "desk: brand set-up has site, bulk references, library and scan in one place")
+            ok(pg.locator("nav a", has_text="Minha marca").count() >= 1, "desk: 'Minha marca' is in the sidebar")
+            n_a, n_i = len(db["rights_assets"]), len(db["rights_asset_images"])
+            pg.click("[data-testid=bp-kind-logo]")
+            pg.set_input_files("[data-testid=bp-files]", ["/tmp/rights_evidence.png", "/tmp/rights_original.jpg"]); pg.wait_for_timeout(3500)
+            prog = pg.inner_text("[data-testid=bp-progress]")
+            new = db["rights_assets"][n_a:]
+            ok(len(new) == 1 and new[0]["kind"] == "logo" and new[0]["name"] == "rights evidence" and len(db["rights_asset_images"]) == n_i + 1, f"desk: each new file becomes one reference of the chosen kind {[(x['name'], x['kind']) for x in new]}")
+            ok("1 referência nova" in prog and "1 já estavam no acervo" in prog, f"desk: a file already in the library is skipped, and that is said ({prog})")
+            pg.locator("[data-testid=bp-item]", has_text="rights evidence").hover(); pg.locator("[data-testid=bp-item]", has_text="rights evidence").locator("[data-testid=bp-remove]").click(); pg.wait_for_timeout(700)
+            ok(new[0].get("archived_at") and pg.locator("[data-testid=bp-item]", has_text="rights evidence").count() == 0, "desk: a reference can be taken out of monitoring from the same page")
+            db["rights_assets"].remove(new[0]); db["rights_asset_images"][:] = db["rights_asset_images"][:n_i]
+            pg.screenshot(path=f"{SHOTS}/brand.png", full_page=True)
         # A one-off upload of something that is not in the catalog: the nearest catalog image is NOT shown as "yours"
         if name == "desk":
             img0 = db["rights_asset_images"][0]

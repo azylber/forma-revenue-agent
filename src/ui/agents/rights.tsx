@@ -16,20 +16,21 @@ import { Discover } from "./rights-discover";
 import { Review } from "./rights-review";
 import { CaseView, Cases } from "./rights-cases";
 import { Help, Notices, Reports, Sellers, Settings } from "./rights-more";
+import { Brand } from "./rights-brand";
 
-type Route = "overview" | "discover" | "assets" | "review" | "cases" | "sellers" | "notices" | "reports" | "settings" | "help";
+type Route = "overview" | "brand" | "discover" | "assets" | "review" | "cases" | "sellers" | "notices" | "reports" | "settings" | "help";
 const ROUTES: Record<string, Route> = {
-  "": "overview", descobrir: "discover", ativos: "assets", revisao: "review", candidates: "review", casos: "cases", investigations: "cases",
+  "": "overview", marca: "brand", descobrir: "discover", ativos: "assets", revisao: "review", candidates: "review", casos: "cases", investigations: "cases",
   vendedores: "sellers", notificacoes: "notices", relatorios: "reports", configuracoes: "settings", ajuda: "help",
 };
 export const PATH: Record<Route, string> = {
-  overview: "", discover: "/descobrir", assets: "/ativos", review: "/revisao", cases: "/casos", sellers: "/vendedores", notices: "/notificacoes", reports: "/relatorios", settings: "/configuracoes", help: "/ajuda",
+  overview: "", brand: "/marca", discover: "/descobrir", assets: "/ativos", review: "/revisao", cases: "/casos", sellers: "/vendedores", notices: "/notificacoes", reports: "/relatorios", settings: "/configuracoes", help: "/ajuda",
 };
 
 export function RightsApp({ ws, tab = "", id }: { ws: string; tab?: string; id?: string }) {
   const { session, api, state, ctx, err } = useAgentAccess("rights", ws);
   const route = ROUTES[tab] ?? "overview";
-  const TITLES: Record<Route, string> = { overview: tx("Visão geral", "Overview"), discover: tx("Descobrir", "Discover"), assets: tx("Ativos protegidos", "Protected assets"), review: tx("Fila de revisão", "Review queue"), cases: tx("Investigações", "Investigations"), sellers: tx("Vendedores e domínios", "Sellers and domains"), notices: tx("Notificações e remoções", "Notices and removals"), reports: tx("Relatórios", "Reports"), settings: tx("Configurações", "Settings"), help: tx("Ajuda", "Help") };
+  const TITLES: Record<Route, string> = { overview: tx("Visão geral", "Overview"), brand: tx("Minha marca", "My brand"), discover: tx("Descobrir", "Discover"), assets: tx("Ativos protegidos", "Protected assets"), review: tx("Fila de revisão", "Review queue"), cases: tx("Investigações", "Investigations"), sellers: tx("Vendedores e domínios", "Sellers and domains"), notices: tx("Notificações e remoções", "Notices and removals"), reports: tx("Relatórios", "Reports"), settings: tx("Configurações", "Settings"), help: tx("Ajuda", "Help") };
   useTitle([TITLES[route], "Ivo", ctx?.wsName]);
   if (!session || !api) return <SignedOutAgent />;
   if (state !== "ready" || !ctx) {
@@ -49,7 +50,7 @@ export function RightsApp({ ws, tab = "", id }: { ws: string; tab?: string; id?:
   return (
     <StoreProvider c={ctx}>
       <Shell c={ctx} route={route}>
-        {route === "overview" ? <Overview /> : route === "discover" ? <Discover imageId={id} /> : route === "assets" ? <Assets openId={id} />
+        {route === "overview" ? <Overview /> : route === "brand" ? <Brand /> : route === "discover" ? <Discover imageId={id} /> : route === "assets" ? <Assets openId={id} />
           : route === "review" ? <Review openId={id} /> : route === "cases" ? (id ? <CaseView key={id} id={id} /> : <Cases />)
           : route === "sellers" ? <Sellers /> : route === "notices" ? <Notices /> : route === "reports" ? <Reports /> : route === "settings" ? <Settings /> : <Help />}
       </Shell>
@@ -64,6 +65,7 @@ function Shell({ c, route, children }: { c: AgentCtx; route: Route; children: Re
   const open = s.cases.filter((x) => x.status !== "closed").length;
   const main: [Route, string, IconName, number?][] = [
     ["overview", tx("Visão geral", "Overview"), "home"],
+    ["brand", tx("Minha marca", "My brand"), "tag"],
     ["discover", tx("Descobrir", "Discover"), "scan"],
     ["assets", tx("Ativos protegidos", "Protected assets"), "shield"],
     ["review", tx("Fila de revisão", "Review queue"), "inbox", s.loaded ? queue : undefined],

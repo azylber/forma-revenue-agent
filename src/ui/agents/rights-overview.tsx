@@ -63,7 +63,8 @@ export function Overview() {
             {caps.map(([ic, a, b2]) => <li key={a} className="flex flex-col gap-2 border-[#0E1014]/10 text-[14px] leading-snug sm:border-l sm:pl-4 sm:first:border-0 sm:first:pl-0"><span className="grid h-10 w-10 place-items-center rounded-full bg-[#0E1014]/[0.06]"><Icon name={ic} size={18} /></span><span>{a}<br />{b2}</span></li>)}
           </ul>
           <div className="mt-7 flex flex-wrap gap-2">
-            <a href={`${b}/descobrir`} className="inline-flex h-12 items-center gap-2 rounded-full bg-[#0E1014] px-6 text-[14.5px] font-medium text-white" data-testid="new-scan"><Icon name="scan" size={17} /> {tx("Nova varredura", "New scan")} <Icon name="arrowRight" size={15} /></a>
+            {!s.assets.length && <a href={`${b}/marca`} className="inline-flex h-12 items-center gap-2 rounded-full bg-[#0E1014] px-6 text-[14.5px] font-medium text-white" data-testid="setup-brand"><Icon name="tag" size={17} /> {tx("Configurar minha marca", "Set up my brand")} <Icon name="arrowRight" size={15} /></a>}
+            <a href={`${b}/descobrir`} className={cx("inline-flex h-12 items-center gap-2 rounded-full px-6 text-[14.5px] font-medium", s.assets.length ? "bg-[#0E1014] text-white" : "border border-[#0E1014]/20 text-[#0E1014]")} data-testid="new-scan"><Icon name="scan" size={17} /> {tx("Nova varredura", "New scan")} <Icon name="arrowRight" size={15} /></a>
           </div>
         </div>
       </section>
