@@ -3,7 +3,7 @@
 //   Notificações e remoções · Relatórios · Configurações · Ajuda.
 // Detection is real (Google Vision Web + Logo Detection, PDQ computed in the browser and compared by the database).
 // Nothing is sent or reported by the system: people review, decide and act through official channels.
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { tx } from "../../agents/client";
 import { Icon, type IconName } from "../icons";
 import { cx, useTitle, ThemeToggle } from "../ui";
@@ -89,12 +89,21 @@ function Shell({ c, route, children }: { c: AgentCtx; route: Route; children: Re
       <span className="rounded-md border border-r-line px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-r-accent">Rights</span>
     </a>
   );
-  const org = (
+  const [clients, setClients] = useState<{ workspace_id: string; name: string; brand: string | null; pending: number }[]>([]);
+  useEffect(() => { c.client.rpc<typeof clients>("rights_agency_overview", {}).then((r) => setClients(Array.isArray(r) ? r : [])).catch(() => setClients([])); }, [c.ws]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sw = clients.length > 1 ? (
+    <label className="mt-2 block" data-testid="client-switch"><span className="sr-only">{tx("Trocar de cliente", "Switch client")}</span>
+      <select className="h-9 w-full rounded-xl border border-r-line bg-r-surface px-2.5 text-[13px] text-r-text" value={c.ws} onChange={(e) => { location.hash = `#/rights/${e.target.value}${location.hash.match(/^#\/rights\/[^/]+(\/(?:revisao|marca|descobrir|ativos|casos|relatorios))/)?.[1] ?? ""}`; }}>
+        {clients.map((x) => <option key={x.workspace_id} value={x.workspace_id}>{x.brand || x.name}{x.pending ? ` · ${x.pending}` : ""}</option>)}
+      </select></label>
+  ) : null;
+  const org = (<>
     <a href={`#/workspace?org=${c.ws}`} className="mt-5 block rounded-xl border border-r-line bg-r-surface px-3 py-2.5 transition-colors hover:border-r-accent/50" data-testid="org-card" title={tx("Ir para a página da organização", "Go to the organization page")}>
       <p className="text-[11px] uppercase tracking-[0.12em] text-r-muted/80">{tx("Organização", "Organization")}</p>
       <p className="truncate text-[14px] font-medium text-r-text" data-testid="org-name">{c.wsName || "—"}</p>
     </a>
-  );
+    {sw}
+  </>);
   const bottom = (
     <div className="grid grid-cols-1 gap-0.5 border-t border-r-line pt-3">
       {foot.map(link)}

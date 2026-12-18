@@ -21,7 +21,7 @@ const fmtMoney = (byCur: Record<string, number>, digits = 0) => Object.keys(byCu
 const fmtDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 const fmtDT = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-const NAV: [string, string, IconName][] = [["", "Overview", "home"], ["workspaces", "Workspaces", "building"], ["models", "Modelos", "grid"], ["prospects", "Prospects", "mail"], ["agents", "Agents", "grid"], ["billing", "Plans & Billing", "card"], ["usage", "Usage & Costs", "chart"], ["integrations", "Integrations", "link"], ["activity", "Activity Log", "history"], ["settings", "Settings", "settings"]];
+const NAV: [string, string, IconName][] = [["", "Overview", "home"], ["workspaces", "Workspaces", "building"], ["brands", "Proteção de marca", "shield"], ["models", "Modelos", "grid"], ["prospects", "Prospects", "mail"], ["agents", "Agents", "grid"], ["billing", "Plans & Billing", "card"], ["usage", "Usage & Costs", "chart"], ["integrations", "Integrations", "link"], ["activity", "Activity Log", "history"], ["settings", "Settings", "settings"]];
 
 export function Control({ sub, query }: { sub: string[]; query: URLSearchParams }) {
   const { snap } = usePortal();
@@ -41,6 +41,7 @@ export function Control({ sub, query }: { sub: string[]; query: URLSearchParams 
     : section === "integrations" ? <IntegrationsAdmin ctx={ctx} />
     : section === "activity" ? <Activity ctx={ctx} />
     : section === "settings" ? <SettingsAdmin ctx={ctx} />
+    : section === "brands" ? <Brands ctx={ctx} />
     : section === "prospects" ? <Prospects />
     : <Overview ctx={ctx} />;
   const active = section === "new" ? "workspaces" : section;
@@ -200,6 +201,44 @@ function Overview({ ctx }: { ctx: AdminCtx }) {
 // ───────────── prospects (sign-ups and contacts from agentsbyforma.com) ─────────────
 type Prospect = { id: string; created_at: string; kind: "signup" | "contact"; name: string; email: string; whatsapp: string | null; company: string | null; segment: string | null; website: string | null; topic: string | null; message: string | null; agents: string[]; lang: string | null; status: string; notes: string | null };
 const P_STATUS = ["new", "contacted", "qualified", "won", "lost", "archived"] as const;
+// Brand protection (Ivo) across clients: who needs attention, one click into each client's queue.
+interface BrandRow { workspace_id: string; name: string; brand: string | null; website: string | null; assets: number; pending: number; open_cases: number; removed: number; last_scan: string | null; failed_scans_7d: number; auto_scan: boolean; frequency: string }
+function Brands({ ctx }: { ctx: AdminCtx }) {
+  const [rows, setRows] = useState<BrandRow[] | null>(null);
+  const [err, setErr] = useState(""); const [q, setQ] = useState("");
+  const api = useMemo(() => { const s = loadSession(); return s ? new Api(s, saveSession) : null; }, []);
+  useEffect(() => { if (!api) { setErr("Entre com a sua conta para ver os dados reais (não disponível na demonstração)."); return; } api.rpc<BrandRow[]>("rights_agency_overview", {}).then(setRows).catch((e) => setErr(e instanceof Error ? e.message : String(e))); }, [api]);
+  const list = (rows ?? []).filter((r) => !q || [r.name, r.brand, r.website].some((v) => v?.toLowerCase().includes(q.toLowerCase())));
+  const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }) : "nunca");
+  const total = (rows ?? []).reduce((n, r) => n + r.pending, 0);
+  return (
+    <div data-testid="brands">
+      <Head eyebrow="Ivo" title="Proteção de marca" sub={rows ? `${rows.length} ${rows.length === 1 ? "cliente" : "clientes"} · ${total} ${total === 1 ? "ocorrência aguardando" : "ocorrências aguardando"} revisão` : "Clientes com o Ivo ativo."}
+        action={<a href={ctx.link("new")} className="inline-flex h-11 items-center gap-2 rounded-full bg-[#0E1014] px-5 text-[14.5px] font-medium text-white"><Icon name="plus" size={16} /> Novo cliente</a>} />
+      {err && <p className="mt-6 rounded-2xl border border-[#e7c3ba] bg-[#f6e4e0] px-4 py-3 text-[14px] text-[#a33a2c]">{err}</p>}
+      {rows && rows.length > 6 && <input className="mt-6 h-11 w-full max-w-sm rounded-xl border border-[#e4e1d6] bg-white px-3.5 text-[14.5px]" placeholder="Buscar cliente…" value={q} onChange={(e) => setQ(e.target.value)} />}
+      {rows && !rows.length && <Card className="mt-6 p-8 text-center text-[15px] text-ink/60">Nenhum cliente com o Ivo ativo. Crie um workspace e ative o agente Rights.</Card>}
+      {list.length > 0 && <Card className="mt-6 overflow-hidden">
+        <ul className="divide-y divide-[#e4e1d6]">{list.map((r) => (
+          <li key={r.workspace_id} className="flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-4" data-testid="brand-row">
+            <div className="min-w-0 flex-1 basis-[220px]"><b className="block truncate text-[16px] font-medium">{r.brand || r.name}</b><span className="block truncate text-[13px] text-ink/55">{r.brand && r.brand !== r.name ? `${r.name} · ` : ""}{r.website ? r.website.replace(/^https?:\/\//, "") : "site não informado"}</span></div>
+            <dl className="flex flex-wrap gap-x-6 gap-y-2 text-[13px]">
+              <div><dd className={cx("text-[20px] font-medium tabular-nums", r.pending > 0 && "text-[#3F4CF2]")}>{r.pending}</dd><dt className="text-ink/55">para revisar</dt></div>
+              <div><dd className="text-[20px] font-medium tabular-nums">{r.open_cases}</dd><dt className="text-ink/55">casos abertos</dt></div>
+              <div><dd className="text-[20px] font-medium tabular-nums">{r.removed}</dd><dt className="text-ink/55">removidos</dt></div>
+              <div><dd className="text-[20px] font-medium tabular-nums">{r.assets}</dd><dt className="text-ink/55">referências</dt></div>
+              <div><dd className="pt-1 text-[14px] font-medium">{day(r.last_scan)}{r.failed_scans_7d > 0 && <span className="ml-1 text-[#a33a2c]">· {r.failed_scans_7d} com falha</span>}</dd><dt className="text-ink/55">última varredura · {r.auto_scan ? (r.frequency === "daily" ? "diária" : "semanal") : "manual"}</dt></div>
+            </dl>
+            <div className="flex shrink-0 gap-2">
+              <a href={`#/rights/${r.workspace_id}/${r.assets ? "revisao" : "marca"}`} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#0E1014] px-4 text-[14px] font-medium text-white" data-testid="brand-open">{r.assets ? "Revisar" : "Configurar marca"} <Icon name="arrowRight" size={15} /></a>
+              {r.assets > 0 && <a href={`#/rights/${r.workspace_id}/marca`} className="inline-flex h-10 items-center rounded-full border border-[#dedbd0] px-4 text-[14px]">Marca</a>}
+            </div>
+          </li>))}</ul>
+      </Card>}
+    </div>
+  );
+}
+
 function Prospects() {
   const [rows, setRows] = useState<Prospect[] | null>(null);
   const [err, setErr] = useState("");

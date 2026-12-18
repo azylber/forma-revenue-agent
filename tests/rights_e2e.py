@@ -43,10 +43,12 @@ REMOTE = {"https://loja-exemplo.test/img/bolsa.jpg": jpg(ImageOps.mirror(ORIGINA
           "https://cdn-exemplo.test/parecida.jpg": jpg(photo(5))}
 
 catalog_calls = []
+agency = []  # what Forma staff see; a client gets an empty list
 db = {t: [] for t in ["rights_assets", "rights_asset_images", "rights_candidates", "rights_discovery_runs", "rights_investigations", "rights_drafts", "rights_evidence", "rights_events", "rights_settings", "rights_authorized"]}
 storage, log, discover_calls = {}, [], []
 def J(route, body, status=200): return route.fulfill(status=status, body=json.dumps(body), content_type="application/json")
 def now(): return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+D_RISK = lambda pg: pg.get_attribute("[data-testid=detail]", "data-risk")
 def dist(a, b): return sum(1 for x, y in zip(a, b) if x != y)
 def event(kind, cand=None, inv=None, detail=None):
     db["rights_events"].append({"id": len(db["rights_events"]) + 1, "workspace_id": WS, "candidate_id": cand, "investigation_id": inv, "kind": kind, "detail": detail or {}, "actor_type": "user", "at": now()})
@@ -70,6 +72,7 @@ def supabase(route, request):
         if "open_agent" in url: return J(route, f"#/rights/{WS}")
         if "agent_access" in url: return J(route, "owner")
         if "workspace_logo" in url: return J(route, None)
+        if "rights_agency_overview" in url: return J(route, agency)
         if "rights_best_matches" in url: return J(route, [matches(c)[0] for c in db["rights_candidates"] if c.get("pdq") and db["rights_asset_images"]])
         if "rights_usage" in url: return J(route, [{"runs": len(db["rights_discovery_runs"]), "units": sum(r["units"] for r in db["rights_discovery_runs"]), "run_limit": 100}])
         if "rights_spend" in url: return J(route, [{"spent_usd": 0.0035 * len(db["rights_discovery_runs"]), "measured_usd": 0, "estimated_usd": 0.0035 * len(db["rights_discovery_runs"]), "budget_usd": 30, "runs": len(db["rights_discovery_runs"]), "cached_runs": 0}])
@@ -275,7 +278,9 @@ with sync_playwright() as p:
         order = pg.evaluate("""['compare','ivo-found','ivo-rec','tech-toggle','actions'].map(t => document.querySelector(`[data-testid=detail] [data-testid=${t}]`).getBoundingClientRect().top)""")
         order = order[:4]  # the decision bar stays pinned to the bottom of the panel
         ok(pg.locator("[data-testid=detail] [data-testid=actions]").count() == 1, f"{name}: the decision bar is always there")
-        ok("Risco 50" in pg.inner_text("[data-testid=detail-risk]") and "Uso de imagem" in pg.inner_text("[data-testid=detail]"), f"{name}: risk score and category are shown apart from the visual match {pg.inner_text('[data-testid=detail-risk]')}")
+        ok(D_RISK(pg) == "50" and pg.get_attribute("[data-testid=detail]", "data-category") == "image_theft" and "Risco" not in pg.inner_text("[data-testid=detail-facts]") and "Correspondência exata" in pg.inner_text("[data-testid=detail-facts]"), f"{name}: the header says match level, place and date; the score only orders the queue ({D_RISK(pg)})")
+        if pg.locator("[data-testid=more-actions]").count() == 0: pg.click("[data-testid=more-toggle]")
+        ok([pg.locator(f"[data-testid=actions] > div >> nth=0").locator("button").nth(i).inner_text().strip() for i in range(3)] == ["Solicitar remoção", "Uso autorizado", "Não é meu produto"], f"{name}: three main decisions, the rest under 'Mais'")
         ok(order == sorted(order), f"{name}: panel order is images, what was found, recommendation, details, decision {order}")
         ok(pg.locator("[data-testid=detail-pos]").inner_text().strip().startswith("1 de 3"), f"{name}: position in the queue is shown")
         if name == "mob": pg.screenshot(path=f"{SHOTS}/review-mobile-panel.png")
@@ -373,6 +378,13 @@ with sync_playwright() as p:
             pg.uncheck("[data-testid=group-toggle]"); pg.wait_for_timeout(300)
             ok(pg.locator("[data-testid=queue-row]").count() == 3, "desk: grouping can be turned off")
             db["rights_candidates"].remove(twin); db["rights_candidates"].remove(same)
+        if name == "desk":
+            nm = {**full, "id": str(uuid.uuid4()), "url": "https://nada-a-ver.test/x", "domain": "nada-a-ver.test", "title": "Produto de outra marca", "image_url": None, "storage_path": None, "status": "new", "investigation_id": None, "created_at": now()}
+            db["rights_candidates"].append(nm)
+            pg.goto(f"{R}/revisao/{nm['id']}"); pg.reload(); pg.wait_for_selector("[data-testid=act-notmine]", timeout=8000); pg.wait_for_timeout(400)
+            pg.click("[data-testid=act-notmine]"); pg.wait_for_timeout(900)
+            ok(nm["status"] == "dismissed" and nm["review_reason"] == "Não é meu produto" and pg.locator("[data-testid=undo]").count() == 1, f"desk: 'not my product' is one click, with a reason and an undo ({nm['status']}, {nm['review_reason']})")
+            db["rights_candidates"].remove(nm)
         # Removal request and allowlist (desk): the brand asks, a case is created, nothing is sent; authorizing can cover future uses
         if name == "desk":
             mk = lambda t, u, d: {**full, "id": str(uuid.uuid4()), "url": u, "domain": d, "title": t, "image_url": full["image_url"], "status": "new", "investigation_id": None, "created_at": now()}
@@ -395,6 +407,14 @@ with sync_playwright() as p:
             ok(any(a["kind"] == "seller" and a["value"] == "loja da ana" for a in db["rights_authorized"]) and not any(a["value"] == "shopee.com.br" for a in db["rights_authorized"]), "desk: the marketplace itself is never added to the allowlist")
             for x in (td, rs, mp): db["rights_candidates"].remove(x)
             db["rights_investigations"].remove(made[0]); db["rights_authorized"][:] = [a for a in db["rights_authorized"] if a["value"] not in ("parceiro.test", "loja da ana")]
+        if name == "desk":
+            ok(pg.locator("[data-testid=client-switch]").count() == 0, "desk: a client does not get a client switcher")
+            agency[:] = [{"workspace_id": WS, "name": "Ateliê Teste", "brand": None, "pending": 2}, {"workspace_id": "99999999-2222-3333-4444-555555555555", "name": "Outra Marca", "brand": "Outra", "pending": 5}]
+            pg.goto(f"{R}/revisao"); pg.reload(); pg.wait_for_selector("[data-testid=client-switch]", timeout=8000)
+            ok(pg.locator("[data-testid=client-switch] option").count() == 2 and "Outra · 5" in pg.inner_text("[data-testid=client-switch]"), "desk: Forma staff can switch client from inside Ivo, with what is waiting in each")
+            pg.select_option("[data-testid=client-switch] select", "99999999-2222-3333-4444-555555555555"); pg.wait_for_timeout(300)
+            ok(pg.evaluate("location.hash") == "#/rights/99999999-2222-3333-4444-555555555555/revisao", f"desk: switching keeps the same screen {pg.evaluate('location.hash')}")
+            agency[:] = []
         # Minha marca: one place for the site, bulk references (photos and logos), what is protected and the scan
         if name == "desk":
             pg.goto(f"{R}/marca"); pg.wait_for_selector("[data-testid=brand-page]", timeout=8000); pg.wait_for_timeout(500)
@@ -430,7 +450,7 @@ with sync_playwright() as p:
         db["rights_candidates"].append(bare)
         pg.goto(f"{R}/revisao/{bare['id']}"); pg.reload(); pg.wait_for_selector("[data-testid=evidence-box]", timeout=8000)
         ok("Faltam a imagem original e a imagem encontrada" in pg.inner_text("[data-testid=evidence-box]"), f"{name}: incomplete evidence is stated, with what is missing")
-        ok("Alta" not in pg.inner_text("[data-testid=detail-priority]") and pg.get_attribute("[data-testid=ivo-rec]", "data-action") == "check", f"{name}: a finding without images is never high priority, and Ivo says to check first")
+        ok(pg.get_attribute("[data-testid=detail]", "data-priority") != "high" and pg.get_attribute("[data-testid=ivo-rec]", "data-action") == "check", f"{name}: a finding without images is never high priority, and Ivo says to check first")
         pg.click("[data-testid=act-confirm]"); pg.wait_for_selector("[data-testid=reason-box]")
         ok(pg.locator("[data-testid=confirm-blocked]").count() == 1 and pg.locator("[data-testid=reason-save]").is_disabled(), f"{name}: image copy cannot be confirmed without both images")
         pg.select_option("[data-testid=confirm-type]", "impersonation"); pg.wait_for_timeout(200)
@@ -520,8 +540,8 @@ with sync_playwright() as p:
             ok(len(db["rights_assets"]) == n_assets + 1 and db["rights_assets"][-1]["name"] == "Produto novo do site" and "1 produtos novos" in pg.inner_text("[data-testid=catalog-sync]"), f"desk: only the product that was not in the library is imported")
             pg.reload(); pg.wait_for_selector("[data-testid=overview]", timeout=8000); pg.wait_for_timeout(900)
             ok(len(catalog_calls) == 1 and pg.locator("[data-testid=catalog-sync]").count() == 0, "desk: the site is not read again on the same day")
-            pg.goto(f"{R}/revisao/{full['id']}"); pg.wait_for_selector("[data-testid=detail-risk]", timeout=8000)
-            ok(pg.inner_text("[data-testid=detail-risk]").split("·")[0].strip() in ("Risco 70", "Risco 90"), f"desk: a changed weight changes the score without code {pg.inner_text('[data-testid=detail-risk]')}")
+            pg.goto(f"{R}/revisao/{full['id']}"); pg.wait_for_selector("[data-testid=detail]", timeout=8000); pg.wait_for_timeout(400)
+            ok(D_RISK(pg) in ("70", "90"), f"desk: a changed weight changes the score without code {D_RISK(pg)}")
             db["rights_assets"].pop(); st["risk_weights"] = {}; st["brand"] = {**st["brand"], "auto_sync": False}
             pg.goto(f"{R}/configuracoes"); pg.reload(); pg.wait_for_selector("[data-testid=save-settings]")
         ok(db["rights_settings"] and db["rights_settings"][0].get("weekly_scan") is True and float(db["rights_settings"][0].get("monthly_budget_usd")) == 25, f"{name}: weekly scan and budget saved ({db['rights_settings'][:1]})")

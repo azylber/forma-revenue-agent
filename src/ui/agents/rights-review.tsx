@@ -229,7 +229,7 @@ export function Review({ openId }: { openId?: string }) {
                           {!r.evidence.complete && <Badge tone="muted" title={evidenceNote(r.evidence)}>{tx("Evidência incompleta", "Incomplete evidence")}</Badge>}
                           {tab !== "new" && tab !== "later" && <Badge tone={STATUS[r.f.status]?.tone}>{STATUS[r.f.status]?.label()}</Badge>}</span>}
                       </span>
-                      <Badge tone={RISK[r.risk.level].tone} title={`${tx("Risco", "Risk")} ${r.risk.score}/100 · ${r.risk.parts.map((x) => RISK_PART[x.code]?.() ?? x.code).join(" · ") || tx("sem sinais pontuados", "no scored signals")}`}><span data-testid="row-risk">{r.risk.score}</span></Badge>
+                      {(r.risk.level === "critical" || r.risk.level === "high") && <span className="h-2 w-2 shrink-0 rounded-full bg-r-bad" title={tx("Sinais fortes: veja primeiro", "Strong signals: look at this first")} data-testid="row-hot" />}
                     </button>
                   </li>,
                 ];
@@ -277,9 +277,9 @@ const WHY: Record<string, () => string> = {
   brand_in_domain: () => tx("O nome da marca aparece no endereço do site.", "The brand name appears in the site address."),
   logo_on_found_image: () => tx("O logotipo da sua marca aparece na imagem encontrada.", "Your brand's logo appears on the found image."),
 };
-const REC: Record<RecAction, { title: () => string; pending: "confirmed" | "dismissed" | "authorized" | "investigate" | null }> = {
-  confirm: { title: () => tx("Confirmar a correspondência", "Confirm the match"), pending: "confirmed" },
-  investigate: { title: () => tx("Abrir uma investigação", "Open an investigation"), pending: "investigate" },
+const REC: Record<RecAction, { title: () => string; pending: "confirmed" | "dismissed" | "authorized" | "investigate" | "takedown" | null }> = {
+  confirm: { title: () => tx("Solicitar remoção, se este uso não foi autorizado", "Request removal, if this use was not authorized"), pending: "takedown" },
+  investigate: { title: () => tx("Solicitar remoção: os sinais são fortes", "Request removal: the signals are strong"), pending: "takedown" },
   authorized: { title: () => tx("Marcar como autorizado", "Mark as authorized"), pending: "authorized" },
   dismiss: { title: () => tx("Descartar, se as imagens forem mesmo diferentes", "Dismiss, if the images really are different"), pending: "dismissed" },
   check: { title: () => tx("Conferir antes de decidir", "Check before deciding"), pending: null },
@@ -315,6 +315,9 @@ function Detail({ r, group, pos, onMove, onPick, quick, clearQuick, onDecide, on
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [tech, setTech] = useState(techMemo); const [hist, setHist] = useState(false);
+  // "More" keeps its state while the person works through the queue (and across reloads of this tab).
+  const [more, setMore] = useState(() => { try { return sessionStorage.getItem("forma-rights-more") === "1"; } catch { return false; } });
+  const toggleMore = () => { const n = !more; setMore(n); try { sessionStorage.setItem("forma-rights-more", n ? "1" : "0"); } catch { /* fine */ } };
   const a = useAction();
   useEffect(() => { if (quick && quick !== "later" && quick !== "new") { open(quick as never); clearQuick(); } }, [quick]); // eslint-disable-line react-hooks/exhaustive-deps
   const [ptype, setPtype] = useState<string>(f.violation_type ?? (r.sug.type !== "unclear" ? r.sug.type : ""));
@@ -364,10 +367,10 @@ function Detail({ r, group, pos, onMove, onPick, quick, clearQuick, onDecide, on
   const B = (k: "confirmed" | "dismissed" | "authorized" | "investigate", normal: string) => sug(k) ? cx(btn.primary, "order-first xl:order-none") : normal;
   const save = async () => { if (pending === "authorized") await allow().catch(() => undefined); onDecide(ids, pending as Decision, finalReason, pending === "confirmed" ? { type: ptype || null } : {}); setPending(null); };
   return (
-    <Panel className="flex flex-col xl:sticky xl:top-6 xl:max-h-[calc(100dvh-48px)]" data-testid="detail">
+    <Panel className="flex flex-col xl:sticky xl:top-6 xl:max-h-[calc(100dvh-48px)]" data-testid="detail" data-risk={r.risk.score} data-priority={r.prio.level} data-category={r.risk.category}>
       <div className="flex items-start gap-2 border-b border-r-line p-4">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5"><Badge tone={STATUS[f.status]?.tone}>{STATUS[f.status]?.label() ?? f.status}</Badge><span data-testid="detail-priority"><Badge tone={LEVEL[r.prio.level].tone} title={r.prio.reasons.join(" · ")}>{tx("Prioridade", "Priority")} {LEVEL[r.prio.level].label().toLowerCase()}</Badge></span><span data-testid="detail-risk"><Badge tone={RISK[r.risk.level].tone}>{tx("Risco", "Risk")} {r.risk.score} · {RISK[r.risk.level].label()}</Badge></span><Badge tone="muted">{CATEGORY[r.risk.category]()}</Badge></div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] text-r-muted" data-testid="detail-facts"><Badge tone={STATUS[f.status]?.tone}>{STATUS[f.status]?.label() ?? f.status}</Badge><Badge tone={CLS[r.cls].tone}>{CLS[r.cls].label()}</Badge><span>{platformOf(f) ?? f.domain ?? sourceLabel(f.source)} · {tx("encontrada em", "found on")} {fmtDate(f.created_at)}</span></div>
           <h2 className="mt-2 break-words text-[17px] font-semibold leading-snug">{f.title || f.domain || tx("Sem título", "Untitled")}</h2>
           <SourceLinks f={f} className="mt-0.5 max-w-full" />
         </div>
@@ -440,16 +443,21 @@ function Detail({ r, group, pos, onMove, onPick, quick, clearQuick, onDecide, on
       {canWrite(s.c) && (
         <div className="sticky -bottom-3 z-10 shrink-0 rounded-b-2xl border-t border-r-line bg-r-surface p-3 xl:static" data-testid="decision">
           {!pending && (
-            <div className="scroll-thin flex items-center gap-2 overflow-x-auto xl:flex-wrap xl:overflow-visible" data-testid="actions">
-              {!existing && <button className={btn.danger} disabled={busy} onClick={() => { setOwns(false); setPending("takedown"); }} data-testid="act-takedown"><Icon name="shieldOff" size={16} /> {tx("Solicitar remoção", "Request removal")}</button>}
-              <button className={B("confirmed", btn.line)} disabled={busy} onClick={() => open("confirmed")} data-testid="act-confirm" title="C"><Icon name="checkCircle" size={16} /> {tx("Confirmar", "Confirm")}</button>
-              <button className={B("investigate", btn.line)} disabled={busy} onClick={() => existing ? (location.hash = `${base(s.c.ws)}/casos/${existing.id}`) : open("investigate")} data-testid="act-investigate" title="I"><Icon name="folder" size={16} /> {existing ? caseId(existing.case_number) : tx("Investigar", "Investigate")}</button>
-              <button className={B("authorized", btn.line)} disabled={busy} onClick={() => open("authorized")} data-testid="act-authorized" title="A"><Icon name="shield" size={16} /> {tx("Autorizado", "Authorized")}</button>
-              <button className={B("dismissed", btn.line)} disabled={busy} onClick={() => open("dismissed")} data-testid="act-dismiss" title="D"><Icon name="x" size={16} /> {tx("Descartar", "Dismiss")}</button>
-              <span className="ml-auto flex items-center gap-1">
+            <div data-testid="actions">
+              <div className="flex flex-wrap items-center gap-2">
+                {existing ? <a className={btn.primary} href={`${base(s.c.ws)}/casos/${existing.id}`} data-testid="act-case"><Icon name="folder" size={16} /> {tx("Abrir o caso", "Open the case")} {caseId(existing.case_number)}</a>
+                  : <button className={sug("takedown") ? cx(btn.primary, "order-first") : btn.danger} disabled={busy} onClick={() => { setOwns(false); setPending("takedown"); }} data-testid="act-takedown"><Icon name="shieldOff" size={16} /> {tx("Solicitar remoção", "Request removal")}</button>}
+                <button className={B("authorized", btn.line)} disabled={busy} onClick={() => open("authorized")} data-testid="act-authorized" title="A"><Icon name="shield" size={16} /> {tx("Uso autorizado", "Authorized use")}</button>
+                <button className={B("dismissed", btn.line)} disabled={busy} onClick={() => onDecide(ids, "dismissed", REASONS.dismissed()[0])} data-testid="act-notmine" title={tx("Descarta com o motivo “Não é meu produto”. Dá para desfazer.", "Dismisses with the reason “Not my product”. Can be undone.")}><Icon name="x" size={16} /> {tx("Não é meu produto", "Not my product")}</button>
+                <button className={cx(btn.ghost, "ml-auto")} onClick={toggleMore} aria-expanded={more} data-testid="more-toggle">{tx("Mais", "More")} <Icon name="chevronDown" size={14} className={cx("transition-transform", more && "rotate-180")} /></button>
+              </div>
+              {more && <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-r-line pt-2" data-testid="more-actions">
+                <button className={B("confirmed", btn.line)} disabled={busy} onClick={() => open("confirmed")} data-testid="act-confirm" title="C"><Icon name="checkCircle" size={16} /> {tx("Confirmar sem pedir remoção", "Confirm without requesting removal")}</button>
+                <button className={B("investigate", btn.line)} disabled={busy} onClick={() => existing ? (location.hash = `${base(s.c.ws)}/casos/${existing.id}`) : open("investigate")} data-testid="act-investigate" title="I"><Icon name="folder" size={16} /> {existing ? caseId(existing.case_number) : tx("Investigar", "Investigate")}</button>
+                <button className={btn.line} disabled={busy} onClick={() => open("dismissed")} data-testid="act-dismiss" title="D"><Icon name="x" size={16} /> {tx("Descartar com outro motivo", "Dismiss with another reason")}</button>
                 {f.status !== "later" && <button className={btn.ghost} disabled={busy} onClick={() => onDecide([f.id], "later", null)} data-testid="act-later" title="L"><Icon name="clock" size={16} /> {tx("Depois", "Later")}</button>}
                 {f.status !== "new" && f.status !== "investigating" && <button className={btn.ghost} disabled={busy} onClick={() => onDecide([f.id], "new", null)} data-testid="act-reopen">{tx("Reabrir", "Reopen")}</button>}
-              </span>
+              </div>}
             </div>
           )}
           {pending && pending !== "investigate" && pending !== "takedown" && (
