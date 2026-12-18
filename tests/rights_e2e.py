@@ -259,9 +259,9 @@ with sync_playwright() as p:
         pg.wait_for_timeout(1500)
         ok(pg.locator("[data-testid=dsim-cut]").count() == 1 and pg.inner_text("[data-testid=dsim-value]") == "60%" and "Semelhança" in pg.inner_text("[data-testid=result-card] >> nth=0"), f"{name}: search results carry the similarity % and the same 60-100% cut as the queue")
         if pg.locator("[data-testid=dsim-show]").count(): 
-            ok(pg.locator("[data-testid=result-card]").count() == 2, f"{name}: a result under the cut is hidden from the search results, and said so ({pg.inner_text('[data-testid=dsim-hidden]')})")
+            ok(pg.locator("[data-testid=result-card]").count() == 1, f"{name}: a result under the cut is hidden from the search results, and said so ({pg.inner_text('[data-testid=dsim-hidden]')})")
             pg.fill("[data-testid=dsim-range]", "100"); pg.wait_for_timeout(300)
-            ok(pg.locator("[data-testid=result-card]").count() >= 1 and all("semelhante" not in t.lower() for t in pg.locator("[data-testid=result-card]").all_inner_texts()), f"{name}: at 100% the merely similar ones are gone; Google's exact and partial matches stay")
+            ok(pg.locator("[data-testid=result-card]").count() >= 1 and all("semelhante" not in t.lower() for t in pg.locator("[data-testid=result-card]").all_inner_texts()), f"{name}: at 100% the merely similar ones are gone; Google's exact matches stay")
             pg.fill("[data-testid=dsim-range]", "60"); pg.click("[data-testid=dsim-show]"); pg.wait_for_timeout(300)
         ok(pg.locator("[data-testid=result-card]").count() == 3, f"{name}: results shown as cards")
         ok("Sua imagem" in pg.inner_text("[data-testid=results]") and "Encontrada" in pg.inner_text("[data-testid=results]"), f"{name}: reference vs discovered image")
@@ -273,7 +273,7 @@ with sync_playwright() as p:
 
         # Review queue
         pg.goto(f"{R}/revisao"); pg.wait_for_selector("[data-testid=queue]", timeout=6000); pg.wait_for_timeout(1200)
-        ok(pg.locator("[data-testid=queue-row]").count() == 2 and "1 abaixo do corte, fora da fila" in pg.inner_text("[data-testid=sim-hidden]"), f"{name}: an unrelated 'visually similar' image is under the 60% floor and out of the queue, and the screen says so")
+        ok(pg.locator("[data-testid=queue-row]").count() == 1 and "2 abaixo do corte, fora da fila" in pg.inner_text("[data-testid=sim-hidden]"), f"{name}: unrelated 'partial' and 'visually similar' images are under the 60% floor and out of the queue, and the screen says so")
         pg.click("[data-testid=sim-show]"); pg.wait_for_timeout(300)
         ok(pg.locator("[data-testid=queue-row]").count() == 3, f"{name}: three results awaiting review")
         ok(full.get("pdq") is not None, f"{name}: found image hashed for the database comparison")

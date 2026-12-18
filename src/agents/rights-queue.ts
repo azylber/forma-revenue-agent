@@ -86,11 +86,11 @@ export const SIM_MIN = 60, SIM_MAX = 100;
 /** What a level usually is, for the label beside the slider. */
 export const simBand = (pct: number): "same" | "edited" | "alike" => (pct >= 88 ? "same" : pct >= 75 ? "edited" : "alike");
 /** Does a finding stay in the queue at this cut? Below the cut it is hidden (never deleted). Never hidden: one the
- *  search provider marked as the same image or a partial copy (a crop can score low on the fingerprint and still
- *  be a copy), and one that is not an image hit at all (a listing or a page found by text). A merely "visually
- *  similar" image that could not be measured has nothing in its favour: it only shows at the lowest level. */
+ *  search provider marked as the very same image, and one that is not an image hit at all (a listing or a page
+ *  found by text). "Partial" and "visually similar" hits follow the measure: the provider's partial matches turned
+ *  out to include unrelated pages, so they get no free pass; without a measure they only show at the lowest level. */
 export function passesCut(f: { sim: number | null; match_type: string | null }, min: number): boolean {
-  if (f.match_type === "full" || f.match_type === "partial") return true;
-  if (f.sim == null) return f.match_type !== "similar" || min <= SIM_MIN;
+  if (f.match_type === "full") return true;
+  if (f.sim == null) return (f.match_type !== "similar" && f.match_type !== "partial") || min <= SIM_MIN;
   return f.sim >= min;
 }

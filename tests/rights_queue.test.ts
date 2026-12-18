@@ -73,6 +73,8 @@ test("semelhança em %: bits iguais da impressão digital; o corte esconde só o
   assert.equal(passesCut({ sim: null, match_type: "similar" }, 60), true, "só parecida e sem medida: aparece no nível mínimo");
   assert.equal(passesCut({ sim: null, match_type: "similar" }, 61), false, "só parecida e sem medida: some assim que o corte sobe");
   assert.equal(passesCut({ sim: null, match_type: "full" }, 100), true);
-  assert.equal(passesCut({ sim: 62, match_type: "partial" }, 98), true, "recorte marcado como parcial pelo buscador: sempre aparece");
+  assert.equal(passesCut({ sim: 62, match_type: "partial" }, 98), false, "parcial do buscador segue a medida");
+  assert.equal(passesCut({ sim: null, match_type: "partial" }, 95), false, "parcial sem medida some quando o corte sobe");
+  assert.equal(passesCut({ sim: null, match_type: "partial" }, 60), true);
   assert.equal(passesCut({ sim: 62, match_type: "full" }, 98), true);
 });
