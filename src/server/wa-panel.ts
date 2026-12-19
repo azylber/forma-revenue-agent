@@ -7,7 +7,8 @@ import { encryptSecret } from "./crypto";
 import { mapTemplateStatus, MetaApiError, WhatsAppCloudClient } from "./whatsapp/client";
 import { decryptSecret } from "./crypto";
 import { normalizeBrazilPhone } from "../domain/phone";
-import { attendantFlowOf, catalogClientOf, chunks, type ConvStatus } from "./wa-agent";
+import { attendantFlowOf, catalogClientOf, chunks, claudeBrain, waRepoFromEnv, type ConvStatus } from "./wa-agent";
+import { casesFor, runBattery, type EvalResult } from "./wa-eval";
 import { parseMenu } from "../domain/flow-templates";
 import { copilotRepoFromEnv } from "./copilot";
 
@@ -43,10 +44,25 @@ async function hasFlowMenu(c: Ctx) {
   return f?.status === "active" && typeof f.params.menu === "string" && parseMenu(f.params.menu).items.length > 0;
 }
 
+/** A bateria de perguntas gasta chamadas do modelo e mostra o que ainda falha: só a equipe da Forma roda e vê. */
+async function needStaff(c: Ctx) {
+  const rows = await c.db.select<{ role: string }>(`agency_staff?user_id=eq.${c.userId}&select=role`);
+  if (!rows.length) throw new HttpError(403, "Só a equipe da Forma roda a bateria de perguntas.");
+}
+interface EvalRun { id: string; created_at: string; finished_at: string | null; total: number; done: number; passed: number; results: EvalResult[]; build: string | null }
+const EVAL_BATCH = 5;
+
 export function panelGET(req: Request, action: string): Promise<Response> {
   return handle(async () => {
     const q = new URL(req.url).searchParams;
     const c = await authorize(req, q.get("ws"), "sales", false);
+    if (action === "eval") {
+      await needStaff(c);
+      const [run] = await c.db.select<EvalRun>(`wa_eval_runs?workspace_id=eq.${c.ws}&select=id,created_at,finished_at,total,done,passed,results,build&order=created_at.desc&limit=1`);
+      const repo = waRepoFromEnv(process.env);
+      const s = repo ? await repo.settings(c.ws) : null;
+      return json({ available: s ? casesFor(s).length : 0, run: run ?? null });
+    }
     if (action === "status") {
       const [i] = await c.db.select<IntegrationRow>(`integrations?workspace_id=eq.${c.ws}&provider=eq.whatsapp&select=status,config,last_checked_at,last_error`);
       const s = await settingsOf(c);
@@ -220,6 +236,26 @@ export function panelPOST(req: Request, action: string, f: typeof fetch = fetch)
       // Quem responde pela equipe assume a conversa: o agente para de responder até ser devolvido.
       await c.db.update("wa_conversations", `id=eq.${conv.id}`, { last_message_at: new Date().toISOString(), ...(conv.status === "bot" ? { status: "human", handoff_reason: "assumida pela equipe", handoff_at: new Date().toISOString() } : {}) });
       return json({ ok: true });
+    }
+
+    if (action === "eval") {
+      await needStaff(c);
+      const repo = waRepoFromEnv(process.env, f);
+      const s = repo ? await repo.settings(c.ws) : null;
+      if (!repo || !s) throw new HttpError(400, "O atendente do WhatsApp não está configurado neste workspace.");
+      const cases = casesFor(s);
+      if (!cases.length) throw new HttpError(400, "Ainda não há bateria de perguntas para esta empresa.");
+      let run: EvalRun;
+      if (typeof b.run === "string" && UUID.test(b.run)) run = await c.db.one<EvalRun>(`wa_eval_runs?workspace_id=eq.${c.ws}&id=eq.${b.run}&select=id,created_at,finished_at,total,done,passed,results,build`);
+      else [run] = await c.db.insert<EvalRun>("wa_eval_runs", { workspace_id: c.ws, created_by: c.userId, total: cases.length, build: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null });
+      // Uma rodada é feita em lotes pequenos, um por chamada, para caber no tempo de uma função.
+      const batch = cases.slice(run.done, run.done + EVAL_BATCH);
+      const fresh = batch.length ? await runBattery(batch, repo, s, claudeBrain, 3) : [];
+      const results = [...(run.results ?? []), ...fresh];
+      const done = results.length, passed = results.filter((r) => r.ok).length;
+      await c.db.update("wa_eval_runs", `id=eq.${run.id}`, { results, done, passed, ...(done >= run.total ? { finished_at: new Date().toISOString() } : {}) });
+      if (done >= run.total) await audit(c, "whatsapp_eval_run", { total: run.total, passed });
+      return json({ run: run.id, total: run.total, done, passed, results: fresh });
     }
 
     throw new HttpError(404, "not found");

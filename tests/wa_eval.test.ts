@@ -1,0 +1,60 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { casesFor, judge, LEVE_CASES, runBattery, runCase, type EvalCase } from "../src/server/wa-eval";
+import type { Brain, Turn, WaRepo, WaSettings } from "../src/server/wa-agent";
+
+const S: WaSettings = { workspaceId: "ws", mode: "test", testNumbers: [], catalogClient: "leveamesa", teamNote: null };
+const turn = (t: Partial<Turn>): Turn => ({ reply: "", cart: [], stage: "duvida", handoff: false, photos: [], ask_category: false, menu_filter: null, suggest_pack: false, check_place: null, offer_repeat: false, ask: null, ...t } as Turn);
+const brainSaying = (t: Partial<Turn>, seen: string[] = []): Brain => async (i) => { seen.push(i.messages.at(-1)!.content); return { data: turn(t), usage: { input: 10, output: 5 } }; };
+function realRepo() {
+  const touched: string[] = [];
+  const no = (name: string) => async () => { touched.push(name); throw new Error(`a bateria não pode usar ${name}`); };
+  const repo = {
+    workspaceForPhoneNumber: no("workspaceForPhoneNumber"), settings: no("settings"), copilotOwnerPhone: no("copilotOwnerPhone"), conversation: no("conversation"),
+    logInbound: no("logInbound"), history: no("history"), logOutbound: no("logOutbound"), update: no("update"), sender: no("sender"), budgetOk: no("budgetOk"), notifyTeam: no("notifyTeam"),
+    menu: async () => [{ name: "Sopa Detox", price: 20, category: "cremes_sopas", tags: ["vegano"] }],
+    recordUsage: async () => { touched.push("recordUsage"); },
+    locate: async (a: string) => (/matoso/i.test(a) ? { ok: true as const, point: { lat: -22.913, lng: -43.213 }, label: "" } : { ok: false as const, why: "not_found" as const }),
+    locateArea: async () => ({ ok: true as const, point: { lat: -22.913 + 3 / 111.195, lng: -43.213 }, label: "Tijuca", kind: "bairro" as const }),
+  } as unknown as WaRepo;
+  return { repo, touched };
+}
+
+test("julgamento: o que falta, o que não podia dizer e o repasse indevido para a equipe", () => {
+  const c: EvalCase = { id: "x", group: "g", ask: "aceita green card?", must: ["sim|aceitamos"], mustNot: ["não tenho essa informação"], handoff: false, why: "" };
+  assert.deepEqual(judge(c, "Aceitamos todos os vales!", "replied"), []);
+  assert.deepEqual(judge(c, "Green Card eu não tenho essa informação aqui.", "replied"), ["faltou: sim|aceitamos", 'não podia dizer: "não tenho essa informação"']);
+  assert.deepEqual(judge(c, "Sim!", "handoff"), ["passou para a equipe sem precisar"]);
+  assert.deepEqual(judge({ ...c, must: [], mustNot: [], handoff: true }, "ok", "replied"), ["devia ter passado para a equipe"]);
+});
+
+test("a bateria roda no atendente real numa conversa de mentira: não envia, não grava e não avisa a equipe", async () => {
+  const { repo, touched } = realRepo();
+  const seen: string[] = [];
+  const area = LEVE_CASES.find((c) => c.id === "area-tijuca")!;
+  const r = await runCase(area, repo, S, brainSaying({ reply: "Olha só 😊", check_place: "Tijuca" }, seen));
+  assert.equal(r.ok, true, r.failed.join("; "));
+  assert.match(r.reply, /entregamos, sim.*R\$\s?6,90/s);
+  assert.deepEqual(touched, ["recordUsage"], "só o gasto do modelo é registrado de verdade");
+  // resposta que empurra para a equipe: reprova, com o motivo
+  const bad = await runCase(area, repo, S, brainSaying({ reply: "Sobre entrega na Tijuca, não tenho essa informação aqui, então a equipe confirma." }));
+  assert.equal(bad.ok, false);
+  assert.ok(bad.failed.some((f) => /faltou: entregamos, sim/.test(f)) && bad.failed.some((f) => /não podia dizer/.test(f)));
+  // cliente que volta: o estado diz que o cupom não vale
+  const back: string[] = [];
+  await runCase(LEVE_CASES.find((c) => c.id === "cupom-repetido")!, repo, S, brainSaying({ reply: "O PEDIDO1 vale só para a primeira compra." }, back));
+  assert.match(back[0], /cupom PEDIDO1: indisponível/);
+});
+
+test("bateria: uma por empresa, ids únicos, expressões válidas; uma falha ao rodar vira reprovação, não derruba o resto", async () => {
+  assert.ok(casesFor(S).length >= 40);
+  assert.equal(casesFor({ catalogClient: null, flow: null }).length, 0, "empresa sem bateria definida");
+  assert.equal(new Set(LEVE_CASES.map((c) => c.id)).size, LEVE_CASES.length);
+  for (const c of LEVE_CASES) for (const m of [...(c.must ?? []), ...(c.mustNot ?? [])]) assert.doesNotThrow(() => new RegExp(m, "is"), `${c.id}: ${m}`);
+  const { repo } = realRepo();
+  let n = 0;
+  const flaky: Brain = async () => { if (++n === 2) throw new Error("modelo fora do ar"); return { data: turn({ reply: "Aceitamos todos os vales, sim!" }), usage: { input: 1, output: 1 } }; };
+  const rs = await runBattery(LEVE_CASES.filter((c) => ["green-card", "alelo", "saudacao"].includes(c.id)), repo, S, flaky, 1);
+  assert.deepEqual(rs.map((r) => r.ok), [true, false, true]);
+  assert.ok(rs[1].failed.length > 0);
+});

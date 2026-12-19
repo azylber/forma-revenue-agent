@@ -46,12 +46,74 @@ export function WaPanel({ ctx }: { ctx: PageCtx }) {
       {st.illustrative && <p className="inline-block w-fit rounded-full bg-[#ECEEFF] px-3 py-1 text-[12.5px] text-[#3F4CF2]">{L(ctx, "Demonstração ilustrativa · dados fictícios", "Illustrative demo · fictional data")}</p>}
       <Connection ctx={ctx} st={st} manage={manage} call={call} reload={load} />
       {connected && <Agent ctx={ctx} st={st} manage={manage} call={call} reload={load} />}
+      {connected && ctx.snap.me.staff && !st.illustrative && <Battery ctx={ctx} call={call} />}
       {connected && <Conversations ctx={ctx} role={st.role} call={call} />}
     </div>
   );
 }
 
 type Call = <T>(action: string, query?: Record<string, string>, post?: Record<string, unknown>) => Promise<T>;
+
+interface EvalResult { id: string; group: string; ask: string[]; reply: string; ok: boolean; failed: string[]; why: string }
+interface EvalRun { id: string; created_at: string; finished_at: string | null; total: number; done: number; passed: number; results: EvalResult[] }
+
+/** Bateria de perguntas (só equipe da Forma): roda perguntas comuns de cliente no atendente real, numa conversa de
+ *  mentira, e mostra as respostas que ainda saem erradas. Nada é enviado a clientes. */
+function Battery({ ctx, call }: { ctx: PageCtx; call: Call }) {
+  const [info, setInfo] = useState<{ available: number; run: EvalRun | null } | null>(null);
+  const [live, setLive] = useState<{ total: number; done: number; passed: number; results: EvalResult[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [all, setAll] = useState(false);
+  const load = useCallback(() => call<{ available: number; run: EvalRun | null }>("eval").then(setInfo).catch(() => setInfo({ available: 0, run: null })), [call]);
+  useEffect(() => { load(); }, [load]);
+  const go = async () => {
+    setBusy(true); setErr(""); setLive({ total: info?.available ?? 0, done: 0, passed: 0, results: [] });
+    try {
+      let run: string | undefined; const results: EvalResult[] = [];
+      for (let guard = 0; guard < 40; guard++) {
+        const r = await call<{ run: string; total: number; done: number; passed: number; results: EvalResult[] }>("eval", undefined, run ? { run } : {});
+        run = r.run; results.push(...r.results);
+        setLive({ total: r.total, done: r.done, passed: r.passed, results: [...results] });
+        if (r.done >= r.total || !r.results.length) break;
+      }
+      await load();
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    setBusy(false);
+  };
+  if (!info || !info.available) return null;
+  const shown = busy && live ? live : info.run ? { total: info.run.total, done: info.run.done, passed: info.run.passed, results: info.run.results ?? [] } : null;
+  const fails = shown?.results.filter((r) => !r.ok) ?? [];
+  const oks = shown?.results.filter((r) => r.ok) ?? [];
+  const row = (r: EvalResult) => (
+    <li key={r.id} className="rounded-xl border border-[#e3e1d6] bg-white p-3.5" data-testid="eval-row" data-ok={r.ok}>
+      <p className="text-[12.5px] text-[#5B5B57]">{r.group} · {r.why}</p>
+      <p className="mt-1.5 text-[14.5px] font-medium">“{r.ask.join(" → ")}”</p>
+      <p className="mt-1.5 whitespace-pre-wrap text-[14px] leading-[1.5] text-[#33332f]">{r.reply || L(ctx, "(sem resposta)", "(no reply)")}</p>
+      {!r.ok && <ul className="mt-2 grid gap-0.5 text-[13.5px] text-[#B42318]">{r.failed.map((f, i) => <li key={i}>✕ {f}</li>)}</ul>}
+    </li>
+  );
+  return (
+    <section className={cx(card, "p-5 sm:p-6")} data-testid="wa-eval">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-[20px] tracking-[-0.02em]">{L(ctx, "Bateria de perguntas", "Question battery")} <span className="ml-1 rounded-full bg-[#ECEEFF] px-2 py-0.5 align-middle text-[11.5px] font-medium text-[#3F4CF2]">Forma</span></h2>
+          <p className="mt-1 max-w-[640px] text-[14px] leading-[1.5] text-[#5B5B57]">{L(ctx, `${info.available} perguntas comuns de cliente, respondidas pelo atendente real numa conversa de teste. Nada é enviado a clientes. Rode depois de cada mudança, antes de avisar o cliente.`, `${info.available} common customer questions, answered by the real attendant in a test conversation. Nothing is sent to customers.`)}</p>
+        </div>
+        <button className="rounded-full bg-[#0E0F12] px-4 py-2.5 text-[14px] font-medium text-white disabled:opacity-50" disabled={busy} onClick={go} data-testid="eval-run">{busy ? L(ctx, `Rodando… ${live?.done ?? 0} de ${live?.total ?? info.available}`, `Running… ${live?.done ?? 0} of ${live?.total ?? info.available}`) : L(ctx, "Rodar bateria", "Run battery")}</button>
+      </div>
+      {err && <p className="mt-3 text-[14px] text-[#B42318]" role="alert">{err}</p>}
+      {shown && shown.done > 0 && (
+        <div className="mt-4">
+          <p className="text-[15px]" data-testid="eval-summary"><b className={fails.length ? "text-[#B42318]" : "text-[#1F7A4D]"}>{shown.passed} {L(ctx, "de", "of")} {shown.done}</b> {L(ctx, "respostas certas", "correct answers")}{shown.done < shown.total ? ` · ${L(ctx, "rodada incompleta", "incomplete run")} (${shown.done}/${shown.total})` : ""}{!busy && info.run ? ` · ${new Date(info.run.created_at).toLocaleString(ctx.lang === "en" ? "en-US" : "pt-BR", { dateStyle: "short", timeStyle: "short" })}` : ""}</p>
+          {fails.length > 0 && <ul className="mt-3 grid gap-2.5">{fails.map(row)}</ul>}
+          {oks.length > 0 && <button className="mt-3 text-[13.5px] font-medium text-[#3F4CF2] hover:underline" onClick={() => setAll(!all)} data-testid="eval-all">{all ? L(ctx, "Ocultar as respostas certas", "Hide correct answers") : L(ctx, `Ver as ${oks.length} respostas certas`, `See the ${oks.length} correct answers`)}</button>}
+          {all && <ul className="mt-3 grid gap-2.5">{oks.map(row)}</ul>}
+        </div>
+      )}
+    </section>
+  );
+}
 
 function Connection({ ctx, st, manage, call, reload }: { ctx: PageCtx; st: Status; manage: boolean; call: Call; reload: () => void }) {
   const c = st.connection;
