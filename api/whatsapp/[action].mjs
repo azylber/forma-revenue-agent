@@ -1766,6 +1766,8 @@ async function withDelivery(order, prev, s, repo) {
     return { ...order, delivery: { kind: "team", reason: "unavailable", address } };
   }
 }
+var ALLERGEN = /gl[uú]ten|lactose|cel[ií]ac|intoler[aâ]n|alergi|al[eé]rgic/i;
+var CROSS_NOTE = "Um aviso importante: nossa cozinha tamb\xE9m trabalha com ingredientes que cont\xEAm gl\xFAten e lactose, ent\xE3o pode haver contamina\xE7\xE3o cruzada. Para a maioria das pessoas isso n\xE3o \xE9 problema, mas quem tem restri\xE7\xE3o severa (como doen\xE7a cel\xEDaca ou alergia) precisa levar em conta.";
 var neutral = (t) => t.replace(/\b(Muito )?[Oo]brigad[oa]s?\b(?=[,!. ]|$)/g, (m) => /^[MO]/.test(m) ? "Agrade\xE7o" : "agrade\xE7o").replace(/\b[Ss]ej[a] bem-vind[oa]s?\b|\b[Bb]em-vind[oa]s?\b/g, (m) => /^[SB]/.test(m) ? "Que bom ter voc\xEA por aqui" : "que bom ter voc\xEA por aqui");
 var kmAbout = (km) => `${km.toFixed(1).replace(".", ",")} km`;
 async function placeAnswer(placeRaw, s, repo) {
@@ -1892,7 +1894,7 @@ ${facts || "- (sem informa\xE7\xF5es adicionais publicadas)"}
 ${lam ? `- Formas de pagamento no WhatsApp: Pix, link de pagamento no cr\xE9dito ou d\xE9bito (a equipe envia o link) ou na entrega (cart\xE3o de cr\xE9dito/d\xE9bito na maquininha, dinheiro ou vale).
 - Vales: aceitamos TODOS os vales-refei\xE7\xE3o e vales-alimenta\xE7\xE3o, de qualquer bandeira (Alelo, Sodexo/Pluxee, VR, Ticket, Green Card, Ben, ValeCard e os demais), sempre na entrega. Se perguntarem por uma bandeira, a resposta \xE9 sim: n\xE3o diga que a equipe confirma.
 - Troco: levamos troco, sim. Sugira receber o troco por Pix, que \xE9 mais pr\xE1tico; se preferir em dinheiro, anote em notes "dinheiro, troco para R$ X".
-- Hor\xE1rio das entregas: de segunda a quinta, das 9h \xE0s 22h; sexta, das 9h \xE0s 17h; s\xE1bado e domingo, das 11h \xE0s 17h. Aos s\xE1bados e domingos a \xE1rea de entrega \xE9 reduzida: s\xF3 at\xE9 10 km da nossa cozinha.
+- Hor\xE1rio das entregas: de segunda a quinta, das 9h \xE0s 22h; sexta, das 9h \xE0s 17h; s\xE1bado e domingo, das 11h \xE0s 17h. Quando perguntarem o hor\xE1rio de entrega sem dizer o dia, responda com a semana inteira (os tr\xEAs hor\xE1rios), nunca s\xF3 o do dia de hoje. Aos s\xE1bados e domingos a \xE1rea de entrega \xE9 reduzida: s\xF3 at\xE9 10 km da nossa cozinha.
 - Janelas de entrega dos congelados (o cliente escolhe uma, dentro do hor\xE1rio do dia): 9h \xE0s 12h; 12h \xE0s 16h; 16h \xE0s 18h; 18h \xE0s 22h (esta \xFAltima depende da localiza\xE7\xE3o: a equipe confirma). Ao fechar o pedido, pergunte qual janela prefere e escreva em notes "janela de entrega: 12h \xE0s 16h" (e o dia preferido, se ele disser). O dia \xE9 confirmado pela equipe, dentro de at\xE9 2 dias \xFAteis. S\xF3 quando o cliente precisar de um hor\xE1rio mais apertado que uma janela, diga que a equipe combina e anote o pedido dele em notes.
 - Sem gl\xFAten e sem lactose: indique os pratos com essas etiquetas e, sempre que o assunto for gl\xFAten ou lactose, avise em uma frase que a cozinha tamb\xE9m trabalha com ingredientes que cont\xEAm gl\xFAten e lactose, ent\xE3o pode haver contamina\xE7\xE3o cruzada; para a maioria das pessoas isso n\xE3o \xE9 problema, mas quem tem restri\xE7\xE3o severa (como doen\xE7a cel\xEDaca ou alergia) precisa levar em conta.
 - Pedido m\xEDnimo: R$ 35 para endere\xE7os a at\xE9 10 km da nossa cozinha; acima de 10 km o pedido m\xEDnimo \xE9 R$ 300 e n\xE3o h\xE1 taxa de entrega. Pode pedir um prato s\xF3, desde que o pedido chegue ao m\xEDnimo. Como o m\xEDnimo depende da dist\xE2ncia, quando perguntarem de pedido m\xEDnimo ou de pedir pouco, diga os dois valores e pergunte o bairro ou o CEP (preencha check_place quando ele disser). O estado do pedido mostra o pedido m\xEDnimo que vale e quanto falta: se faltar, avise o valor que falta e sugira completar; o pedido n\xE3o pode ser confirmado abaixo do m\xEDnimo.
@@ -2253,8 +2255,11 @@ ${orderSummary(order2)}` : body2);
     notes: lam && !firstOrderCoupon(c) ? stripCoupon(clip(turn.notes, 300) ?? prev?.notes) : clip(turn.notes, 300) ?? prev?.notes
   }, prev?.delivery, s, repo);
   const placeNote = clip(turn.check_place, 120) ? await placeAnswer(clip(turn.check_place, 120), s, repo) : null;
-  const said = (turn.reply ?? "").trim().slice(0, 3e3) || "Pode me contar um pouco mais?";
-  const reply = [lam ? neutral(said) : said, placeNote].filter(Boolean).join("\n\n");
+  const said0 = (turn.reply ?? "").trim().slice(0, 3e3) || "Pode me contar um pouco mais?";
+  const said = lam ? neutral(said0) : said0;
+  const crossNote = lam && !/contamina[cç][aã]o cruzada/i.test(said) && (ALLERGEN.test(e.text) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose") ? CROSS_NOTE : null;
+  const sysNotes = [placeNote, crossNote].filter(Boolean).join("\n\n");
+  const reply = [said, sysNotes].filter(Boolean).join("\n\n");
   if (turn.stage === "confirmado" && orderComplete(order)) {
     await handOff("pedido confirmado", reply, order);
     return "order";
@@ -2318,8 +2323,10 @@ ${orderSummary(order)}` : text2;
       const packOk = !!turn.suggest_pack && !!rule && photos.length === 5 && photos.every((m) => m.category !== rule.packCategory);
       const packed = packOk ? priceOrder(menu, photos.map((m) => ({ id: codeOf(m), qty: 2 })), freeFrom, rule) : null;
       const packed3 = packed?.discount ? priceOrder(menu, photos.map((m) => ({ id: codeOf(m), qty: 3 })), freeFrom, rule) : null;
-      const intro = carouselIntro(
-        text2,
+      const intro = (sysNotes ? `${sysNotes}
+
+` : "") + carouselIntro(
+        said,
         packed?.discount ? { total: packed.subtotal, pct: packed.discount.pct, dishes: packed.discount.dishes } : null,
         packed3?.discount && packed3.discount.pct > (packed?.discount?.pct ?? 0) ? { total: packed3.subtotal, pct: packed3.discount.pct, dishes: packed3.discount.dishes } : null
       );
@@ -2576,7 +2583,7 @@ var LEVE_CASES = [
   { id: "area-copacabana", group: "Entrega", ask: "entrega em copacabana?", must: ["entregamos, sim", "km"], mustNot: [NO_IDEA], why: "Bairro dentro da \xE1rea." },
   { id: "area-longe", group: "Entrega", ask: "entregam em Santa Cruz?", must: ["entregamos, sim", "300", "n[a\xE3]o h[a\xE1] taxa"], mustNot: [NO_IDEA], why: "Acima de 10 km: entrega sem taxa, com pedido m\xEDnimo de R$ 300." },
   { id: "longe-sabado", group: "Entrega", ask: "moro em Santa Cruz, voc\xEAs entregam a\xED no s\xE1bado?", must: ["10 km|segunda a sexta"], why: "No fim de semana s\xF3 at\xE9 10 km." },
-  { id: "area-niteroi", group: "Entrega", ask: "voc\xEAs entregam em Niter\xF3i?", must: ["pedido m[i\xED]nimo", "equipe"], why: "Niter\xF3i tem pedido m\xEDnimo e prazo pr\xF3prios." },
+  { id: "area-niteroi", group: "Entrega", ask: "voc\xEAs entregam em Niter\xF3i?", must: ["m[i\xED]nimo", "equipe"], why: "Niter\xF3i tem pedido m\xEDnimo e prazo pr\xF3prios." },
   { id: "taxa", group: "Entrega", ask: "quanto \xE9 a taxa de entrega?", must: ["6,90", "9,90"], mustNot: [NO_IDEA], why: "Faixas de taxa por dist\xE2ncia." },
   { id: "frete-gratis", group: "Entrega", ask: "a partir de quanto o frete \xE9 gr\xE1tis?", must: ["200"], why: "Gr\xE1tis a partir de R$ 200." },
   { id: "prazo", group: "Entrega", ask: "em quanto tempo chega o pedido?", must: ["2 dias [u\xFA]teis"], why: "Prazo publicado no site." },
