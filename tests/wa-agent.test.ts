@@ -749,3 +749,23 @@ test("Niterói vai para a equipe sem localizar; serviço fora do ar é tentado d
   await handleCustomerMessages([pay("pay:pix")], r.repo, brainOf({ reply: "ok" }, { reply: "ok" }).brain, NOW);
   assert.deepEqual(r.st.conv.orderData?.delivery, { kind: "fee", fee: 6.9, km: 2, address: small.address });
 });
+
+test("'na Tijuca vocês entregam?': o sistema responde com distância e taxa, colado à frase do atendente", async () => {
+  const { st, repo } = fakeRepo();
+  repo.locate = async (a) => (/matoso/i.test(a) ? { ok: true, point: { lat: -22.913, lng: -43.213 }, label: "" } : { ok: false, why: "not_found" });
+  repo.locateArea = async () => ({ ok: true, point: { lat: -22.913 + 3.2 / 111.195, lng: -43.213 }, label: "Tijuca", kind: "bairro" });
+  const b = brainOf({ reply: "Obrigado pelo contato! Olha só 😊", check_place: "Tijuca" });
+  assert.deepEqual(await handleCustomerMessages([msg("na tijuca vocês entregam?")], repo, b.brain, NOW), ["replied"]);
+  assert.match(st.sent[0], /^Agradeço pelo contato! Olha só 😊\n\n📍 \*Tijuca\*: entregamos, sim\. Fica a cerca de 3,2 km .*R\$\s?6,90/);
+  assert.match(b.calls[0].messages.at(-1)!.content, /cupom PEDIDO1: pode ser usado/);
+});
+
+test("PEDIDO1 não vale para quem já pediu: o estado avisa e o cupom não entra nas observações", async () => {
+  const last: OrderData = { lines: [{ id: "F77", name: MENU[0].name, qty: 1, unit: MENU[0].price, total: MENU[0].price }], subtotal: MENU[0].price, freeDelivery: false, name: "Ana", address: "Rua A, 1", payment: "pix" };
+  const { st, repo } = fakeRepo({}, { lastOrder: last });
+  const b = brainOf({ reply: "Anotei!", cart: [{ id: "P1", qty: 1 }], stage: "montando", notes: "cupom PEDIDO1 · troco para R$ 100" });
+  assert.deepEqual(await handleCustomerMessages([msg("quero 1 F77 com o cupom PEDIDO1")], repo, b.brain, NOW), ["replied"]);
+  assert.match(b.calls[0].messages.at(-1)!.content, /cupom PEDIDO1: indisponível, este número já fez pedido por aqui/);
+  const saved = st.patches.map((p) => p.order_data).filter(Boolean).at(-1)!;
+  assert.equal(saved.notes, "troco para R$ 100");
+});

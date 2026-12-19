@@ -75,3 +75,79 @@ test("chave recusada ou Google fora do ar: cai no OpenStreetMap; sem chave, nem 
   await geocodeAny("Rua Barão de Mesquita, 314, Tijuca", both, {});
   assert.deepEqual(seen, ["nominatim.openstreetmap.org"]);
 });
+
+// ───────────── "Vocês entregam em…?": bairro, CEP, taxa provável ─────────────
+import { cepAddress, geocodeArea } from "../src/server/geocode";
+import { carouselIntro, firstOrderCoupon, neutral, pixPending, placeAnswer, systemPrompt } from "../src/server/wa-agent";
+
+const net = (routes: Record<string, unknown>) => (async (u: URL | string) => {
+  const url = String(u); const k = Object.keys(routes).find((x) => url.includes(x));
+  const v = k ? routes[k] : 404;
+  return typeof v === "number" ? { ok: false, status: v, json: async () => ({}) } : { ok: true, status: 200, json: async () => v };
+}) as unknown as typeof fetch;
+const TIJUCA = { lat: "-22.9320", lon: "-43.2410", name: "Tijuca", display_name: "Tijuca, Rio de Janeiro", addresstype: "suburb" };
+
+test("bairro: só vale o bairro com o nome pedido, dentro da região; rua de mesmo nome não serve", async () => {
+  const r = await geocodeArea("Tijuca", net({ "nominatim": [{ ...TIJUCA, name: "Rua Tijuca", addresstype: "road" }, TIJUCA] }), {});
+  assert.ok(r.ok && r.kind === "bairro" && r.point.lat === -22.932);
+  assert.deepEqual(await geocodeArea("Tijuca", net({ "nominatim": [{ ...TIJUCA, name: "Barra da Tijuca" }] }), {}), { ok: false, why: "not_found" });
+  assert.deepEqual(await geocodeArea("Tijuca", net({ "nominatim": 503 }), {}), { ok: false, why: "unavailable" });
+});
+test("CEP: o ViaCEP dá a rua e o bairro; CEP que não existe é 'não achei', serviço fora é 'indisponível'", async () => {
+  assert.deepEqual(await cepAddress("20270-003", net({ viacep: { logradouro: "Rua do Matoso", bairro: "Praça da Bandeira", localidade: "Rio de Janeiro", uf: "RJ" } })), { street: "Rua do Matoso", district: "Praça da Bandeira", city: "Rio de Janeiro", uf: "RJ" });
+  assert.equal(await cepAddress("00000-000", net({ viacep: { erro: "true" } })), false);
+  assert.equal(await cepAddress("20270-003", net({ viacep: 500 })), null);
+  const r = await geocodeArea("meu cep é 20540006", net({ viacep: { logradouro: "", bairro: "Tijuca", localidade: "Rio de Janeiro", uf: "RJ" }, nominatim: [TIJUCA] }), {});
+  assert.ok(r.ok && r.kind === "cep" && /Tijuca/.test(r.label));
+  assert.deepEqual(await geocodeArea("20540-006", net({ viacep: 500 }), {}), { ok: false, why: "unavailable" });
+});
+
+const LAM = { catalogClient: "leveamesa", flow: null } as const;
+const repoAt = (origin: { lat: number; lng: number }, area: Awaited<ReturnType<typeof geocodeArea>>, street?: { lat: number; lng: number }) => ({
+  locate: async (a: string) => (/matoso/i.test(a) ? { ok: true as const, point: origin, label: "" } : street ? { ok: true as const, point: street, label: "" } : { ok: false as const, why: "not_found" as const }),
+  locateArea: async () => area,
+});
+test("resposta de área: dentro da faixa diz a taxa e avisa que é aproximado; longe ou Niterói vai para a equipe; sem achar, pede a rua", async () => {
+  const near = await placeAnswer("Tijuca", LAM, repoAt(O, { ok: true, point: north(3.2), label: "Tijuca", kind: "bairro" }));
+  assert.match(near!, /\*Tijuca\*: entregamos, sim\. Fica a cerca de 3,2 km .* taxa é de R\$\s?6,90 \(grátis em pedidos a partir de R\$\s?200,00\)\. O valor certinho sai com o endereço completo\./);
+  const second = await placeAnswer("22041-001", LAM, repoAt(O, { ok: true, point: north(8), label: "Rua Tonelero, Copacabana, Rio de Janeiro", kind: "cep" }));
+  assert.match(second!, /22041-001 \(Rua Tonelero, Copacabana, Rio de Janeiro\)\*: entregamos, sim.*R\$\s?9,90/);
+  const far = await placeAnswer("Santa Cruz", LAM, repoAt(O, { ok: true, point: north(48.9), label: "Santa Cruz", kind: "bairro" }));
+  assert.match(far!, /cerca de 48,9 km.*fora da área de taxa fixa \(até 10 km\).*a equipe avalia/);
+  assert.ok(!/entregamos, sim/.test(far!));
+  assert.match((await placeAnswer("Icaraí, Niterói", LAM, repoAt(O, { ok: false, why: "not_found" })))!, /pedido mínimo e prazo próprios: a equipe confirma/);
+  assert.match((await placeAnswer("Xyzlândia", LAM, repoAt(O, { ok: false, why: "not_found" })))!, /Não consegui localizar \*Xyzlândia\*.*rua e o bairro/);
+  assert.match((await placeAnswer("Tijuca", LAM, repoAt(O, { ok: false, why: "unavailable" })))!, /Não consegui consultar a distância agora/);
+  // endereço com rua e número: conta exata, sem "cerca de"
+  const exact = await placeAnswer("Rua Barão de Mesquita, 314, Tijuca", LAM, repoAt(O, { ok: false, why: "not_found" }, north(2.5)));
+  assert.match(exact!, /Fica a 2,5 km/); assert.ok(!/cerca de|valor certinho/.test(exact!));
+  assert.equal(await placeAnswer("Tijuca", { catalogClient: null, flow: null }, repoAt(O, { ok: false, why: "not_found" })), null, "empresa sem regra de entrega: o sistema não responde");
+});
+
+test("Pix que não vai na hora é explicado; cupom de primeira compra não vale para quem já pediu", () => {
+  const base = { lines: [{ id: "F1", name: "x", qty: 1, unit: 250, total: 250 }], subtotal: 250, freeDelivery: true, payment: "pix" as const };
+  assert.match(pixPending({ ...base, delivery: { kind: "team", reason: "far", km: 48.9, address: "a" } }, LAM)!, /quem envia é a equipe.*entrega para este endereço ainda precisa ser confirmada/);
+  assert.match(pixPending({ ...base, notes: "cupom PEDIDO1" }, LAM)!, /depois de conferir o cupom/);
+  assert.equal(pixPending({ ...base, delivery: { kind: "fee", fee: 6.9, km: 3, address: "a" } }, LAM), null, "total final: o código vai na hora");
+  assert.equal(pixPending({ ...base, payment: "cartao_entrega" }, LAM), null);
+  assert.equal(firstOrderCoupon({ lastOrder: null }), true);
+  assert.equal(firstOrderCoupon({ lastOrder: { ...base } }), false);
+});
+
+test("pacote montado oferece também 15 pratos; a fala da marca não usa gênero", () => {
+  const t = carouselIntro("Separei estes pra você 👇", { total: 270, pct: 10, dishes: 10 }, { total: 382.5, pct: 15, dishes: 15 });
+  assert.match(t, /2 de cada \(10 pratos\) sai por \*R\$\s?270,00\*, já com 10% de desconto\. Com 3 de cada \(15 pratos\) o desconto sobe para 15%: \*R\$\s?382,50\*\. Responda \*quero o pacote\* ou \*quero os 15\*/);
+  assert.ok(!/15 pratos/.test(carouselIntro("Oi 👇", { total: 270, pct: 10, dishes: 10 })));
+  assert.equal(neutral("Obrigado, Vinicius! Anotei."), "Agradeço, Vinicius! Anotei.");
+  assert.equal(neutral("Muito obrigada! Seja bem-vinda."), "Agradeço! Que bom ter você por aqui.");
+  assert.equal(neutral("Fico feliz em ajudar."), "Fico feliz em ajudar.");
+});
+
+test("instruções da Leve à Mesa: horários e janelas, todos os vales, troco, contaminação cruzada, área e cupom", () => {
+  const p = systemPrompt([], { catalogClient: "leveamesa", teamNote: null, flow: null });
+  for (const re of [/segunda a quinta, das 9h às 22h; sexta, das 9h às 17h; sábado e domingo, das 11h às 17h/, /área de entrega é reduzida/, /9h às 12h; 12h às 16h; 16h às 18h; 18h às 22h/, /TODOS os vales-refeição e vales-alimentação/, /Green Card/, /levamos troco, sim.*troco por Pix/i, /contaminação cruzada/, /check_place/, /PEDIDO1 vale só para a primeira compra/, /3 de cada \(15 pratos, 15% de desconto\)/, /"O de sempre" e "Quero variar"/])
+    assert.match(p, re);
+  assert.ok(!/horário exato de entrega\), não diga/.test(p), "o atendente não empurra mais o horário de entrega para a equipe");
+  const other = systemPrompt([], { catalogClient: null, teamNote: null, flow: null });
+  assert.ok(!/Green Card|contaminação cruzada/.test(other), "fatos da Leve à Mesa não vazam para outras empresas");
+});

@@ -3,7 +3,7 @@
 // pedido de verdade é o servidor, a partir do cardápio publicado. Nada é guardado fora da memória da página.
 import { buildOrderText, freeDeliveryLeft, menuGroups, matches, type PageProduct, initialFilter } from "./logic";
 
-const CATS: Record<string, string> = { frango: "Frango", carnes: "Carnes e peixes", vegetarianos: "Vegetarianos e veganos", cremes_sopas: "Cremes e sopas", pacotes: "Pacotes" };
+const CATS: Record<string, string> = { pacotes: "Pacotes", frango: "Frango", carnes: "Carnes e peixes", vegetarianos: "Vegetarianos e veganos", cremes_sopas: "Cremes e sopas" }; // pacotes primeiro: é o que a loja quer vender antes
 const TAGS: Record<string, string> = { low_carb: "Low carb", vegano: "Vegano", vegetariano: "Vegetariano", sem_gluten: "Sem glúten", sem_lactose: "Sem lactose" };
 const FREE_FROM = 200;
 const MAIN_WHATSAPP = "5521968757990"; // sem atendente conectado, o pedido vai para o WhatsApp principal da loja
