@@ -2563,6 +2563,9 @@ async function handleEvent(req, env2, store, onMessages, onCustomer) {
   return text("ok");
 }
 
+// src/server/wa-panel.ts
+import { createHash as createHash2, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
+
 // src/server/wa-eval.ts
 var NO_IDEA = "n[a\xE3]o tenho essa informa[c\xE7][a\xE3]o";
 var GENDER = "\\bobrigad[oa]s?\\b|bem-vind[oa]s?\\b";
@@ -2734,13 +2737,47 @@ async function needStaff(c) {
   if (!rows.length) throw new HttpError(403, "S\xF3 a equipe da Forma roda a bateria de perguntas.");
 }
 var EVAL_BATCH = 5;
+var RUN_COLS = "id,created_at,finished_at,total,done,passed,results,build";
+async function evalStep(db, ws, by, runId, batchSize, f = fetch) {
+  const repo = waRepoFromEnv(process.env, f);
+  const s = repo ? await repo.settings(ws) : null;
+  if (!repo || !s) throw new HttpError(400, "O atendente do WhatsApp n\xE3o est\xE1 configurado neste workspace.");
+  const cases = casesFor(s);
+  if (!cases.length) throw new HttpError(400, "Ainda n\xE3o h\xE1 bateria de perguntas para esta empresa.");
+  let run;
+  if (runId) run = await db.one(`wa_eval_runs?workspace_id=eq.${ws}&id=eq.${runId}&select=${RUN_COLS}`);
+  else [run] = await db.insert("wa_eval_runs", { workspace_id: ws, created_by: by, total: cases.length, build: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null });
+  const batch = cases.slice(run.done, run.done + batchSize);
+  const fresh = batch.length ? await runBattery(batch, repo, s, claudeBrain, 4) : [];
+  const results = [...run.results ?? [], ...fresh];
+  const done = results.length, passed = results.filter((r) => r.ok).length;
+  await db.update("wa_eval_runs", `id=eq.${run.id}`, { results, done, passed, ...done >= run.total ? { finished_at: (/* @__PURE__ */ new Date()).toISOString() } : {} });
+  return { run: run.id, total: run.total, done, passed, results: fresh };
+}
+var EVAL_RUNS_PER_DAY = 8;
+async function evalByKey(q) {
+  const ws = q.get("ws") ?? "", key = q.get("key") ?? "";
+  if (!UUID3.test(ws) || key.length < 40 || key.length > 200) throw new HttpError(403, "forbidden");
+  const e = env();
+  const db = new Db(e.url, e.service);
+  const [row] = await db.select(`wa_eval_keys?workspace_id=eq.${ws}&revoked_at=is.null&select=key_hash`);
+  const got = createHash2("sha256").update(key).digest(), want = Buffer.from(row?.key_hash ?? "", "hex");
+  if (!row || want.length !== got.length || !timingSafeEqual2(got, want)) throw new HttpError(403, "forbidden");
+  const since = new Date(Date.now() - 24 * 36e5).toISOString();
+  const recent = await db.select(`wa_eval_runs?workspace_id=eq.${ws}&created_at=gte.${since}&select=id,created_at,finished_at&order=created_at.desc`);
+  const open = recent.find((r2) => !r2.finished_at && Date.now() - Date.parse(r2.created_at) < 30 * 6e4);
+  if (!open && recent.length >= EVAL_RUNS_PER_DAY) throw new HttpError(429, "limite de rodadas por dia atingido");
+  const r = await evalStep(db, ws, null, open?.id ?? null, 8);
+  return json({ run: r.run, total: r.total, done: r.done, passed: r.passed, finished: r.done >= r.total });
+}
 function panelGET(req, action2) {
   return handle(async () => {
     const q = new URL(req.url).searchParams;
+    if (action2 === "eval-run") return evalByKey(q);
     const c = await authorize(req, q.get("ws"), "sales", false);
     if (action2 === "eval") {
       await needStaff(c);
-      const [run] = await c.db.select(`wa_eval_runs?workspace_id=eq.${c.ws}&select=id,created_at,finished_at,total,done,passed,results,build&order=created_at.desc&limit=1`);
+      const [run] = await c.db.select(`wa_eval_runs?workspace_id=eq.${c.ws}&select=${RUN_COLS}&order=created_at.desc&limit=1`);
       const repo = waRepoFromEnv(process.env);
       const s = repo ? await repo.settings(c.ws) : null;
       return json({ available: s ? casesFor(s).length : 0, run: run ?? null });
@@ -2930,21 +2967,9 @@ function panelPOST(req, action2, f = fetch) {
     }
     if (action2 === "eval") {
       await needStaff(c);
-      const repo = waRepoFromEnv(process.env, f);
-      const s = repo ? await repo.settings(c.ws) : null;
-      if (!repo || !s) throw new HttpError(400, "O atendente do WhatsApp n\xE3o est\xE1 configurado neste workspace.");
-      const cases = casesFor(s);
-      if (!cases.length) throw new HttpError(400, "Ainda n\xE3o h\xE1 bateria de perguntas para esta empresa.");
-      let run;
-      if (typeof b.run === "string" && UUID3.test(b.run)) run = await c.db.one(`wa_eval_runs?workspace_id=eq.${c.ws}&id=eq.${b.run}&select=id,created_at,finished_at,total,done,passed,results,build`);
-      else [run] = await c.db.insert("wa_eval_runs", { workspace_id: c.ws, created_by: c.userId, total: cases.length, build: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null });
-      const batch = cases.slice(run.done, run.done + EVAL_BATCH);
-      const fresh = batch.length ? await runBattery(batch, repo, s, claudeBrain, 3) : [];
-      const results = [...run.results ?? [], ...fresh];
-      const done = results.length, passed = results.filter((r) => r.ok).length;
-      await c.db.update("wa_eval_runs", `id=eq.${run.id}`, { results, done, passed, ...done >= run.total ? { finished_at: (/* @__PURE__ */ new Date()).toISOString() } : {} });
-      if (done >= run.total) await audit(c, "whatsapp_eval_run", { total: run.total, passed });
-      return json({ run: run.id, total: run.total, done, passed, results: fresh });
+      const r = await evalStep(c.db, c.ws, c.userId, typeof b.run === "string" && UUID3.test(b.run) ? b.run : null, EVAL_BATCH, f);
+      if (r.done >= r.total) await audit(c, "whatsapp_eval_run", { total: r.total, passed: r.passed });
+      return json(r);
     }
     throw new HttpError(404, "not found");
   });

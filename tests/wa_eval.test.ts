@@ -58,3 +58,24 @@ test("bateria: uma por empresa, ids únicos, expressões válidas; uma falha ao 
   assert.deepEqual(rs.map((r) => r.ok), [true, false, true]);
   assert.ok(rs[1].failed.length > 0);
 });
+
+test("disparo por chave: sem chave, chave errada ou revogada não roda nada", async () => {
+  const { panelGET } = await import("../src/server/wa-panel");
+  const { createHash } = await import("node:crypto");
+  const WS = "73033b62-616f-4a97-a2cc-4e4a09358e80", KEY = "k".repeat(48);
+  const old = { fetch: globalThis.fetch, url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY };
+  process.env.SUPABASE_URL = "https://db.test"; process.env.SUPABASE_SERVICE_ROLE_KEY = "service";
+  const asked: string[] = [];
+  let rows: unknown[] = [{ key_hash: createHash("sha256").update(KEY).digest("hex") }];
+  globalThis.fetch = (async (u: string) => { asked.push(String(u)); return { ok: true, status: 200, json: async () => (String(u).includes("wa_eval_keys") ? rows : []) }; }) as unknown as typeof fetch;
+  try {
+    const get = (qs: string) => panelGET(new Request(`https://app.test/api/whatsapp/eval-run?${qs}`), "eval-run");
+    assert.equal((await get(`ws=${WS}`)).status, 403);
+    assert.equal((await get(`ws=${WS}&key=${"x".repeat(48)}`)).status, 403);
+    assert.equal((await get(`ws=not-a-uuid&key=${KEY}`)).status, 403);
+    assert.ok(!asked.some((u) => u.includes("wa_eval_runs")), "nenhuma rodada é aberta sem a chave certa");
+    assert.match(asked.find((u) => u.includes("wa_eval_keys"))!, /revoked_at=is\.null/, "chave revogada não é lida");
+    rows = [];
+    assert.equal((await get(`ws=${WS}&key=${KEY}`)).status, 403, "workspace sem chave");
+  } finally { globalThis.fetch = old.fetch; process.env.SUPABASE_URL = old.url; process.env.SUPABASE_SERVICE_ROLE_KEY = old.key; }
+});
