@@ -2,6 +2,7 @@
 // The server lists products (Shopify / WooCommerce / sitemap JSON-LD / page) and copies each image into the
 // workspace's private folder; the browser computes the PDQ fingerprint and records the asset, as with uploads.
 import { useEffect, useRef, useState } from "react";
+import { emptyReason } from "../../agents/rights-queue";
 import { hashImage, tx } from "../../agents/client";
 import { Icon } from "../icons";
 import { cx } from "../ui";
@@ -10,6 +11,14 @@ import { Badge, base, btn, canWrite, field, fmtDate, money, Note, Panel, useActi
 interface Item { name: string; sku?: string; description?: string; price?: number; currency?: string; url?: string; images: string[]; category?: string; brand?: string }
 interface Listing { method: string; items: Item[]; logo?: string; brand?: string; notes: string[] }
 const METHOD: Record<string, string> = { shopify: "Shopify", woocommerce: "WooCommerce", sitemap: tx("mapa do site (dados estruturados)", "sitemap (structured data)"), page: tx("página informada", "the page you gave"), none: "—" };
+
+const EMPTY: Record<string, () => string> = {
+  blocked: () => tx("O site recusou a leitura automática (muitas marcas grandes bloqueiam robôs).", "The site refused automated reading (many large brands block robots)."),
+  unreachable: () => tx("O site não respondeu a tempo.", "The site did not answer in time."),
+  robots: () => tx("As regras do site não permitem a leitura automática das páginas de produto.", "The site's rules do not allow automated reading of product pages."),
+  no_sitemap: () => tx("O site não publica um mapa de produtos que o Ivo consiga ler.", "The site does not publish a product map Ivo can read."),
+  unknown: () => tx("As páginas não trazem os dados de produto em um formato que o Ivo consiga ler.", "The pages do not carry product data in a format Ivo can read."),
+};
 
 export function Coverage() {
   const s = useStore();
@@ -64,6 +73,7 @@ export function CatalogSync({ control = false }: { control?: boolean } = {}) {
   const on = Boolean(site) && s.settings.brand?.auto_sync !== false && canWrite(s.c) && s.loaded;
   const [st, setSt] = useState<{ phase: "reading" | "importing" | "done" | "error"; prog?: Prog; left?: number; read?: number; err?: string } | null>(null);
   const busy = useRef(false);
+  const [empty, setEmpty] = useState(() => { try { return localStorage.getItem(`${syncKey(s.c.ws)}-empty`) ?? ""; } catch { return ""; } });
   const go = async (force = false) => {
     if (busy.current) return; 
     try { if (!force && Date.now() - Number(localStorage.getItem(syncKey(s.c.ws)) ?? 0) < SYNC_EVERY) return; } catch { /* no storage: check on every visit */ }
@@ -73,7 +83,11 @@ export function CatalogSync({ control = false }: { control?: boolean } = {}) {
       const have = new Set(s.assets.map((x) => (x.source_url ?? x.official_url ?? "").toLowerCase()).filter(Boolean));
       const fresh = list.items.filter((x) => x.url && !have.has(x.url.toLowerCase()));
       try { localStorage.setItem(syncKey(s.c.ws), String(Date.now())); } catch { /* fine */ }
-      if (!fresh.length) { setSt(force ? { phase: "done", prog: { done: 0, total: 0, failed: 0 }, left: 0, read: list.items.length } : null); return; }
+      // Nothing readable on the site is said out loud, with the reason, and remembered so the page keeps saying it.
+      const why = list.items.length ? "" : emptyReason(list.notes);
+      try { if (why) localStorage.setItem(`${syncKey(s.c.ws)}-empty`, why); else localStorage.removeItem(`${syncKey(s.c.ws)}-empty`); } catch { /* fine */ }
+      setEmpty(why);
+      if (!fresh.length) { setSt(force && list.items.length ? { phase: "done", prog: { done: 0, total: 0, failed: 0 }, left: 0, read: list.items.length } : null); return; }
       // By itself it takes a small batch; when the person asks, it takes everything that is left.
       const batch = force ? fresh : fresh.slice(0, SYNC_BATCH);
       const r = await importItems(s, list, batch, (prog) => setSt({ phase: "importing", prog }));
@@ -83,6 +97,12 @@ export function CatalogSync({ control = false }: { control?: boolean } = {}) {
     finally { busy.current = false; }
   };
   useEffect(() => { if (on) void go(); }, [on, site]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (on && !st && control && empty) return (
+    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-r-warn/40 bg-r-surface px-4 py-3 text-[13.5px]" role="status" data-testid="catalog-sync-empty">
+      <span className="min-w-0 flex-1"><b className="font-medium">{tx(`O Ivo não conseguiu ler nenhum produto em ${site}.`, `Ivo could not read any product on ${site}.`)}</b> {EMPTY[empty]?.() ?? EMPTY.unknown()} <span className="text-r-muted">{tx("Para proteger esta marca, envie as fotos e os logotipos no passo 2 abaixo.", "To protect this brand, send the photos and logos in step 2 below.")}</span></span>
+      <button className={btn.line} onClick={() => void go(true)} data-testid="catalog-sync-now"><Icon name="download" size={15} /> {tx("Tentar ler o site de novo", "Try reading the site again")}</button>
+    </div>
+  );
   if (on && !st && control) return (
     <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-r-line bg-r-surface px-4 py-3 text-[13.5px]" data-testid="catalog-sync-idle">
       <span className="min-w-0 flex-1">{tx(`${s.assets.filter((x) => !x.archived_at && (x.source_url ?? x.official_url)).length} produtos importados de ${site}.`, `${s.assets.filter((x) => !x.archived_at && (x.source_url ?? x.official_url)).length} products imported from ${site}.`)} <span className="text-r-muted">{tx("O Ivo confere sozinho uma vez por dia e traz até 25 novos por vez.", "Ivo checks by itself once a day and brings up to 25 new ones at a time.")}</span></span>

@@ -780,6 +780,8 @@ async function readCatalog(raw, f = fetch) {
   if (!await allowedByRobots(origin + "/", f)) throw new HttpError(403, "this site's robots.txt does not allow automated reading");
   const home = await fetchText(start.toString(), f).catch(() => null);
   const hm = home && home.status === 200 ? pageMeta(home.text, home.url) : {};
+  if (!home) notes.push("home_unreachable");
+  else if (home.status !== 200) notes.push(`home_status:${home.status}`);
   const brand = hm.brand || (home ? home.text.match(/<meta[^>]+property=["']og:site_name["'][^>]*content=["']([^"']+)/i)?.[1] : void 0);
   let method = "", items = null;
   items = await shopify(origin, f);

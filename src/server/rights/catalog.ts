@@ -92,6 +92,8 @@ export async function readCatalog(raw: string, f: FetchFn = fetch): Promise<Cata
   if (!(await allowedByRobots(origin + "/", f))) throw new HttpError(403, "this site's robots.txt does not allow automated reading");
   const home = await fetchText(start.toString(), f).catch(() => null);
   const hm = home && home.status === 200 ? pageMeta(home.text, home.url) : {};
+  // Why nothing could be read matters to the person: a site that refuses robots is not a site with no products.
+  if (!home) notes.push("home_unreachable"); else if (home.status !== 200) notes.push(`home_status:${home.status}`);
   const brand = hm.brand || (home ? (home.text.match(/<meta[^>]+property=["']og:site_name["'][^>]*content=["']([^"']+)/i)?.[1]) : undefined);
   let method = "", items: CatalogItem[] | null = null;
   items = await shopify(origin, f); if (items?.length) method = "shopify";

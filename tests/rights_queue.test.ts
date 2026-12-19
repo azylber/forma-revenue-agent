@@ -78,3 +78,12 @@ test("semelhança em %: bits iguais da impressão digital; o corte esconde só o
   assert.equal(passesCut({ sim: null, match_type: "partial" }, 60), true);
   assert.equal(passesCut({ sim: 62, match_type: "full" }, 98), true);
 });
+
+test("site sem produtos legíveis: o motivo vem do que o leitor observou", async () => {
+  const { emptyReason } = await import("../src/agents/rights-queue");
+  assert.equal(emptyReason(["home_status:403", "sitemap_not_found"]), "blocked");
+  assert.equal(emptyReason(["home_unreachable"]), "unreachable");
+  assert.equal(emptyReason(["robots_blocked:12"]), "robots");
+  assert.equal(emptyReason(["sitemap_not_found"]), "no_sitemap");
+  assert.equal(emptyReason([]), "unknown");
+});

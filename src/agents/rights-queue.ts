@@ -94,3 +94,13 @@ export function passesCut(f: { sim: number | null; match_type: string | null }, 
   if (f.sim == null) return (f.match_type !== "similar" && f.match_type !== "partial") || min <= SIM_MIN;
   return f.sim >= min;
 }
+
+/** Why a site gave no products, from the reader's notes. Only what the reader actually observed. */
+export function emptyReason(notes: string[]): string {
+  const st = notes.find((n) => n.startsWith("home_status:"))?.split(":")[1];
+  if (st === "403" || st === "401" || st === "429" || st === "503") return "blocked";
+  if (notes.includes("home_unreachable")) return "unreachable";
+  if (notes.some((n) => n.startsWith("robots_blocked"))) return "robots";
+  if (notes.includes("sitemap_not_found")) return "no_sitemap";
+  return "unknown";
+}
