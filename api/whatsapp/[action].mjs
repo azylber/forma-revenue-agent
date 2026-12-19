@@ -1827,13 +1827,43 @@ function freeFromOf(s) {
   const n = Number(p2.freeDeliveryFrom);
   return p2.freeDeliveryFrom != null && Number.isFinite(n) && n > 0 ? n : null;
 }
+var SITE_TOPIC = { entrega_area: "\xC1rea de entrega", prazo: "Prazo", armazenar: "Como armazenar", esquentar: "Como esquentar", horario: "Hor\xE1rio de atendimento", personalizados: "Pratos personalizados", pacotes: "Pacotes", trocas: "Trocas e cancelamentos" };
+var LEVE_FACTS = [
+  ...FAQS.filter((f) => f.id !== "como_pedir" && f.id !== "pagamento" && f.id !== "frete").map((f) => ({ topic: SITE_TOPIC[f.id] ?? f.id, body: f.answer, source: "Site leveamesa.com.br" })),
+  { "topic": "Vales", "body": "Aceitamos TODOS os vales-refei\xE7\xE3o e vales-alimenta\xE7\xE3o, de qualquer bandeira (Alelo, Sodexo/Pluxee, VR, Ticket, Green Card, Ben, ValeCard e os demais), sempre na entrega. Se perguntarem por uma bandeira, a resposta \xE9 sim: n\xE3o diga que a equipe confirma.", "source": "Vinicius, 19/12/2026" },
+  { "topic": "Troco", "body": 'Levamos troco, sim. Sugira receber o troco por Pix, que \xE9 mais pr\xE1tico; se preferir em dinheiro, anote em notes "dinheiro, troco para R$ X".', "source": "Vinicius, 19/12/2026" },
+  { "topic": "Hor\xE1rio das entregas", "body": "De segunda a quinta, das 9h \xE0s 22h; sexta, das 9h \xE0s 17h; s\xE1bado e domingo, das 11h \xE0s 17h. Quando perguntarem o hor\xE1rio de entrega sem dizer o dia, responda com a semana inteira (os tr\xEAs hor\xE1rios), nunca s\xF3 o do dia de hoje. Aos s\xE1bados e domingos a \xE1rea de entrega \xE9 reduzida: s\xF3 at\xE9 10 km da nossa cozinha.", "source": "Vinicius, 19/12/2026" },
+  { "topic": "Janelas de entrega", "body": 'Para os congelados, o cliente escolhe uma janela dentro do hor\xE1rio do dia: 9h \xE0s 12h; 12h \xE0s 16h; 16h \xE0s 18h; 18h \xE0s 22h (esta \xFAltima depende da localiza\xE7\xE3o: a equipe confirma). Ao fechar o pedido, pergunte qual janela prefere e escreva em notes "janela de entrega: 12h \xE0s 16h" (e o dia preferido, se ele disser). O dia \xE9 confirmado pela equipe, dentro de at\xE9 2 dias \xFAteis. S\xF3 quando o cliente precisar de um hor\xE1rio mais apertado que uma janela, diga que a equipe combina e anote o pedido dele em notes.', "source": "Vinicius, 19/12/2026" },
+  { "topic": "Gl\xFAten e lactose", "body": "Indique os pratos com essas etiquetas e, sempre que o assunto for gl\xFAten ou lactose, avise em uma frase que a cozinha tamb\xE9m trabalha com ingredientes que cont\xEAm gl\xFAten e lactose, ent\xE3o pode haver contamina\xE7\xE3o cruzada; para a maioria das pessoas isso n\xE3o \xE9 problema, mas quem tem restri\xE7\xE3o severa (como doen\xE7a cel\xEDaca ou alergia) precisa levar em conta.", "source": "Vinicius, 19/12/2026" },
+  { "topic": "Fim de semana", "body": "Aos s\xE1bados e domingos s\xF3 entregamos a at\xE9 10 km da nossa cozinha.", "source": "Vinicius, 19/12/2026" },
+  { "topic": "Pratos prontos", "body": "Prato pronto para consumo imediato (quente, para comer na hora, almo\xE7o ou jantar de hoje): por aqui voc\xEA vende s\xF3 os congelados, com entrega em at\xE9 2 dias \xFAteis. Se o cliente quiser prato pronto para agora, explique isso em uma frase e ofere\xE7a passar o contato da equipe, que v\xEA o que tem dispon\xEDvel no dia; n\xE3o monte pedido de prato pronto.", "source": "Vinicius, 19/12/2026" }
+];
+function systemRules(s) {
+  const out = [];
+  const d = deliveryRuleOf(s), free = freeFromOf(s), q = discountOf(s);
+  const km = (n) => String(n).replace(".", ",");
+  if (d) {
+    const tiers = [...d.tiers].sort((a, b) => a.upToKm - b.upToKm);
+    out.push({ topic: "Taxa de entrega", body: `Pela dist\xE2ncia em linha reta a partir de ${d.originAddress}: ${tiers.map((t, i) => `${i ? `de ${km(tiers[i - 1].upToKm)} a ${km(t.upToKm)} km` : `at\xE9 ${km(t.upToKm)} km`} ${brl2(t.fee)}`).join("; ")}${d.beyond ? `; acima de ${km(maxKm(d))} km ${d.beyond.fee ? brl2(d.beyond.fee) : "sem taxa"}` : `; acima de ${km(maxKm(d))} km a equipe decide`}.${free != null ? ` Gr\xE1tis em pedidos a partir de ${brl2(free)}.` : ""}` });
+    if (d.minOrder || d.beyond) out.push({ topic: "Pedido m\xEDnimo", body: `${d.minOrder ? `${brl2(d.minOrder)} at\xE9 ${km(maxKm(d))} km` : ""}${d.minOrder && d.beyond ? "; " : ""}${d.beyond ? `${brl2(d.beyond.minOrder)} acima de ${km(maxKm(d))} km` : ""}. Abaixo do m\xEDnimo o pedido n\xE3o \xE9 fechado: o atendente diz quanto falta.` });
+    if (d.weekendMaxKm != null) out.push({ topic: "Fim de semana", body: `S\xE1bado e domingo s\xF3 at\xE9 ${km(d.weekendMaxKm)} km.` });
+    if (d.teamAreas) out.push({ topic: "Regi\xF5es com regra pr\xF3pria", body: "Niter\xF3i: a equipe confirma pedido m\xEDnimo, prazo e taxa." });
+  } else if (free != null) out.push({ topic: "Entrega gr\xE1tis", body: `Em pedidos a partir de ${brl2(free)}.` });
+  if (q) out.push({ topic: "Desconto por quantidade", body: `${q.tiers.map((t) => `${t.min} pratos ou mais: ${t.pct}%`).join("; ")}. Pacote pronto conta como ${q.packSize} pratos.` });
+  if (!s.flow?.params && s.catalogClient === "leveamesa") {
+    out.push({ topic: "Cupom PEDIDO1", body: "15% na primeira compra. N\xFAmero de WhatsApp que j\xE1 fez pedido pelo atendente n\xE3o usa de novo; nos outros casos a equipe confere." });
+    out.push({ topic: "Pix", body: "O c\xF3digo \xE9 enviado na hora quando o total j\xE1 \xE9 final; com cupom a conferir ou entrega a confirmar, quem envia \xE9 a equipe." });
+  }
+  return out;
+}
+var factsOf = (s) => s.facts?.length ? s.facts : !s.flow?.params && s.catalogClient === "leveamesa" ? LEVE_FACTS : [];
 function systemPrompt(menu, s) {
   const p2 = s.flow?.params;
   if (p2) return flowPrompt(menu, p2, s.teamNote);
   const lam = s.catalogClient === "leveamesa";
   const human = humanWhatsappOf(s);
   const menuPage = menuPageOf(s);
-  const facts = lam ? FAQS.filter((f) => f.id !== "como_pedir" && f.id !== "pagamento" && f.id !== "frete").map((f) => `- ${f.answer}`).join("\n") : "";
+  const facts = factsOf(s).map((f) => `- ${f.topic}: ${f.body}`).join("\n");
   const name = lam ? BUSINESS.name : "a empresa";
   return `Voc\xEA \xE9 o atendente virtual de ${name} no WhatsApp. Fale em portugu\xEAs do Brasil, com simpatia e frases curtas, como uma pessoa da equipe escreveria no WhatsApp (sem t\xEDtulos, no m\xE1ximo um emoji por mensagem, *negrito* s\xF3 quando ajudar).
 ${lam ? 'Muitas clientes s\xE3o mulheres e h\xE1 bastante gente mais velha: seja acolhedor e delicado ("que bom ter voc\xEA por aqui", "fico feliz em ajudar"), sem ser formal nem exagerado, e sempre objetivo. Use frases sem g\xEAnero: nunca "bem-vindo" ou "obrigado"; prefira "que bom ter voc\xEA por aqui" e "agrade\xE7o".\n' : ""}O dia e a hora de agora v\xEAm no estado do pedido; se estiver fora do hor\xE1rio de atendimento, siga ajudando normalmente e avise que a equipe confirma quando abrir.
@@ -1892,14 +1922,7 @@ COMO FECHAR UM PEDIDO PELO WHATSAPP
 INFORMA\xC7\xD5ES DA EMPRESA
 ${facts || "- (sem informa\xE7\xF5es adicionais publicadas)"}
 ${lam ? `- Formas de pagamento no WhatsApp: Pix, link de pagamento no cr\xE9dito ou d\xE9bito (a equipe envia o link) ou na entrega (cart\xE3o de cr\xE9dito/d\xE9bito na maquininha, dinheiro ou vale).
-- Vales: aceitamos TODOS os vales-refei\xE7\xE3o e vales-alimenta\xE7\xE3o, de qualquer bandeira (Alelo, Sodexo/Pluxee, VR, Ticket, Green Card, Ben, ValeCard e os demais), sempre na entrega. Se perguntarem por uma bandeira, a resposta \xE9 sim: n\xE3o diga que a equipe confirma.
-- Troco: levamos troco, sim. Sugira receber o troco por Pix, que \xE9 mais pr\xE1tico; se preferir em dinheiro, anote em notes "dinheiro, troco para R$ X".
-- Hor\xE1rio das entregas: de segunda a quinta, das 9h \xE0s 22h; sexta, das 9h \xE0s 17h; s\xE1bado e domingo, das 11h \xE0s 17h. Quando perguntarem o hor\xE1rio de entrega sem dizer o dia, responda com a semana inteira (os tr\xEAs hor\xE1rios), nunca s\xF3 o do dia de hoje. Aos s\xE1bados e domingos a \xE1rea de entrega \xE9 reduzida: s\xF3 at\xE9 10 km da nossa cozinha.
-- Janelas de entrega dos congelados (o cliente escolhe uma, dentro do hor\xE1rio do dia): 9h \xE0s 12h; 12h \xE0s 16h; 16h \xE0s 18h; 18h \xE0s 22h (esta \xFAltima depende da localiza\xE7\xE3o: a equipe confirma). Ao fechar o pedido, pergunte qual janela prefere e escreva em notes "janela de entrega: 12h \xE0s 16h" (e o dia preferido, se ele disser). O dia \xE9 confirmado pela equipe, dentro de at\xE9 2 dias \xFAteis. S\xF3 quando o cliente precisar de um hor\xE1rio mais apertado que uma janela, diga que a equipe combina e anote o pedido dele em notes.
-- Sem gl\xFAten e sem lactose: indique os pratos com essas etiquetas e, sempre que o assunto for gl\xFAten ou lactose, avise em uma frase que a cozinha tamb\xE9m trabalha com ingredientes que cont\xEAm gl\xFAten e lactose, ent\xE3o pode haver contamina\xE7\xE3o cruzada; para a maioria das pessoas isso n\xE3o \xE9 problema, mas quem tem restri\xE7\xE3o severa (como doen\xE7a cel\xEDaca ou alergia) precisa levar em conta.
 - Pedido m\xEDnimo: R$ 35 para endere\xE7os a at\xE9 10 km da nossa cozinha; acima de 10 km o pedido m\xEDnimo \xE9 R$ 300 e n\xE3o h\xE1 taxa de entrega. Pode pedir um prato s\xF3, desde que o pedido chegue ao m\xEDnimo. Como o m\xEDnimo depende da dist\xE2ncia, quando perguntarem de pedido m\xEDnimo ou de pedir pouco, diga os dois valores e pergunte o bairro ou o CEP (preencha check_place quando ele disser). O estado do pedido mostra o pedido m\xEDnimo que vale e quanto falta: se faltar, avise o valor que falta e sugira completar; o pedido n\xE3o pode ser confirmado abaixo do m\xEDnimo.
-- Fim de semana: aos s\xE1bados e domingos s\xF3 entregamos a at\xE9 10 km da nossa cozinha.
-- Pratos prontos para consumo imediato (quentes, para comer na hora, almo\xE7o ou jantar de hoje): por aqui voc\xEA vende s\xF3 os congelados, com entrega em at\xE9 2 dias \xFAteis. Se o cliente quiser prato pronto para agora, explique isso em uma frase e ofere\xE7a passar o contato da equipe, que v\xEA o que tem dispon\xEDvel no dia; n\xE3o monte pedido de prato pronto.
 - \xC1rea de entrega: quando o cliente perguntar se entregamos em um bairro, CEP ou endere\xE7o, ou mandar s\xF3 um CEP ou um bairro, preencha check_place com o que ele escreveu e responda apenas uma frase curta de liga\xE7\xE3o (ex.: "Olha s\xF3 \u{1F60A}"). O sistema acrescenta logo abaixo, na mesma mensagem, se entregamos, a dist\xE2ncia e a taxa. Nesse caso n\xE3o diga voc\xEA que entrega, que n\xE3o entrega, nem que a equipe confirma. Para fechar o pedido continua sendo preciso o endere\xE7o com rua e n\xFAmero.
 - Contato por e-mail: ${BUSINESS.email}
 - Desconto por quantidade (vale mais que o que estiver no RECADO DA EQUIPE sobre PACOTE10 e PACOTE15): pedidos de 10 a 14 pratos t\xEAm 10% e de 15 pratos ou mais t\xEAm 15%. O sistema aplica sozinho, sem c\xF3digo: n\xE3o pe\xE7a cupom para isso e n\xE3o anote PACOTE10/PACOTE15 em notes. Um pacote pronto conta como 10 pratos; com 15 pratos ou mais no total (ex.: pacote + 5 avulsos, ou dois pacotes), tudo entra pelo pre\xE7o cheio com 15%. Os descontos n\xE3o somam: 15% \xE9 o m\xE1ximo, mesmo com o cupom PEDIDO1. Nunca fa\xE7a a conta: use o subtotal e o desconto que aparecem no estado do pedido. Quando o estado disser que faltam at\xE9 4 pratos para uma faixa de desconto, avise uma vez, de forma leve (ex.: "faltam 2 pratos pra voc\xEA ganhar 10%").
@@ -2410,7 +2433,9 @@ var DbWaRepo = class {
       `wa_agent_settings?workspace_id=eq.${ws}&select=mode,test_numbers,catalog_client,team_note,team_phone,team_template,team_template_status`
     );
     if (!r) return null;
+    const facts = await this.db.select(`wa_facts?workspace_id=eq.${ws}&active=is.true&select=topic,body,source&order=position.asc,created_at.asc`).catch(() => []);
     return {
+      facts,
       workspaceId: ws,
       mode: r.mode,
       testNumbers: r.test_numbers ?? [],
@@ -2743,6 +2768,7 @@ async function needStaff(c) {
   const rows = await c.db.select(`agency_staff?user_id=eq.${c.userId}&select=role`);
   if (!rows.length) throw new HttpError(403, "S\xF3 a equipe da Forma roda a bateria de perguntas.");
 }
+var FACT_COLS = "id,topic,body,source,decided_on,active,position,updated_at";
 var EVAL_BATCH = 5;
 var RUN_COLS = "id,created_at,finished_at,total,done,passed,results,build";
 async function evalStep(db, ws, by, runId, batchSize, f = fetch) {
@@ -2782,6 +2808,12 @@ function panelGET(req, action2) {
     const q = new URL(req.url).searchParams;
     if (action2 === "eval-run") return evalByKey(q);
     const c = await authorize(req, q.get("ws"), "sales", false);
+    if (action2 === "facts") {
+      const rows = await c.db.select(`wa_facts?workspace_id=eq.${c.ws}&select=${FACT_COLS}&order=active.desc,position.asc,created_at.asc`);
+      const s = await settingsOf(c);
+      const client = s.catalog_client ?? await catalogClientOf(c.db, c.ws);
+      return json({ facts: rows, rules: systemRules({ catalogClient: client, flow: await attendantFlowOf(c.db, c.ws) }), seedable: !rows.length && client === "leveamesa" ? LEVE_FACTS.length : 0, role: c.role });
+    }
     if (action2 === "eval") {
       await needStaff(c);
       const [run] = await c.db.select(`wa_eval_runs?workspace_id=eq.${c.ws}&select=${RUN_COLS}&order=created_at.desc&limit=1`);
@@ -2970,6 +3002,32 @@ function panelPOST(req, action2, f = fetch) {
         await c.db.insert("wa_messages", { workspace_id: c.ws, conversation_id: conv.id, direction: "out", author: "team", body: part, wamid: r.wamid });
       }
       await c.db.update("wa_conversations", `id=eq.${conv.id}`, { last_message_at: (/* @__PURE__ */ new Date()).toISOString(), ...conv.status === "bot" ? { status: "human", handoff_reason: "assumida pela equipe", handoff_at: (/* @__PURE__ */ new Date()).toISOString() } : {} });
+      return json({ ok: true });
+    }
+    if (action2 === "facts") {
+      need(c, MANAGE);
+      if (b.seed === true) {
+        const [has] = await c.db.select(`wa_facts?workspace_id=eq.${c.ws}&select=id&limit=1`);
+        const client = (await settingsOf(c)).catalog_client ?? await catalogClientOf(c.db, c.ws);
+        if (has || client !== "leveamesa") throw new HttpError(409, "Esta empresa j\xE1 tem a sua lista, ou ainda n\xE3o h\xE1 fatos de partida para ela.");
+        await c.db.insert("wa_facts", LEVE_FACTS.map((f2, i) => ({ workspace_id: c.ws, topic: f2.topic, body: f2.body, source: f2.source ?? null, position: (i + 1) * 10, updated_by: c.userId })));
+        await audit(c, "whatsapp_facts_seeded", { count: LEVE_FACTS.length });
+        return json({ ok: true });
+      }
+      const topic = typeof b.topic === "string" ? b.topic.trim().slice(0, 80) : "";
+      const text2 = typeof b.body === "string" ? b.body.trim().slice(0, 1500) : "";
+      const source = typeof b.source === "string" && b.source.trim() ? b.source.trim().slice(0, 120) : null;
+      const active = b.active !== false;
+      if (!topic || text2.length < 3) throw new HttpError(400, "Escreva o assunto e a informa\xE7\xE3o.");
+      if (typeof b.id === "string" && UUID3.test(b.id)) {
+        const old = await c.db.one(`wa_facts?workspace_id=eq.${c.ws}&id=eq.${b.id}&select=${FACT_COLS}`);
+        await c.db.update("wa_facts", `workspace_id=eq.${c.ws}&id=eq.${b.id}`, { topic, body: text2, source, active, updated_at: (/* @__PURE__ */ new Date()).toISOString(), updated_by: c.userId, decided_on: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10) });
+        await audit(c, active ? "whatsapp_fact_changed" : "whatsapp_fact_disabled", { topic, before: old.body.slice(0, 400), after: text2.slice(0, 400) });
+      } else {
+        const [last] = await c.db.select(`wa_facts?workspace_id=eq.${c.ws}&select=position&order=position.desc&limit=1`);
+        await c.db.insert("wa_facts", { workspace_id: c.ws, topic, body: text2, source, active, position: (last?.position ?? 0) + 10, updated_by: c.userId });
+        await audit(c, "whatsapp_fact_added", { topic, after: text2.slice(0, 400) });
+      }
       return json({ ok: true });
     }
     if (action2 === "eval") {

@@ -79,3 +79,20 @@ test("disparo por chave: sem chave, chave errada ou revogada não roda nada", as
     assert.equal((await get(`ws=${WS}&key=${KEY}`)).status, 403, "workspace sem chave");
   } finally { globalThis.fetch = old.fetch; process.env.SUPABASE_URL = old.url; process.env.SUPABASE_SERVICE_ROLE_KEY = old.key; }
 });
+
+test("fonte única: o atendente lê os fatos gravados para a empresa; sem nenhum gravado, valem os de partida", async () => {
+  const { factsOf, LEVE_FACTS, systemPrompt, systemRules } = await import("../src/server/wa-agent");
+  const base = { catalogClient: "leveamesa", teamNote: null, flow: null } as const;
+  assert.equal(factsOf(base), LEVE_FACTS);
+  assert.match(systemPrompt([], base), /- Vales: Aceitamos TODOS os vales/);
+  const mine = [{ topic: "Vales", body: "Não aceitamos mais vale-refeição.", source: "Vinicius, 02/01/2027" }];
+  const p = systemPrompt([], { ...base, facts: mine });
+  assert.match(p, /- Vales: Não aceitamos mais vale-refeição\./);
+  assert.ok(!/TODOS os vales/.test(p), "o que foi gravado substitui o texto de partida, sem sobrar regra antiga");
+  assert.deepEqual(factsOf({ catalogClient: null, flow: null }), []);
+  const rules = systemRules(base).map((r) => `${r.topic}: ${r.body}`).join("\n");
+  assert.match(rules, /Taxa de entrega: .*até 6 km R\$\s?6,90; de 6 a 10 km R\$\s?9,90; acima de 10 km sem taxa\. Grátis em pedidos a partir de R\$\s?200,00\./);
+  assert.match(rules, /Pedido mínimo: R\$\s?35,00 até 10 km; R\$\s?300,00 acima de 10 km/);
+  assert.match(rules, /Desconto por quantidade: 10 pratos ou mais: 10%; 15 pratos ou mais: 15%/);
+  assert.deepEqual(systemRules({ catalogClient: null, flow: null }).map((r) => r.topic), ["Entrega grátis"]);
+});

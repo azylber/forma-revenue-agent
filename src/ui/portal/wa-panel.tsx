@@ -46,6 +46,7 @@ export function WaPanel({ ctx }: { ctx: PageCtx }) {
       {st.illustrative && <p className="inline-block w-fit rounded-full bg-[#ECEEFF] px-3 py-1 text-[12.5px] text-[#3F4CF2]">{L(ctx, "Demonstração ilustrativa · dados fictícios", "Illustrative demo · fictional data")}</p>}
       <Connection ctx={ctx} st={st} manage={manage} call={call} reload={load} />
       {connected && <Agent ctx={ctx} st={st} manage={manage} call={call} reload={load} />}
+      {connected && !st.illustrative && <Facts ctx={ctx} call={call} />}
       {connected && ctx.snap.me.staff && !st.illustrative && <Battery ctx={ctx} call={call} />}
       {connected && <Conversations ctx={ctx} role={st.role} call={call} />}
     </div>
@@ -53,6 +54,65 @@ export function WaPanel({ ctx }: { ctx: PageCtx }) {
 }
 
 type Call = <T>(action: string, query?: Record<string, string>, post?: Record<string, unknown>) => Promise<T>;
+
+interface FactRow { id: string; topic: string; body: string; source: string | null; decided_on: string | null; active: boolean; updated_at: string }
+interface FactsData { facts: FactRow[]; rules: { topic: string; body: string }[]; seedable: number; role: string }
+
+/** Fonte única do atendente: tudo o que ele sabe sobre a empresa fica aqui, com de onde veio e quando. Ele lê esta
+ *  lista a cada resposta. As regras que o sistema aplica com conta aparecem só para leitura. */
+export function Facts({ ctx, call }: { ctx: Pick<PageCtx, "lang">; call: Call }) {
+  const [d, setD] = useState<FactsData | null>(null);
+  const [edit, setEdit] = useState<Partial<FactRow> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [off, setOff] = useState(false);
+  const load = useCallback(() => call<FactsData>("facts").then(setD).catch(() => setD(null)), [call]);
+  useEffect(() => { load(); }, [load]);
+  if (!d) return null;
+  const manage = d.role === "owner" || d.role === "admin";
+  const post = async (body: Record<string, unknown>) => { setBusy(true); setErr(""); try { await call("facts", undefined, body); setEdit(null); await load(); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } setBusy(false); };
+  const date = (s: string | null) => (s ? new Date(`${s.slice(0, 10)}T12:00:00`).toLocaleDateString(ctx.lang === "en" ? "en-US" : "pt-BR") : "");
+  const active = d.facts.filter((f) => f.active), inactive = d.facts.filter((f) => !f.active);
+  const form = edit && (
+    <div className="mt-3 grid gap-2.5 rounded-xl border border-[#3F4CF2]/40 bg-white p-4" data-testid="fact-form">
+      <label className="grid gap-1 text-[13px] text-[#5B5B57]">{L(ctx, "Assunto", "Topic")}<input className={input} value={edit.topic ?? ""} maxLength={80} onChange={(e) => setEdit({ ...edit, topic: e.target.value })} data-testid="fact-topic" /></label>
+      <label className="grid gap-1 text-[13px] text-[#5B5B57]">{L(ctx, "O que o atendente deve saber", "What the attendant should know")}<textarea className={cx(input, "min-h-[110px]")} value={edit.body ?? ""} maxLength={1500} onChange={(e) => setEdit({ ...edit, body: e.target.value })} data-testid="fact-body" /></label>
+      <label className="grid gap-1 text-[13px] text-[#5B5B57]">{L(ctx, "De onde veio (quem decidiu, quando)", "Where it came from")}<input className={input} value={edit.source ?? ""} maxLength={120} onChange={(e) => setEdit({ ...edit, source: e.target.value })} data-testid="fact-source" /></label>
+      <div className="flex flex-wrap gap-2">
+        <button className="rounded-full bg-[#0E0F12] px-4 py-2 text-[14px] font-medium text-white disabled:opacity-50" disabled={busy || !(edit.topic ?? "").trim() || (edit.body ?? "").trim().length < 3} onClick={() => post({ id: edit.id, topic: edit.topic, body: edit.body, source: edit.source, active: true })} data-testid="fact-save">{L(ctx, "Salvar", "Save")}</button>
+        <button className="rounded-full border border-[#d6d8cc] px-4 py-2 text-[14px]" onClick={() => setEdit(null)}>{L(ctx, "Cancelar", "Cancel")}</button>
+      </div>
+      {err && <p className="text-[13.5px] text-[#B42318]" role="alert">{err}</p>}
+    </div>
+  );
+  const row = (f: FactRow) => (
+    <li key={f.id} className={cx("rounded-xl border border-[#e3e1d6] bg-white p-3.5", !f.active && "opacity-60")} data-testid="fact-row">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1"><b className="text-[14.5px] font-medium">{f.topic}</b><span className="text-[12.5px] text-[#6B6B66]">{[f.source, date(f.decided_on)].filter(Boolean).join(" · ")}</span>
+        {manage && <span className="ml-auto flex gap-3 text-[13px]"><button className="font-medium text-[#3F4CF2] hover:underline" onClick={() => setEdit(f)} data-testid="fact-edit">{L(ctx, "Editar", "Edit")}</button><button className="text-[#5B5B57] hover:underline" disabled={busy} onClick={() => post({ id: f.id, topic: f.topic, body: f.body, source: f.source, active: !f.active })} data-testid="fact-toggle">{f.active ? L(ctx, "Desativar", "Disable") : L(ctx, "Reativar", "Enable")}</button></span>}</div>
+      <p className="mt-1.5 whitespace-pre-wrap text-[14px] leading-[1.5] text-[#33332f]">{f.body}</p>
+      {edit?.id === f.id && form}
+    </li>
+  );
+  return (
+    <section className={cx(card, "p-5 sm:p-6")} data-testid="wa-facts">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0"><h2 className="font-display text-[20px] tracking-[-0.02em]">{L(ctx, "O que o atendente sabe", "What the attendant knows")}</h2>
+          <p className="mt-1 max-w-[680px] text-[14px] leading-[1.5] text-[#5B5B57]">{L(ctx, "Esta é a fonte única: o atendente lê esta lista antes de cada resposta. O que não estiver aqui nem no cardápio, ele não afirma. Mudou uma regra da empresa? Mude aqui.", "This is the single source: the attendant reads this list before every reply.")}</p></div>
+        {manage && !edit && <button className="rounded-full border border-[#0E0F12] px-4 py-2 text-[14px] font-medium" onClick={() => setEdit({ topic: "", body: "", source: "" })} data-testid="fact-add">{L(ctx, "Adicionar informação", "Add information")}</button>}
+      </div>
+      {edit && !edit.id && form}
+      {!d.facts.length && d.seedable > 0 && manage && <p className="mt-4 text-[14px]">{L(ctx, `A lista ainda não foi gravada: o atendente está usando ${d.seedable} informações de partida.`, `Not saved yet: the attendant is using ${d.seedable} starting facts.`)} <button className="font-medium text-[#3F4CF2] hover:underline" disabled={busy} onClick={() => post({ seed: true })} data-testid="fact-seed">{L(ctx, "Gravar aqui para ver e editar", "Save here to view and edit")}</button></p>}
+      {active.length > 0 && <ul className="mt-4 grid gap-2.5">{active.map(row)}</ul>}
+      {inactive.length > 0 && <button className="mt-3 text-[13.5px] font-medium text-[#3F4CF2] hover:underline" onClick={() => setOff(!off)}>{off ? L(ctx, "Ocultar desativadas", "Hide disabled") : L(ctx, `Ver ${inactive.length} desativadas`, `See ${inactive.length} disabled`)}</button>}
+      {off && <ul className="mt-3 grid gap-2.5">{inactive.map(row)}</ul>}
+      {d.rules.length > 0 && <>
+        <h3 className="mt-6 text-[15px] font-medium">{L(ctx, "Regras que o sistema aplica", "Rules the system enforces")}</h3>
+        <p className="mt-1 text-[13.5px] text-[#5B5B57]">{L(ctx, "Taxas, mínimos e descontos são calculados pelo sistema, não pelo atendente. Para mudar um destes valores, fale com a Forma.", "Fees, minimums and discounts are calculated by the system. To change one, talk to Forma.")}</p>
+        <ul className="mt-3 grid gap-2">{d.rules.map((r) => <li key={r.topic} className="rounded-xl bg-[#f3f2ec] p-3.5 text-[14px] leading-[1.5]" data-testid="rule-row"><b className="font-medium">{r.topic}:</b> {r.body}</li>)}</ul>
+      </>}
+    </section>
+  );
+}
 
 interface EvalResult { id: string; group: string; ask: string[]; reply: string; ok: boolean; failed: string[]; why: string }
 interface EvalRun { id: string; created_at: string; finished_at: string | null; total: number; done: number; passed: number; results: EvalResult[] }

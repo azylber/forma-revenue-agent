@@ -10,7 +10,7 @@ import { cx } from "../ui";
 import { AgentWord, Wave } from "./art";
 import { DemoBar, usePortal } from "./context";
 import { LogoField } from "./logo";
-import { Battery } from "./wa-panel";
+import { Battery, Facts } from "./wa-panel";
 import { FunnelView, type FunnelRow } from "./site-funnel";
 import { Models } from "./admin-models";
 import { Api, loadSession, saveSession, signOut } from "../../real/supabase";
@@ -533,7 +533,7 @@ function WorkspaceDetail({ ctx, id, tab }: { ctx: AdminCtx; id: string; tab: str
               <Card className="p-6"><p className="text-[13px] text-ink/55">MRR</p><p className="tnum mt-1 text-[26px] font-semibold">{fmtMoney(mrrByCurrency(snap, [org.id]))}</p></Card>
               <Card className="p-6"><p className="text-[13px] text-ink/55">Forma cost · 30 days</p><p className="tnum mt-1 text-[26px] font-semibold">{fmtMoney(costs(snap, { orgId: org.id }).measured, 2)}</p><p className="text-[12px] text-ink/45">measured; estimates in Usage</p></Card>
               <Card className="p-6"><p className="text-[13px] text-ink/55">Active agents</p><div className="mt-2"><AgentChips ctx={ctx} orgId={org.id} /></div></Card>
-              {!demo && ents.some((e) => e.agentId === "sales") && <div className="lg:col-span-3"><Battery ctx={{ lang: "pt-BR" }} call={waCall} /></div>}
+              {!demo && ents.some((e) => e.agentId === "sales") && <div className="grid gap-4 lg:col-span-3"><Facts ctx={{ lang: "pt-BR" }} call={waCall} /><Battery ctx={{ lang: "pt-BR" }} call={waCall} /></div>}
               <Card className="p-6 lg:col-span-3"><CustomerOutcomes ctx={ctx} orgId={org.id} /></Card>
               <Card className="p-6 lg:col-span-3"><LogoField name={org.name} logo={org.logo} onSave={(d) => actions.setLogo(org.id, d)}
                 labels={{ title: "Customer logo", hint: "Shown small at the top of the customer's Workspace and agent apps, with “powered by forma.”.", upload: "Upload logo", replace: "Replace logo", remove: "Remove" }} /></Card>

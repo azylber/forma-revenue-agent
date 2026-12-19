@@ -8,7 +8,7 @@ import { encryptSecret } from "./crypto";
 import { mapTemplateStatus, MetaApiError, WhatsAppCloudClient } from "./whatsapp/client";
 import { decryptSecret } from "./crypto";
 import { normalizeBrazilPhone } from "../domain/phone";
-import { attendantFlowOf, catalogClientOf, chunks, claudeBrain, waRepoFromEnv, type ConvStatus } from "./wa-agent";
+import { attendantFlowOf, catalogClientOf, chunks, claudeBrain, LEVE_FACTS, systemRules, waRepoFromEnv, type ConvStatus } from "./wa-agent";
 import { casesFor, runBattery, type EvalResult } from "./wa-eval";
 import { parseMenu } from "../domain/flow-templates";
 import { copilotRepoFromEnv } from "./copilot";
@@ -50,6 +50,8 @@ async function needStaff(c: Ctx) {
   const rows = await c.db.select<{ role: string }>(`agency_staff?user_id=eq.${c.userId}&select=role`);
   if (!rows.length) throw new HttpError(403, "Só a equipe da Forma roda a bateria de perguntas.");
 }
+interface FactRow { id: string; topic: string; body: string; source: string | null; decided_on: string | null; active: boolean; position: number; updated_at: string }
+const FACT_COLS = "id,topic,body,source,decided_on,active,position,updated_at";
 interface EvalRun { id: string; created_at: string; finished_at: string | null; total: number; done: number; passed: number; results: EvalResult[]; build: string | null }
 const EVAL_BATCH = 5;
 const RUN_COLS = "id,created_at,finished_at,total,done,passed,results,build";
@@ -99,6 +101,13 @@ export function panelGET(req: Request, action: string): Promise<Response> {
     const q = new URL(req.url).searchParams;
     if (action === "eval-run") return evalByKey(q);
     const c = await authorize(req, q.get("ws"), "sales", false);
+    if (action === "facts") {
+      // Fonte única do atendente: o que ele sabe (editável) e as regras que o sistema aplica com conta (só leitura).
+      const rows = await c.db.select<FactRow>(`wa_facts?workspace_id=eq.${c.ws}&select=${FACT_COLS}&order=active.desc,position.asc,created_at.asc`);
+      const s = await settingsOf(c);
+      const client = s.catalog_client ?? await catalogClientOf(c.db, c.ws);
+      return json({ facts: rows, rules: systemRules({ catalogClient: client, flow: await attendantFlowOf(c.db, c.ws) }), seedable: !rows.length && client === "leveamesa" ? LEVE_FACTS.length : 0, role: c.role });
+    }
     if (action === "eval") {
       await needStaff(c);
       const [run] = await c.db.select<EvalRun>(`wa_eval_runs?workspace_id=eq.${c.ws}&select=${RUN_COLS}&order=created_at.desc&limit=1`);
@@ -281,6 +290,33 @@ export function panelPOST(req: Request, action: string, f: typeof fetch = fetch)
       return json({ ok: true });
     }
 
+    if (action === "facts") {
+      need(c, MANAGE);
+      if (b.seed === true) {
+        // Primeira carga: grava os fatos de partida, para passarem a ser lidos e editados aqui.
+        const [has] = await c.db.select<{ id: string }>(`wa_facts?workspace_id=eq.${c.ws}&select=id&limit=1`);
+        const client = (await settingsOf(c)).catalog_client ?? await catalogClientOf(c.db, c.ws);
+        if (has || client !== "leveamesa") throw new HttpError(409, "Esta empresa já tem a sua lista, ou ainda não há fatos de partida para ela.");
+        await c.db.insert("wa_facts", LEVE_FACTS.map((f, i) => ({ workspace_id: c.ws, topic: f.topic, body: f.body, source: f.source ?? null, position: (i + 1) * 10, updated_by: c.userId })));
+        await audit(c, "whatsapp_facts_seeded", { count: LEVE_FACTS.length });
+        return json({ ok: true });
+      }
+      const topic = typeof b.topic === "string" ? b.topic.trim().slice(0, 80) : "";
+      const text = typeof b.body === "string" ? b.body.trim().slice(0, 1500) : "";
+      const source = typeof b.source === "string" && b.source.trim() ? b.source.trim().slice(0, 120) : null;
+      const active = b.active !== false;
+      if (!topic || text.length < 3) throw new HttpError(400, "Escreva o assunto e a informação.");
+      if (typeof b.id === "string" && UUID.test(b.id)) {
+        const old = await c.db.one<FactRow>(`wa_facts?workspace_id=eq.${c.ws}&id=eq.${b.id}&select=${FACT_COLS}`);
+        await c.db.update("wa_facts", `workspace_id=eq.${c.ws}&id=eq.${b.id}`, { topic, body: text, source, active, updated_at: new Date().toISOString(), updated_by: c.userId, decided_on: new Date().toISOString().slice(0, 10) });
+        await audit(c, active ? "whatsapp_fact_changed" : "whatsapp_fact_disabled", { topic, before: old.body.slice(0, 400), after: text.slice(0, 400) });
+      } else {
+        const [last] = await c.db.select<{ position: number }>(`wa_facts?workspace_id=eq.${c.ws}&select=position&order=position.desc&limit=1`);
+        await c.db.insert("wa_facts", { workspace_id: c.ws, topic, body: text, source, active, position: (last?.position ?? 0) + 10, updated_by: c.userId });
+        await audit(c, "whatsapp_fact_added", { topic, after: text.slice(0, 400) });
+      }
+      return json({ ok: true });
+    }
     if (action === "eval") {
       await needStaff(c);
       const r = await evalStep(c.db, c.ws, c.userId, typeof b.run === "string" && UUID.test(b.run) ? b.run : null, EVAL_BATCH, f);
