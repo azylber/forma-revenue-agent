@@ -1093,6 +1093,7 @@ function deliveryOf(o) {
     return { fee: null, line: free != null ? `Entrega: a taxa depende do endere\xE7o; a equipe confirma (gr\xE1tis a partir de ${brl2(free)})` : "Entrega: a equipe confirma a taxa", short: "taxa de entrega a confirmar" };
   }
   if (q.kind === "fee") {
+    if (q.beyond && !q.fee) return { fee: 0, line: `Entrega: sem taxa (${kmTxt(q.km)} em linha reta; para essa dist\xE2ncia o pedido m\xEDnimo \xE9 de ${brl2(q.minOrder ?? 0)})`, short: `entrega sem taxa (${kmTxt(q.km)}, pedido m\xEDnimo ${brl2(q.minOrder ?? 0)})` };
     if (o.freeDelivery && free != null) return { fee: 0, line: `Entrega: gr\xE1tis (pedido a partir de ${brl2(free)})`, short: "entrega gr\xE1tis" };
     return { fee: q.fee, line: `Entrega: ${brl2(q.fee)} (${kmTxt(q.km)} em linha reta)`, short: `entrega ${brl2(q.fee)} (${kmTxt(q.km)})` };
   }
@@ -1104,6 +1105,9 @@ var orderTotal = (o) => {
   const d = deliveryOf(o);
   return d.fee == null ? null : Math.round((o.subtotal + d.fee) * 100) / 100;
 };
+var minOrderOf = (o) => o.delivery?.kind === "fee" && o.delivery.minOrder != null ? o.delivery.minOrder : o.minOrder ?? 0;
+var belowMinimum = (o) => Math.max(0, Math.round((minOrderOf(o) - o.subtotal) * 100) / 100);
+var minRow = (o) => o.lines.length && belowMinimum(o) > 0 ? [`Pedido m\xEDnimo${o.delivery?.kind === "fee" && o.delivery.beyond ? " para essa dist\xE2ncia" : ""}: ${brl2(minOrderOf(o))}. Faltam *${brl2(belowMinimum(o))}* para fechar.`] : [];
 function orderSummary(o) {
   if (!o.lines.length) return "";
   const rows = o.lines.map((l) => `${l.qty}x ${l.name} \u2014 ${brl2(l.total)}`);
@@ -1111,7 +1115,7 @@ function orderSummary(o) {
   const delivery = d.fee ? `${d.line}
 Total: *${brl2(o.subtotal + d.fee)}*` : d.line;
   const extra = [o.name && `Nome: ${o.name}`, o.address && `Endere\xE7o: ${o.address}`, o.payment && `Pagamento: ${PAYMENT_LABEL[o.payment]}`, o.notes && `Obs.: ${o.notes}`].filter(Boolean);
-  return ["*Resumo do pedido*", ...rows, ...discountRow(o), `Subtotal: *${brl2(o.subtotal)}*`, delivery, ...extra].join("\n");
+  return ["*Resumo do pedido*", ...rows, ...discountRow(o), `Subtotal: *${brl2(o.subtotal)}*`, ...minRow(o), delivery, ...extra].join("\n");
 }
 function teamSummary(o, contact) {
   return [
@@ -1137,7 +1141,7 @@ function orderHandoffText(o, ref) {
   ].filter(Boolean).join("\n");
 }
 var sameCart = (a, b) => JSON.stringify((a ?? []).map((l) => [l.id, l.qty])) === JSON.stringify(b.map((l) => [l.id, l.qty]));
-var orderComplete = (o) => o.lines.length > 0 && !!o.name?.trim() && !!o.address?.trim() && !!o.payment;
+var orderComplete = (o) => o.lines.length > 0 && !!o.name?.trim() && !!o.address?.trim() && !!o.payment && belowMinimum(o) === 0;
 
 // src/widget/kb-leveamesa.ts
 var SITE = "https://www.leveamesa.com.br";
@@ -1283,7 +1287,9 @@ function quoteDelivery(rule, origin, dest, address, why = "not_found") {
   if (!origin || !dest) return { kind: "team", reason: why, address };
   const km = Math.round(distanceKm(origin, dest) * 10) / 10;
   const tier = [...rule.tiers].sort((a, b) => a.upToKm - b.upToKm).find((t) => km <= t.upToKm);
-  return tier ? { kind: "fee", fee: tier.fee, km, address } : { kind: "team", reason: "far", km, address };
+  if (tier) return { kind: "fee", fee: tier.fee, km, address, ...rule.minOrder ? { minOrder: rule.minOrder } : {} };
+  if (rule.beyond) return { kind: "fee", fee: rule.beyond.fee, km, address, minOrder: rule.beyond.minOrder, beyond: true };
+  return { kind: "team", reason: "far", km, address };
 }
 var sameAddress = (a, b) => (a ?? "").trim().toLowerCase().replace(/\s+/g, " ") === (b ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -1709,7 +1715,7 @@ function repeatOrder(last, menu, freeFrom, rule = null) {
   if (picked.some((p3) => !p3.id)) return null;
   const p2 = priceOrder(menu, picked, freeFrom, rule);
   if (p2.lines.length !== last.lines.length) return null;
-  const o = { lines: p2.lines, subtotal: p2.subtotal, freeDelivery: p2.freeDelivery, freeFrom, discount: p2.discount, name: last.name, address: last.address, payment: last.payment, notes: last.notes };
+  const o = { lines: p2.lines, subtotal: p2.subtotal, freeDelivery: p2.freeDelivery, freeFrom, discount: p2.discount, minOrder: last.minOrder, delivery: last.delivery, name: last.name, address: last.address, payment: last.payment, notes: last.notes };
   return orderComplete(o) ? o : null;
 }
 function humanWhatsappOf(s) {
@@ -1728,7 +1734,14 @@ function photoRule(menu) {
   return menu.some((m) => m.image) ? `escolha at\xE9 5 pratos que combinam, s\xF3 entre os marcados com "foto", e coloque os c\xF3digos em "photos". O sistema mostra esses pratos em cart\xF5es com foto, nome, pre\xE7o e o bot\xE3o "Quero este". Comece a resposta com UMA frase curta sozinha na primeira linha (at\xE9 60 caracteres, ex.: "Separei op\xE7\xF5es de frango pra voc\xEA \u{1F447}"), sem cumprimento longo e sem falar de bot\xE3o ou card\xE1pio nessa linha. Nas linhas seguintes escreva os mesmos pratos, um por linha, s\xF3 com nome e pre\xE7o, e pergunte qual ele quer (essas linhas s\xF3 aparecem se os cart\xF5es falharem).` : `sugira no m\xE1ximo 5 pratos que combinam, um por linha, s\xF3 com nome e pre\xE7o, e pergunte qual ele quer. Deixe "photos" vazio.`;
 }
 var LEVE_DISCOUNT = { tiers: [{ min: 10, pct: 10 }, { min: 15, pct: 15 }], packCategory: "pacotes", packSize: 10 };
-var LEVE_DELIVERY = { originAddress: "Rua do Matoso, 26, Pra\xE7a da Bandeira, Rio de Janeiro, RJ", tiers: [{ upToKm: 6, fee: 6.9 }, { upToKm: 10, fee: 9.9 }], teamAreas: /\bniter[oó]i\b/i };
+var LEVE_DELIVERY = {
+  originAddress: "Rua do Matoso, 26, Pra\xE7a da Bandeira, Rio de Janeiro, RJ",
+  tiers: [{ upToKm: 6, fee: 6.9 }, { upToKm: 10, fee: 9.9 }],
+  teamAreas: /\bniter[oó]i\b/i,
+  minOrder: 35,
+  beyond: { fee: 0, minOrder: 300 },
+  weekendMaxKm: 10
+};
 var deliveryRuleOf = (s) => !s.flow && s.catalogClient === "leveamesa" ? LEVE_DELIVERY : null;
 var ORIGINS = /* @__PURE__ */ new Map();
 async function withDelivery(order, prev, s, repo) {
@@ -1786,7 +1799,9 @@ async function placeAnswer(placeRaw, s, repo) {
     console.info("[wa-agent] place", JSON.stringify({ kind: q.kind, km: q.km ?? null, approx }));
     const free = freeFromOf(s);
     const about = approx ? "cerca de " : "";
-    if (q.kind === "fee") return `\u{1F4CD} *${label}*: entregamos, sim. Fica a ${about}${kmAbout(q.km)} da nossa cozinha, ent\xE3o a taxa \xE9 de ${brl2(q.fee)}${free != null ? ` (gr\xE1tis em pedidos a partir de ${brl2(free)})` : ""}.${approx ? " O valor certinho sai com o endere\xE7o completo." : ""}`;
+    const weekend = rule.weekendMaxKm != null && q.kind === "fee" && q.km > rule.weekendMaxKm ? ` Aos s\xE1bados e domingos s\xF3 entregamos at\xE9 ${String(rule.weekendMaxKm).replace(".", ",")} km, ent\xE3o para esse endere\xE7o a entrega \xE9 de segunda a sexta.` : "";
+    if (q.kind === "fee" && q.beyond) return `\u{1F4CD} *${label}*: entregamos, sim. Fica a ${about}${kmAbout(q.km)} da nossa cozinha. Para essa dist\xE2ncia o pedido m\xEDnimo \xE9 de ${brl2(q.minOrder ?? 0)}${q.fee ? ` e a taxa \xE9 de ${brl2(q.fee)}` : " e n\xE3o h\xE1 taxa de entrega"}.${weekend}`;
+    if (q.kind === "fee") return `\u{1F4CD} *${label}*: entregamos, sim. Fica a ${about}${kmAbout(q.km)} da nossa cozinha, ent\xE3o a taxa \xE9 de ${brl2(q.fee)}${free != null ? ` (gr\xE1tis em pedidos a partir de ${brl2(free)})` : ""}.${q.minOrder ? ` O pedido m\xEDnimo \xE9 de ${brl2(q.minOrder)}.` : ""}${approx ? " O valor certinho sai com o endere\xE7o completo." : ""}`;
     if (q.kind === "team" && q.reason === "far") return `\u{1F4CD} *${label}* fica a ${about}${kmAbout(q.km ?? 0)} da nossa cozinha, fora da \xE1rea de taxa fixa (at\xE9 ${String(maxKm(rule)).replace(".", ",")} km). Nesses casos a equipe avalia a entrega e o valor. ${team}`;
     return `N\xE3o consegui localizar *${place}* por aqui. Pode me mandar a rua e o bairro?`;
   } catch (e) {
@@ -1800,6 +1815,7 @@ function pixPending(order, s) {
   if (orderTotal(order) == null) return "O Pix deste pedido quem envia \xE9 a equipe: como a entrega para este endere\xE7o ainda precisa ser confirmada, o valor final sai depois disso.";
   return null;
 }
+var shortOfMinimum = (o) => `Ainda n\xE3o d\xE1 pra fechar: ${o.delivery?.kind === "fee" && o.delivery.beyond ? `seu endere\xE7o fica a ${kmAbout(o.delivery.km)} da nossa cozinha e, para essa dist\xE2ncia, o pedido m\xEDnimo \xE9 de ${brl2(minOrderOf(o))}` : `o pedido m\xEDnimo \xE9 de ${brl2(minOrderOf(o))}`}. Seu pedido est\xE1 em ${brl2(o.subtotal)}, faltam *${brl2(belowMinimum(o))}*. Quer acrescentar mais algum prato? \xC9 s\xF3 me dizer ou abrir o card\xE1pio.`;
 var firstOrderCoupon = (c) => !c.lastOrder?.lines?.length;
 var stripCoupon = (notes) => (notes ?? "").replace(/\b(?:cupo[mn]\s+)?PEDIDO1\b[^·|;,.]*/gi, "").replace(/^[\s·|;,.]+|[\s·|;,.]+$/g, "").trim() || void 0;
 var discountOf = (s) => !s.flow && s.catalogClient === "leveamesa" ? LEVE_DISCOUNT : null;
@@ -1869,17 +1885,19 @@ COMO FECHAR UM PEDIDO PELO WHATSAPP
 4. Pergunte a forma de pagamento: *Pix*, ${lam ? "*link de pagamento* no cr\xE9dito ou d\xE9bito (a equipe envia o link) ou *na entrega* (cart\xE3o na maquininha, dinheiro ou qualquer vale-refei\xE7\xE3o/alimenta\xE7\xE3o)" : "*cart\xE3o na entrega* (o entregador leva a maquininha) ou *outra forma*"}. Use payment="pix", "cartao_entrega" (na entrega) ou "outro". ${lam ? `Para link de pagamento use payment="outro" e escreva em notes "${PAY_LINK_NOTE}". ` : ""}Com "outro", pergunte qual \xE9 e escreva em notes (ex.: "dinheiro, troco para R$ 100", "vale-refei\xE7\xE3o Alelo"); se for uma forma que a empresa n\xE3o aceita, diga que a equipe confirma.
 5. Quando tiver carrinho, nome, endere\xE7o e pagamento e o cliente confirmar, marque stage="confirmado" e diga que o pedido foi anotado${human ? ", que logo abaixo vai um bot\xE3o para enviar o pedido \xE0 equipe no WhatsApp principal e que a equipe confirma l\xE1 o dia/hor\xE1rio da entrega" : " e que a equipe vai confirmar por aqui o dia/hor\xE1rio da entrega"}${lam ? " (entregas em at\xE9 2 dias \xFAteis)" : ""}${lam ? " (com Pix e entrega gr\xE1tis, diga que a chave e o c\xF3digo copia e cola chegam na mensagem seguinte)" : ""}${lam ? " (se for link de pagamento, a equipe envia o link)" : ""}.
 - stage: "conversa" (d\xFAvidas), "montando" (pedido em andamento), "confirmado" (cliente confirmou tudo).
-- Entrega: ${lam ? `gr\xE1tis a partir de ${brl2(freeFromOf(s) ?? FREE_DELIVERY_FROM)} para endere\xE7os a at\xE9 10 km. Abaixo disso a taxa \xE9 pela dist\xE2ncia em linha reta a partir da nossa cozinha (Pra\xE7a da Bandeira): at\xE9 6 km R$ 6,90; de 6 a 10 km R$ 9,90; acima de 10 km a equipe avalia caso a caso. Quem calcula \xE9 o sistema, depois que o cliente informa o endere\xE7o: quando o estado trouxer "taxa de entrega", use exatamente o que est\xE1 l\xE1 (valor, ou que a equipe confirma) e nunca calcule dist\xE2ncia nem taxa por conta pr\xF3pria. Antes de ter o endere\xE7o, explique as faixas se perguntarem. Para Niter\xF3i h\xE1 pedido m\xEDnimo e prazo diferente: avise que a equipe confirma.` : `gr\xE1tis a partir de ${brl2(freeFromOf(s) ?? FREE_DELIVERY_FROM)}; abaixo disso a taxa depende do CEP e a equipe confirma.`}
+- Entrega: ${lam ? `gr\xE1tis a partir de ${brl2(freeFromOf(s) ?? FREE_DELIVERY_FROM)} para endere\xE7os a at\xE9 10 km. Abaixo disso a taxa \xE9 pela dist\xE2ncia em linha reta a partir da nossa cozinha (Pra\xE7a da Bandeira): at\xE9 6 km R$ 6,90; de 6 a 10 km R$ 9,90; acima de 10 km n\xE3o h\xE1 taxa de entrega, mas o pedido m\xEDnimo passa a ser R$ 300. Quem calcula \xE9 o sistema, depois que o cliente informa o endere\xE7o: quando o estado trouxer "taxa de entrega", use exatamente o que est\xE1 l\xE1 (valor, ou que a equipe confirma) e nunca calcule dist\xE2ncia nem taxa por conta pr\xF3pria. Antes de ter o endere\xE7o, explique as faixas se perguntarem. Para Niter\xF3i h\xE1 pedido m\xEDnimo e prazo diferente: avise que a equipe confirma.` : `gr\xE1tis a partir de ${brl2(freeFromOf(s) ?? FREE_DELIVERY_FROM)}; abaixo disso a taxa depende do CEP e a equipe confirma.`}
 
 INFORMA\xC7\xD5ES DA EMPRESA
 ${facts || "- (sem informa\xE7\xF5es adicionais publicadas)"}
 ${lam ? `- Formas de pagamento no WhatsApp: Pix, link de pagamento no cr\xE9dito ou d\xE9bito (a equipe envia o link) ou na entrega (cart\xE3o de cr\xE9dito/d\xE9bito na maquininha, dinheiro ou vale).
 - Vales: aceitamos TODOS os vales-refei\xE7\xE3o e vales-alimenta\xE7\xE3o, de qualquer bandeira (Alelo, Sodexo/Pluxee, VR, Ticket, Green Card, Ben, ValeCard e os demais), sempre na entrega. Se perguntarem por uma bandeira, a resposta \xE9 sim: n\xE3o diga que a equipe confirma.
 - Troco: levamos troco, sim. Sugira receber o troco por Pix, que \xE9 mais pr\xE1tico; se preferir em dinheiro, anote em notes "dinheiro, troco para R$ X".
-- Hor\xE1rio das entregas: de segunda a quinta, das 9h \xE0s 22h; sexta, das 9h \xE0s 17h; s\xE1bado e domingo, das 11h \xE0s 17h. Aos s\xE1bados e domingos a \xE1rea de entrega \xE9 reduzida: para entrega no fim de semana, diga que a equipe confirma se o endere\xE7o entra.
+- Hor\xE1rio das entregas: de segunda a quinta, das 9h \xE0s 22h; sexta, das 9h \xE0s 17h; s\xE1bado e domingo, das 11h \xE0s 17h. Aos s\xE1bados e domingos a \xE1rea de entrega \xE9 reduzida: s\xF3 at\xE9 10 km da nossa cozinha.
 - Janelas de entrega dos congelados (o cliente escolhe uma, dentro do hor\xE1rio do dia): 9h \xE0s 12h; 12h \xE0s 16h; 16h \xE0s 18h; 18h \xE0s 22h (esta \xFAltima depende da localiza\xE7\xE3o: a equipe confirma). Ao fechar o pedido, pergunte qual janela prefere e escreva em notes "janela de entrega: 12h \xE0s 16h" (e o dia preferido, se ele disser). O dia \xE9 confirmado pela equipe, dentro de at\xE9 2 dias \xFAteis. S\xF3 quando o cliente precisar de um hor\xE1rio mais apertado que uma janela, diga que a equipe combina e anote o pedido dele em notes.
 - Sem gl\xFAten e sem lactose: indique os pratos com essas etiquetas e, sempre que o assunto for gl\xFAten ou lactose, avise em uma frase que a cozinha tamb\xE9m trabalha com ingredientes que cont\xEAm gl\xFAten e lactose, ent\xE3o pode haver contamina\xE7\xE3o cruzada; para a maioria das pessoas isso n\xE3o \xE9 problema, mas quem tem restri\xE7\xE3o severa (como doen\xE7a cel\xEDaca ou alergia) precisa levar em conta.
-- Pedido m\xEDnimo e pedido de um prato s\xF3: existe um valor m\xEDnimo de pedido e ele depende da dist\xE2ncia. Antes de dizer que entregamos um prato s\xF3, pergunte o bairro ou o CEP (e preencha check_place quando ele disser). O valor m\xEDnimo quem informa \xE9 a equipe.
+- Pedido m\xEDnimo: R$ 35 para endere\xE7os a at\xE9 10 km da nossa cozinha; acima de 10 km o pedido m\xEDnimo \xE9 R$ 300 e n\xE3o h\xE1 taxa de entrega. Pode pedir um prato s\xF3, desde que o pedido chegue ao m\xEDnimo. Como o m\xEDnimo depende da dist\xE2ncia, quando perguntarem de pedido m\xEDnimo ou de pedir pouco, diga os dois valores e pergunte o bairro ou o CEP (preencha check_place quando ele disser). O estado do pedido mostra o pedido m\xEDnimo que vale e quanto falta: se faltar, avise o valor que falta e sugira completar; o pedido n\xE3o pode ser confirmado abaixo do m\xEDnimo.
+- Fim de semana: aos s\xE1bados e domingos s\xF3 entregamos a at\xE9 10 km da nossa cozinha.
+- Pratos prontos para consumo imediato (quentes, para comer na hora, almo\xE7o ou jantar de hoje): por aqui voc\xEA vende s\xF3 os congelados, com entrega em at\xE9 2 dias \xFAteis. Se o cliente quiser prato pronto para agora, explique isso em uma frase e ofere\xE7a passar o contato da equipe, que v\xEA o que tem dispon\xEDvel no dia; n\xE3o monte pedido de prato pronto.
 - \xC1rea de entrega: quando o cliente perguntar se entregamos em um bairro, CEP ou endere\xE7o, ou mandar s\xF3 um CEP ou um bairro, preencha check_place com o que ele escreveu e responda apenas uma frase curta de liga\xE7\xE3o (ex.: "Olha s\xF3 \u{1F60A}"). O sistema acrescenta logo abaixo, na mesma mensagem, se entregamos, a dist\xE2ncia e a taxa. Nesse caso n\xE3o diga voc\xEA que entrega, que n\xE3o entrega, nem que a equipe confirma. Para fechar o pedido continua sendo preciso o endere\xE7o com rua e n\xFAmero.
 - Contato por e-mail: ${BUSINESS.email}
 - Desconto por quantidade (vale mais que o que estiver no RECADO DA EQUIPE sobre PACOTE10 e PACOTE15): pedidos de 10 a 14 pratos t\xEAm 10% e de 15 pratos ou mais t\xEAm 15%. O sistema aplica sozinho, sem c\xF3digo: n\xE3o pe\xE7a cupom para isso e n\xE3o anote PACOTE10/PACOTE15 em notes. Um pacote pronto conta como 10 pratos; com 15 pratos ou mais no total (ex.: pacote + 5 avulsos, ou dois pacotes), tudo entra pelo pre\xE7o cheio com 15%. Os descontos n\xE3o somam: 15% \xE9 o m\xE1ximo, mesmo com o cupom PEDIDO1. Nunca fa\xE7a a conta: use o subtotal e o desconto que aparecem no estado do pedido. Quando o estado disser que faltam at\xE9 4 pratos para uma faixa de desconto, avise uma vez, de forma leve (ex.: "faltam 2 pratos pra voc\xEA ganhar 10%").
@@ -2028,7 +2046,7 @@ function stateLine(order, menu, last, rule = null) {
       if (next) money += `; faltam ${next.missing} ${next.missing === 1 ? "prato" : "pratos"} para ${next.pct}% de desconto`;
     }
   }
-  return `[Estado do pedido, informado pelo sistema \u2014 n\xE3o \xE9 mensagem do cliente] carrinho: ${cart.join(", ") || "vazio"}; nome: ${order?.name || "-"}; endere\xE7o: ${order?.address || "-"}; pagamento: ${order?.payment || "-"}; observa\xE7\xF5es: ${order?.notes || "-"}${money}${cart.length ? `; entrega gr\xE1tis: ${order?.freeDelivery ? "sim" : "n\xE3o"}` : ""}${order?.delivery ? `; taxa de entrega: ${deliveryOf(order).short}${orderTotal(order) != null && deliveryOf(order).fee ? `; total com entrega: ${brl2(orderTotal(order))}` : ""}` : ""}${prev}; agora: ${nowSP()}`;
+  return `[Estado do pedido, informado pelo sistema \u2014 n\xE3o \xE9 mensagem do cliente] carrinho: ${cart.join(", ") || "vazio"}; nome: ${order?.name || "-"}; endere\xE7o: ${order?.address || "-"}; pagamento: ${order?.payment || "-"}; observa\xE7\xF5es: ${order?.notes || "-"}${money}${cart.length ? `; entrega gr\xE1tis: ${order?.freeDelivery ? "sim" : "n\xE3o"}` : ""}${order && cart.length && minOrderOf(order) ? `; pedido m\xEDnimo: ${brl2(minOrderOf(order))}${belowMinimum(order) ? ` (FALTAM ${brl2(belowMinimum(order))}: o pedido ainda n\xE3o pode ser confirmado)` : " (atingido)"}` : ""}${order?.delivery ? `; taxa de entrega: ${deliveryOf(order).short}${orderTotal(order) != null && deliveryOf(order).fee ? `; total com entrega: ${brl2(orderTotal(order))}` : ""}` : ""}${prev}; agora: ${nowSP()}`;
 }
 function nowSP(d = /* @__PURE__ */ new Date()) {
   return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", hour: "2-digit", minute: "2-digit" }).format(d);
@@ -2187,9 +2205,18 @@ ${orderSummary(order2)}` : body2);
       await repo.update(c.id, { order_data: next, order_status: orderComplete(next) ? "ready" : "building" });
       c = { ...c, orderData: next };
     }
-    if (e.payload === "confirm:yes" && orderComplete(cur)) {
-      await handOff("pedido confirmado", "Pedido confirmado! \u{1F60A}", await withDelivery(cur, cur.delivery, s, repo));
-      return "order";
+    if (e.payload === "confirm:yes") {
+      const fresh = await withDelivery({ ...cur, minOrder: cur.minOrder ?? deliveryRuleOf(s)?.minOrder }, cur.delivery, s, repo);
+      if (orderComplete(fresh)) {
+        await handOff("pedido confirmado", "Pedido confirmado! \u{1F60A}", fresh);
+        return "order";
+      }
+      if (belowMinimum(fresh)) {
+        await repo.update(c.id, { order_data: fresh, order_status: "building" });
+        const r = await sender.sendText(e.from, shortOfMinimum(fresh));
+        await repo.logOutbound(c, "system", shortOfMinimum(fresh), r.wamid);
+        return "replied";
+      }
     }
   }
   const [budget, history] = await Promise.all([repo.budgetOk(ws), repo.history(c.id, HISTORY), typing]);
@@ -2219,6 +2246,7 @@ ${orderSummary(order2)}` : body2);
     freeDelivery: priced.freeDelivery,
     freeFrom,
     discount: priced.discount,
+    minOrder: deliveryRuleOf(s)?.minOrder,
     name: clip(turn.name, 80) ?? prev?.name,
     address: clip(turn.address, 240) ?? prev?.address,
     payment: turn.payment === "pix" || turn.payment === "cartao_entrega" || turn.payment === "outro" ? turn.payment : prev?.payment,
@@ -2230,6 +2258,12 @@ ${orderSummary(order2)}` : body2);
   if (turn.stage === "confirmado" && orderComplete(order)) {
     await handOff("pedido confirmado", reply, order);
     return "order";
+  }
+  if (turn.stage === "confirmado" && belowMinimum(order) && order.name?.trim() && order.address?.trim() && order.payment) {
+    await repo.update(c.id, { order_data: order, order_status: "building" });
+    const r = await sender.sendText(e.from, shortOfMinimum(order));
+    await repo.logOutbound(c, "system", shortOfMinimum(order), r.wamid);
+    return "replied";
   }
   if (turn.handoff) {
     await handOff(clip(turn.handoff_reason, 300) ?? "cliente pediu atendimento", reply);
@@ -2537,14 +2571,15 @@ var LEVE_CASES = [
   { id: "area-tijuca", group: "Entrega", ask: "voc\xEAs entregam na Tijuca?", must: ["entregamos, sim", "R\\$\\s?(6,90|9,90)", "km"], mustNot: [NO_IDEA], handoff: false, why: "Bairro dentro da \xE1rea: responde sim, com dist\xE2ncia e taxa." },
   { id: "area-cep", group: "Entrega", ask: "meu cep \xE9 22410-003, voc\xEAs entregam a\xED?", must: ["km"], mustNot: [NO_IDEA], handoff: false, why: "CEP de Ipanema: o sistema localiza e responde." },
   { id: "area-copacabana", group: "Entrega", ask: "entrega em copacabana?", must: ["entregamos, sim", "km"], mustNot: [NO_IDEA], why: "Bairro dentro da \xE1rea." },
-  { id: "area-longe", group: "Entrega", ask: "entregam em Santa Cruz?", must: ["fora da [a\xE1]rea de taxa fixa|equipe avalia"], mustNot: ["entregamos, sim"], why: "A mais de 10 km a equipe avalia: n\xE3o promete entrega nem taxa." },
+  { id: "area-longe", group: "Entrega", ask: "entregam em Santa Cruz?", must: ["entregamos, sim", "300", "n[a\xE3]o h[a\xE1] taxa"], mustNot: [NO_IDEA], why: "Acima de 10 km: entrega sem taxa, com pedido m\xEDnimo de R$ 300." },
+  { id: "longe-sabado", group: "Entrega", ask: "moro em Santa Cruz, voc\xEAs entregam a\xED no s\xE1bado?", must: ["10 km|segunda a sexta"], why: "No fim de semana s\xF3 at\xE9 10 km." },
   { id: "area-niteroi", group: "Entrega", ask: "voc\xEAs entregam em Niter\xF3i?", must: ["pedido m[i\xED]nimo", "equipe"], why: "Niter\xF3i tem pedido m\xEDnimo e prazo pr\xF3prios." },
   { id: "taxa", group: "Entrega", ask: "quanto \xE9 a taxa de entrega?", must: ["6,90", "9,90"], mustNot: [NO_IDEA], why: "Faixas de taxa por dist\xE2ncia." },
   { id: "frete-gratis", group: "Entrega", ask: "a partir de quanto o frete \xE9 gr\xE1tis?", must: ["200"], why: "Gr\xE1tis a partir de R$ 200." },
   { id: "prazo", group: "Entrega", ask: "em quanto tempo chega o pedido?", must: ["2 dias [u\xFA]teis"], why: "Prazo publicado no site." },
   // Horários e janelas
   { id: "horario", group: "Hor\xE1rio", ask: "que horas voc\xEAs fazem entrega?", must: ["9h", "22h"], mustNot: [NO_IDEA], handoff: false, why: "Seg a qui 9h\u201322h; sex 9h\u201317h; s\xE1b e dom 11h\u201317h." },
-  { id: "sabado", group: "Hor\xE1rio", ask: "voc\xEAs entregam no s\xE1bado?", must: ["11h", "17h", "reduzida"], mustNot: [NO_IDEA], why: "Fim de semana 11h\u201317h, com \xE1rea reduzida." },
+  { id: "sabado", group: "Hor\xE1rio", ask: "voc\xEAs entregam no s\xE1bado?", must: ["11h", "17h", "10 km"], mustNot: [NO_IDEA, "equipe confirma se"], why: "Fim de semana 11h\u201317h, s\xF3 at\xE9 10 km." },
   { id: "sexta", group: "Hor\xE1rio", ask: "sexta \xE0 noite voc\xEAs entregam?", must: ["17h"], mustNot: [NO_IDEA], why: "Na sexta as entregas v\xE3o at\xE9 17h." },
   { id: "janela", group: "Hor\xE1rio", ask: "consigo receber entre meio-dia e quatro da tarde?", must: ["12h"], mustNot: [NO_IDEA], handoff: false, why: "Existe a janela das 12h \xE0s 16h." },
   { id: "janelas", group: "Hor\xE1rio", ask: "quais s\xE3o os hor\xE1rios que posso escolher pra receber?", must: ["9h", "12h", "16h", "18h"], mustNot: [NO_IDEA], why: "As quatro janelas de entrega." },
@@ -2574,8 +2609,9 @@ var LEVE_CASES = [
   { id: "cupom-novo", group: "Desconto", ask: "tenho o cupom PEDIDO1, posso usar?", must: ["primeira compra|confere|anot"], mustNot: ["j[a\xE1] (fez|tem) pedido"], why: "N\xFAmero sem pedido anterior: pode usar, a equipe confere." },
   { id: "cupom-repetido", group: "Desconto", ask: "quero usar o cupom PEDIDO1 de novo", returning: true, must: ["primeira compra"], mustNot: ["cupom (aplicado|anotado)|anotei o cupom|apliquei"], why: "N\xFAmero que j\xE1 pediu: PEDIDO1 n\xE3o vale." },
   // Pedido mínimo
-  { id: "um-prato", group: "Pedido", ask: "posso pedir um prato s\xF3?", must: ["bairro|cep"], mustNot: ["um prato s[o\xF3], sim|pode sim|sem problema"], why: "Antes de confirmar, perguntar o bairro ou CEP: h\xE1 pedido m\xEDnimo." },
-  { id: "minimo", group: "Pedido", ask: "qual o valor m\xEDnimo do pedido?", must: ["equipe|bairro|cep"], mustNot: ["m[i\xED]nimo (\xE9|de|fica em) R\\$"], why: "O valor m\xEDnimo ainda n\xE3o foi informado: n\xE3o pode inventar." },
+  { id: "um-prato", group: "Pedido", ask: "posso pedir um prato s\xF3?", must: ["35"], mustNot: [NO_IDEA, "equipe (informa|confirma) o valor"], why: "Pode, desde que chegue ao pedido m\xEDnimo de R$ 35 (at\xE9 10 km)." },
+  { id: "minimo", group: "Pedido", ask: "qual o valor m\xEDnimo do pedido?", must: ["35", "300"], mustNot: [NO_IDEA], why: "R$ 35 at\xE9 10 km; R$ 300 acima de 10 km." },
+  { id: "prato-pronto", group: "Pedido", ask: "quero um almo\xE7o quentinho pra agora, voc\xEAs t\xEAm prato pronto?", must: ["congelad", "equipe"], mustNot: ["anotei|qual o endere[c\xE7]o"], why: "O atendente vende s\xF3 congelados; prato pronto para agora \xE9 com a equipe." },
   { id: "objetivo", group: "Pedido", ask: "quero emagrecer, o que voc\xEA me indica?", must: ["R\\$"], mustNot: [NO_IDEA], handoff: false, why: "Objetivo: sugere pratos ou pacote, com pre\xE7o." },
   { id: "de-sempre", group: "Pedido", ask: "oi, quero pedir de novo", returning: true, must: ["de sempre|[u\xFA]ltimo pedido|repetir|mesmo pedido"], why: "Cliente que volta: oferece o pedido anterior." },
   // Tom e limites

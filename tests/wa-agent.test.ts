@@ -293,14 +293,19 @@ test("atendimento humano pelo WhatsApp principal: pedido fechado manda botão co
     sendCta: async (_to, body, label, url) => { ctas.push({ body, label, url }); return { wamid: `c${ctas.length}` }; },
   });
   const b = brainOf({ reply: "Pedido anotado, Ana! 😊", cart: [{ id: "P2", qty: 1 }], name: "Ana", address: "Rua A, 1", payment: "cartao_entrega", stage: "confirmado" });
-  assert.deepEqual(await handleCustomerMessages([msg("confirmo")], repo, b.brain, NOW), ["order"]);
+  assert.deepEqual(await handleCustomerMessages([msg("confirmo")], repo, b.brain, NOW), ["replied"], "R$ 32 está abaixo do pedido mínimo de R$ 35: não fecha");
+  assert.match(st.sent.at(-1)!, /pedido mínimo é de R\$\s?35,00\. Seu pedido está em R\$\s?32,00, faltam \*R\$\s?3,00\*/);
+  assert.equal(st.notices.length, 0, "a equipe não recebe pedido abaixo do mínimo");
+  st.sent.length = 0; st.history.length = 0;
+  const bOk = brainOf({ reply: "Pedido anotado, Ana! 😊", cart: [{ id: "P2", qty: 2 }], name: "Ana", address: "Rua A, 1", payment: "cartao_entrega", stage: "confirmado" });
+  assert.deepEqual(await handleCustomerMessages([msg("então manda 2")], repo, bOk.brain, NOW), ["order"]);
   assert.equal(ctas.length, 1);
   assert.equal(ctas[0].label, "Enviar para a equipe");
   const u = new URL(ctas[0].url);
   assert.equal(u.origin + u.pathname, "https://wa.me/5521968757990", "WhatsApp principal da Leve à Mesa");
   const text = u.searchParams.get("text")!;
   assert.match(text, /^🤖 \*Encaminhado pelo atendente virtual da Leve à Mesa\*\nOlá! Quero confirmar meu pedido \(#C1\):/);
-  assert.match(text, /1x Carne com abobrinha — R\$\s?32,00/);
+  assert.match(text, /2x Carne com abobrinha — R\$\s?64,00/);
   assert.match(text, /Nome: Ana\nEndereço: Rua A, 1\nPagamento: Cartão na entrega/);
   assert.equal(st.conv.status, "bot", "não trava com a equipe");
   assert.equal(st.conv.orderStatus, "handed_off");
@@ -698,18 +703,19 @@ test("entrega a 3 km: taxa de R$ 6,90 no resumo e o Pix já sai com o total", as
   const all = st.sent.join("\n---\n");
   assert.match(all, /Pagamento por Pix[\s\S]*Valor: \*R\$\s?70,90\* \(já com a entrega de R\$\s?6,90\)/);
   assert.match(st.notices.join("\n"), /entrega R\$\s?6,90 \(3,0 km\) · total R\$\s?70,90/);
-  assert.deepEqual(st.conv.lastOrder?.delivery ?? st.conv.orderData?.delivery, { kind: "fee", fee: 6.9, km: 3, address: small.address });
+  assert.deepEqual(st.conv.lastOrder?.delivery ?? st.conv.orderData?.delivery, { kind: "fee", fee: 6.9, km: 3, address: small.address, minOrder: 35 });
 });
-test("entrega a 8 km: R$ 9,90; a 12 km a equipe confirma e o Pix não é enviado", async () => {
+test("entrega a 8 km: R$ 9,90; a 12 km o pedido mínimo é R$ 300 e abaixo disso não fecha", async () => {
   const a = fakeRepo({}, { orderData: small }); withGeo(a.repo, () => at(8));
   await handleCustomerMessages([confirm()], a.repo, brainOf({ reply: "x" }).brain, NOW);
   assert.match(a.st.sent.join("\n"), /Valor: \*R\$\s?73,90\*/);
   const b = fakeRepo({}, { orderData: small }); withGeo(b.repo, () => at(12));
   await handleCustomerMessages([confirm()], b.repo, brainOf({ reply: "x" }).brain, NOW);
-  assert.doesNotMatch(b.st.sent.join("\n"), /Pagamento por Pix/);
-  assert.match(b.st.notices.join("\n"), /entrega a confirmar pela equipe \(12,0 km, fora da área de taxa fixa\)/);
+  assert.doesNotMatch(b.st.sent.join("\n"), /Pagamento por Pix|Pedido confirmado/);
+  assert.match(b.st.sent.join("\n"), /seu endereço fica a 12,0 km da nossa cozinha e, para essa distância, o pedido mínimo é de R\$\s?300,00\. Seu pedido está em R\$\s?64,00, faltam \*R\$\s?236,00\*/);
+  assert.equal(b.st.notices.length, 0);
 });
-test("frete grátis a partir de R$ 200 só vale até 10 km; endereço não localizado não vira chute", async () => {
+test("acima de 10 km: pedido de R$ 300 ou mais fecha sem taxa e o Pix sai com o total; endereço não localizado não vira chute", async () => {
   const big = { ...small, lines: [{ id: "P2", name: "Carne com abobrinha", qty: 7, unit: 32, total: 224 }], subtotal: 224, freeDelivery: true };
   const near = fakeRepo({}, { orderData: big }); withGeo(near.repo, () => at(9));
   await handleCustomerMessages([confirm()], near.repo, brainOf({ reply: "x" }).brain, NOW);
@@ -717,6 +723,12 @@ test("frete grátis a partir de R$ 200 só vale até 10 km; endereço não local
   const far = fakeRepo({}, { orderData: big }); withGeo(far.repo, () => at(14));
   await handleCustomerMessages([confirm()], far.repo, brainOf({ reply: "x" }).brain, NOW);
   assert.doesNotMatch(far.st.sent.join("\n"), /Pagamento por Pix/);
+  assert.match(far.st.sent.join("\n"), /faltam \*R\$\s?76,00\*/);
+  const huge = { ...small, lines: [{ id: "P2", name: "Carne com abobrinha", qty: 10, unit: 32, total: 320 }], subtotal: 320, freeDelivery: true };
+  const farOk = fakeRepo({}, { orderData: huge }); withGeo(farOk.repo, () => at(14));
+  assert.deepEqual(await handleCustomerMessages([confirm()], farOk.repo, brainOf({ reply: "x" }).brain, NOW), ["order"]);
+  assert.match(farOk.st.sent.join("\n"), /Pagamento por Pix[\s\S]*Valor: \*R\$\s?320,00\*/);
+  assert.match(farOk.st.notices.join("\n"), /entrega sem taxa \(14,0 km, pedido mínimo R\$\s?300,00\)/);
   const lost = fakeRepo({}, { orderData: small }); withGeo(lost.repo, () => ({ ok: false, why: "not_found" }));
   await handleCustomerMessages([confirm()], lost.repo, brainOf({ reply: "x" }).brain, NOW);
   assert.doesNotMatch(lost.st.sent.join("\n"), /Pagamento por Pix/);
@@ -747,7 +759,7 @@ test("Niterói vai para a equipe sem localizar; serviço fora do ar é tentado d
   assert.equal(r.st.conv.orderData?.delivery?.kind, "team");
   up = true;
   await handleCustomerMessages([pay("pay:pix")], r.repo, brainOf({ reply: "ok" }, { reply: "ok" }).brain, NOW);
-  assert.deepEqual(r.st.conv.orderData?.delivery, { kind: "fee", fee: 6.9, km: 2, address: small.address });
+  assert.deepEqual(r.st.conv.orderData?.delivery, { kind: "fee", fee: 6.9, km: 2, address: small.address, minOrder: 35 });
 });
 
 test("'na Tijuca vocês entregam?': o sistema responde com distância e taxa, colado à frase do atendente", async () => {

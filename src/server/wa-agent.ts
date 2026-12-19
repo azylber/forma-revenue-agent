@@ -16,7 +16,7 @@ import { FREE_DELIVERY_FROM,
 import { BUSINESS, CATEGORY_LABEL, FAQS, PRODUCTS, TAG_LABEL } from "../widget/kb-leveamesa";
 import { maxKm, quoteDelivery, sameAddress, type DeliveryQuote, type DeliveryRule, type Point } from "../domain/delivery";
 import { geocode, geocodeArea, type AreaResult, type GeoResult } from "./geocode";
-import { deliveryOf, orderTotal } from "../domain/wa-order";
+import { belowMinimum, deliveryOf, minOrderOf, orderTotal } from "../domain/wa-order";
 import { parseMenu, PAYMENT_OPTIONS, type Faq, type Params } from "../domain/flow-templates";
 import { checkAiBudget, Db, recordLlmUsage } from "./agents/http";
 import { structuredTurn } from "./agents/claude";
@@ -218,7 +218,7 @@ export function repeatOrder(last: OrderData, menu: MenuItem[], freeFrom: number 
   if (picked.some((p) => !p.id)) return null;
   const p = priceOrder(menu, picked, freeFrom, rule);
   if (p.lines.length !== last.lines.length) return null;
-  const o: OrderData = { lines: p.lines, subtotal: p.subtotal, freeDelivery: p.freeDelivery, freeFrom, discount: p.discount, name: last.name, address: last.address, payment: last.payment, notes: last.notes };
+  const o: OrderData = { lines: p.lines, subtotal: p.subtotal, freeDelivery: p.freeDelivery, freeFrom, discount: p.discount, minOrder: last.minOrder, delivery: last.delivery, name: last.name, address: last.address, payment: last.payment, notes: last.notes };
   return orderComplete(o) ? o : null;
 }
 
@@ -249,8 +249,11 @@ export function photoRule(menu: MenuItem[]): string {
 /** Entrega grátis: a do modelo da empresa; sem modelo, a regra da Leve à Mesa (FREE_DELIVERY_FROM). */
 /** Desconto por quantidade da Leve à Mesa: 10 a 14 pratos, 10%; 15 ou mais, 15%. Pacote pronto conta como 10 pratos. */
 export const LEVE_DISCOUNT: QtyDiscount = { tiers: [{ min: 10, pct: 10 }, { min: 15, pct: 15 }], packCategory: "pacotes", packSize: 10 };
-/** Leve à Mesa: saída da Rua do Matoso; até 6 km R$ 6,90, de 6 a 10 km R$ 9,90, acima disso a equipe decide. Niterói tem regra própria. */
-export const LEVE_DELIVERY: DeliveryRule = { originAddress: "Rua do Matoso, 26, Praça da Bandeira, Rio de Janeiro, RJ", tiers: [{ upToKm: 6, fee: 6.9 }, { upToKm: 10, fee: 9.9 }], teamAreas: /\bniter[oó]i\b/i };
+/** Leve à Mesa (regras do Vinicius, 19/12/2026): saída da Rua do Matoso; até 6 km R$ 6,90 e de 6 a 10 km R$ 9,90, com
+ *  pedido mínimo de R$ 35; acima de 10 km não há taxa e o pedido mínimo passa a R$ 300; no fim de semana, só até 10 km.
+ *  Niterói tem regra própria. */
+export const LEVE_DELIVERY: DeliveryRule = { originAddress: "Rua do Matoso, 26, Praça da Bandeira, Rio de Janeiro, RJ", tiers: [{ upToKm: 6, fee: 6.9 }, { upToKm: 10, fee: 9.9 }], teamAreas: /\bniter[oó]i\b/i,
+  minOrder: 35, beyond: { fee: 0, minOrder: 300 }, weekendMaxKm: 10 };
 export const deliveryRuleOf = (s: Pick<WaSettings, "catalogClient" | "flow">): DeliveryRule | null => (!s.flow && s.catalogClient === "leveamesa" ? LEVE_DELIVERY : null);
 const ORIGINS = new Map<string, Point>(); // o ponto de saída é localizado uma vez por instância
 /** Põe no pedido a taxa de entrega pela distância. Reaproveita a conta enquanto o endereço for o mesmo; uma falha
@@ -302,7 +305,9 @@ export async function placeAnswer(placeRaw: string, s: Pick<WaSettings, "catalog
     console.info("[wa-agent] place", JSON.stringify({ kind: q.kind, km: q.km ?? null, approx }));
     const free = freeFromOf(s);
     const about = approx ? "cerca de " : "";
-    if (q.kind === "fee") return `📍 *${label}*: entregamos, sim. Fica a ${about}${kmAbout(q.km)} da nossa cozinha, então a taxa é de ${brl(q.fee)}${free != null ? ` (grátis em pedidos a partir de ${brl(free)})` : ""}.${approx ? " O valor certinho sai com o endereço completo." : ""}`;
+    const weekend = rule.weekendMaxKm != null && q.kind === "fee" && q.km > rule.weekendMaxKm ? ` Aos sábados e domingos só entregamos até ${String(rule.weekendMaxKm).replace(".", ",")} km, então para esse endereço a entrega é de segunda a sexta.` : "";
+    if (q.kind === "fee" && q.beyond) return `📍 *${label}*: entregamos, sim. Fica a ${about}${kmAbout(q.km)} da nossa cozinha. Para essa distância o pedido mínimo é de ${brl(q.minOrder ?? 0)}${q.fee ? ` e a taxa é de ${brl(q.fee)}` : " e não há taxa de entrega"}.${weekend}`;
+    if (q.kind === "fee") return `📍 *${label}*: entregamos, sim. Fica a ${about}${kmAbout(q.km)} da nossa cozinha, então a taxa é de ${brl(q.fee)}${free != null ? ` (grátis em pedidos a partir de ${brl(free)})` : ""}.${q.minOrder ? ` O pedido mínimo é de ${brl(q.minOrder)}.` : ""}${approx ? " O valor certinho sai com o endereço completo." : ""}`;
     if (q.kind === "team" && q.reason === "far") return `📍 *${label}* fica a ${about}${kmAbout(q.km ?? 0)} da nossa cozinha, fora da área de taxa fixa (até ${String(maxKm(rule)).replace(".", ",")} km). Nesses casos a equipe avalia a entrega e o valor. ${team}`;
     return `Não consegui localizar *${place}* por aqui. Pode me mandar a rua e o bairro?`;
   } catch (e) { console.error("[wa-agent] place", e instanceof Error ? e.message : "erro"); return "Não consegui consultar a distância agora. Me manda o endereço completo que eu vejo de novo, ou a equipe confirma pra você."; }
@@ -314,6 +319,9 @@ export function pixPending(order: OrderData, s: Pick<WaSettings, "catalogClient"
   if (orderTotal(order) == null) return "O Pix deste pedido quem envia é a equipe: como a entrega para este endereço ainda precisa ser confirmada, o valor final sai depois disso.";
   return null;
 }
+/** Pedido abaixo do mínimo na hora de fechar: diz o mínimo que vale, quanto falta e como seguir. */
+export const shortOfMinimum = (o: OrderData) =>
+  `Ainda não dá pra fechar: ${o.delivery?.kind === "fee" && o.delivery.beyond ? `seu endereço fica a ${kmAbout(o.delivery.km)} da nossa cozinha e, para essa distância, o pedido mínimo é de ${brl(minOrderOf(o))}` : `o pedido mínimo é de ${brl(minOrderOf(o))}`}. Seu pedido está em ${brl(o.subtotal)}, faltam *${brl(belowMinimum(o))}*. Quer acrescentar mais algum prato? É só me dizer ou abrir o cardápio.`;
 /** PEDIDO1 é só da primeira compra: quem já tem pedido registrado neste número não usa de novo. */
 export const firstOrderCoupon = (c: { lastOrder?: OrderData | null }) => !(c.lastOrder?.lines?.length);
 const stripCoupon = (notes: string | undefined) => (notes ?? "").replace(/\b(?:cupo[mn]\s+)?PEDIDO1\b[^·|;,.]*/gi, "").replace(/^[\s·|;,.]+|[\s·|;,.]+$/g, "").trim() || undefined;
@@ -386,11 +394,11 @@ COMO FECHAR UM PEDIDO PELO WHATSAPP
 4. Pergunte a forma de pagamento: *Pix*, ${lam ? "*link de pagamento* no crédito ou débito (a equipe envia o link) ou *na entrega* (cartão na maquininha, dinheiro ou qualquer vale-refeição/alimentação)" : "*cartão na entrega* (o entregador leva a maquininha) ou *outra forma*"}. Use payment="pix", "cartao_entrega" (na entrega) ou "outro". ${lam ? `Para link de pagamento use payment="outro" e escreva em notes "${PAY_LINK_NOTE}". ` : ""}Com "outro", pergunte qual é e escreva em notes (ex.: "dinheiro, troco para R$ 100", "vale-refeição Alelo"); se for uma forma que a empresa não aceita, diga que a equipe confirma.
 5. Quando tiver carrinho, nome, endereço e pagamento e o cliente confirmar, marque stage="confirmado" e diga que o pedido foi anotado${human ? ", que logo abaixo vai um botão para enviar o pedido à equipe no WhatsApp principal e que a equipe confirma lá o dia/horário da entrega" : " e que a equipe vai confirmar por aqui o dia/horário da entrega"}${lam ? " (entregas em até 2 dias úteis)" : ""}${lam ? " (com Pix e entrega grátis, diga que a chave e o código copia e cola chegam na mensagem seguinte)" : ""}${lam ? " (se for link de pagamento, a equipe envia o link)" : ""}.
 - stage: "conversa" (dúvidas), "montando" (pedido em andamento), "confirmado" (cliente confirmou tudo).
-- Entrega: ${lam ? `grátis a partir de ${brl(freeFromOf(s) ?? FREE_DELIVERY_FROM)} para endereços a até 10 km. Abaixo disso a taxa é pela distância em linha reta a partir da nossa cozinha (Praça da Bandeira): até 6 km R$ 6,90; de 6 a 10 km R$ 9,90; acima de 10 km a equipe avalia caso a caso. Quem calcula é o sistema, depois que o cliente informa o endereço: quando o estado trouxer "taxa de entrega", use exatamente o que está lá (valor, ou que a equipe confirma) e nunca calcule distância nem taxa por conta própria. Antes de ter o endereço, explique as faixas se perguntarem. Para Niterói há pedido mínimo e prazo diferente: avise que a equipe confirma.` : `grátis a partir de ${brl(freeFromOf(s) ?? FREE_DELIVERY_FROM)}; abaixo disso a taxa depende do CEP e a equipe confirma.`}
+- Entrega: ${lam ? `grátis a partir de ${brl(freeFromOf(s) ?? FREE_DELIVERY_FROM)} para endereços a até 10 km. Abaixo disso a taxa é pela distância em linha reta a partir da nossa cozinha (Praça da Bandeira): até 6 km R$ 6,90; de 6 a 10 km R$ 9,90; acima de 10 km não há taxa de entrega, mas o pedido mínimo passa a ser R$ 300. Quem calcula é o sistema, depois que o cliente informa o endereço: quando o estado trouxer "taxa de entrega", use exatamente o que está lá (valor, ou que a equipe confirma) e nunca calcule distância nem taxa por conta própria. Antes de ter o endereço, explique as faixas se perguntarem. Para Niterói há pedido mínimo e prazo diferente: avise que a equipe confirma.` : `grátis a partir de ${brl(freeFromOf(s) ?? FREE_DELIVERY_FROM)}; abaixo disso a taxa depende do CEP e a equipe confirma.`}
 
 INFORMAÇÕES DA EMPRESA
 ${facts || "- (sem informações adicionais publicadas)"}
-${lam ? `- Formas de pagamento no WhatsApp: Pix, link de pagamento no crédito ou débito (a equipe envia o link) ou na entrega (cartão de crédito/débito na maquininha, dinheiro ou vale).\n- Vales: aceitamos TODOS os vales-refeição e vales-alimentação, de qualquer bandeira (Alelo, Sodexo/Pluxee, VR, Ticket, Green Card, Ben, ValeCard e os demais), sempre na entrega. Se perguntarem por uma bandeira, a resposta é sim: não diga que a equipe confirma.\n- Troco: levamos troco, sim. Sugira receber o troco por Pix, que é mais prático; se preferir em dinheiro, anote em notes \"dinheiro, troco para R$ X\".\n- Horário das entregas: de segunda a quinta, das 9h às 22h; sexta, das 9h às 17h; sábado e domingo, das 11h às 17h. Aos sábados e domingos a área de entrega é reduzida: para entrega no fim de semana, diga que a equipe confirma se o endereço entra.\n- Janelas de entrega dos congelados (o cliente escolhe uma, dentro do horário do dia): 9h às 12h; 12h às 16h; 16h às 18h; 18h às 22h (esta última depende da localização: a equipe confirma). Ao fechar o pedido, pergunte qual janela prefere e escreva em notes \"janela de entrega: 12h às 16h\" (e o dia preferido, se ele disser). O dia é confirmado pela equipe, dentro de até 2 dias úteis. Só quando o cliente precisar de um horário mais apertado que uma janela, diga que a equipe combina e anote o pedido dele em notes.\n- Sem glúten e sem lactose: indique os pratos com essas etiquetas e, sempre que o assunto for glúten ou lactose, avise em uma frase que a cozinha também trabalha com ingredientes que contêm glúten e lactose, então pode haver contaminação cruzada; para a maioria das pessoas isso não é problema, mas quem tem restrição severa (como doença celíaca ou alergia) precisa levar em conta.\n- Pedido mínimo e pedido de um prato só: existe um valor mínimo de pedido e ele depende da distância. Antes de dizer que entregamos um prato só, pergunte o bairro ou o CEP (e preencha check_place quando ele disser). O valor mínimo quem informa é a equipe.\n- Área de entrega: quando o cliente perguntar se entregamos em um bairro, CEP ou endereço, ou mandar só um CEP ou um bairro, preencha check_place com o que ele escreveu e responda apenas uma frase curta de ligação (ex.: \"Olha só 😊\"). O sistema acrescenta logo abaixo, na mesma mensagem, se entregamos, a distância e a taxa. Nesse caso não diga você que entrega, que não entrega, nem que a equipe confirma. Para fechar o pedido continua sendo preciso o endereço com rua e número.\n- Contato por e-mail: ${BUSINESS.email}\n- Desconto por quantidade (vale mais que o que estiver no RECADO DA EQUIPE sobre PACOTE10 e PACOTE15): pedidos de 10 a 14 pratos têm 10% e de 15 pratos ou mais têm 15%. O sistema aplica sozinho, sem código: não peça cupom para isso e não anote PACOTE10/PACOTE15 em notes. Um pacote pronto conta como 10 pratos; com 15 pratos ou mais no total (ex.: pacote + 5 avulsos, ou dois pacotes), tudo entra pelo preço cheio com 15%. Os descontos não somam: 15% é o máximo, mesmo com o cupom PEDIDO1. Nunca faça a conta: use o subtotal e o desconto que aparecem no estado do pedido. Quando o estado disser que faltam até 4 pratos para uma faixa de desconto, avise uma vez, de forma leve (ex.: "faltam 2 pratos pra você ganhar 10%").
+${lam ? `- Formas de pagamento no WhatsApp: Pix, link de pagamento no crédito ou débito (a equipe envia o link) ou na entrega (cartão de crédito/débito na maquininha, dinheiro ou vale).\n- Vales: aceitamos TODOS os vales-refeição e vales-alimentação, de qualquer bandeira (Alelo, Sodexo/Pluxee, VR, Ticket, Green Card, Ben, ValeCard e os demais), sempre na entrega. Se perguntarem por uma bandeira, a resposta é sim: não diga que a equipe confirma.\n- Troco: levamos troco, sim. Sugira receber o troco por Pix, que é mais prático; se preferir em dinheiro, anote em notes \"dinheiro, troco para R$ X\".\n- Horário das entregas: de segunda a quinta, das 9h às 22h; sexta, das 9h às 17h; sábado e domingo, das 11h às 17h. Aos sábados e domingos a área de entrega é reduzida: só até 10 km da nossa cozinha.\n- Janelas de entrega dos congelados (o cliente escolhe uma, dentro do horário do dia): 9h às 12h; 12h às 16h; 16h às 18h; 18h às 22h (esta última depende da localização: a equipe confirma). Ao fechar o pedido, pergunte qual janela prefere e escreva em notes \"janela de entrega: 12h às 16h\" (e o dia preferido, se ele disser). O dia é confirmado pela equipe, dentro de até 2 dias úteis. Só quando o cliente precisar de um horário mais apertado que uma janela, diga que a equipe combina e anote o pedido dele em notes.\n- Sem glúten e sem lactose: indique os pratos com essas etiquetas e, sempre que o assunto for glúten ou lactose, avise em uma frase que a cozinha também trabalha com ingredientes que contêm glúten e lactose, então pode haver contaminação cruzada; para a maioria das pessoas isso não é problema, mas quem tem restrição severa (como doença celíaca ou alergia) precisa levar em conta.\n- Pedido mínimo: R$ 35 para endereços a até 10 km da nossa cozinha; acima de 10 km o pedido mínimo é R$ 300 e não há taxa de entrega. Pode pedir um prato só, desde que o pedido chegue ao mínimo. Como o mínimo depende da distância, quando perguntarem de pedido mínimo ou de pedir pouco, diga os dois valores e pergunte o bairro ou o CEP (preencha check_place quando ele disser). O estado do pedido mostra o pedido mínimo que vale e quanto falta: se faltar, avise o valor que falta e sugira completar; o pedido não pode ser confirmado abaixo do mínimo.\n- Fim de semana: aos sábados e domingos só entregamos a até 10 km da nossa cozinha.\n- Pratos prontos para consumo imediato (quentes, para comer na hora, almoço ou jantar de hoje): por aqui você vende só os congelados, com entrega em até 2 dias úteis. Se o cliente quiser prato pronto para agora, explique isso em uma frase e ofereça passar o contato da equipe, que vê o que tem disponível no dia; não monte pedido de prato pronto.\n- Área de entrega: quando o cliente perguntar se entregamos em um bairro, CEP ou endereço, ou mandar só um CEP ou um bairro, preencha check_place com o que ele escreveu e responda apenas uma frase curta de ligação (ex.: \"Olha só 😊\"). O sistema acrescenta logo abaixo, na mesma mensagem, se entregamos, a distância e a taxa. Nesse caso não diga você que entrega, que não entrega, nem que a equipe confirma. Para fechar o pedido continua sendo preciso o endereço com rua e número.\n- Contato por e-mail: ${BUSINESS.email}\n- Desconto por quantidade (vale mais que o que estiver no RECADO DA EQUIPE sobre PACOTE10 e PACOTE15): pedidos de 10 a 14 pratos têm 10% e de 15 pratos ou mais têm 15%. O sistema aplica sozinho, sem código: não peça cupom para isso e não anote PACOTE10/PACOTE15 em notes. Um pacote pronto conta como 10 pratos; com 15 pratos ou mais no total (ex.: pacote + 5 avulsos, ou dois pacotes), tudo entra pelo preço cheio com 15%. Os descontos não somam: 15% é o máximo, mesmo com o cupom PEDIDO1. Nunca faça a conta: use o subtotal e o desconto que aparecem no estado do pedido. Quando o estado disser que faltam até 4 pratos para uma faixa de desconto, avise uma vez, de forma leve (ex.: "faltam 2 pratos pra você ganhar 10%").
 - Pacote montado: quando o cliente disser um objetivo (ex.: perder gordura, ganhar massa, comer mais leve), escolha exatamente 5 pratos avulsos diferentes que combinem, coloque os 5 em "photos" e marque suggest_pack=true. O sistema oferece os 5 como um pacote montado pra ele, com o valor: 2 de cada (10 pratos, 10% de desconto) ou 3 de cada (15 pratos, 15% de desconto). Se ele aceitar o de 10 ("quero o pacote", "pode ser", "fecha"), coloque no cart 2 de cada um desses 5 pratos; se quiser o de 15 ("quero os 15", "3 de cada"), coloque 3 de cada (os códigos estão na sua mensagem anterior, em [carrossel: …]). Se ele pedir um tipo de prato sem objetivo (ex.: "frango"), use suggest_pack=false.
 - Outros cupons de desconto: informe só os que estiverem no RECADO DA EQUIPE; se não houver nenhum lá, diga que a equipe informa os cupons do momento e ofereça falar com a equipe (não diga que não existe cupom).` : ""}
 ${s.teamNote ? `\nRECADO DA EQUIPE (vale como regra)\n${s.teamNote}\n` : ""}
@@ -527,7 +535,7 @@ export function stateLine(order: OrderData | null, menu: MenuItem[], last?: Orde
       if (next) money += `; faltam ${next.missing} ${next.missing === 1 ? "prato" : "pratos"} para ${next.pct}% de desconto`;
     }
   }
-  return `[Estado do pedido, informado pelo sistema — não é mensagem do cliente] carrinho: ${cart.join(", ") || "vazio"}; nome: ${order?.name || "-"}; endereço: ${order?.address || "-"}; pagamento: ${order?.payment || "-"}; observações: ${order?.notes || "-"}${money}${cart.length ? `; entrega grátis: ${order?.freeDelivery ? "sim" : "não"}` : ""}${order?.delivery ? `; taxa de entrega: ${deliveryOf(order).short}${orderTotal(order) != null && deliveryOf(order).fee ? `; total com entrega: ${brl(orderTotal(order)!)}` : ""}` : ""}${prev}; agora: ${nowSP()}`;
+  return `[Estado do pedido, informado pelo sistema — não é mensagem do cliente] carrinho: ${cart.join(", ") || "vazio"}; nome: ${order?.name || "-"}; endereço: ${order?.address || "-"}; pagamento: ${order?.payment || "-"}; observações: ${order?.notes || "-"}${money}${cart.length ? `; entrega grátis: ${order?.freeDelivery ? "sim" : "não"}` : ""}${order && cart.length && minOrderOf(order) ? `; pedido mínimo: ${brl(minOrderOf(order))}${belowMinimum(order) ? ` (FALTAM ${brl(belowMinimum(order))}: o pedido ainda não pode ser confirmado)` : " (atingido)"}` : ""}${order?.delivery ? `; taxa de entrega: ${deliveryOf(order).short}${orderTotal(order) != null && deliveryOf(order).fee ? `; total com entrega: ${brl(orderTotal(order)!)}` : ""}` : ""}${prev}; agora: ${nowSP()}`;
 }
 
 /** "quarta-feira, 16:20" no horário de Brasília. */
@@ -674,7 +682,17 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       : null;
     if (patch) { const next = await withDelivery({ ...cur, ...patch }, cur.delivery, s, repo); await repo.update(c.id, { order_data: next, order_status: orderComplete(next) ? "ready" : "building" }); c = { ...c, orderData: next }; }
     // "Confirmar pedido": fecha na hora, com o que já está no pedido.
-    if (e.payload === "confirm:yes" && orderComplete(cur)) { await handOff("pedido confirmado", "Pedido confirmado! 😊", await withDelivery(cur, cur.delivery, s, repo)); return "order"; }
+    if (e.payload === "confirm:yes") {
+      // O pedido mínimo depende da distância: confere com a conta da entrega em dia antes de fechar.
+      const fresh = await withDelivery({ ...cur, minOrder: cur.minOrder ?? deliveryRuleOf(s)?.minOrder }, cur.delivery, s, repo);
+      if (orderComplete(fresh)) { await handOff("pedido confirmado", "Pedido confirmado! 😊", fresh); return "order"; }
+      if (belowMinimum(fresh)) {
+        await repo.update(c.id, { order_data: fresh, order_status: "building" });
+        const r = await sender.sendText(e.from, shortOfMinimum(fresh));
+        await repo.logOutbound(c, "system", shortOfMinimum(fresh), r.wamid);
+        return "replied";
+      }
+    }
   }
 
   const [budget, history] = await Promise.all([repo.budgetOk(ws), repo.history(c.id, HISTORY), typing]);
@@ -699,7 +717,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const priced = priceOrder(menu, Array.isArray(turn.cart) ? turn.cart : [], freeFrom, discountOf(s));
   const prev = c.orderData;
   const order: OrderData = await withDelivery({
-    lines: priced.lines, subtotal: priced.subtotal, freeDelivery: priced.freeDelivery, freeFrom, discount: priced.discount,
+    lines: priced.lines, subtotal: priced.subtotal, freeDelivery: priced.freeDelivery, freeFrom, discount: priced.discount, minOrder: deliveryRuleOf(s)?.minOrder,
     name: clip(turn.name, 80) ?? prev?.name, address: clip(turn.address, 240) ?? prev?.address,
     payment: turn.payment === "pix" || turn.payment === "cartao_entrega" || turn.payment === "outro" ? turn.payment : prev?.payment,
     notes: lam && !firstOrderCoupon(c) ? stripCoupon(clip(turn.notes, 300) ?? prev?.notes) : clip(turn.notes, 300) ?? prev?.notes,
@@ -712,6 +730,13 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   if (turn.stage === "confirmado" && orderComplete(order)) {
     await handOff("pedido confirmado", reply, order);
     return "order";
+  }
+  // O atendente deu o pedido por fechado, mas ele está abaixo do mínimo: quem responde é o sistema, com a conta.
+  if (turn.stage === "confirmado" && belowMinimum(order) && order.name?.trim() && order.address?.trim() && order.payment) {
+    await repo.update(c.id, { order_data: order, order_status: "building" });
+    const r = await sender.sendText(e.from, shortOfMinimum(order));
+    await repo.logOutbound(c, "system", shortOfMinimum(order), r.wamid);
+    return "replied";
   }
   if (turn.handoff) { await handOff(clip(turn.handoff_reason, 300) ?? "cliente pediu atendimento", reply); return "handoff"; }
 

@@ -8,11 +8,17 @@ export interface DeliveryRule {
   tiers: { upToKm: number; fee: number }[];
   /** Endereços que a equipe sempre confirma (outra cidade com regra própria). */
   teamAreas?: RegExp;
+  /** Valor mínimo do pedido dentro das faixas. */
+  minOrder?: number;
+  /** Acima da última faixa: outra taxa (pode ser zero) e outro pedido mínimo. Sem isto, a equipe decide. */
+  beyond?: { fee: number; minOrder: number };
+  /** Aos sábados e domingos só se entrega até esta distância. */
+  weekendMaxKm?: number;
 }
 export type TeamReason = "far" | "not_found" | "unavailable" | "area";
 /** Resultado guardado no pedido. `address` é o endereço para o qual a conta foi feita (para não refazer à toa). */
 export type DeliveryQuote =
-  | { kind: "fee"; fee: number; km: number; address: string }
+  | { kind: "fee"; fee: number; km: number; address: string; minOrder?: number; beyond?: boolean }
   | { kind: "team"; reason: TeamReason; km?: number; address: string };
 
 export function distanceKm(a: Point, b: Point): number {
@@ -29,6 +35,8 @@ export function quoteDelivery(rule: DeliveryRule, origin: Point | null, dest: Po
   if (!origin || !dest) return { kind: "team", reason: why, address };
   const km = Math.round(distanceKm(origin, dest) * 10) / 10;
   const tier = [...rule.tiers].sort((a, b) => a.upToKm - b.upToKm).find((t) => km <= t.upToKm);
-  return tier ? { kind: "fee", fee: tier.fee, km, address } : { kind: "team", reason: "far", km, address };
+  if (tier) return { kind: "fee", fee: tier.fee, km, address, ...(rule.minOrder ? { minOrder: rule.minOrder } : {}) };
+  if (rule.beyond) return { kind: "fee", fee: rule.beyond.fee, km, address, minOrder: rule.beyond.minOrder, beyond: true };
+  return { kind: "team", reason: "far", km, address };
 }
 export const sameAddress = (a: string | undefined, b: string | undefined) => (a ?? "").trim().toLowerCase().replace(/\s+/g, " ") === (b ?? "").trim().toLowerCase().replace(/\s+/g, " ");

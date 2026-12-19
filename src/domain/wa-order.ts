@@ -11,6 +11,8 @@ export interface OrderData {
   lines: OrderLine[];
   subtotal: number;
   freeDelivery: boolean;
+  /** Pedido mínimo da empresa enquanto o endereço não diz outra coisa (com endereço, vale o da distância). */
+  minOrder?: number;
   name?: string;
   address?: string;
   payment?: Payment;
@@ -118,6 +120,7 @@ export function deliveryOf(o: OrderData): { fee: number | null; line: string; sh
     return { fee: null, line: free != null ? `Entrega: a taxa depende do endereço; a equipe confirma (grátis a partir de ${brl(free)})` : "Entrega: a equipe confirma a taxa", short: "taxa de entrega a confirmar" };
   }
   if (q.kind === "fee") {
+    if (q.beyond && !q.fee) return { fee: 0, line: `Entrega: sem taxa (${kmTxt(q.km)} em linha reta; para essa distância o pedido mínimo é de ${brl(q.minOrder ?? 0)})`, short: `entrega sem taxa (${kmTxt(q.km)}, pedido mínimo ${brl(q.minOrder ?? 0)})` };
     if (o.freeDelivery && free != null) return { fee: 0, line: `Entrega: grátis (pedido a partir de ${brl(free)})`, short: "entrega grátis" };
     return { fee: q.fee, line: `Entrega: ${brl(q.fee)} (${kmTxt(q.km)} em linha reta)`, short: `entrega ${brl(q.fee)} (${kmTxt(q.km)})` };
   }
@@ -128,6 +131,12 @@ export function deliveryOf(o: OrderData): { fee: number | null; line: string; sh
 /** Total a pagar, quando já é final; null enquanto a taxa depende da equipe. */
 export const orderTotal = (o: OrderData): number | null => { const d = deliveryOf(o); return d.fee == null ? null : Math.round((o.subtotal + d.fee) * 100) / 100; };
 
+/** Pedido mínimo que vale para este pedido: o da distância, quando o endereço já foi localizado; senão o da empresa. */
+export const minOrderOf = (o: OrderData): number => (o.delivery?.kind === "fee" && o.delivery.minOrder != null ? o.delivery.minOrder : o.minOrder ?? 0);
+/** Quanto falta para o pedido mínimo (0 = já atingiu ou não há mínimo). */
+export const belowMinimum = (o: OrderData): number => Math.max(0, Math.round((minOrderOf(o) - o.subtotal) * 100) / 100);
+const minRow = (o: OrderData) => (o.lines.length && belowMinimum(o) > 0 ? [`Pedido mínimo${o.delivery?.kind === "fee" && o.delivery.beyond ? " para essa distância" : ""}: ${brl(minOrderOf(o))}. Faltam *${brl(belowMinimum(o))}* para fechar.`] : []);
+
 /** Resumo que vai para o cliente, sempre com os números calculados acima. */
 export function orderSummary(o: OrderData): string {
   if (!o.lines.length) return "";
@@ -135,7 +144,7 @@ export function orderSummary(o: OrderData): string {
   const d = deliveryOf(o);
   const delivery = d.fee ? `${d.line}\nTotal: *${brl(o.subtotal + d.fee)}*` : d.line;
   const extra = [o.name && `Nome: ${o.name}`, o.address && `Endereço: ${o.address}`, o.payment && `Pagamento: ${PAYMENT_LABEL[o.payment]}`, o.notes && `Obs.: ${o.notes}`].filter(Boolean);
-  return ["*Resumo do pedido*", ...rows, ...discountRow(o), `Subtotal: *${brl(o.subtotal)}*`, delivery, ...extra].join("\n");
+  return ["*Resumo do pedido*", ...rows, ...discountRow(o), `Subtotal: *${brl(o.subtotal)}*`, ...minRow(o), delivery, ...extra].join("\n");
 }
 
 /** Texto para a equipe (painel e aviso ao dono). */
@@ -154,5 +163,5 @@ export function orderHandoffText(o: OrderData, ref: string): string {
 export const sameCart = (a: OrderLine[] | undefined, b: OrderLine[]) =>
   JSON.stringify((a ?? []).map((l) => [l.id, l.qty])) === JSON.stringify(b.map((l) => [l.id, l.qty]));
 
-/** Pedido pronto para a equipe: itens, nome, endereço e forma de pagamento. */
-export const orderComplete = (o: OrderData) => o.lines.length > 0 && !!o.name?.trim() && !!o.address?.trim() && !!o.payment;
+/** Pedido pronto para a equipe: itens, nome, endereço, forma de pagamento e valor mínimo atingido. */
+export const orderComplete = (o: OrderData) => o.lines.length > 0 && !!o.name?.trim() && !!o.address?.trim() && !!o.payment && belowMinimum(o) === 0;
