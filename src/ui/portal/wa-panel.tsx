@@ -59,7 +59,7 @@ interface EvalRun { id: string; created_at: string; finished_at: string | null; 
 
 /** Bateria de perguntas (só equipe da Forma): roda perguntas comuns de cliente no atendente real, numa conversa de
  *  mentira, e mostra as respostas que ainda saem erradas. Nada é enviado a clientes. */
-function Battery({ ctx, call }: { ctx: PageCtx; call: Call }) {
+export function Battery({ ctx, call }: { ctx: Pick<PageCtx, "lang">; call: Call }) {
   const [info, setInfo] = useState<{ available: number; run: EvalRun | null } | null>(null);
   const [live, setLive] = useState<{ total: number; done: number; passed: number; results: EvalResult[] } | null>(null);
   const [busy, setBusy] = useState(false);

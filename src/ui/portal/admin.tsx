@@ -1,7 +1,7 @@
 // Forma Control — internal admin portal (#/admin). Forma staff only: the database rejects every admin function
 // for anyone else, and staff never read customer personal data from here (metadata, entitlements, pricing,
 // usage and billing only). Visual reference: approved Control mockup.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { INTEGRATIONS } from "../../portal/catalog";
 import { money } from "../../portal/i18n";
 import { activeAgents, costs, mrrByCurrency, type BillingRecord, type CatalogAgent, type Currency, type EntStatus, type Impact, type Lang, type NewWorkspace, type Org, type Snapshot, type UsageEvent } from "../../portal/types";
@@ -10,6 +10,7 @@ import { cx } from "../ui";
 import { AgentWord, Wave } from "./art";
 import { DemoBar, usePortal } from "./context";
 import { LogoField } from "./logo";
+import { Battery } from "./wa-panel";
 import { FunnelView, type FunnelRow } from "./site-funnel";
 import { Models } from "./admin-models";
 import { Api, loadSession, saveSession, signOut } from "../../real/supabase";
@@ -488,6 +489,7 @@ function WorkspaceDetail({ ctx, id, tab }: { ctx: AdminCtx; id: string; tab: str
   const { actions, demo } = usePortal();
   const org = snap.orgs.find((o) => o.id === id);
   const { busy, err, ok, run } = useAsync();
+  const waCall = useCallback(<T,>(action: string, query?: Record<string, string>, post?: Record<string, unknown>) => actions.whatsapp<T>(id, action, query, post), [actions, id]);
   if (!org) return <p className="text-ink/60">Workspace not found.</p>;
   const ents = snap.entitlements[org.id] ?? [];
   return (
@@ -498,7 +500,8 @@ function WorkspaceDetail({ ctx, id, tab }: { ctx: AdminCtx; id: string; tab: str
           : <span className="grid h-14 w-14 place-items-center rounded-2xl bg-[#ECEEFF] text-[18px] font-semibold text-[#2B35C2]">{initials(org.name)}</span>}
         <div className="min-w-[200px] flex-1"><h1 className="serif text-[30px] leading-tight sm:text-[34px]" data-testid="ws-title">{org.name}</h1><p className="text-[14px] text-ink/60">{org.planName ?? "Custom"} · {org.industry ?? "—"} · {org.language} · {org.currency} · created {fmtDate(org.createdAt)}</p></div>
         <Pill tone={statusTone(org.status)}>{cap(org.status)}</Pill>
-        {demo && <a href={`#/workspace?demo=1&org=${org.id}`} className="rounded-xl border border-[#d9d6cb] bg-white px-4 py-2.5 text-[14px]" data-testid="view-as-customer">View as customer</a>}
+        {demo ? <a href={`#/workspace?demo=1&org=${org.id}`} className="rounded-xl border border-[#d9d6cb] bg-white px-4 py-2.5 text-[14px]" data-testid="view-as-customer">View as customer</a>
+          : <a href={`#/workspace?org=${org.id}`} className="rounded-xl border border-[#d9d6cb] bg-white px-4 py-2.5 text-[14px]" data-testid="open-workspace">Abrir workspace</a>}
         {org.status === "active" ? <Btn kind="bad" onClick={() => run(() => actions.setWorkspaceStatus(org.id, "suspended"), "Workspace suspended")}>Suspend</Btn> : <Btn kind="line" onClick={() => run(() => actions.setWorkspaceStatus(org.id, "active"), "Workspace reactivated")}>Reactivate</Btn>}
       </div>
       {(err || ok) && <p className={cx("mt-3 text-[13.5px]", err ? "text-[#a33a2c]" : "text-[#2B35C2]")} role="status">{err || ok}</p>}
@@ -517,6 +520,7 @@ function WorkspaceDetail({ ctx, id, tab }: { ctx: AdminCtx; id: string; tab: str
               <Card className="p-6"><p className="text-[13px] text-ink/55">MRR</p><p className="tnum mt-1 text-[26px] font-semibold">{fmtMoney(mrrByCurrency(snap, [org.id]))}</p></Card>
               <Card className="p-6"><p className="text-[13px] text-ink/55">Forma cost · 30 days</p><p className="tnum mt-1 text-[26px] font-semibold">{fmtMoney(costs(snap, { orgId: org.id }).measured, 2)}</p><p className="text-[12px] text-ink/45">measured; estimates in Usage</p></Card>
               <Card className="p-6"><p className="text-[13px] text-ink/55">Active agents</p><div className="mt-2"><AgentChips ctx={ctx} orgId={org.id} /></div></Card>
+              {!demo && ents.some((e) => e.agentId === "sales") && <div className="lg:col-span-3"><Battery ctx={{ lang: "pt-BR" }} call={waCall} /></div>}
               <Card className="p-6 lg:col-span-3"><CustomerOutcomes ctx={ctx} orgId={org.id} /></Card>
               <Card className="p-6 lg:col-span-3"><LogoField name={org.name} logo={org.logo} onSave={(d) => actions.setLogo(org.id, d)}
                 labels={{ title: "Customer logo", hint: "Shown small at the top of the customer's Workspace and agent apps, with “powered by forma.”.", upload: "Upload logo", replace: "Replace logo", remove: "Remove" }} /></Card>
