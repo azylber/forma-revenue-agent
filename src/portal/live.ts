@@ -158,6 +158,7 @@ export class LivePortal implements PortalActions {
     await this.api.rpc("admin_set_agent", { p_ws: orgId, p_agent: agentId, p_status: status, p_setup_fee: p.setupFee ?? null, p_monthly_fee: p.monthlyFee ?? null, p_currency: p.currency ?? null });
     await this.load();
   }
+  async enterWorkspace(orgId: string) { await this.api.rpc("staff_join_workspace", { p_ws: orgId }); }
   async setWorkspaceStatus(orgId: string, status: Org["status"]) { await this.api.rpc("admin_set_workspace_status", { p_ws: orgId, p_status: status }); await this.load(); }
   async decideRequest(id: string, approve: boolean) { await this.api.rpc("admin_decide_request", { p_id: id, p_approve: approve }); await this.load(); }
   async requestActivation(orgId: string, agentId: string, message?: string) { await this.api.rpc("request_activation", { p_ws: orgId, p_agent: agentId, p_message: message ?? null }); await this.load(); }

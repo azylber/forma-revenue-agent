@@ -207,6 +207,7 @@ export class DemoPortal implements PortalActions {
       audit: this.log({ action: status === null ? "agent.removed" : `agent.${status}`, target: agentId, orgId }, s),
     });
   }
+  async enterWorkspace() { /* na demonstração não há acesso a conceder */ }
   async setWorkspaceStatus(orgId: string, status: Org["status"]) {
     this.requireStaff();
     const s = this.state;

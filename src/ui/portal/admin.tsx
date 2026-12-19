@@ -337,7 +337,7 @@ function WorkspaceTable({ ctx, orgs }: { ctx: AdminCtx; orgs: Org[] }) {
             <td className="tnum px-3">{fmtMoney(mrrByCurrency(snap, [o.id]))}</td>
             <td className="tnum px-3">{fmtMoney(c.measured, 0)}{Object.keys(c.estimated).length ? <span className="text-ink/45"> +est.</span> : ""}</td>
             <td className="px-3"><Pill tone={statusTone(o.status)}>{cap(o.status)}</Pill>{needsAttention(snap, o) && o.status === "active" && <span className="ml-2 text-[12px] text-[#7a5a17]">attention</span>}</td>
-            <td className="px-5 text-right"><a href={link(`workspaces/${o.id}`)} className="inline-grid h-8 w-8 place-items-center rounded-lg text-ink/55 hover:bg-[#ecebe3]" aria-label={`Manage ${o.name}`}><Icon name="more" size={18} /></a></td>
+            <td className="whitespace-nowrap px-5 text-right"><OpenWorkspace orgId={o.id} small /> <a href={link(`workspaces/${o.id}`)} className="ml-1 inline-grid h-8 w-8 place-items-center rounded-lg align-middle text-ink/55 hover:bg-[#ecebe3]" aria-label={`Manage ${o.name}`}><Icon name="more" size={18} /></a></td>
           </tr>); })}
         {!orgs.length && <tr><td colSpan={7} className="px-5 py-10 text-center text-ink/55">No workspaces yet. Add the first one.</td></tr>}
       </tbody>
@@ -484,6 +484,19 @@ function AddWorkspace({ ctx }: { ctx: AdminCtx }) {
 
 const TABS = [["overview", "Overview"], ["users", "Users & permissions"], ["agents", "Subscribed agents"], ["config", "Agent configuration"], ["integrations", "Integrations"], ["usage", "Usage & costs"], ["billing", "Billing"], ["activity", "Activity"]] as const;
 
+/** Do Control para o painel do cliente: garante o acesso de admin da equipe naquele workspace e abre. */
+function OpenWorkspace({ orgId, small }: { orgId: string; small?: boolean }) {
+  const { actions, demo } = usePortal();
+  const [state, setState] = useState<"" | "busy" | "err">("");
+  const to = `#/workspace?${demo ? "demo=1&" : ""}org=${orgId}`;
+  const go = async (e: { preventDefault(): void; stopPropagation(): void }) => {
+    e.preventDefault(); e.stopPropagation(); setState("busy");
+    try { await actions.enterWorkspace(orgId); location.hash = to; }
+    catch { setState("err"); }
+  };
+  return <a href={to} onClick={go} aria-busy={state === "busy"} className={cx("shrink-0 rounded-xl border border-[#d9d6cb] bg-white text-[14px] hover:bg-[#f3f2ec]", small ? "px-3 py-1.5 text-[13px]" : "px-4 py-2.5", state === "err" && "border-[#a33a2c] text-[#a33a2c]")} data-testid="open-workspace">{state === "busy" ? "Abrindo…" : state === "err" ? "Não consegui abrir. Tentar de novo" : "Abrir workspace"}</a>;
+}
+
 function WorkspaceDetail({ ctx, id, tab }: { ctx: AdminCtx; id: string; tab: string }) {
   const { snap, link } = ctx;
   const { actions, demo } = usePortal();
@@ -501,7 +514,7 @@ function WorkspaceDetail({ ctx, id, tab }: { ctx: AdminCtx; id: string; tab: str
         <div className="min-w-[200px] flex-1"><h1 className="serif text-[30px] leading-tight sm:text-[34px]" data-testid="ws-title">{org.name}</h1><p className="text-[14px] text-ink/60">{org.planName ?? "Custom"} · {org.industry ?? "—"} · {org.language} · {org.currency} · created {fmtDate(org.createdAt)}</p></div>
         <Pill tone={statusTone(org.status)}>{cap(org.status)}</Pill>
         {demo ? <a href={`#/workspace?demo=1&org=${org.id}`} className="rounded-xl border border-[#d9d6cb] bg-white px-4 py-2.5 text-[14px]" data-testid="view-as-customer">View as customer</a>
-          : <a href={`#/workspace?org=${org.id}`} className="rounded-xl border border-[#d9d6cb] bg-white px-4 py-2.5 text-[14px]" data-testid="open-workspace">Abrir workspace</a>}
+          : <OpenWorkspace orgId={org.id} />}
         {org.status === "active" ? <Btn kind="bad" onClick={() => run(() => actions.setWorkspaceStatus(org.id, "suspended"), "Workspace suspended")}>Suspend</Btn> : <Btn kind="line" onClick={() => run(() => actions.setWorkspaceStatus(org.id, "active"), "Workspace reactivated")}>Reactivate</Btn>}
       </div>
       {(err || ok) && <p className={cx("mt-3 text-[13.5px]", err ? "text-[#a33a2c]" : "text-[#2B35C2]")} role="status">{err || ok}</p>}

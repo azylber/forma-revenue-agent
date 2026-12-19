@@ -84,6 +84,8 @@ export interface PortalActions {
   invite(orgId: string, email: string, role: Role): Promise<{ existing: boolean; emailed: boolean } | void>;
   setAgent(orgId: string, agentId: string, status: EntStatus | null, pricing?: { setupFee?: number; monthlyFee?: number; currency?: Currency }): Promise<void>;
   setWorkspaceStatus(orgId: string, status: Org["status"]): Promise<void>;
+  /** Equipe da Forma: entra no workspace do cliente como admin, para operar os agentes por lá. */
+  enterWorkspace(orgId: string): Promise<void>;
   decideRequest(id: string, approve: boolean): Promise<void>;
   requestActivation(orgId: string, agentId: string, message?: string): Promise<void>;
   openAgent(orgId: string, agentId: string): Promise<string>; // resolves to the app URL, rejects when not enabled
