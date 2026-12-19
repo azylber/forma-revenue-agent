@@ -85,6 +85,23 @@ if (!takeLinkSession() && (!location.hash || location.hash === "#")) history.rep
 // Same tab already open on the app: the link only changes the hash, so pick it up and start fresh.
 window.addEventListener("hashchange", () => { if (takeLinkSession()) location.reload(); });
 
+// A tab left open keeps the build it loaded. When the person moves to another screen, or comes back to the tab,
+// ask which build is live (at most once a minute) and reload onto it. Never while they are typing in a field.
+let lastBuildCheck = Date.now();
+async function freshBuild() {
+  if (Date.now() - lastBuildCheck < 60_000) return;
+  lastBuildCheck = Date.now();
+  const el = document.activeElement;
+  if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+  try {
+    const r = await fetch(`/version.txt?t=${Date.now()}`, { cache: "no-store" });
+    const live = r.ok ? (await r.text()).trim() : "";
+    if (/^[a-z0-9]{6,12}$/.test(live) && live !== process.env.BUILD_ID) location.reload();
+  } catch { /* offline: keep going with what is loaded */ }
+}
+window.addEventListener("hashchange", () => void freshBuild());
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void freshBuild(); });
+
 applyTheme(storedTheme());
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

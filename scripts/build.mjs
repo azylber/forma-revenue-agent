@@ -12,6 +12,9 @@ const prod = process.argv.includes("--prod");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
+// One id per build: the page asks the server for it now and then, and reloads itself when a newer build is out,
+// so a tab left open on a phone does not keep running yesterday's screens.
+const buildId = Date.now().toString(36);
 await build({
   entryPoints: [join(root, "src/ui/main.tsx")],
   bundle: true,
@@ -21,7 +24,7 @@ await build({
   target: "es2022",
   jsx: "automatic",
   outfile: join(out, "app.js"),
-  define: { "process.env.NODE_ENV": JSON.stringify(prod ? "production" : "development"), "process.env.META_GRAPH_VERSION": "undefined", "process.env.FORMA_SUPPORT_EMAIL": JSON.stringify(process.env.FORMA_SUPPORT_EMAIL ?? "") },
+  define: { "process.env.NODE_ENV": JSON.stringify(prod ? "production" : "development"), "process.env.META_GRAPH_VERSION": "undefined", "process.env.FORMA_SUPPORT_EMAIL": JSON.stringify(process.env.FORMA_SUPPORT_EMAIL ?? ""), "process.env.BUILD_ID": JSON.stringify(buildId) },
   logLevel: "warning",
 });
 
@@ -64,6 +67,7 @@ const compiler = await compile(readFileSync(join(root, "src/ui/styles.css"), "ut
   },
 });
 writeFileSync(join(out, "app.css"), compiler.build([...candidates]));
-copyFileSync(join(root, "public/index.html"), join(out, "index.html"));
+writeFileSync(join(out, "index.html"), readFileSync(join(root, "public/index.html"), "utf8").replace('href="app.css"', `href="app.css?v=${buildId}"`).replace('src="app.js"', `src="app.js?v=${buildId}"`));
+writeFileSync(join(out, "version.txt"), buildId);
 for (const f of readdirSync(join(root, "public"))) if (f !== "index.html") cpSync(join(root, "public", f), join(out, f), { recursive: true });
 console.log(`built ${prod ? "production" : "dev"} bundle in dist/`);

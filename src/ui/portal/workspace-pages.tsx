@@ -671,6 +671,7 @@ export function More({ ctx }: { ctx: PageCtx }) {
     [link("explore"), "sparkle", L(ctx, "Explorar agentes", "Explore agents")], [link("subscription"), "card", L(ctx, "Assinatura", "Subscription")], [link("integrations"), "link", L(ctx, "Integrações", "Integrations")], [link("settings"), "settings", L(ctx, "Configurações", "Settings")],
     [helpHref(ctx), "help", L(ctx, "Ajuda", "Help")],
   ];
+  if (ctx.snap.me.staff) rows.unshift(["#/admin", "cpu", L(ctx, "Painel da Forma (Control)", "Forma panel (Control)")]);
   return (
     <div data-testid="more">
       <h1 className="serif text-[32px] leading-tight">{L(ctx, "Mais", "More")}</h1>
