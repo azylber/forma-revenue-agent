@@ -783,11 +783,11 @@ test("PEDIDO1 não vale para quem já pediu: o estado avisa e o cupom não entra
 });
 
 test("glúten ou lactose: o aviso de contaminação cruzada vai pelo sistema, mesmo quando a resposta vira cartões de pratos", async () => {
-  const menu: MenuItem[] = [{ name: "Penne sem glúten", price: 32, category: "carnes", tags: ["sem_gluten"], image: "https://x.test/a.jpg" }, { name: "Frango ao mel", price: 32, category: "frango", tags: ["sem_gluten"], image: "https://x.test/b.jpg" }];
+  const menu: MenuItem[] = [{ name: "Penne sem glúten", price: 32, category: "carnes", tags: ["sem_gluten"], image: "https://cdn.awsli.com.br/600x450/1/a.jpg" }, { name: "Frango ao mel", price: 32, category: "frango", tags: ["sem_gluten"], image: "https://cdn.awsli.com.br/600x450/1/b.jpg" }];
   const { st, repo } = fakeRepo();
   repo.menu = async () => menu;
   const cards: string[] = [];
-  repo.sender = async () => ({ sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; }, sendCarousel: async (_to, body) => { cards.push(body); return { wamid: "c" }; } });
+  repo.sender = async () => ({ sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; }, sendImage: async () => ({ wamid: "i" }), sendCarousel: async (_to, body) => { cards.push(body); return { wamid: "c" }; } });
   const codes = ["P1", "P2"];
   const b = brainOf({ reply: "Temos sim!\n1. Penne\n2. Frango", photos: codes }, { reply: "Temos sim, vários pratos sem lactose." }, { reply: "Oi! Como posso ajudar?" });
   await handleCustomerMessages([msg("tem prato sem glúten?")], repo, b.brain, NOW);
