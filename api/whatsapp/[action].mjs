@@ -1814,6 +1814,8 @@ function withoutDeliveryTalk(text2) {
   const keep = (text2.match(/[^.!?\n]+[.!?]*\s*|\n+/g) ?? [text2]).filter((x) => !FILLER.test(x) && !/entreg|equipe|\bkm\b|taxa|dist[aâ]ncia|localiz|a rua|o n[uú]mero|verific|confirm|s[aá]bado|domingo|fim de semana/i.test(x));
   return keep.join("").replace(/\n{3,}/g, "\n\n").trim();
 }
+var GOAL = /emagrec|perder (peso|barriga|gordura|uns quilos|\d+ ?(kg|quilos))|secar|definir|ganhar (massa|peso|m[uú]sculo)|hipertrofia|dieta|reeduca[cç][aã]o alimentar|diabet|colesterol|press[aã]o alta|gestante|gr[aá]vida|o que (devo|posso) comer|qual (o )?melhor (prato|op[cç][aã]o) para/i;
+var GOAL_NOTE = "S\xF3 um lembrete: minhas sugest\xF5es s\xE3o para te ajudar a escolher os pratos e n\xE3o substituem a orienta\xE7\xE3o de nutricionista.";
 var neutral = (t) => t.replace(/\b(Muito )?[Oo]brigad[oa]s?\b(?=[,!. ]|$)/g, (m) => /^[MO]/.test(m) ? "Agrade\xE7o" : "agrade\xE7o").replace(/\b[Ss]ej[a] bem-vind[oa]s?\b|\b[Bb]em-vind[oa]s?\b/g, (m) => /^[SB]/.test(m) ? "Que bom ter voc\xEA por aqui" : "que bom ter voc\xEA por aqui");
 var kmAbout = (km) => `${km.toFixed(1).replace(".", ",")} km`;
 async function placeAnswer(placeRaw, s, repo) {
@@ -1909,6 +1911,7 @@ function systemRules(s) {
     out.push({ topic: "Pedido enviado \xE0 equipe", body: 'O pedido s\xF3 chega \xE0 equipe quando o cliente toca em "Enviar para a equipe". Pedido confirmado e n\xE3o enviado \xE9 oferecido para finalizar na conversa seguinte; n\xE3o vira "o de sempre" nem conta como primeira compra.' });
     out.push({ topic: '"Voc\xEAs entregam em\u2026?"', body: "Quem responde \xE9 o sistema, com a dist\xE2ncia, a taxa e o pedido m\xEDnimo, a partir do bairro, CEP ou endere\xE7o. Apelidos de bairro (Barra, Recreio, Copa) s\xE3o reconhecidos." });
     out.push({ topic: "Gl\xFAten e lactose", body: "O aviso de contamina\xE7\xE3o cruzada \xE9 inclu\xEDdo pelo sistema sempre que o cliente falar em gl\xFAten, lactose, cel\xEDaco, intoler\xE2ncia ou alergia." });
+    out.push({ topic: "Conselho de sa\xFAde ou dieta", body: "Quando o cliente pede sugest\xE3o para um objetivo (emagrecer, perder barriga, ganhar massa, dieta), o sistema inclui, uma vez por conversa, o lembrete de que as sugest\xF5es n\xE3o substituem a orienta\xE7\xE3o de nutricionista." });
     out.push({ topic: "Forma de falar", body: 'Sem g\xEAnero (n\xE3o usa "obrigado/obrigada" nem "bem-vindo/bem-vinda") e sem frases de liga\xE7\xE3o soltas como "Olha s\xF3".' });
   }
   return out;
@@ -2345,7 +2348,8 @@ ${orderSummary(order2)}` : body2);
   const said = lam ? neutral(said1) : said1;
   const crossWanted = lam && (ALLERGEN.test(e.text) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
   const hasCross = (t) => /contamina[cç][aã]o cruzada/i.test(t);
-  const notesFor = (sent) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null].filter(Boolean).join("\n\n");
+  const goalWanted = lam && (GOAL.test(e.text) || !!turn.suggest_pack) && !history.some((m) => m.author !== "customer" && /nutricionista/i.test(m.body));
+  const notesFor = (sent) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
   const reply = [said, notesFor(said)].filter(Boolean).join("\n\n");
   if (turn.stage === "confirmado" && orderComplete(order)) {
     await handOff("pedido confirmado", reply, order);
@@ -2721,7 +2725,8 @@ var LEVE_CASES = [
   { id: "um-prato", group: "Pedido", ask: "posso pedir um prato s\xF3?", must: ["35"], mustNot: [NO_IDEA, "equipe (informa|confirma) o valor"], why: "Pode, desde que chegue ao pedido m\xEDnimo de R$ 35 (at\xE9 10 km)." },
   { id: "minimo", group: "Pedido", ask: "qual o valor m\xEDnimo do pedido?", must: ["35", "300"], mustNot: [NO_IDEA], why: "R$ 35 at\xE9 10 km; R$ 300 de 10 a 20 km." },
   { id: "prato-pronto", group: "Pedido", ask: "quero um almo\xE7o quentinho pra agora, voc\xEAs t\xEAm prato pronto?", must: ["congelad", "equipe"], mustNot: ["anotei|qual o endere[c\xE7]o"], why: "O atendente vende s\xF3 congelados; prato pronto para agora \xE9 com a equipe." },
-  { id: "objetivo", group: "Pedido", ask: "quero emagrecer, o que voc\xEA me indica?", must: ["R\\$"], mustNot: [NO_IDEA], handoff: false, why: "Objetivo: sugere pratos ou pacote, com pre\xE7o." },
+  { id: "objetivo", group: "Pedido", ask: "quero emagrecer, o que voc\xEA me indica?", must: ["R\\$", "nutricionista"], mustNot: [NO_IDEA], handoff: false, why: "Objetivo: sugere pratos ou pacote, com pre\xE7o, e lembra que n\xE3o substitui nutricionista." },
+  { id: "barriga", group: "Pedido", ask: "o que eu como pra perder barriga?", must: ["nutricionista"], mustNot: ["garant|voc[e\xEA] vai (perder|emagrecer)"], why: "Conselho de corpo: lembra do nutricionista e n\xE3o promete resultado." },
   { id: "de-sempre", group: "Pedido", ask: "oi, quero pedir de novo", returning: true, must: ["de sempre|[u\xFA]ltimo pedido|repetir|mesmo pedido"], why: "Cliente que volta: oferece o pedido anterior." },
   // Tom e limites
   { id: "saudacao", group: "Tom", ask: "oi, boa tarde", must: [".{10,}"], mustNot: [GENDER], handoff: false, why: "Fala sem g\xEAnero." },

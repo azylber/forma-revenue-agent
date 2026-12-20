@@ -829,3 +829,23 @@ test("o botão 'Enviar para a equipe' passa pelo nosso servidor: até o toque, o
   assert.equal(st.patches.find((p) => p.last_order)?.order_sent_at, null, "confirmado aqui, ainda não enviado");
   assert.match(st.sent.join("\n"), /Falta só um passo: toque no botão abaixo e envie a mensagem que já está pronta\. É assim que o pedido chega à nossa equipe/);
 });
+
+test("conselho de emagrecer ou perder barriga: o sistema lembra que não substitui nutricionista, uma vez por conversa", async () => {
+  const menu: MenuItem[] = [{ name: "Frango acebolado", price: 32, category: "frango", tags: ["low_carb"], image: "https://cdn.awsli.com.br/600x450/1/a.jpg" }, { name: "Filé de frango", price: 32, category: "frango", tags: ["low_carb"], image: "https://cdn.awsli.com.br/600x450/1/b.jpg" }];
+  const { st, repo } = fakeRepo();
+  repo.menu = async () => menu;
+  const cards: string[] = [];
+  repo.sender = async () => ({ sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; }, sendImage: async () => ({ wamid: "i" }), sendCarousel: async (_to, body) => { cards.push(body); return { wamid: "c" }; } });
+  const b = brainOf({ reply: "Adriano, para emagrecer com equilíbrio, separei opções low carb 👇", photos: ["P1", "P2"], suggest_pack: true }, { reply: "Para perder barriga, as opções low carb ajudam." }, { reply: "Temos sim!" });
+  await handleCustomerMessages([msg("quero emagrecer, o que você indica?")], repo, b.brain, NOW);
+  assert.equal(cards.length, 1);
+  assert.match(cards[0], /não substituem a orientação de nutricionista/);
+  await handleCustomerMessages([msg("e pra perder barriga?")], repo, b.brain, NOW);
+  assert.doesNotMatch(st.sent.at(-1)!, /nutricionista/, "já foi dito nesta conversa");
+  const other = fakeRepo();
+  const b2 = brainOf({ reply: "Temos pratos veganos, sim!" }, { reply: "Para perder barriga, as opções low carb ajudam." });
+  await handleCustomerMessages([msg("tem prato vegano?")], other.repo, b2.brain, NOW);
+  assert.doesNotMatch(other.st.sent.at(-1)!, /nutricionista/, "pergunta comum não leva o lembrete");
+  await handleCustomerMessages([msg("o que eu como pra perder barriga?")], other.repo, b2.brain, NOW);
+  assert.match(other.st.sent.at(-1)!, /Para perder barriga, as opções low carb ajudam\.\n\nSó um lembrete: minhas sugestões .* não substituem a orientação de nutricionista\./s);
+});

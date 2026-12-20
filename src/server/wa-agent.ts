@@ -298,6 +298,9 @@ export function withoutDeliveryTalk(text: string): string {
   const keep = (text.match(/[^.!?\n]+[.!?]*\s*|\n+/g) ?? [text]).filter((x) => !FILLER.test(x) && !/entreg|equipe|\bkm\b|taxa|dist[aâ]ncia|localiz|a rua|o n[uú]mero|verific|confirm|s[aá]bado|domingo|fim de semana/i.test(x));
   return keep.join("").replace(/\n{3,}/g, "\n\n").trim();
 }
+/** Pedido de conselho sobre corpo ou saúde: o atendente sugere pratos, mas não substitui nutricionista (Adriano, 20/12/2026). */
+const GOAL = /emagrec|perder (peso|barriga|gordura|uns quilos|\d+ ?(kg|quilos))|secar|definir|ganhar (massa|peso|m[uú]sculo)|hipertrofia|dieta|reeduca[cç][aã]o alimentar|diabet|colesterol|press[aã]o alta|gestante|gr[aá]vida|o que (devo|posso) comer|qual (o )?melhor (prato|op[cç][aã]o) para/i;
+export const GOAL_NOTE = "Só um lembrete: minhas sugestões são para te ajudar a escolher os pratos e não substituem a orientação de nutricionista.";
 /** A marca fala sem gênero: "obrigado/obrigada" vira "agradeço", "bem-vindo(a)" vira "que bom ter você por aqui". */
 export const neutral = (t: string) => t.replace(/\b(Muito )?[Oo]brigad[oa]s?\b(?=[,!. ]|$)/g, (m) => (/^[MO]/.test(m) ? "Agradeço" : "agradeço")).replace(/\b[Ss]ej[a] bem-vind[oa]s?\b|\b[Bb]em-vind[oa]s?\b/g, (m) => (/^[SB]/.test(m) ? "Que bom ter você por aqui" : "que bom ter você por aqui"));
 const kmAbout = (km: number) => `${km.toFixed(1).replace(".", ",")} km`;
@@ -401,6 +404,7 @@ export function systemRules(s: Pick<WaSettings, "catalogClient" | "flow">): Fact
     out.push({ topic: "Pedido enviado à equipe", body: "O pedido só chega à equipe quando o cliente toca em \"Enviar para a equipe\". Pedido confirmado e não enviado é oferecido para finalizar na conversa seguinte; não vira \"o de sempre\" nem conta como primeira compra." });
     out.push({ topic: "\"Vocês entregam em…?\"", body: "Quem responde é o sistema, com a distância, a taxa e o pedido mínimo, a partir do bairro, CEP ou endereço. Apelidos de bairro (Barra, Recreio, Copa) são reconhecidos." });
     out.push({ topic: "Glúten e lactose", body: "O aviso de contaminação cruzada é incluído pelo sistema sempre que o cliente falar em glúten, lactose, celíaco, intolerância ou alergia." });
+    out.push({ topic: "Conselho de saúde ou dieta", body: "Quando o cliente pede sugestão para um objetivo (emagrecer, perder barriga, ganhar massa, dieta), o sistema inclui, uma vez por conversa, o lembrete de que as sugestões não substituem a orientação de nutricionista." });
     out.push({ topic: "Forma de falar", body: "Sem gênero (não usa \"obrigado/obrigada\" nem \"bem-vindo/bem-vinda\") e sem frases de ligação soltas como \"Olha só\"." });
   }
   return out;
@@ -813,7 +817,10 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // atendente é enviada, então não adianta ele ter escrito o aviso mais abaixo.
   const crossWanted = lam && (ALLERGEN.test(e.text) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
   const hasCross = (t: string) => /contamina[cç][aã]o cruzada/i.test(t);
-  const notesFor = (sent: string) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null].filter(Boolean).join("\n\n");
+  // Objetivo de saúde ou de corpo (emagrecer, perder barriga, ganhar massa): a sugestão não substitui nutricionista.
+  // Dito uma vez por conversa, para não virar ladainha.
+  const goalWanted = lam && (GOAL.test(e.text) || !!turn.suggest_pack) && !history.some((m) => m.author !== "customer" && /nutricionista/i.test(m.body));
+  const notesFor = (sent: string) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
   const reply = [said, notesFor(said)].filter(Boolean).join("\n\n");
 
   if (turn.stage === "confirmado" && orderComplete(order)) {
