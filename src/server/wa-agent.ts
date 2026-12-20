@@ -388,6 +388,10 @@ export function systemRules(s: Pick<WaSettings, "catalogClient" | "flow">): Fact
   if (!s.flow?.params && s.catalogClient === "leveamesa") {
     out.push({ topic: "Cupom PEDIDO1", body: "15% na primeira compra. Número de WhatsApp que já fez pedido pelo atendente não usa de novo; nos outros casos a equipe confere." });
     out.push({ topic: "Pix", body: "O código é enviado na hora quando o total já é final; com cupom a conferir ou entrega a confirmar, quem envia é a equipe." });
+    out.push({ topic: "Pedido enviado à equipe", body: "O pedido só chega à equipe quando o cliente toca em \"Enviar para a equipe\". Pedido confirmado e não enviado é oferecido para finalizar na conversa seguinte; não vira \"o de sempre\" nem conta como primeira compra." });
+    out.push({ topic: "\"Vocês entregam em…?\"", body: "Quem responde é o sistema, com a distância, a taxa e o pedido mínimo, a partir do bairro, CEP ou endereço. Apelidos de bairro (Barra, Recreio, Copa) são reconhecidos." });
+    out.push({ topic: "Glúten e lactose", body: "O aviso de contaminação cruzada é incluído pelo sistema sempre que o cliente falar em glúten, lactose, celíaco, intolerância ou alergia." });
+    out.push({ topic: "Forma de falar", body: "Sem gênero (não usa \"obrigado/obrigada\" nem \"bem-vindo/bem-vinda\") e sem frases de ligação soltas como \"Olha só\"." });
   }
   return out;
 }

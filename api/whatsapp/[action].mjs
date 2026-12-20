@@ -1871,6 +1871,10 @@ function systemRules(s) {
   if (!s.flow?.params && s.catalogClient === "leveamesa") {
     out.push({ topic: "Cupom PEDIDO1", body: "15% na primeira compra. N\xFAmero de WhatsApp que j\xE1 fez pedido pelo atendente n\xE3o usa de novo; nos outros casos a equipe confere." });
     out.push({ topic: "Pix", body: "O c\xF3digo \xE9 enviado na hora quando o total j\xE1 \xE9 final; com cupom a conferir ou entrega a confirmar, quem envia \xE9 a equipe." });
+    out.push({ topic: "Pedido enviado \xE0 equipe", body: 'O pedido s\xF3 chega \xE0 equipe quando o cliente toca em "Enviar para a equipe". Pedido confirmado e n\xE3o enviado \xE9 oferecido para finalizar na conversa seguinte; n\xE3o vira "o de sempre" nem conta como primeira compra.' });
+    out.push({ topic: '"Voc\xEAs entregam em\u2026?"', body: "Quem responde \xE9 o sistema, com a dist\xE2ncia, a taxa e o pedido m\xEDnimo, a partir do bairro, CEP ou endere\xE7o. Apelidos de bairro (Barra, Recreio, Copa) s\xE3o reconhecidos." });
+    out.push({ topic: "Gl\xFAten e lactose", body: "O aviso de contamina\xE7\xE3o cruzada \xE9 inclu\xEDdo pelo sistema sempre que o cliente falar em gl\xFAten, lactose, cel\xEDaco, intoler\xE2ncia ou alergia." });
+    out.push({ topic: "Forma de falar", body: 'Sem g\xEAnero (n\xE3o usa "obrigado/obrigada" nem "bem-vindo/bem-vinda") e sem frases de liga\xE7\xE3o soltas como "Olha s\xF3".' });
   }
   return out;
 }
