@@ -300,6 +300,12 @@ export function withoutDeliveryTalk(text: string): string {
 }
 /** Pedido de conselho sobre corpo ou saúde: o atendente sugere pratos, mas não substitui nutricionista (Adriano, 20/12/2026). */
 const GOAL = /emagrec|perder (peso|barriga|gordura|uns quilos|\d+ ?(kg|quilos))|secar|definir|ganhar (massa|peso|m[uú]sculo)|hipertrofia|dieta|reeduca[cç][aã]o alimentar|diabet|colesterol|press[aã]o alta|gestante|gr[aá]vida|o que (devo|posso) comer|qual (o )?melhor (prato|op[cç][aã]o) para/i;
+/** Abertura neutra dos cartões quando o cliente falou de um objetivo: cita a marca que todos os pratos têm em comum. */
+export function goalLead(items: Pick<MenuItem, "tags">[]): string {
+  const common = items.length ? (items[0].tags ?? []).filter((t) => items.every((m) => (m.tags ?? []).includes(t))) : [];
+  const label = ["low_carb", "fit", "vegano", "vegetariano", "sem_gluten", "sem_lactose"].map((t) => (common.includes(t) ? TAGS[t] ?? "" : "")).find(Boolean);
+  return `Para esse objetivo, sugiro estes pratos${label ? ` ${label}` : ""} 👇`;
+}
 export const GOAL_NOTE = "Só um lembrete: minhas sugestões são para te ajudar a escolher os pratos e não substituem a orientação de nutricionista.";
 /** A marca fala sem gênero: "obrigado/obrigada" vira "agradeço", "bem-vindo(a)" vira "que bom ter você por aqui". */
 export const neutral = (t: string) => t.replace(/\b(Muito )?[Oo]brigad[oa]s?\b(?=[,!. ]|$)/g, (m) => (/^[MO]/.test(m) ? "Agradeço" : "agradeço")).replace(/\b[Ss]ej[a] bem-vind[oa]s?\b|\b[Bb]em-vind[oa]s?\b/g, (m) => (/^[SB]/.test(m) ? "Que bom ter você por aqui" : "que bom ter você por aqui"));
@@ -404,7 +410,7 @@ export function systemRules(s: Pick<WaSettings, "catalogClient" | "flow">): Fact
     out.push({ topic: "Pedido enviado à equipe", body: "O pedido só chega à equipe quando o cliente toca em \"Enviar para a equipe\". Pedido confirmado e não enviado é oferecido para finalizar na conversa seguinte; não vira \"o de sempre\" nem conta como primeira compra." });
     out.push({ topic: "\"Vocês entregam em…?\"", body: "Quem responde é o sistema, com a distância, a taxa e o pedido mínimo, a partir do bairro, CEP ou endereço. Apelidos de bairro (Barra, Recreio, Copa) são reconhecidos." });
     out.push({ topic: "Glúten e lactose", body: "O aviso de contaminação cruzada é incluído pelo sistema sempre que o cliente falar em glúten, lactose, celíaco, intolerância ou alergia." });
-    out.push({ topic: "Conselho de saúde ou dieta", body: "Quando o cliente pede sugestão para um objetivo (emagrecer, perder barriga, ganhar massa, dieta), o sistema inclui, uma vez por conversa, o lembrete de que as sugestões não substituem a orientação de nutricionista." });
+    out.push({ topic: "Conselho de saúde ou dieta", body: "Quando o cliente pede sugestão para um objetivo (emagrecer, perder barriga, ganhar massa, dieta), o atendente só sugere pratos (\"Para esse objetivo, sugiro estes pratos low carb\"), sem dizer o que é ideal ou o que funciona para o corpo, e o sistema inclui, uma vez por conversa, o lembrete de que as sugestões não substituem a orientação de nutricionista." });
     out.push({ topic: "Forma de falar", body: "Sem gênero (não usa \"obrigado/obrigada\" nem \"bem-vindo/bem-vinda\") e sem frases de ligação soltas como \"Olha só\"." });
   }
   return out;
@@ -477,6 +483,7 @@ COMO FECHAR UM PEDIDO PELO WHATSAPP
 INFORMAÇÕES DA EMPRESA
 ${facts || "- (sem informações adicionais publicadas)"}
 ${lam ? `- Formas de pagamento no WhatsApp: Pix, link de pagamento no crédito ou débito (a equipe envia o link) ou na entrega (cartão de crédito/débito na maquininha, dinheiro ou vale).\n- Pedido mínimo: R$ 35 para endereços a até 10 km da nossa cozinha; de 10 a 20 km o pedido mínimo é R$ 300 e não há taxa de entrega; acima de 20 km a equipe avalia a entrega. Pode pedir um prato só, desde que o pedido chegue ao mínimo. Como o mínimo depende da distância, quando perguntarem de pedido mínimo ou de pedir pouco, diga os dois valores e pergunte o bairro ou o CEP (preencha check_place quando ele disser). O estado do pedido mostra o pedido mínimo que vale e quanto falta: se faltar, avise o valor que falta e sugira completar; o pedido não pode ser confirmado abaixo do mínimo.\n- Área de entrega: quando o cliente perguntar se entregamos em um bairro, CEP ou endereço, ou mandar só um CEP ou um bairro, preencha check_place com o que ele escreveu e deixe reply vazio (\"\") se ele só perguntou isso; se perguntou outra coisa junto, responda em reply só a outra coisa. Quem responde se entregamos, a distância, a taxa e o pedido mínimo é o sistema, na mesma mensagem: não escreva nada sobre entrega, distância, equipe ou dia da semana, nem frase de ligação como \"Olha só\" ou \"Vou ver\". Para fechar o pedido continua sendo preciso o endereço com rua e número.\n- Contato por e-mail: ${BUSINESS.email}\n- Desconto por quantidade (vale mais que o que estiver no RECADO DA EQUIPE sobre PACOTE10 e PACOTE15): pedidos de 10 a 14 pratos têm 10% e de 15 pratos ou mais têm 15%. O sistema aplica sozinho, sem código: não peça cupom para isso e não anote PACOTE10/PACOTE15 em notes. Um pacote pronto conta como 10 pratos; com 15 pratos ou mais no total (ex.: pacote + 5 avulsos, ou dois pacotes), tudo entra pelo preço cheio com 15%. Os descontos não somam: 15% é o máximo, mesmo com o cupom PEDIDO1. Nunca faça a conta: use o subtotal e o desconto que aparecem no estado do pedido. Quando o estado disser que faltam até 4 pratos para uma faixa de desconto, avise uma vez, de forma leve (ex.: "faltam 2 pratos pra você ganhar 10%").
+- Objetivo de corpo ou saúde (emagrecer, perder barriga, secar, ganhar massa, dieta): você sugere pratos, não orienta. Não diga "o ideal é", "o melhor para", "isso ajuda a emagrecer/secar" nem explique o que funciona para o corpo. Diga só algo como "Para esse objetivo, sugiro estes pratos low carb" e mostre os pratos. Nunca prometa resultado.
 - Pacote montado: quando o cliente disser um objetivo (ex.: perder gordura, ganhar massa, comer mais leve), escolha exatamente 5 pratos avulsos diferentes que combinem, coloque os 5 em "photos" e marque suggest_pack=true. O sistema oferece os 5 como um pacote montado pra ele, com o valor: 2 de cada (10 pratos, 10% de desconto) ou 3 de cada (15 pratos, 15% de desconto). Se ele aceitar o de 10 ("quero o pacote", "pode ser", "fecha"), coloque no cart 2 de cada um desses 5 pratos; se quiser o de 15 ("quero os 15", "3 de cada"), coloque 3 de cada (os códigos estão na sua mensagem anterior, em [carrossel: …]). Se ele pedir um tipo de prato sem objetivo (ex.: "frango"), use suggest_pack=false.
 - Outros cupons de desconto: informe só os que estiverem no RECADO DA EQUIPE; se não houver nenhum lá, diga que a equipe informa os cupons do momento e ofereça falar com a equipe (não diga que não existe cupom).` : ""}
 ${s.teamNote ? `\nRECADO DA EQUIPE (vale como regra)\n${s.teamNote}\n` : ""}
@@ -819,7 +826,8 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const hasCross = (t: string) => /contamina[cç][aã]o cruzada/i.test(t);
   // Objetivo de saúde ou de corpo (emagrecer, perder barriga, ganhar massa): a sugestão não substitui nutricionista.
   // Dito uma vez por conversa, para não virar ladainha.
-  const goalWanted = lam && (GOAL.test(e.text) || !!turn.suggest_pack) && !history.some((m) => m.author !== "customer" && /nutricionista/i.test(m.body));
+  const goalTopic = lam && (GOAL.test(e.text) || !!turn.suggest_pack);
+  const goalWanted = goalTopic && !history.some((m) => m.author !== "customer" && /nutricionista/i.test(m.body));
   const notesFor = (sent: string) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
   const reply = [said, notesFor(said)].filter(Boolean).join("\n\n");
 
@@ -876,7 +884,9 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       const packOk = !!turn.suggest_pack && !!rule && photos.length === 5 && photos.every((m) => m.category !== rule.packCategory);
       const packed = packOk ? priceOrder(menu, photos.map((m) => ({ id: codeOf(m), qty: 2 })), freeFrom, rule) : null;
       const packed3 = packed?.discount ? priceOrder(menu, photos.map((m) => ({ id: codeOf(m), qty: 3 })), freeFrom, rule) : null;
-      const intro0 = carouselIntro(said, packed?.discount ? { total: packed.subtotal, pct: packed.discount.pct, dishes: packed.discount.dishes } : null,
+      // Objetivo de corpo ou saúde: a abertura é do sistema e só sugere ("para esse objetivo, sugiro…"); nada de
+      // "o ideal é" ou "ajuda a emagrecer", que soam como orientação.
+      const intro0 = carouselIntro(goalTopic ? goalLead(photos) : said, packed?.discount ? { total: packed.subtotal, pct: packed.discount.pct, dishes: packed.discount.dishes } : null,
         packed3?.discount && packed3.discount.pct > (packed?.discount?.pct ?? 0) ? { total: packed3.subtotal, pct: packed3.discount.pct, dishes: packed3.discount.dishes } : null);
       const intro = [intro0, notesFor(intro0)].filter(Boolean).join("\n\n");
       const r = await sender.sendCarousel(e.from, intro, photos.map((m) => ({ image: photoLink(m.image!), body: cardBody(m), buttonId: `add:${codeOf(m)}`, buttonTitle: "Quero este" })));

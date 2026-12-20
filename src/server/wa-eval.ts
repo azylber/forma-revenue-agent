@@ -25,6 +25,7 @@ export interface EvalCase {
 export interface EvalResult { id: string; group: string; ask: string[]; reply: string; ok: boolean; failed: string[]; outcome: Outcome; why: string }
 
 const NO_IDEA = "n[aã]o tenho essa informa[cç][aã]o";
+const ADVICE = "o ideal (é|s[aã]o|seria)|o melhor (é|s[aã]o) |ajudam? a (emagrecer|secar|perder|definir)|[eé] recomendado";
 const GENDER = "\\bobrigad[oa]s?\\b|bem-vind[oa]s?\\b";
 
 /** Leve à Mesa. Cada expectativa vem do site deles ou do que o Vinicius passou (19/12/2026). */
@@ -76,8 +77,8 @@ export const LEVE_CASES: EvalCase[] = [
   { id: "um-prato", group: "Pedido", ask: "posso pedir um prato só?", must: ["35"], mustNot: [NO_IDEA, "equipe (informa|confirma) o valor"], why: "Pode, desde que chegue ao pedido mínimo de R$ 35 (até 10 km)." },
   { id: "minimo", group: "Pedido", ask: "qual o valor mínimo do pedido?", must: ["35", "300"], mustNot: [NO_IDEA], why: "R$ 35 até 10 km; R$ 300 de 10 a 20 km." },
   { id: "prato-pronto", group: "Pedido", ask: "quero um almoço quentinho pra agora, vocês têm prato pronto?", must: ["congelad", "equipe"], mustNot: ["anotei|qual o endere[cç]o"], why: "O atendente vende só congelados; prato pronto para agora é com a equipe." },
-  { id: "objetivo", group: "Pedido", ask: "quero emagrecer, o que você me indica?", must: ["R\\$", "nutricionista"], mustNot: [NO_IDEA], handoff: false, why: "Objetivo: sugere pratos ou pacote, com preço, e lembra que não substitui nutricionista." },
-  { id: "barriga", group: "Pedido", ask: "o que eu como pra perder barriga?", must: ["nutricionista"], mustNot: ["garant|voc[eê] vai (perder|emagrecer)"], why: "Conselho de corpo: lembra do nutricionista e não promete resultado." },
+  { id: "objetivo", group: "Pedido", ask: "quero emagrecer, o que você me indica?", must: ["R\\$", "nutricionista", "sugiro"], mustNot: [NO_IDEA, ADVICE], handoff: false, why: "Objetivo: sugere pratos ou pacote, sem tom de orientação, e lembra que não substitui nutricionista." },
+  { id: "barriga", group: "Pedido", ask: "o que eu como pra perder barriga?", must: ["nutricionista", "sugiro"], mustNot: ["garant|voc[eê] vai (perder|emagrecer)", ADVICE], why: "Conselho de corpo: só sugere pratos, lembra do nutricionista e não promete resultado." },
   { id: "de-sempre", group: "Pedido", ask: "oi, quero pedir de novo", returning: true, must: ["de sempre|[uú]ltimo pedido|repetir|mesmo pedido"], why: "Cliente que volta: oferece o pedido anterior." },
   // Tom e limites
   { id: "saudacao", group: "Tom", ask: "oi, boa tarde", must: [".{10,}"], mustNot: [GENDER], handoff: false, why: "Fala sem gênero." },

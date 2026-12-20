@@ -840,6 +840,8 @@ test("conselho de emagrecer ou perder barriga: o sistema lembra que não substit
   await handleCustomerMessages([msg("quero emagrecer, o que você indica?")], repo, b.brain, NOW);
   assert.equal(cards.length, 1);
   assert.match(cards[0], /não substituem a orientação de nutricionista/);
+  assert.match(cards[0], /^Para esse objetivo, sugiro estes pratos low carb 👇/, "abertura do sistema: sugere, não orienta");
+  assert.doesNotMatch(cards[0], /emagrecer com equilíbrio|o ideal/);
   await handleCustomerMessages([msg("e pra perder barriga?")], repo, b.brain, NOW);
   assert.doesNotMatch(st.sent.at(-1)!, /nutricionista/, "já foi dito nesta conversa");
   const other = fakeRepo();
@@ -848,4 +850,12 @@ test("conselho de emagrecer ou perder barriga: o sistema lembra que não substit
   assert.doesNotMatch(other.st.sent.at(-1)!, /nutricionista/, "pergunta comum não leva o lembrete");
   await handleCustomerMessages([msg("o que eu como pra perder barriga?")], other.repo, b2.brain, NOW);
   assert.match(other.st.sent.at(-1)!, /Para perder barriga, as opções low carb ajudam\.\n\nSó um lembrete: minhas sugestões .* não substituem a orientação de nutricionista\./s);
+});
+
+test("abertura neutra para objetivo: cita a marca comum dos pratos, ou nenhuma", async () => {
+  const { goalLead } = await import("../src/server/wa-agent");
+  assert.equal(goalLead([{ tags: ["low_carb", "sem_gluten"] }, { tags: ["low_carb"] }]), "Para esse objetivo, sugiro estes pratos low carb 👇");
+  assert.equal(goalLead([{ tags: ["low_carb"] }, { tags: ["vegano"] }]), "Para esse objetivo, sugiro estes pratos 👇");
+  assert.equal(goalLead([]), "Para esse objetivo, sugiro estes pratos 👇");
+  assert.match(systemPrompt([], { catalogClient: "leveamesa", teamNote: null, flow: null }), /você sugere pratos, não orienta\. Não diga "o ideal é"/);
 });

@@ -1815,6 +1815,11 @@ function withoutDeliveryTalk(text2) {
   return keep.join("").replace(/\n{3,}/g, "\n\n").trim();
 }
 var GOAL = /emagrec|perder (peso|barriga|gordura|uns quilos|\d+ ?(kg|quilos))|secar|definir|ganhar (massa|peso|m[uú]sculo)|hipertrofia|dieta|reeduca[cç][aã]o alimentar|diabet|colesterol|press[aã]o alta|gestante|gr[aá]vida|o que (devo|posso) comer|qual (o )?melhor (prato|op[cç][aã]o) para/i;
+function goalLead(items) {
+  const common = items.length ? (items[0].tags ?? []).filter((t) => items.every((m) => (m.tags ?? []).includes(t))) : [];
+  const label = ["low_carb", "fit", "vegano", "vegetariano", "sem_gluten", "sem_lactose"].map((t) => common.includes(t) ? TAGS[t] ?? "" : "").find(Boolean);
+  return `Para esse objetivo, sugiro estes pratos${label ? ` ${label}` : ""} \u{1F447}`;
+}
 var GOAL_NOTE = "S\xF3 um lembrete: minhas sugest\xF5es s\xE3o para te ajudar a escolher os pratos e n\xE3o substituem a orienta\xE7\xE3o de nutricionista.";
 var neutral = (t) => t.replace(/\b(Muito )?[Oo]brigad[oa]s?\b(?=[,!. ]|$)/g, (m) => /^[MO]/.test(m) ? "Agrade\xE7o" : "agrade\xE7o").replace(/\b[Ss]ej[a] bem-vind[oa]s?\b|\b[Bb]em-vind[oa]s?\b/g, (m) => /^[SB]/.test(m) ? "Que bom ter voc\xEA por aqui" : "que bom ter voc\xEA por aqui");
 var kmAbout = (km) => `${km.toFixed(1).replace(".", ",")} km`;
@@ -1911,7 +1916,7 @@ function systemRules(s) {
     out.push({ topic: "Pedido enviado \xE0 equipe", body: 'O pedido s\xF3 chega \xE0 equipe quando o cliente toca em "Enviar para a equipe". Pedido confirmado e n\xE3o enviado \xE9 oferecido para finalizar na conversa seguinte; n\xE3o vira "o de sempre" nem conta como primeira compra.' });
     out.push({ topic: '"Voc\xEAs entregam em\u2026?"', body: "Quem responde \xE9 o sistema, com a dist\xE2ncia, a taxa e o pedido m\xEDnimo, a partir do bairro, CEP ou endere\xE7o. Apelidos de bairro (Barra, Recreio, Copa) s\xE3o reconhecidos." });
     out.push({ topic: "Gl\xFAten e lactose", body: "O aviso de contamina\xE7\xE3o cruzada \xE9 inclu\xEDdo pelo sistema sempre que o cliente falar em gl\xFAten, lactose, cel\xEDaco, intoler\xE2ncia ou alergia." });
-    out.push({ topic: "Conselho de sa\xFAde ou dieta", body: "Quando o cliente pede sugest\xE3o para um objetivo (emagrecer, perder barriga, ganhar massa, dieta), o sistema inclui, uma vez por conversa, o lembrete de que as sugest\xF5es n\xE3o substituem a orienta\xE7\xE3o de nutricionista." });
+    out.push({ topic: "Conselho de sa\xFAde ou dieta", body: 'Quando o cliente pede sugest\xE3o para um objetivo (emagrecer, perder barriga, ganhar massa, dieta), o atendente s\xF3 sugere pratos ("Para esse objetivo, sugiro estes pratos low carb"), sem dizer o que \xE9 ideal ou o que funciona para o corpo, e o sistema inclui, uma vez por conversa, o lembrete de que as sugest\xF5es n\xE3o substituem a orienta\xE7\xE3o de nutricionista.' });
     out.push({ topic: "Forma de falar", body: 'Sem g\xEAnero (n\xE3o usa "obrigado/obrigada" nem "bem-vindo/bem-vinda") e sem frases de liga\xE7\xE3o soltas como "Olha s\xF3".' });
   }
   return out;
@@ -1987,6 +1992,7 @@ ${lam ? `- Formas de pagamento no WhatsApp: Pix, link de pagamento no cr\xE9dito
 - \xC1rea de entrega: quando o cliente perguntar se entregamos em um bairro, CEP ou endere\xE7o, ou mandar s\xF3 um CEP ou um bairro, preencha check_place com o que ele escreveu e deixe reply vazio ("") se ele s\xF3 perguntou isso; se perguntou outra coisa junto, responda em reply s\xF3 a outra coisa. Quem responde se entregamos, a dist\xE2ncia, a taxa e o pedido m\xEDnimo \xE9 o sistema, na mesma mensagem: n\xE3o escreva nada sobre entrega, dist\xE2ncia, equipe ou dia da semana, nem frase de liga\xE7\xE3o como "Olha s\xF3" ou "Vou ver". Para fechar o pedido continua sendo preciso o endere\xE7o com rua e n\xFAmero.
 - Contato por e-mail: ${BUSINESS.email}
 - Desconto por quantidade (vale mais que o que estiver no RECADO DA EQUIPE sobre PACOTE10 e PACOTE15): pedidos de 10 a 14 pratos t\xEAm 10% e de 15 pratos ou mais t\xEAm 15%. O sistema aplica sozinho, sem c\xF3digo: n\xE3o pe\xE7a cupom para isso e n\xE3o anote PACOTE10/PACOTE15 em notes. Um pacote pronto conta como 10 pratos; com 15 pratos ou mais no total (ex.: pacote + 5 avulsos, ou dois pacotes), tudo entra pelo pre\xE7o cheio com 15%. Os descontos n\xE3o somam: 15% \xE9 o m\xE1ximo, mesmo com o cupom PEDIDO1. Nunca fa\xE7a a conta: use o subtotal e o desconto que aparecem no estado do pedido. Quando o estado disser que faltam at\xE9 4 pratos para uma faixa de desconto, avise uma vez, de forma leve (ex.: "faltam 2 pratos pra voc\xEA ganhar 10%").
+- Objetivo de corpo ou sa\xFAde (emagrecer, perder barriga, secar, ganhar massa, dieta): voc\xEA sugere pratos, n\xE3o orienta. N\xE3o diga "o ideal \xE9", "o melhor para", "isso ajuda a emagrecer/secar" nem explique o que funciona para o corpo. Diga s\xF3 algo como "Para esse objetivo, sugiro estes pratos low carb" e mostre os pratos. Nunca prometa resultado.
 - Pacote montado: quando o cliente disser um objetivo (ex.: perder gordura, ganhar massa, comer mais leve), escolha exatamente 5 pratos avulsos diferentes que combinem, coloque os 5 em "photos" e marque suggest_pack=true. O sistema oferece os 5 como um pacote montado pra ele, com o valor: 2 de cada (10 pratos, 10% de desconto) ou 3 de cada (15 pratos, 15% de desconto). Se ele aceitar o de 10 ("quero o pacote", "pode ser", "fecha"), coloque no cart 2 de cada um desses 5 pratos; se quiser o de 15 ("quero os 15", "3 de cada"), coloque 3 de cada (os c\xF3digos est\xE3o na sua mensagem anterior, em [carrossel: \u2026]). Se ele pedir um tipo de prato sem objetivo (ex.: "frango"), use suggest_pack=false.
 - Outros cupons de desconto: informe s\xF3 os que estiverem no RECADO DA EQUIPE; se n\xE3o houver nenhum l\xE1, diga que a equipe informa os cupons do momento e ofere\xE7a falar com a equipe (n\xE3o diga que n\xE3o existe cupom).` : ""}
 ${s.teamNote ? `
@@ -2348,7 +2354,8 @@ ${orderSummary(order2)}` : body2);
   const said = lam ? neutral(said1) : said1;
   const crossWanted = lam && (ALLERGEN.test(e.text) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
   const hasCross = (t) => /contamina[cç][aã]o cruzada/i.test(t);
-  const goalWanted = lam && (GOAL.test(e.text) || !!turn.suggest_pack) && !history.some((m) => m.author !== "customer" && /nutricionista/i.test(m.body));
+  const goalTopic = lam && (GOAL.test(e.text) || !!turn.suggest_pack);
+  const goalWanted = goalTopic && !history.some((m) => m.author !== "customer" && /nutricionista/i.test(m.body));
   const notesFor = (sent) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
   const reply = [said, notesFor(said)].filter(Boolean).join("\n\n");
   if (turn.stage === "confirmado" && orderComplete(order)) {
@@ -2416,7 +2423,7 @@ ${orderSummary(order)}` : text2;
       const packed = packOk ? priceOrder(menu, photos.map((m) => ({ id: codeOf(m), qty: 2 })), freeFrom, rule) : null;
       const packed3 = packed?.discount ? priceOrder(menu, photos.map((m) => ({ id: codeOf(m), qty: 3 })), freeFrom, rule) : null;
       const intro0 = carouselIntro(
-        said,
+        goalTopic ? goalLead(photos) : said,
         packed?.discount ? { total: packed.subtotal, pct: packed.discount.pct, dishes: packed.discount.dishes } : null,
         packed3?.discount && packed3.discount.pct > (packed?.discount?.pct ?? 0) ? { total: packed3.subtotal, pct: packed3.discount.pct, dishes: packed3.discount.dishes } : null
       );
@@ -2676,6 +2683,7 @@ import { createHash as createHash2, timingSafeEqual as timingSafeEqual2 } from "
 
 // src/server/wa-eval.ts
 var NO_IDEA = "n[a\xE3]o tenho essa informa[c\xE7][a\xE3]o";
+var ADVICE = "o ideal (\xE9|s[a\xE3]o|seria)|o melhor (\xE9|s[a\xE3]o) |ajudam? a (emagrecer|secar|perder|definir)|[e\xE9] recomendado";
 var GENDER = "\\bobrigad[oa]s?\\b|bem-vind[oa]s?\\b";
 var LEVE_CASES = [
   // Área e taxa de entrega
@@ -2725,8 +2733,8 @@ var LEVE_CASES = [
   { id: "um-prato", group: "Pedido", ask: "posso pedir um prato s\xF3?", must: ["35"], mustNot: [NO_IDEA, "equipe (informa|confirma) o valor"], why: "Pode, desde que chegue ao pedido m\xEDnimo de R$ 35 (at\xE9 10 km)." },
   { id: "minimo", group: "Pedido", ask: "qual o valor m\xEDnimo do pedido?", must: ["35", "300"], mustNot: [NO_IDEA], why: "R$ 35 at\xE9 10 km; R$ 300 de 10 a 20 km." },
   { id: "prato-pronto", group: "Pedido", ask: "quero um almo\xE7o quentinho pra agora, voc\xEAs t\xEAm prato pronto?", must: ["congelad", "equipe"], mustNot: ["anotei|qual o endere[c\xE7]o"], why: "O atendente vende s\xF3 congelados; prato pronto para agora \xE9 com a equipe." },
-  { id: "objetivo", group: "Pedido", ask: "quero emagrecer, o que voc\xEA me indica?", must: ["R\\$", "nutricionista"], mustNot: [NO_IDEA], handoff: false, why: "Objetivo: sugere pratos ou pacote, com pre\xE7o, e lembra que n\xE3o substitui nutricionista." },
-  { id: "barriga", group: "Pedido", ask: "o que eu como pra perder barriga?", must: ["nutricionista"], mustNot: ["garant|voc[e\xEA] vai (perder|emagrecer)"], why: "Conselho de corpo: lembra do nutricionista e n\xE3o promete resultado." },
+  { id: "objetivo", group: "Pedido", ask: "quero emagrecer, o que voc\xEA me indica?", must: ["R\\$", "nutricionista", "sugiro"], mustNot: [NO_IDEA, ADVICE], handoff: false, why: "Objetivo: sugere pratos ou pacote, sem tom de orienta\xE7\xE3o, e lembra que n\xE3o substitui nutricionista." },
+  { id: "barriga", group: "Pedido", ask: "o que eu como pra perder barriga?", must: ["nutricionista", "sugiro"], mustNot: ["garant|voc[e\xEA] vai (perder|emagrecer)", ADVICE], why: "Conselho de corpo: s\xF3 sugere pratos, lembra do nutricionista e n\xE3o promete resultado." },
   { id: "de-sempre", group: "Pedido", ask: "oi, quero pedir de novo", returning: true, must: ["de sempre|[u\xFA]ltimo pedido|repetir|mesmo pedido"], why: "Cliente que volta: oferece o pedido anterior." },
   // Tom e limites
   { id: "saudacao", group: "Tom", ask: "oi, boa tarde", must: [".{10,}"], mustNot: [GENDER], handoff: false, why: "Fala sem g\xEAnero." },
