@@ -182,3 +182,20 @@ test("de 10 a 20 km: sem taxa e pedido mínimo de R$ 300; acima de 20 km a equip
   assert.deepEqual(quoteDelivery(LEVE_DELIVERY, O, north(20.1), "a"), { kind: "team", reason: "far", km: 20.1, address: "a" });
   assert.deepEqual(quoteDelivery(LEVE_DELIVERY, O, north(10), "a"), { kind: "fee", fee: 9.9, km: 10, address: "a", minOrder: 35 });
 });
+
+test("outra cidade: 'Cidade Itaipava' é achada fora da região e a resposta é que não entregamos lá", async () => {
+  const ITAIPAVA = { lat: "-22.3836", lon: "-43.1326", name: "Itaipava", display_name: "Itaipava, Petrópolis, Rio de Janeiro", addresstype: "suburb" };
+  const asked: string[] = [];
+  const f = (async (u: URL | string) => { const url = decodeURIComponent(String(u)); asked.push(url); return { ok: true, status: 200, json: async () => (url.includes("bounded=1") ? [] : [ITAIPAVA]) }; }) as unknown as typeof fetch;
+  const r = await geocodeArea("Cidade Itaipava", f, {});
+  assert.ok(r.ok && r.outside === true && r.kind === "bairro" && r.name === "Itaipava", "a resposta usa o nome do lugar, sem a palavra 'cidade'");
+  assert.ok(asked.every((u) => !/q=Cidade/.test(u)), "a palavra 'cidade' não entra na busca");
+  assert.ok(asked.slice(0, 2).every((u) => u.includes("bounded=1")) && !asked.at(-1)!.includes("bounded=1"), "primeiro a região atendida, depois fora dela");
+  const again = await geocodeArea("Cidade Itaipava, Petrópolis, RJ", f, {});
+  assert.ok(again.ok && again.outside === true);
+  const ans = await placeAnswer("Cidade Itaipava", LAM, repoAt(O, { ok: true, point: { lat: -22.3836, lng: -43.1326 }, label: "Itaipava, Petrópolis", kind: "bairro", name: "Itaipava", outside: true }));
+  assert.match(ans!, /^\*Itaipava\* fica a uns 59 km da nossa cozinha, fora da nossa área de entrega, que é a cidade do Rio de Janeiro, Niterói e a Baixada Fluminense\. Infelizmente por lá a gente não entrega\.$/);
+  // dentro da região continua igual
+  const tij = await geocodeArea("Tijuca", net({ nominatim: [TIJUCA] }), {});
+  assert.ok(tij.ok && !tij.outside);
+});

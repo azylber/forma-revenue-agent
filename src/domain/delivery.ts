@@ -12,6 +12,8 @@ export interface DeliveryRule {
   minOrder?: number;
   /** Acima da última faixa: outra taxa (pode ser zero) e outro pedido mínimo. Sem isto, a equipe decide. */
   beyond?: { fee: number; minOrder: number; /** até onde isso vale; além daqui, a equipe decide */ upToKm?: number };
+  /** Como a empresa descreve a região que atende; usado para dizer que um lugar fica fora dela. */
+  areaName?: string;
   /** Aos sábados e domingos só se entrega até esta distância. */
   weekendMaxKm?: number;
 }

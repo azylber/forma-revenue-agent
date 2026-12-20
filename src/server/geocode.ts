@@ -99,7 +99,7 @@ export async function geocodeOsm(address: string, f: FetchFn = fetch): Promise<G
 // ───────────── Bairro ou CEP (consulta "vocês entregam em…?") ─────────────
 // Aqui o ponto é aproximado de propósito: o centro do bairro, ou a rua do CEP sem número. Serve para dizer se a
 // região é atendida e a faixa provável; a taxa do pedido continua saindo do endereço completo.
-export type AreaResult = { ok: true; point: Point; label: string; kind: "cep" | "bairro"; /** nome do lugar achado, quando o cliente usou apelido ou parte do nome */ name?: string } | { ok: false; why: "not_found" | "unavailable" };
+export type AreaResult = { ok: true; point: Point; label: string; kind: "cep" | "bairro"; /** nome do lugar achado, quando o cliente usou apelido ou parte do nome */ name?: string; /** achado, mas fora da região atendida (outra cidade) */ outside?: boolean } | { ok: false; why: "not_found" | "unavailable" };
 /** Como o carioca chama os bairros. */
 const NICK: Record<string, string> = { barra: "Barra da Tijuca", recreio: "Recreio dos Bandeirantes", copa: "Copacabana", jpa: "Jacarepaguá", ilha: "Ilha do Governador", "sao cristovao": "São Cristóvão", "vila da penha": "Vila da Penha", pechincha: "Pechincha", freguesia: "Freguesia (Jacarepaguá)" };
 const CEP = /\b(\d{5})-?(\d{3})\b/;
@@ -120,10 +120,11 @@ export async function cepAddress(cep: string, f: FetchFn = fetch): Promise<{ str
   } catch { return null; }
 }
 
-async function areaOsm(name: string, city: string, f: FetchFn): Promise<AreaResult> {
+async function areaOsm(name: string, city: string, f: FetchFn, anywhere = false): Promise<AreaResult> {
   const u = new URL("https://nominatim.openstreetmap.org/search");
   u.searchParams.set("q", `${name}, ${city}`); u.searchParams.set("format", "jsonv2"); u.searchParams.set("limit", "5");
-  u.searchParams.set("countrycodes", "br"); u.searchParams.set("viewbox", RIO_BOX); u.searchParams.set("bounded", "1"); u.searchParams.set("accept-language", "pt-BR");
+  u.searchParams.set("countrycodes", "br"); u.searchParams.set("accept-language", "pt-BR");
+  if (!anywhere) { u.searchParams.set("viewbox", RIO_BOX); u.searchParams.set("bounded", "1"); }
   let hits: { lat: string; lon: string; name?: string; display_name?: string; addresstype?: string; type?: string }[];
   try {
     const r = await f(u, { headers: { "User-Agent": UA, Accept: "application/json" }, signal: AbortSignal.timeout(3500) });
@@ -138,8 +139,8 @@ async function areaOsm(name: string, city: string, f: FetchFn): Promise<AreaResu
   // O nome exato vale primeiro; depois, um bairro cujo nome contém o que foi dito ("Barra" → "Barra da Tijuca").
   const hit = areas.find((h) => flat(nameOf(h)) === want) ?? areas.find((h) => ` ${flat(nameOf(h))} `.includes(` ${want} `));
   const p = hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null;
-  if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lng) || !inBox(p)) return { ok: false, why: "not_found" };
-  return { ok: true, point: p, label: (hit!.display_name ?? name).slice(0, 200), kind: "bairro", ...(flat(nameOf(hit!)) !== want ? { name: nameOf(hit!).slice(0, 80) } : {}) };
+  if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lng) || (!anywhere && !inBox(p))) return { ok: false, why: "not_found" };
+  return { ok: true, point: p, label: (hit!.display_name ?? name).slice(0, 200), kind: "bairro", ...(flat(nameOf(hit!)) !== want ? { name: nameOf(hit!).slice(0, 80) } : {}), ...(inBox(p) ? {} : { outside: true }) };
 }
 async function areaGoogle(q: string, key: string, f: FetchFn): Promise<AreaResult | null> {
   const u = new URL("https://maps.googleapis.com/maps/api/geocode/json");
@@ -173,15 +174,22 @@ export async function geocodeArea(place: string, f: FetchFn = fetch, env: Record
     if (key) { const g = await areaGoogle(`${code}, Brasil`, key, f); if (g) return g.ok ? { ...g, kind: "cep" } : g; }
     return { ok: false, why: "unavailable" };
   }
-  const name = place.replace(/\s+/g, " ").replace(/^[\s,]+|[\s,.?!]+$/g, "").trim();
+  const name = place.replace(/\s+/g, " ").replace(/^[\s,]+|[\s,.?!]+$/g, "").replace(/^(?:cidade|bairro|munic[ií]pio|regi[aã]o|distrito)(?:\s+d[eoa]s?)?\s+/i, "").trim();
   if (name.length < 3 || name.length > 80) return { ok: false, why: "not_found" };
   const [said, ...rest] = name.split(",").map((x) => x.trim()).filter(Boolean);
   const nick = rest.length ? undefined : NICK[norm(said).replace(/[^a-z0-9]+/g, " ").trim()];
   const first = nick ?? said;
   const city = rest.join(", ") || "Rio de Janeiro, RJ";
-  const named = <T extends AreaResult>(r: T): T => (r.ok && nick && !r.name ? { ...r, name: nick } : r);
+  const prefixed = /^\s*(?:cidade|bairro|munic[ií]pio|regi[aã]o|distrito)\b/i.test(place);
+  const named = <T extends AreaResult>(r: T): T => (r.ok && !r.name && (nick || prefixed) ? { ...r, name: nick ?? first } : r);
   if (key) { const g = await areaGoogle(`${first}, ${city}`, key, f); if (g) return named(g); }
   const r = named(await areaOsm(first.replace(/\s*\(.*\)$/, ""), city, f));
+  if (r.ok || r.why === "unavailable") return r;
   // "Niterói" ou "Duque de Caxias" sozinhos são cidades, não bairros do Rio.
-  return r.ok || rest.length ? r : areaOsm(first, "RJ", f);
+  const near = rest.length ? r : named(await areaOsm(first, "RJ", f));
+  if (near.ok || near.why === "unavailable") return near;
+  // Nada na região atendida: procura no estado e depois no país, para dizer que é outra cidade em vez de "não achei".
+  const st = named(await areaOsm(first, rest.length ? `${rest.join(", ")}, Brasil` : "Rio de Janeiro, Brasil", f, true));
+  if (st.ok || st.why === "unavailable") return st;
+  return named(await areaOsm(first, "Brasil", f, true));
 }

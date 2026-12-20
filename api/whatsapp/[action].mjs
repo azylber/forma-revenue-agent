@@ -1415,15 +1415,17 @@ async function cepAddress(cep, f = fetch) {
     return null;
   }
 }
-async function areaOsm(name, city, f) {
+async function areaOsm(name, city, f, anywhere = false) {
   const u = new URL("https://nominatim.openstreetmap.org/search");
   u.searchParams.set("q", `${name}, ${city}`);
   u.searchParams.set("format", "jsonv2");
   u.searchParams.set("limit", "5");
   u.searchParams.set("countrycodes", "br");
-  u.searchParams.set("viewbox", RIO_BOX);
-  u.searchParams.set("bounded", "1");
   u.searchParams.set("accept-language", "pt-BR");
+  if (!anywhere) {
+    u.searchParams.set("viewbox", RIO_BOX);
+    u.searchParams.set("bounded", "1");
+  }
   let hits;
   try {
     const r = await f(u, { headers: { "User-Agent": UA, Accept: "application/json" }, signal: AbortSignal.timeout(3500) });
@@ -1440,8 +1442,8 @@ async function areaOsm(name, city, f) {
   const areas = hits.filter((h) => AREA_TYPES.has(h.addresstype ?? h.type ?? ""));
   const hit = areas.find((h) => flat(nameOf(h)) === want) ?? areas.find((h) => ` ${flat(nameOf(h))} `.includes(` ${want} `));
   const p2 = hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null;
-  if (!p2 || !Number.isFinite(p2.lat) || !Number.isFinite(p2.lng) || !inBox(p2)) return { ok: false, why: "not_found" };
-  return { ok: true, point: p2, label: (hit.display_name ?? name).slice(0, 200), kind: "bairro", ...flat(nameOf(hit)) !== want ? { name: nameOf(hit).slice(0, 80) } : {} };
+  if (!p2 || !Number.isFinite(p2.lat) || !Number.isFinite(p2.lng) || !anywhere && !inBox(p2)) return { ok: false, why: "not_found" };
+  return { ok: true, point: p2, label: (hit.display_name ?? name).slice(0, 200), kind: "bairro", ...flat(nameOf(hit)) !== want ? { name: nameOf(hit).slice(0, 80) } : {}, ...inBox(p2) ? {} : { outside: true } };
 }
 async function areaGoogle(q, key, f) {
   const u = new URL("https://maps.googleapis.com/maps/api/geocode/json");
@@ -1494,19 +1496,25 @@ async function geocodeArea(place, f = fetch, env2 = process.env) {
     }
     return { ok: false, why: "unavailable" };
   }
-  const name = place.replace(/\s+/g, " ").replace(/^[\s,]+|[\s,.?!]+$/g, "").trim();
+  const name = place.replace(/\s+/g, " ").replace(/^[\s,]+|[\s,.?!]+$/g, "").replace(/^(?:cidade|bairro|munic[ií]pio|regi[aã]o|distrito)(?:\s+d[eoa]s?)?\s+/i, "").trim();
   if (name.length < 3 || name.length > 80) return { ok: false, why: "not_found" };
   const [said, ...rest] = name.split(",").map((x) => x.trim()).filter(Boolean);
   const nick = rest.length ? void 0 : NICK[norm3(said).replace(/[^a-z0-9]+/g, " ").trim()];
   const first = nick ?? said;
   const city = rest.join(", ") || "Rio de Janeiro, RJ";
-  const named = (r2) => r2.ok && nick && !r2.name ? { ...r2, name: nick } : r2;
+  const prefixed = /^\s*(?:cidade|bairro|munic[ií]pio|regi[aã]o|distrito)\b/i.test(place);
+  const named = (r2) => r2.ok && !r2.name && (nick || prefixed) ? { ...r2, name: nick ?? first } : r2;
   if (key) {
     const g = await areaGoogle(`${first}, ${city}`, key, f);
     if (g) return named(g);
   }
   const r = named(await areaOsm(first.replace(/\s*\(.*\)$/, ""), city, f));
-  return r.ok || rest.length ? r : areaOsm(first, "RJ", f);
+  if (r.ok || r.why === "unavailable") return r;
+  const near = rest.length ? r : named(await areaOsm(first, "RJ", f));
+  if (near.ok || near.why === "unavailable") return near;
+  const st = named(await areaOsm(first, rest.length ? `${rest.join(", ")}, Brasil` : "Rio de Janeiro, Brasil", f, true));
+  if (st.ok || st.why === "unavailable") return st;
+  return named(await areaOsm(first, "Brasil", f, true));
 }
 
 // src/domain/flow-templates.ts
@@ -1752,7 +1760,8 @@ var LEVE_DELIVERY = {
   teamAreas: /\bniter[oó]i\b/i,
   minOrder: 35,
   beyond: { fee: 0, minOrder: 300, upToKm: 20 },
-  weekendMaxKm: 10
+  weekendMaxKm: 10,
+  areaName: "a cidade do Rio de Janeiro, Niter\xF3i e a Baixada Fluminense"
 };
 var deliveryRuleOf = (s) => !s.flow && s.catalogClient === "leveamesa" ? LEVE_DELIVERY : null;
 var ORIGINS = /* @__PURE__ */ new Map();
@@ -1814,6 +1823,10 @@ async function placeAnswer(placeRaw, s, repo) {
     }
     if (!o.ok || !d.ok && d.why === "unavailable") return "N\xE3o consegui consultar a dist\xE2ncia agora. Me manda o endere\xE7o completo que eu vejo de novo, ou a equipe confirma pra voc\xEA.";
     if (!d.ok) return `N\xE3o achei *${place}* aqui no mapa. Me manda o nome completo do bairro ou a rua, que eu vejo pra voc\xEA?`;
+    if (d.ok && "outside" in d && d.outside) {
+      const far = o.ok ? distanceKm(o.point, d.point) : null;
+      return `*${label}* fica ${far != null ? `a uns ${Math.round(far)} km da nossa cozinha, ` : ""}fora da nossa \xE1rea de entrega${rule.areaName ? `, que \xE9 ${rule.areaName}` : ""}. Infelizmente por l\xE1 a gente n\xE3o entrega.`;
+    }
     if (rule.teamAreas?.test(label)) return `Para *${label}* o pedido m\xEDnimo e o prazo s\xE3o diferentes, ent\xE3o quem confirma a entrega e a taxa \xE9 a nossa equipe. ${team}`;
     const q = quoteDelivery(rule, o.point, d.point, place);
     console.info("[wa-agent] place", JSON.stringify({ kind: q.kind, km: q.km ?? null, approx }));
@@ -2646,6 +2659,7 @@ var LEVE_CASES = [
   { id: "area-longe", group: "Entrega", ask: "entregam em Santa Cruz?", must: ["equipe"], mustNot: [NO_IDEA, "entregamos em"], why: "Acima de 20 km a equipe avalia: n\xE3o promete entrega." },
   { id: "area-media", group: "Entrega", ask: "voc\xEAs entregam no M\xE9ier?", must: ["entregamos em", "km"], mustNot: [NO_IDEA], why: "Bairro dentro da \xE1rea: responde sim, com dist\xE2ncia, taxa ou m\xEDnimo." },
   { id: "longe-sabado", group: "Entrega", ask: "moro em Santa Cruz, voc\xEAs entregam a\xED no s\xE1bado?", must: ["equipe|reduzida|segunda a sexta"], mustNot: ["10 ?km", "entregamos em"], why: "Santa Cruz fica a mais de 20 km: a equipe avalia." },
+  { id: "area-outra-cidade", group: "Entrega", ask: "voc\xEAs entregam em Itaipava?", must: ["fora da nossa [a\xE1]rea|n[a\xE3]o entrega"], mustNot: ["entregamos em", "rua e o bairro|nome completo do bairro"], why: "Outra cidade, fora da regi\xE3o atendida: diz que n\xE3o entrega, sem pedir a rua." },
   { id: "area-niteroi", group: "Entrega", ask: "voc\xEAs entregam em Niter\xF3i?", must: ["m[i\xED]nimo", "equipe"], mustNot: ["olha s[o\xF3]"], why: "Niter\xF3i tem pedido m\xEDnimo e prazo pr\xF3prios." },
   { id: "taxa", group: "Entrega", ask: "quanto \xE9 a taxa de entrega?", must: ["6,90", "9,90"], mustNot: [NO_IDEA], why: "Faixas de taxa por dist\xE2ncia." },
   { id: "frete-gratis", group: "Entrega", ask: "a partir de quanto o frete \xE9 gr\xE1tis?", must: ["200"], why: "Gr\xE1tis a partir de R$ 200." },

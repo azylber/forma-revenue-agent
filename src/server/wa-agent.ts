@@ -15,7 +15,7 @@ import { FREE_DELIVERY_FROM,
   type MenuItem, type OrderData, type Payment, type Picked, type QtyDiscount,
 } from "../domain/wa-order";
 import { BUSINESS, CATEGORY_LABEL, FAQS, PRODUCTS, TAG_LABEL } from "../widget/kb-leveamesa";
-import { maxKm, quoteDelivery, sameAddress, type DeliveryQuote, type DeliveryRule, type Point } from "../domain/delivery";
+import { distanceKm, maxKm, quoteDelivery, sameAddress, type DeliveryQuote, type DeliveryRule, type Point } from "../domain/delivery";
 import { geocode, geocodeArea, type AreaResult, type GeoResult } from "./geocode";
 import { belowMinimum, deliveryOf, minOrderOf, orderTotal } from "../domain/wa-order";
 import { parseMenu, PAYMENT_OPTIONS, type Faq, type Params } from "../domain/flow-templates";
@@ -265,7 +265,7 @@ export const LEVE_DISCOUNT: QtyDiscount = { tiers: [{ min: 10, pct: 10 }, { min:
  *  pedido mínimo de R$ 35; de 10 a 20 km não há taxa e o pedido mínimo passa a R$ 300; acima de 20 km a equipe decide (Adriano, 19/12); no fim de semana, só até 10 km.
  *  Niterói tem regra própria. */
 export const LEVE_DELIVERY: DeliveryRule = { originAddress: "Rua do Matoso, 26, Praça da Bandeira, Rio de Janeiro, RJ", tiers: [{ upToKm: 6, fee: 6.9 }, { upToKm: 10, fee: 9.9 }], teamAreas: /\bniter[oó]i\b/i,
-  minOrder: 35, beyond: { fee: 0, minOrder: 300, upToKm: 20 }, weekendMaxKm: 10 };
+  minOrder: 35, beyond: { fee: 0, minOrder: 300, upToKm: 20 }, weekendMaxKm: 10, areaName: "a cidade do Rio de Janeiro, Niterói e a Baixada Fluminense" };
 export const deliveryRuleOf = (s: Pick<WaSettings, "catalogClient" | "flow">): DeliveryRule | null => (!s.flow && s.catalogClient === "leveamesa" ? LEVE_DELIVERY : null);
 const ORIGINS = new Map<string, Point>(); // o ponto de saída é localizado uma vez por instância
 /** Põe no pedido a taxa de entrega pela distância. Reaproveita a conta enquanto o endereço for o mesmo; uma falha
@@ -322,6 +322,11 @@ export async function placeAnswer(placeRaw: string, s: Pick<WaSettings, "catalog
     }
     if (!o.ok || (!d.ok && d.why === "unavailable")) return "Não consegui consultar a distância agora. Me manda o endereço completo que eu vejo de novo, ou a equipe confirma pra você.";
     if (!d.ok) return `Não achei *${place}* aqui no mapa. Me manda o nome completo do bairro ou a rua, que eu vejo pra você?`;
+    // Outra cidade, fora da região atendida: diz que não entrega lá, em vez de pedir a rua.
+    if (d.ok && "outside" in d && d.outside) {
+      const far = o.ok ? distanceKm(o.point, d.point) : null;
+      return `*${label}* fica ${far != null ? `a uns ${Math.round(far)} km da nossa cozinha, ` : ""}fora da nossa área de entrega${rule.areaName ? `, que é ${rule.areaName}` : ""}. Infelizmente por lá a gente não entrega.`;
+    }
     if (rule.teamAreas?.test(label)) return `Para *${label}* o pedido mínimo e o prazo são diferentes, então quem confirma a entrega e a taxa é a nossa equipe. ${team}`;
     const q = quoteDelivery(rule, o.point, d.point, place);
     console.info("[wa-agent] place", JSON.stringify({ kind: q.kind, km: q.km ?? null, approx }));

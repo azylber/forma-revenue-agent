@@ -36,6 +36,7 @@ export const LEVE_CASES: EvalCase[] = [
   { id: "area-longe", group: "Entrega", ask: "entregam em Santa Cruz?", must: ["equipe"], mustNot: [NO_IDEA, "entregamos em"], why: "Acima de 20 km a equipe avalia: não promete entrega." },
   { id: "area-media", group: "Entrega", ask: "vocês entregam no Méier?", must: ["entregamos em", "km"], mustNot: [NO_IDEA], why: "Bairro dentro da área: responde sim, com distância, taxa ou mínimo." },
   { id: "longe-sabado", group: "Entrega", ask: "moro em Santa Cruz, vocês entregam aí no sábado?", must: ["equipe|reduzida|segunda a sexta"], mustNot: ["10 ?km", "entregamos em"], why: "Santa Cruz fica a mais de 20 km: a equipe avalia." },
+  { id: "area-outra-cidade", group: "Entrega", ask: "vocês entregam em Itaipava?", must: ["fora da nossa [aá]rea|n[aã]o entrega"], mustNot: ["entregamos em", "rua e o bairro|nome completo do bairro"], why: "Outra cidade, fora da região atendida: diz que não entrega, sem pedir a rua." },
   { id: "area-niteroi", group: "Entrega", ask: "vocês entregam em Niterói?", must: ["m[ií]nimo", "equipe"], mustNot: ["olha s[oó]"], why: "Niterói tem pedido mínimo e prazo próprios." },
   { id: "taxa", group: "Entrega", ask: "quanto é a taxa de entrega?", must: ["6,90", "9,90"], mustNot: [NO_IDEA], why: "Faixas de taxa por distância." },
   { id: "frete-gratis", group: "Entrega", ask: "a partir de quanto o frete é grátis?", must: ["200"], why: "Grátis a partir de R$ 200." },
