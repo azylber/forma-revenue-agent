@@ -789,7 +789,8 @@ test("glúten ou lactose: o aviso de contaminação cruzada vai pelo sistema, me
   const cards: string[] = [];
   repo.sender = async () => ({ sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; }, sendImage: async () => ({ wamid: "i" }), sendCarousel: async (_to, body) => { cards.push(body); return { wamid: "c" }; } });
   const codes = ["P1", "P2"];
-  const b = brainOf({ reply: "Temos sim!\n1. Penne\n2. Frango", photos: codes }, { reply: "Temos sim, vários pratos sem lactose." }, { reply: "Oi! Como posso ajudar?" });
+  // O atendente até escreve o aviso, mas depois da primeira frase: com cartões essa parte não é enviada.
+  const b = brainOf({ reply: "Temos sim!\n1. Penne\n2. Frango\nLembrando que pode haver contaminação cruzada na cozinha.", photos: codes }, { reply: "Temos sim, vários pratos sem lactose." }, { reply: "Oi! Como posso ajudar?" });
   await handleCustomerMessages([msg("tem prato sem glúten?")], repo, b.brain, NOW);
   assert.equal(cards.length, 1, "a resposta virou cartões de pratos");
   const withCards = cards[0];

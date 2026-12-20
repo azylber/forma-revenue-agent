@@ -1661,7 +1661,7 @@ ${meta}`.slice(0, 160);
 }
 function carouselIntro(text2, pack, big) {
   const line = text2.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
-  const first = (/^.{1,90}?(?:👇|[.!?](?=\s|$))/u.exec(line)?.[0] ?? line.slice(0, 90)).trim() || "Separei algumas op\xE7\xF5es para voc\xEA \u{1F447}";
+  const first = (/^.{1,90}?(?:👇|[.!?](?=\s|$))/u.exec(line)?.[0] ?? (line.length > 90 ? line.slice(0, 90).replace(/\s+\S*$/u, "") : line).replace(/\s+(?:Se|E|Mas|Que|Para|Com|De|Ou)$/u, "")).trim() || "Separei algumas op\xE7\xF5es para voc\xEA \u{1F447}";
   if (pack) return `${first}
 Levando 2 de cada (${pack.dishes} pratos) sai por *${brl2(pack.total)}*, j\xE1 com ${pack.pct}% de desconto.${big ? ` Com 3 de cada (${big.dishes} pratos) o desconto sobe para ${big.pct}%: *${brl2(big.total)}*.` : ""} Responda *quero o pacote*${big ? ` ou *quero os ${big.dishes}*` : ""}, ou toque em *Quero este* pra escolher s\xF3 alguns.`;
   return `${first}
@@ -2280,9 +2280,10 @@ ${orderSummary(order2)}` : body2);
   const placeNote = clip(turn.check_place, 120) ? await placeAnswer(clip(turn.check_place, 120), s, repo) : null;
   const said0 = (turn.reply ?? "").trim().slice(0, 3e3) || "Pode me contar um pouco mais?";
   const said = lam ? neutral(said0) : said0;
-  const crossNote = lam && !/contamina[cç][aã]o cruzada/i.test(said) && (ALLERGEN.test(e.text) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose") ? CROSS_NOTE : null;
-  const sysNotes = [placeNote, crossNote].filter(Boolean).join("\n\n");
-  const reply = [said, sysNotes].filter(Boolean).join("\n\n");
+  const crossWanted = lam && (ALLERGEN.test(e.text) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
+  const hasCross = (t) => /contamina[cç][aã]o cruzada/i.test(t);
+  const notesFor = (sent) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null].filter(Boolean).join("\n\n");
+  const reply = [said, notesFor(said)].filter(Boolean).join("\n\n");
   if (turn.stage === "confirmado" && orderComplete(order)) {
     await handOff("pedido confirmado", reply, order);
     return "order";
@@ -2346,13 +2347,12 @@ ${orderSummary(order)}` : text2;
       const packOk = !!turn.suggest_pack && !!rule && photos.length === 5 && photos.every((m) => m.category !== rule.packCategory);
       const packed = packOk ? priceOrder(menu, photos.map((m) => ({ id: codeOf(m), qty: 2 })), freeFrom, rule) : null;
       const packed3 = packed?.discount ? priceOrder(menu, photos.map((m) => ({ id: codeOf(m), qty: 3 })), freeFrom, rule) : null;
-      const intro = (sysNotes ? `${sysNotes}
-
-` : "") + carouselIntro(
+      const intro0 = carouselIntro(
         said,
         packed?.discount ? { total: packed.subtotal, pct: packed.discount.pct, dishes: packed.discount.dishes } : null,
         packed3?.discount && packed3.discount.pct > (packed?.discount?.pct ?? 0) ? { total: packed3.subtotal, pct: packed3.discount.pct, dishes: packed3.discount.dishes } : null
       );
+      const intro = [intro0, notesFor(intro0)].filter(Boolean).join("\n\n");
       const r = await sender.sendCarousel(e.from, intro, photos.map((m) => ({ image: photoLink(m.image), body: cardBody(m), buttonId: `add:${codeOf(m)}`, buttonTitle: "Quero este" })));
       await repo.logOutbound(c, "agent", `${intro}
 [carrossel: ${photos.map((m) => `${codeOf(m)} ${m.name} (${brl2(m.price)})`).join(" | ")}]${packed?.discount ? `

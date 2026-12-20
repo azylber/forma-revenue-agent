@@ -162,7 +162,7 @@ export function cardBody(m: MenuItem): string {
 export function carouselIntro(text: string, pack?: { total: number; pct: number; dishes: number } | null, big?: { total: number; pct: number; dishes: number } | null): string {
   const line = text.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
   // Só a primeira frase, curta: o carrossel já mostra os pratos.
-  const first = (/^.{1,90}?(?:👇|[.!?](?=\s|$))/u.exec(line)?.[0] ?? line.slice(0, 90)).trim() || "Separei algumas opções para você 👇";
+  const first = (/^.{1,90}?(?:👇|[.!?](?=\s|$))/u.exec(line)?.[0] ?? (line.length > 90 ? line.slice(0, 90).replace(/\s+\S*$/u, "") : line).replace(/\s+(?:Se|E|Mas|Que|Para|Com|De|Ou)$/u, "")).trim() || "Separei algumas opções para você 👇";
   if (pack) return `${first}\nLevando 2 de cada (${pack.dishes} pratos) sai por *${brl(pack.total)}*, já com ${pack.pct}% de desconto.${big ? ` Com 3 de cada (${big.dishes} pratos) o desconto sobe para ${big.pct}%: *${brl(big.total)}*.` : ""} Responda *quero o pacote*${big ? ` ou *quero os ${big.dishes}*` : ""}, ou toque em *Quero este* pra escolher só alguns.`;
   return `${first}\nToque em *Quero este* ou me peça o cardápio completo.`;
 }
@@ -769,9 +769,12 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const said0 = (turn.reply ?? "").trim().slice(0, 3000) || "Pode me contar um pouco mais?";
   const said = lam ? neutral(said0) : said0;
   // Avisos que não podem depender do modelo nem sumir quando a resposta vira cartões de pratos: vão pelo sistema.
-  const crossNote = lam && !/contamina[cç][aã]o cruzada/i.test(said) && (ALLERGEN.test(e.text) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose") ? CROSS_NOTE : null;
-  const sysNotes = [placeNote, crossNote].filter(Boolean).join("\n\n");
-  const reply = [said, sysNotes].filter(Boolean).join("\n\n");
+  // O aviso entra sempre que o texto QUE VAI SER ENVIADO não o tiver: com cartões de pratos só a primeira frase do
+  // atendente é enviada, então não adianta ele ter escrito o aviso mais abaixo.
+  const crossWanted = lam && (ALLERGEN.test(e.text) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
+  const hasCross = (t: string) => /contamina[cç][aã]o cruzada/i.test(t);
+  const notesFor = (sent: string) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null].filter(Boolean).join("\n\n");
+  const reply = [said, notesFor(said)].filter(Boolean).join("\n\n");
 
   if (turn.stage === "confirmado" && orderComplete(order)) {
     await handOff("pedido confirmado", reply, order);
@@ -825,8 +828,9 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       const packOk = !!turn.suggest_pack && !!rule && photos.length === 5 && photos.every((m) => m.category !== rule.packCategory);
       const packed = packOk ? priceOrder(menu, photos.map((m) => ({ id: codeOf(m), qty: 2 })), freeFrom, rule) : null;
       const packed3 = packed?.discount ? priceOrder(menu, photos.map((m) => ({ id: codeOf(m), qty: 3 })), freeFrom, rule) : null;
-      const intro = (sysNotes ? `${sysNotes}\n\n` : "") + carouselIntro(said, packed?.discount ? { total: packed.subtotal, pct: packed.discount.pct, dishes: packed.discount.dishes } : null,
+      const intro0 = carouselIntro(said, packed?.discount ? { total: packed.subtotal, pct: packed.discount.pct, dishes: packed.discount.dishes } : null,
         packed3?.discount && packed3.discount.pct > (packed?.discount?.pct ?? 0) ? { total: packed3.subtotal, pct: packed3.discount.pct, dishes: packed3.discount.dishes } : null);
+      const intro = [intro0, notesFor(intro0)].filter(Boolean).join("\n\n");
       const r = await sender.sendCarousel(e.from, intro, photos.map((m) => ({ image: photoLink(m.image!), body: cardBody(m), buttonId: `add:${codeOf(m)}`, buttonTitle: "Quero este" })));
       await repo.logOutbound(c, "agent", `${intro}\n[carrossel: ${photos.map((m) => `${codeOf(m)} ${m.name} (${brl(m.price)})`).join(" | ")}]${packed?.discount ? `\n[pacote montado oferecido: 2x de cada um desses 5 pratos${packed3?.discount ? "; ou 3x de cada (15 pratos)" : ""}]` : ""}`, r.wamid);
       return "replied";
