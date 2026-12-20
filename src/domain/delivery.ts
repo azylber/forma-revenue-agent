@@ -11,7 +11,7 @@ export interface DeliveryRule {
   /** Valor mínimo do pedido dentro das faixas. */
   minOrder?: number;
   /** Acima da última faixa: outra taxa (pode ser zero) e outro pedido mínimo. Sem isto, a equipe decide. */
-  beyond?: { fee: number; minOrder: number };
+  beyond?: { fee: number; minOrder: number; /** até onde isso vale; além daqui, a equipe decide */ upToKm?: number };
   /** Aos sábados e domingos só se entrega até esta distância. */
   weekendMaxKm?: number;
 }
@@ -36,7 +36,7 @@ export function quoteDelivery(rule: DeliveryRule, origin: Point | null, dest: Po
   const km = Math.round(distanceKm(origin, dest) * 10) / 10;
   const tier = [...rule.tiers].sort((a, b) => a.upToKm - b.upToKm).find((t) => km <= t.upToKm);
   if (tier) return { kind: "fee", fee: tier.fee, km, address, ...(rule.minOrder ? { minOrder: rule.minOrder } : {}) };
-  if (rule.beyond) return { kind: "fee", fee: rule.beyond.fee, km, address, minOrder: rule.beyond.minOrder, beyond: true };
+  if (rule.beyond && (rule.beyond.upToKm == null || km <= rule.beyond.upToKm)) return { kind: "fee", fee: rule.beyond.fee, km, address, minOrder: rule.beyond.minOrder, beyond: true };
   return { kind: "team", reason: "far", km, address };
 }
 export const sameAddress = (a: string | undefined, b: string | undefined) => (a ?? "").trim().toLowerCase().replace(/\s+/g, " ") === (b ?? "").trim().toLowerCase().replace(/\s+/g, " ");

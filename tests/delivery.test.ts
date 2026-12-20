@@ -115,7 +115,9 @@ test("resposta de área: dentro da faixa diz a taxa e avisa que é aproximado; l
   const second = await placeAnswer("22041-001", LAM, repoAt(O, { ok: true, point: north(8), label: "Rua Tonelero, Copacabana, Rio de Janeiro", kind: "cep" }));
   assert.match(second!, /Entregamos em \*22041-001 \(Rua Tonelero, Copacabana, Rio de Janeiro\)\*, sim!.*R\$\s?9,90/);
   const far = await placeAnswer("Santa Cruz", LAM, repoAt(O, { ok: true, point: north(48.9), label: "Santa Cruz", kind: "bairro" }));
-  assert.match(far!, /^Entregamos em \*Santa Cruz\*, sim! Como fica a cerca de 48,9 km da nossa cozinha, o pedido mínimo para lá é de R\$\s?300,00, e a entrega não tem taxa\. Só um detalhe: aos fins de semana a área de entrega é reduzida e não chega até aí, então para lá a entrega é de segunda a sexta\./);
+  assert.match(far!, /^\*Santa Cruz\* fica a cerca de 48,9 km da nossa cozinha\. Para essa distância quem vê a entrega é a nossa equipe, caso a caso\. Quer que eu te passe o contato da equipe\?$/);
+  const mid = await placeAnswer("Jacarepaguá", LAM, repoAt(O, { ok: true, point: north(15), label: "Jacarepaguá", kind: "bairro" }));
+  assert.match(mid!, /^Entregamos em \*Jacarepaguá\*, sim! Como fica a cerca de 15,0 km da nossa cozinha, o pedido mínimo para lá é de R\$\s?300,00, e a entrega não tem taxa\. Só um detalhe: aos fins de semana a área de entrega é reduzida e não chega até aí, então para lá a entrega é de segunda a sexta\./);
   assert.match(near!, /O pedido mínimo é de R\$\s?35,00\./);
   assert.ok(!/fins de semana/.test(near!), "dentro de 10 km o fim de semana não muda nada");
   assert.match((await placeAnswer("Icaraí, Niterói", LAM, repoAt(O, { ok: false, why: "not_found" })))!, /pedido mínimo e o prazo são diferentes, então quem confirma a entrega e a taxa é a nossa equipe/);
@@ -124,7 +126,7 @@ test("resposta de área: dentro da faixa diz a taxa e avisa que é aproximado; l
   // endereço com rua e número: conta exata, sem "cerca de"
   const exact = await placeAnswer("Rua Barão de Mesquita, 314, Tijuca", LAM, repoAt(O, { ok: false, why: "not_found" }, north(2.5)));
   assert.match(exact!, /Fica a 2,5 km/); assert.ok(!/cerca de|valor certinho/.test(exact!));
-  assert.ok(![near, second, far, exact].some((t) => /📍|Olha só/.test(t!)), "resposta com jeito de gente, sem marcador de robô");
+  assert.ok(![near, second, far, mid, exact].some((t) => /📍|Olha só/.test(t!)), "resposta com jeito de gente, sem marcador de robô");
   assert.equal(await placeAnswer("Tijuca", { catalogClient: null, flow: null }, repoAt(O, { ok: false, why: "not_found" })), null, "empresa sem regra de entrega: o sistema não responde");
 });
 
@@ -149,7 +151,7 @@ test("pacote montado oferece também 15 pratos; a fala da marca não usa gênero
 
 test("instruções da Leve à Mesa: horários e janelas, todos os vales, troco, contaminação cruzada, área e cupom", () => {
   const p = systemPrompt([], { catalogClient: "leveamesa", teamNote: null, flow: null });
-  for (const re of [/segunda a quinta, das 9h às 22h; sexta, das 9h às 17h; sábado e domingo, das 11h às 17h/, /área de entrega é reduzida\./, /Pedido mínimo: R\$ 35 .* acima de 10 km o pedido mínimo é R\$ 300 e não há taxa/, /por aqui você vende só os congelados/, /9h às 12h; 12h às 16h; 16h às 18h; 18h às 22h/, /TODOS os vales-refeição e vales-alimentação/, /Green Card/, /levamos troco, sim.*troco por Pix/i, /contaminação cruzada/, /check_place/, /PEDIDO1 vale só para a primeira compra/, /3 de cada \(15 pratos, 15% de desconto\)/, /"O de sempre" e "Quero variar"/])
+  for (const re of [/segunda a quinta, das 9h às 22h; sexta, das 9h às 17h; sábado e domingo, das 11h às 17h/, /área de entrega é reduzida\./, /Pedido mínimo: R\$ 35 .* de 10 a 20 km o pedido mínimo é R\$ 300 e não há taxa de entrega; acima de 20 km a equipe avalia/, /por aqui você vende só os congelados/, /9h às 12h; 12h às 16h; 16h às 18h; 18h às 22h/, /TODOS os vales-refeição e vales-alimentação/, /Green Card/, /levamos troco, sim.*troco por Pix/i, /contaminação cruzada/, /check_place/, /PEDIDO1 vale só para a primeira compra/, /3 de cada \(15 pratos, 15% de desconto\)/, /"O de sempre" e "Quero variar"/])
     assert.match(p, re);
   assert.ok(!/horário exato de entrega\), não diga/.test(p), "o atendente não empurra mais o horário de entrega para a equipe");
   const other = systemPrompt([], { catalogClient: null, teamNote: null, flow: null });
@@ -172,4 +174,11 @@ test("apelido de bairro: 'Barra' é a Barra da Tijuca, e a resposta diz o nome c
   assert.equal(withoutDeliveryTalk("Olha só 😊 Pelo que tenho aqui, a Barra fica para a equipe confirmar. Hoje é sábado, e aos sábados só entregamos até 10 km da nossa cozinha. Se quiser, já me passa a rua e o número da Barra que eu verifico a distância pra você."), "");
   assert.equal(withoutDeliveryTalk("Olha só 😊"), "", "frase de ligação solta não é jeito de gente falar");
   assert.equal(withoutDeliveryTalk("Temos sim opções veganas! A entrega eu vejo já."), "Temos sim opções veganas!");
+});
+
+test("de 10 a 20 km: sem taxa e pedido mínimo de R$ 300; acima de 20 km a equipe decide", async () => {
+  const { LEVE_DELIVERY } = await import("../src/server/wa-agent");
+  assert.deepEqual(quoteDelivery(LEVE_DELIVERY, O, north(20), "a"), { kind: "fee", fee: 0, km: 20, address: "a", minOrder: 300, beyond: true });
+  assert.deepEqual(quoteDelivery(LEVE_DELIVERY, O, north(20.1), "a"), { kind: "team", reason: "far", km: 20.1, address: "a" });
+  assert.deepEqual(quoteDelivery(LEVE_DELIVERY, O, north(10), "a"), { kind: "fee", fee: 9.9, km: 10, address: "a", minOrder: 35 });
 });

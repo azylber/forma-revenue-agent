@@ -124,7 +124,7 @@ export function deliveryOf(o: OrderData): { fee: number | null; line: string; sh
     if (o.freeDelivery && free != null) return { fee: 0, line: `Entrega: grátis (pedido a partir de ${brl(free)})`, short: "entrega grátis" };
     return { fee: q.fee, line: `Entrega: ${brl(q.fee)} (${kmTxt(q.km)} em linha reta)`, short: `entrega ${brl(q.fee)} (${kmTxt(q.km)})` };
   }
-  if (q.reason === "far") return { fee: null, line: `Entrega: o endereço fica a ${kmTxt(q.km ?? 0)} em linha reta, fora da área de taxa fixa; a equipe confirma a entrega e o valor`, short: `entrega a confirmar pela equipe (${kmTxt(q.km ?? 0)}, fora da área de taxa fixa)` };
+  if (q.reason === "far") return { fee: null, line: `Entrega: o endereço fica a ${kmTxt(q.km ?? 0)} em linha reta; para essa distância a equipe confirma a entrega e o valor`, short: `entrega a confirmar pela equipe (${kmTxt(q.km ?? 0)})` };
   if (q.reason === "area") return { fee: null, line: "Entrega: para esta região a equipe confirma pedido mínimo, prazo e taxa", short: "entrega a confirmar pela equipe (região com regra própria)" };
   return { fee: null, line: "Entrega: não consegui calcular a distância deste endereço; a equipe confirma a taxa", short: "taxa de entrega a confirmar (distância não calculada)" };
 }

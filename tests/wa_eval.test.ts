@@ -91,8 +91,8 @@ test("fonte única: o atendente lê os fatos gravados para a empresa; sem nenhum
   assert.ok(!/TODOS os vales/.test(p), "o que foi gravado substitui o texto de partida, sem sobrar regra antiga");
   assert.deepEqual(factsOf({ catalogClient: null, flow: null }), []);
   const rules = systemRules(base).map((r) => `${r.topic}: ${r.body}`).join("\n");
-  assert.match(rules, /Taxa de entrega: .*até 6 km R\$\s?6,90; de 6 a 10 km R\$\s?9,90; acima de 10 km sem taxa\. Grátis em pedidos a partir de R\$\s?200,00\./);
-  assert.match(rules, /Pedido mínimo: R\$\s?35,00 até 10 km; R\$\s?300,00 acima de 10 km/);
+  assert.match(rules, /Taxa de entrega: .*até 6 km R\$\s?6,90; de 6 a 10 km R\$\s?9,90; de 10 a 20 km sem taxa; acima de 20 km a equipe decide\. Grátis em pedidos a partir de R\$\s?200,00\./);
+  assert.match(rules, /Pedido mínimo: R\$\s?35,00 até 10 km; R\$\s?300,00 de 10 a 20 km/);
   assert.match(rules, /Desconto por quantidade: 10 pratos ou mais: 10%; 15 pratos ou mais: 15%/);
   assert.deepEqual(systemRules({ catalogClient: null, flow: null }).map((r) => r.topic), ["Entrega grátis"]);
 });
