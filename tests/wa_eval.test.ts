@@ -96,3 +96,25 @@ test("fonte única: o atendente lê os fatos gravados para a empresa; sem nenhum
   assert.match(rules, /Desconto por quantidade: 10 pratos ou mais: 10%; 15 pratos ou mais: 15%/);
   assert.deepEqual(systemRules({ catalogClient: null, flow: null }).map((r) => r.topic), ["Entrega grátis"]);
 });
+
+test("'Quero este' abre o cardápio com o prato marcado: link, página e formato do cartão", async () => {
+  const { menuLinkWith, carouselIntro } = await import("../src/server/wa-agent");
+  const { initialCart } = await import("../src/menu-page/logic");
+  const { WhatsAppCloudClient } = await import("../src/server/whatsapp/client");
+  const page = "https://app.agentsbyforma.com/cardapio.html";
+  assert.equal(menuLinkWith(page, "c98"), `${page}?add=C98`);
+  assert.equal(menuLinkWith(page, "C7", [{ id: "C99", qty: 2 }, { id: "C7", qty: 3 }]), `${page}?add=C7:3,C99:2`, "o prato tocado vem primeiro e o que já estava no pedido continua");
+  const products = [{ key: "k0", code: "C99" }, { key: "k1", code: "c98" }, { key: "k2", code: "C7" }];
+  assert.deepEqual(initialCart("?add=C98", products), [{ key: "k1", qty: 1 }]);
+  assert.deepEqual(initialCart("?add=C7:3,C99:2,ZZ9,C7", products), [{ key: "k2", qty: 3 }, { key: "k0", qty: 2 }], "código que não existe é ignorado; repetido conta uma vez");
+  assert.deepEqual(initialCart("?tag=low_carb", products), []);
+  assert.deepEqual(initialCart("?add=<script>,C99:999", products), []);
+  assert.match(carouselIntro("Temos sim!", null, null, true), /Toque em \*Quero este\* para abrir o cardápio com o prato já marcado\. Lá você escolhe os outros e envia o pedido\./);
+  let sent: any = null;
+  const f = (async (_u: string, i?: RequestInit) => { sent = JSON.parse(String(i?.body)); return new Response(JSON.stringify({ messages: [{ id: "w" }] }), { status: 200 }); }) as unknown as typeof fetch;
+  const c = new WhatsAppCloudClient({ phoneNumberId: "1", wabaId: "2", accessToken: "t" }, f as never);
+  await c.sendCarousel("5521999999999", "Opções", [{ image: "https://x/a.jpg", body: "A", buttonId: "add:C1", buttonTitle: "Quero este", url: `${page}?add=C1` }, { image: "https://x/b.jpg", body: "B", buttonId: "add:C2", buttonTitle: "Quero este", url: `${page}?add=C2` }]);
+  assert.deepEqual(sent.interactive.action.cards.map((k: any) => k.action), [{ name: "cta_url", parameters: { display_text: "Quero este", url: `${page}?add=C1` } }, { name: "cta_url", parameters: { display_text: "Quero este", url: `${page}?add=C2` } }]);
+  await c.sendCarousel("5521999999999", "Opções", [{ image: "https://x/a.jpg", body: "A", buttonId: "add:C1", buttonTitle: "Quero este", url: `${page}?add=C1` }, { image: "https://x/b.jpg", body: "B", buttonId: "add:C2", buttonTitle: "Quero este" }]);
+  assert.ok(sent.interactive.action.cards.every((k: any) => k.action.buttons?.[0]?.type === "quick_reply"), "um cartão sem link: todos vão como botão de resposta (a Meta exige o mesmo tipo)");
+});

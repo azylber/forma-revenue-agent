@@ -169,12 +169,21 @@ export function cardBody(m: MenuItem): string {
   return `*${name}*\n${meta}`.slice(0, 160);
 }
 /** Frase curta de cima do carrossel: a primeira linha da resposta (o resto, a lista em texto, fica só para o caso de o carrossel falhar). */
-export function carouselIntro(text: string, pack?: { total: number; pct: number; dishes: number } | null, big?: { total: number; pct: number; dishes: number } | null): string {
+/** Link do cardápio com pratos já marcados: o que o cliente tocou e o que já estava no pedido dele. */
+export function menuLinkWith(page: string, picked: string, cart: { id: string; qty: number }[] = []): string {
+  const items = new Map<string, number>(cart.filter((l) => /^[A-Za-z0-9]{1,12}$/.test(l.id) && l.qty > 0).map((l) => [l.id.toUpperCase(), Math.min(50, Math.floor(l.qty))]));
+  const code = picked.toUpperCase();
+  if (!items.has(code)) items.set(code, 1);
+  // o prato tocado vai primeiro: é nele que a página abre
+  const order = [code, ...[...items.keys()].filter((k) => k !== code)];
+  return `${page}?add=${order.map((k) => (items.get(k)! > 1 ? `${k}:${items.get(k)}` : k)).join(",")}`;
+}
+export function carouselIntro(text: string, pack?: { total: number; pct: number; dishes: number } | null, big?: { total: number; pct: number; dishes: number } | null, opensMenu = false): string {
   const line = text.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
   // Só a primeira frase, curta: o carrossel já mostra os pratos.
   const first = (/^.{1,90}?(?:👇|[.!?](?=\s|$))/u.exec(line)?.[0] ?? (line.length > 90 ? line.slice(0, 90).replace(/\s+\S*$/u, "") : line).replace(/\s+(?:Se|E|Mas|Que|Para|Com|De|Ou)$/u, "")).trim() || "Separei algumas opções para você 👇";
-  if (pack) return `${first}\nLevando 2 de cada (${pack.dishes} pratos) sai por *${brl(pack.total)}*, já com ${pack.pct}% de desconto.${big ? ` Com 3 de cada (${big.dishes} pratos) o desconto sobe para ${big.pct}%: *${brl(big.total)}*.` : ""} Responda *quero o pacote*${big ? ` ou *quero os ${big.dishes}*` : ""}, ou toque em *Quero este* pra escolher só alguns.`;
-  return `${first}\nToque em *Quero este* ou me peça o cardápio completo.`;
+  if (pack) return `${first}\nLevando 2 de cada (${pack.dishes} pratos) sai por *${brl(pack.total)}*, já com ${pack.pct}% de desconto.${big ? ` Com 3 de cada (${big.dishes} pratos) o desconto sobe para ${big.pct}%: *${brl(big.total)}*.` : ""} Responda *quero o pacote*${big ? ` ou *quero os ${big.dishes}*` : ""}, ou toque em *Quero este* pra ${opensMenu ? "abrir o cardápio com o prato já marcado e montar do seu jeito" : "escolher só alguns"}.`;
+  return opensMenu ? `${first}\nToque em *Quero este* para abrir o cardápio com o prato já marcado. Lá você escolhe os outros e envia o pedido.` : `${first}\nToque em *Quero este* ou me peça o cardápio completo.`;
 }
 /** Fotos pedidas pela IA, só de pratos do cardápio que têm foto, sem repetir, no máximo 5. */
 export function pickPhotos(menu: MenuItem[], codes: unknown): MenuItem[] {
@@ -887,9 +896,20 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       // Objetivo de corpo ou saúde: a abertura é do sistema e só sugere ("para esse objetivo, sugiro…"); nada de
       // "o ideal é" ou "ajuda a emagrecer", que soam como orientação.
       const intro0 = carouselIntro(goalTopic ? goalLead(photos) : said, packed?.discount ? { total: packed.subtotal, pct: packed.discount.pct, dishes: packed.discount.dishes } : null,
-        packed3?.discount && packed3.discount.pct > (packed?.discount?.pct ?? 0) ? { total: packed3.subtotal, pct: packed3.discount.pct, dishes: packed3.discount.dishes } : null);
+        packed3?.discount && packed3.discount.pct > (packed?.discount?.pct ?? 0) ? { total: packed3.subtotal, pct: packed3.discount.pct, dishes: packed3.discount.dishes } : null, !!page);
       const intro = [intro0, notesFor(intro0)].filter(Boolean).join("\n\n");
-      const r = await sender.sendCarousel(e.from, intro, photos.map((m) => ({ image: photoLink(m.image!), body: cardBody(m), buttonId: `add:${codeOf(m)}`, buttonTitle: "Quero este" })));
+      // Com página de cardápio, "Quero este" abre o cardápio com o prato já marcado (e o que já estava no pedido),
+      // para o cliente escolher os outros antes de fechar. Sem página, o toque continua virando pedido na conversa.
+      const inCart = order.lines.map((l) => ({ id: l.id, qty: l.qty }));
+      const cardsFor = (links: boolean) => photos.map((m) => ({ image: photoLink(m.image!), body: cardBody(m), buttonId: `add:${codeOf(m)}`, buttonTitle: "Quero este", ...(links && page ? { url: menuLinkWith(page, codeOf(m), inCart) } : {}) }));
+      let r: { wamid: string };
+      try { r = await sender.sendCarousel(e.from, intro, cardsFor(!!page)); }
+      catch (err) {
+        if (!page) throw err;
+        // Se a Meta recusar os cartões com link, vale o formato de antes (botão de resposta), que já funciona.
+        console.warn("[wa-agent] carousel with links refused, retrying with reply buttons", err instanceof Error ? err.message : "erro");
+        r = await sender.sendCarousel(e.from, intro, cardsFor(false));
+      }
       await repo.logOutbound(c, "agent", `${intro}\n[carrossel: ${photos.map((m) => `${codeOf(m)} ${m.name} (${brl(m.price)})`).join(" | ")}]${packed?.discount ? `\n[pacote montado oferecido: 2x de cada um desses 5 pratos${packed3?.discount ? "; ou 3x de cada (15 pratos)" : ""}]` : ""}`, r.wamid);
       return "replied";
     } catch (err) { console.warn("[wa-agent] carousel failed, sending text and photos", err instanceof Error ? err.message : "erro"); }

@@ -859,3 +859,23 @@ test("abertura neutra para objetivo: cita a marca comum dos pratos, ou nenhuma",
   assert.equal(goalLead([]), "Para esse objetivo, sugiro estes pratos 👇");
   assert.match(systemPrompt([], { catalogClient: "leveamesa", teamNote: null, flow: null }), /você sugere pratos, não orienta\. Não diga "o ideal é"/);
 });
+
+test("cartões da Leve à Mesa levam ao cardápio com o prato marcado; se a Meta recusar, volta o botão de resposta", async () => {
+  const menu: MenuItem[] = [{ name: "Frango", price: 32, category: "frango", tags: [], code: "C7", image: "https://cdn.awsli.com.br/600x450/1/a.jpg" }, { name: "Peixe", price: 40, category: "carnes", tags: [], code: "C9", image: "https://cdn.awsli.com.br/600x450/1/b.jpg" }];
+  const run = async (refuseLinks: boolean) => {
+    const { st, repo } = fakeRepo();
+    repo.menu = async () => menu;
+    const calls: { body: string; cards: { url?: string; buttonId: string }[] }[] = [];
+    repo.sender = async () => ({ sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; }, sendImage: async () => ({ wamid: "i" }),
+      sendCarousel: async (_to, body, cards) => { calls.push({ body, cards }); if (refuseLinks && cards[0].url) throw new Error("(#131009) Parameter value is not valid"); return { wamid: "c" }; } });
+    await handleCustomerMessages([msg("o que tem de bom?")], repo, brainOf({ reply: "Olha estas opções 👇", photos: ["C7", "C9"] }).brain, NOW);
+    return calls;
+  };
+  const ok = await run(false);
+  assert.equal(ok.length, 1);
+  assert.deepEqual(ok[0].cards.map((k) => k.url), ["https://app.agentsbyforma.com/cardapio/leveamesa?add=C7", "https://app.agentsbyforma.com/cardapio/leveamesa?add=C9"]);
+  assert.match(ok[0].body, /abrir o cardápio com o prato já marcado/);
+  const refused = await run(true);
+  assert.equal(refused.length, 2, "tenta de novo no formato que já funcionava");
+  assert.ok(refused[1].cards.every((k) => !k.url && /^add:C[79]$/.test(k.buttonId)));
+});

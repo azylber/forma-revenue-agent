@@ -1,7 +1,7 @@
 // Página de cardápio da Forma (celular): fotos, filtros e +/−; "Enviar pedido" abre o WhatsApp do atendente com o
 // pedido já escrito (código + nome + quantidade). Os preços daqui são só para o cliente acompanhar: quem calcula o
 // pedido de verdade é o servidor, a partir do cardápio publicado. Nada é guardado fora da memória da página.
-import { buildOrderText, freeDeliveryLeft, menuGroups, matches, type PageProduct, initialFilter } from "./logic";
+import { buildOrderText, freeDeliveryLeft, menuGroups, matches, type PageProduct, initialCart, initialFilter } from "./logic";
 
 const CATS: Record<string, string> = { pacotes: "Pacotes", frango: "Frango", carnes: "Carnes e peixes", vegetarianos: "Vegetarianos e veganos", cremes_sopas: "Cremes e sopas" }; // pacotes primeiro: é o que a loja quer vender antes
 const TAGS: Record<string, string> = { low_carb: "Low carb", vegano: "Vegano", vegetariano: "Vegetariano", sem_gluten: "Sem glúten", sem_lactose: "Sem lactose" };
@@ -92,7 +92,19 @@ async function load() {
     const f = initialFilter(location.search, products.map((p) => p.category ?? ""), products.flatMap((p) => p.tags));
     if (f.cat) state.cat = f.cat;
     if (f.tag) state.tags.add(f.tag);
+    // Veio de um cartão do atendente: o prato tocado (e o que já estava no pedido) chega marcado.
+    const picked = initialCart(location.search, products);
+    for (const it of picked) cart.set(it.key, it.qty);
     chips(); render(); updateBar();
+    if (picked.length) {
+      const first = products.find((p) => p.key === picked[0].key)!;
+      const note = document.createElement("p");
+      note.id = "picked"; note.setAttribute("role", "status");
+      note.style.cssText = "margin:12px 16px 0;padding:12px 14px;border-radius:14px;background:#EEF7F0;color:#1F5A3A;font-size:14.5px;line-height:1.4";
+      note.textContent = `✓ ${first.name} já está no seu pedido${picked.length > 1 ? `, junto com o que você já tinha escolhido` : ""}. Escolha os outros pratos e toque em Enviar pedido.`;
+      $("menu").before(note);
+      document.querySelector(`[data-key="${first.key}"]`)?.scrollIntoView({ block: "center" });
+    }
   } catch {
     $("menu").innerHTML = `<p class="state">Não consegui carregar o cardápio agora. <a href="https://www.leveamesa.com.br" rel="noopener">Veja no site da Leve à Mesa</a>.</p>`;
   }

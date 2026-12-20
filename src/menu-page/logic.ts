@@ -28,6 +28,19 @@ export function buildOrderText(lines: { p: PageProduct; qty: number }[]): string
   return ["Olá! Quero fazer este pedido pelo cardápio:", ...rows].join("\n");
 }
 
+/** Pratos já marcados pelo link (?add=C99,C7:2): só códigos que existem no cardápio, com quantidade de 1 a 50. */
+export function initialCart(search: string, products: Pick<PageProduct, "key" | "code">[]): { key: string; qty: number }[] {
+  const raw = new URLSearchParams(search).get("add") ?? "";
+  const out: { key: string; qty: number }[] = [];
+  for (const part of raw.split(",").slice(0, 40)) {
+    const m = /^([A-Za-z0-9]{1,12})(?::(\d{1,2}))?$/.exec(part.trim());
+    if (!m) continue;
+    const p = products.find((x) => (x.code ?? "").toUpperCase() === m[1].toUpperCase());
+    if (p && !out.some((o) => o.key === p.key)) out.push({ key: p.key, qty: Math.min(50, Math.max(1, Number(m[2] ?? 1))) });
+  }
+  return out;
+}
+
 /** Filtro inicial vindo do link (?tag=low_carb ou ?cat=frango), só com valores que existem no cardápio. */
 export function initialFilter(search: string, cats: string[], tags: string[]): { cat?: string; tag?: string } {
   const q = new URLSearchParams(search);

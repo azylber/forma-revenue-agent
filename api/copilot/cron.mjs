@@ -363,8 +363,11 @@ var WhatsAppCloudClient = class {
     });
     return { wamid: data.messages[0].id };
   }
-  /** Carrossel: uma mensagem com 2 a 10 cartões (foto, texto e um botão de resposta) — só dentro da janela de 24h. */
+  /** Carrossel: uma mensagem com 2 a 10 cartões (foto, texto e um botão) — só dentro da janela de 24h. O botão é de
+   *  resposta (buttonId) ou abre um link (url); a Meta exige o mesmo tipo em todos os cartões, então basta um cartão
+   *  sem link para todos irem como resposta. */
   async sendCarousel(toWaId2, body, cards) {
+    const links = cards.length > 0 && cards.every((k) => /^https:\/\//.test(k.url ?? ""));
     const data = await this.call(`${this.creds.phoneNumberId}/messages`, "POST", {
       messaging_product: "whatsapp",
       recipient_type: "individual",
@@ -378,7 +381,7 @@ var WhatsAppCloudClient = class {
           type: "cta_url",
           header: { type: "image", image: { link: k.image } },
           body: { text: k.body.slice(0, 160) },
-          action: { buttons: [{ type: "quick_reply", quick_reply: { id: k.buttonId.slice(0, 256), title: k.buttonTitle.slice(0, 20) } }] }
+          action: links ? { name: "cta_url", parameters: { display_text: k.buttonTitle.slice(0, 20), url: k.url } } : { buttons: [{ type: "quick_reply", quick_reply: { id: k.buttonId.slice(0, 256), title: k.buttonTitle.slice(0, 20) } }] }
         })) }
       }
     });

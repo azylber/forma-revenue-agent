@@ -657,8 +657,11 @@ var WhatsAppCloudClient = class {
     });
     return { wamid: data.messages[0].id };
   }
-  /** Carrossel: uma mensagem com 2 a 10 cartões (foto, texto e um botão de resposta) — só dentro da janela de 24h. */
+  /** Carrossel: uma mensagem com 2 a 10 cartões (foto, texto e um botão) — só dentro da janela de 24h. O botão é de
+   *  resposta (buttonId) ou abre um link (url); a Meta exige o mesmo tipo em todos os cartões, então basta um cartão
+   *  sem link para todos irem como resposta. */
   async sendCarousel(toWaId2, body2, cards) {
+    const links = cards.length > 0 && cards.every((k) => /^https:\/\//.test(k.url ?? ""));
     const data = await this.call(`${this.creds.phoneNumberId}/messages`, "POST", {
       messaging_product: "whatsapp",
       recipient_type: "individual",
@@ -672,7 +675,7 @@ var WhatsAppCloudClient = class {
           type: "cta_url",
           header: { type: "image", image: { link: k.image } },
           body: { text: k.body.slice(0, 160) },
-          action: { buttons: [{ type: "quick_reply", quick_reply: { id: k.buttonId.slice(0, 256), title: k.buttonTitle.slice(0, 20) } }] }
+          action: links ? { name: "cta_url", parameters: { display_text: k.buttonTitle.slice(0, 20), url: k.url } } : { buttons: [{ type: "quick_reply", quick_reply: { id: k.buttonId.slice(0, 256), title: k.buttonTitle.slice(0, 20) } }] }
         })) }
       }
     });
@@ -1697,12 +1700,20 @@ function cardBody(m) {
   return `*${name}*
 ${meta}`.slice(0, 160);
 }
-function carouselIntro(text2, pack, big) {
+function menuLinkWith(page, picked, cart = []) {
+  const items = new Map(cart.filter((l) => /^[A-Za-z0-9]{1,12}$/.test(l.id) && l.qty > 0).map((l) => [l.id.toUpperCase(), Math.min(50, Math.floor(l.qty))]));
+  const code = picked.toUpperCase();
+  if (!items.has(code)) items.set(code, 1);
+  const order = [code, ...[...items.keys()].filter((k) => k !== code)];
+  return `${page}?add=${order.map((k) => items.get(k) > 1 ? `${k}:${items.get(k)}` : k).join(",")}`;
+}
+function carouselIntro(text2, pack, big, opensMenu = false) {
   const line = text2.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
   const first = (/^.{1,90}?(?:👇|[.!?](?=\s|$))/u.exec(line)?.[0] ?? (line.length > 90 ? line.slice(0, 90).replace(/\s+\S*$/u, "") : line).replace(/\s+(?:Se|E|Mas|Que|Para|Com|De|Ou)$/u, "")).trim() || "Separei algumas op\xE7\xF5es para voc\xEA \u{1F447}";
   if (pack) return `${first}
-Levando 2 de cada (${pack.dishes} pratos) sai por *${brl2(pack.total)}*, j\xE1 com ${pack.pct}% de desconto.${big ? ` Com 3 de cada (${big.dishes} pratos) o desconto sobe para ${big.pct}%: *${brl2(big.total)}*.` : ""} Responda *quero o pacote*${big ? ` ou *quero os ${big.dishes}*` : ""}, ou toque em *Quero este* pra escolher s\xF3 alguns.`;
-  return `${first}
+Levando 2 de cada (${pack.dishes} pratos) sai por *${brl2(pack.total)}*, j\xE1 com ${pack.pct}% de desconto.${big ? ` Com 3 de cada (${big.dishes} pratos) o desconto sobe para ${big.pct}%: *${brl2(big.total)}*.` : ""} Responda *quero o pacote*${big ? ` ou *quero os ${big.dishes}*` : ""}, ou toque em *Quero este* pra ${opensMenu ? "abrir o card\xE1pio com o prato j\xE1 marcado e montar do seu jeito" : "escolher s\xF3 alguns"}.`;
+  return opensMenu ? `${first}
+Toque em *Quero este* para abrir o card\xE1pio com o prato j\xE1 marcado. L\xE1 voc\xEA escolhe os outros e envia o pedido.` : `${first}
 Toque em *Quero este* ou me pe\xE7a o card\xE1pio completo.`;
 }
 function pickPhotos(menu, codes) {
@@ -2425,10 +2436,20 @@ ${orderSummary(order)}` : text2;
       const intro0 = carouselIntro(
         goalTopic ? goalLead(photos) : said,
         packed?.discount ? { total: packed.subtotal, pct: packed.discount.pct, dishes: packed.discount.dishes } : null,
-        packed3?.discount && packed3.discount.pct > (packed?.discount?.pct ?? 0) ? { total: packed3.subtotal, pct: packed3.discount.pct, dishes: packed3.discount.dishes } : null
+        packed3?.discount && packed3.discount.pct > (packed?.discount?.pct ?? 0) ? { total: packed3.subtotal, pct: packed3.discount.pct, dishes: packed3.discount.dishes } : null,
+        !!page
       );
       const intro = [intro0, notesFor(intro0)].filter(Boolean).join("\n\n");
-      const r = await sender.sendCarousel(e.from, intro, photos.map((m) => ({ image: photoLink(m.image), body: cardBody(m), buttonId: `add:${codeOf(m)}`, buttonTitle: "Quero este" })));
+      const inCart = order.lines.map((l) => ({ id: l.id, qty: l.qty }));
+      const cardsFor = (links) => photos.map((m) => ({ image: photoLink(m.image), body: cardBody(m), buttonId: `add:${codeOf(m)}`, buttonTitle: "Quero este", ...links && page ? { url: menuLinkWith(page, codeOf(m), inCart) } : {} }));
+      let r;
+      try {
+        r = await sender.sendCarousel(e.from, intro, cardsFor(!!page));
+      } catch (err) {
+        if (!page) throw err;
+        console.warn("[wa-agent] carousel with links refused, retrying with reply buttons", err instanceof Error ? err.message : "erro");
+        r = await sender.sendCarousel(e.from, intro, cardsFor(false));
+      }
       await repo.logOutbound(c, "agent", `${intro}
 [carrossel: ${photos.map((m) => `${codeOf(m)} ${m.name} (${brl2(m.price)})`).join(" | ")}]${packed?.discount ? `
 [pacote montado oferecido: 2x de cada um desses 5 pratos${packed3?.discount ? "; ou 3x de cada (15 pratos)" : ""}]` : ""}`, r.wamid);
