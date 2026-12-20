@@ -768,7 +768,7 @@ test("'na Tijuca vocês entregam?': o sistema responde com distância e taxa, co
   repo.locateArea = async () => ({ ok: true, point: { lat: -22.913 + 3.2 / 111.195, lng: -43.213 }, label: "Tijuca", kind: "bairro" });
   const b = brainOf({ reply: "Obrigado pelo contato! Olha só 😊", check_place: "Tijuca" });
   assert.deepEqual(await handleCustomerMessages([msg("na tijuca vocês entregam?")], repo, b.brain, NOW), ["replied"]);
-  assert.match(st.sent[0], /^Agradeço pelo contato! Olha só 😊\n\n📍 \*Tijuca\*: entregamos, sim\. Fica a cerca de 3,2 km .*R\$\s?6,90/);
+  assert.match(st.sent[0], /^Agradeço pelo contato!\n\nEntregamos em \*Tijuca\*, sim! Fica a cerca de 3,2 km .*R\$\s?6,90/);
   assert.match(b.calls[0].messages.at(-1)!.content, /cupom PEDIDO1: pode ser usado/);
 });
 
@@ -800,4 +800,32 @@ test("glúten ou lactose: o aviso de contaminação cruzada vai pelo sistema, me
   assert.match(st.sent.at(-1)!, /Temos sim, vários pratos sem lactose\.\n\nUm aviso importante: .*contaminação cruzada/s);
   await handleCustomerMessages([msg("oi")], repo, b.brain, NOW);
   assert.doesNotMatch(st.sent.at(-1)!, /contaminação cruzada/, "o aviso só entra quando o assunto é glúten ou lactose");
+});
+
+test("pedido confirmado aqui mas não enviado à equipe não é 'o de sempre': o atendente oferece finalizar", async () => {
+  const last: OrderData = { lines: [{ id: "P2", name: "Carne com abobrinha", qty: 2, unit: 32, total: 64 }], subtotal: 64, freeDelivery: false, name: "Vinicius", address: "Rua A, 1", payment: "pix" };
+  const { st, repo } = fakeRepo({}, { lastOrder: last, orderSent: false });
+  const buttons: string[][] = [];
+  repo.sender = async () => ({ sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; }, sendButtons: async (_to, _body, b) => { buttons.push(b.map((x) => x.title)); return { wamid: "b" }; } });
+  const b = brainOf({ reply: "Boa noite, Vinicius! Você montou um pedido com 2 Carnes com abobrinha e faltou enviar pra equipe. Quer finalizar?", offer_repeat: true });
+  await handleCustomerMessages([msg("boa noite")], repo, b.brain, NOW);
+  const state = b.calls[0].messages.at(-1)!.content;
+  assert.match(state, /PEDIDO NÃO FINALIZADO \(o cliente montou e confirmou aqui, mas não tocou no botão que envia à equipe/);
+  assert.doesNotMatch(state, /último pedido deste cliente/);
+  assert.match(state, /cupom PEDIDO1: pode ser usado/, "pedido que não saiu não conta como primeira compra feita");
+  assert.deepEqual(buttons, [["Finalizar pedido", "Começar outro"]]);
+  assert.match(b.calls[0].system, /NÃO chame de "o de sempre"/);
+});
+
+test("o botão 'Enviar para a equipe' passa pelo nosso servidor: até o toque, o pedido fica como não enviado", async () => {
+  const { st, repo } = fakeRepo();
+  const ctas: string[] = []; const tracked: string[] = [];
+  repo.trackOrderLink = async (id, url) => { tracked.push(url); return `https://app.agentsbyforma.com/api/whatsapp/go?c=${id}&s=abc`; };
+  repo.sender = async () => ({ sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; }, sendCta: async (_to, body, _l, url) => { st.sent.push(body); ctas.push(url); return { wamid: "c" }; } });
+  const b = brainOf({ reply: "Pedido anotado, Ana!", cart: [{ id: "P2", qty: 2 }], name: "Ana", address: "Rua A, 1", payment: "cartao_entrega", stage: "confirmado" });
+  assert.deepEqual(await handleCustomerMessages([msg("confirmo")], repo, b.brain, NOW), ["order"]);
+  assert.match(ctas[0], /^https:\/\/app\.agentsbyforma\.com\/api\/whatsapp\/go\?c=c1&s=abc$/);
+  assert.match(tracked[0], /^https:\/\/wa\.me\/\d+\?text=/);
+  assert.equal(st.patches.find((p) => p.last_order)?.order_sent_at, null, "confirmado aqui, ainda não enviado");
+  assert.match(st.sent.join("\n"), /Falta só um passo: toque no botão abaixo e envie a mensagem que já está pronta\. É assim que o pedido chega à nossa equipe/);
 });

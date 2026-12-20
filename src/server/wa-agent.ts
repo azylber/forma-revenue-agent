@@ -7,6 +7,7 @@
 // - só texto livre dentro da janela de 24h, que sempre está aberta aqui (respondemos a uma mensagem recebida);
 // - a Meta reenvia webhooks: cada mensagem é registrada pelo wamid e processada uma vez;
 // - orçamento mensal de IA por workspace; sem orçamento ou com erro, a conversa vai para a equipe.
+import { createHmac } from "node:crypto";
 import { normalizeBrazilPhone } from "../domain/phone";
 import { pixCopiaECola } from "../domain/pix";
 import { FREE_DELIVERY_FROM,
@@ -42,11 +43,14 @@ export interface Conversation {
   orderData: OrderData | null; orderStatus: "building" | "ready" | "handed_off" | null; handoffAt: string | null;
   /** Último pedido passado para a equipe — base do "o de sempre". */
   lastOrder?: OrderData | null;
+  /** false: o cliente confirmou o último pedido aqui, mas não tocou no botão que o envia à equipe. Esse pedido não
+   *  é "o de sempre": é um pedido a finalizar. (Indefinido = sem rastreio do botão; vale como enviado.) */
+  orderSent?: boolean;
 }
 export interface HistoryMsg { author: "customer" | "agent" | "team" | "system"; body: string }
 export interface ConvPatch {
   status?: ConvStatus; order_data?: OrderData | null; order_status?: Conversation["orderStatus"]; handoff_reason?: string | null; handoff_at?: string | null;
-  last_inbound_at?: string; last_message_at?: string; contact_name?: string; last_order?: OrderData;
+  last_inbound_at?: string; last_message_at?: string; contact_name?: string; last_order?: OrderData; order_sent_at?: string | null;
 }
 
 export interface WaRepo {
@@ -70,6 +74,9 @@ export interface WaRepo {
   locate?(address: string): Promise<GeoResult>;
   /** Localiza um bairro ou CEP (consulta "vocês entregam em…?"). O ponto é aproximado. */
   locateArea?(place: string): Promise<AreaResult>;
+  /** Guarda o link do botão "Enviar para a equipe" e devolve um endereço que registra o toque antes de abrir o
+   *  WhatsApp da equipe. Sem isto não há como saber se o pedido saiu daqui. */
+  trackOrderLink?(conversationId: string, url: string): Promise<string | null>;
 }
 
 export interface Turn {
@@ -106,7 +113,7 @@ export const FIXED = {
   file: "Recebi seu arquivo, mas por aqui eu não consigo abrir anexos 🙂 Toque no botão abaixo e envie o arquivo direto pra nossa equipe, que responde por lá.",
   fallback: "Vou chamar alguém da equipe para te responder por aqui, só um instante. 🙏",
   fallbackLink: "Tive um probleminha aqui e não consegui te responder 😕 Pra não te deixar esperando, toque no botão e fale com a nossa equipe no WhatsApp principal.",
-  orderLink: "Pra confirmar o dia da entrega, toque no botão e envie a mensagem que já está pronta pra nossa equipe.",
+  orderLink: "Falta só um passo: toque no botão abaixo e envie a mensagem que já está pronta. É assim que o pedido chega à nossa equipe, que confirma o dia da entrega com você.",
   personLink: "Toque no botão pra falar com a nossa equipe no WhatsApp principal. A mensagem já vai com o resumo da conversa.",
 };
 
@@ -150,7 +157,10 @@ export function photoCaption(m: MenuItem): string {
   return `*${m.name}*\n${meta}`;
 }
 /** Endereço nosso que entrega a foto do prato com o tipo de arquivo certo (o CDN da loja manda tipo genérico e a Meta recusa). */
-export const PHOTO_PROXY = "https://app.agentsbyforma.com/api/widget/photo";
+export const APP_ORIGIN = "https://app.agentsbyforma.com";
+export const PHOTO_PROXY = `${APP_ORIGIN}/api/widget/photo`;
+/** Assinatura do link do botão "Enviar para a equipe": só o servidor consegue gerar, e vale para uma conversa. */
+export const orderLinkSig = (conversationId: string, key: string) => createHmac("sha256", key).update(`order-link:${conversationId}`).digest("hex").slice(0, 32);
 export const photoLink = (image: string) => `${PHOTO_PROXY}?u=${encodeURIComponent(image)}`;
 /** Texto do cartão do carrossel: nome, preço e marcas, em até 160 caracteres e 2 quebras de linha. */
 export function cardBody(m: MenuItem): string {
@@ -279,6 +289,13 @@ export async function withDelivery(order: OrderData, prev: DeliveryQuote | null 
 /** Glúten e lactose: o aviso de contaminação cruzada é obrigatório sempre que o assunto aparecer (Vinicius, 19/12/2026). */
 const ALLERGEN = /gl[uú]ten|lactose|cel[ií]ac|intoler[aâ]n|alergi|al[eé]rgic/i;
 export const CROSS_NOTE = "Um aviso importante: nossa cozinha também trabalha com ingredientes que contêm glúten e lactose, então pode haver contaminação cruzada. Para a maioria das pessoas isso não é problema, mas quem tem restrição severa (como doença celíaca ou alergia) precisa levar em conta.";
+/** Tira de um texto as frases que falam de entrega, distância, taxa ou de a equipe confirmar, e as frases de
+ *  ligação soltas ("Olha só", "Vou ver pra você"), que não são jeito de gente falar. */
+const FILLER = /^\s*(olha s[oó]|vou (ver|conferir|checar)|deixa eu ver|s[oó] um (instante|momento)|um (instante|momento))(?![\p{L}])[^.!?\n]{0,24}[.!?…]*[\s\p{Extended_Pictographic}\uFE0F]*$/iu;
+export function withoutDeliveryTalk(text: string): string {
+  const keep = (text.match(/[^.!?\n]+[.!?]*\s*|\n+/g) ?? [text]).filter((x) => !FILLER.test(x) && !/entreg|equipe|\bkm\b|taxa|dist[aâ]ncia|localiz|a rua|o n[uú]mero|verific|confirm|s[aá]bado|domingo|fim de semana/i.test(x));
+  return keep.join("").replace(/\n{3,}/g, "\n\n").trim();
+}
 /** A marca fala sem gênero: "obrigado/obrigada" vira "agradeço", "bem-vindo(a)" vira "que bom ter você por aqui". */
 export const neutral = (t: string) => t.replace(/\b(Muito )?[Oo]brigad[oa]s?\b(?=[,!. ]|$)/g, (m) => (/^[MO]/.test(m) ? "Agradeço" : "agradeço")).replace(/\b[Ss]ej[a] bem-vind[oa]s?\b|\b[Bb]em-vind[oa]s?\b/g, (m) => (/^[SB]/.test(m) ? "Que bom ter você por aqui" : "que bom ter você por aqui"));
 const kmAbout = (km: number) => `${km.toFixed(1).replace(".", ",")} km`;
@@ -288,8 +305,8 @@ export async function placeAnswer(placeRaw: string, s: Pick<WaSettings, "catalog
   const rule = deliveryRuleOf(s);
   const place = placeRaw.replace(/\s+/g, " ").trim().slice(0, 120);
   if (!rule || place.length < 3) return null;
-  const team = "Quer que eu passe o contato da equipe?";
-  if (rule.teamAreas?.test(place)) return `📍 Para *${place}* há pedido mínimo e prazo próprios: a equipe confirma a entrega e a taxa. ${team}`;
+  const team = "Quer que eu te passe o contato da equipe?";
+  if (rule.teamAreas?.test(place)) return `Para *${place}* o pedido mínimo e o prazo são diferentes, então quem confirma a entrega e a taxa é a nossa equipe. ${team}`;
   const isCep = /\b\d{5}-?\d{3}\b/.test(place);
   const street = !isCep && /\d/.test(place);
   try {
@@ -301,20 +318,20 @@ export async function placeAnswer(placeRaw: string, s: Pick<WaSettings, "catalog
     if (!d.ok && repo.locateArea) {
       // Endereço com rua que não foi achado: tenta pelo bairro (o último trecho depois da vírgula).
       const area = street ? place.split(",").map((x) => x.trim()).filter((x) => x && !/\d/.test(x)).pop() ?? "" : place;
-      if (area) { const a = await repo.locateArea(area); d = a; approx = true; if (a.ok && a.kind === "cep" && a.label) label = `${place} (${a.label})`; else if (street) label = area; }
+      if (area) { const a = await repo.locateArea(area); d = a; approx = true; if (a.ok && a.kind === "cep" && a.label) label = `${place} (${a.label})`; else if (a.ok && a.name) label = a.name; else if (street) label = area; }
     }
     if (!o.ok || (!d.ok && d.why === "unavailable")) return "Não consegui consultar a distância agora. Me manda o endereço completo que eu vejo de novo, ou a equipe confirma pra você.";
-    if (!d.ok) return `Não consegui localizar *${place}* por aqui. Pode me mandar a rua e o bairro?`;
-    if (rule.teamAreas?.test(label)) return `📍 Para *${label}* há pedido mínimo e prazo próprios: a equipe confirma a entrega e a taxa. ${team}`;
+    if (!d.ok) return `Não achei *${place}* aqui no mapa. Me manda o nome completo do bairro ou a rua, que eu vejo pra você?`;
+    if (rule.teamAreas?.test(label)) return `Para *${label}* o pedido mínimo e o prazo são diferentes, então quem confirma a entrega e a taxa é a nossa equipe. ${team}`;
     const q = quoteDelivery(rule, o.point, d.point, place);
     console.info("[wa-agent] place", JSON.stringify({ kind: q.kind, km: q.km ?? null, approx }));
     const free = freeFromOf(s);
     const about = approx ? "cerca de " : "";
-    const weekend = rule.weekendMaxKm != null && q.kind === "fee" && q.km > rule.weekendMaxKm ? ` Aos sábados e domingos só entregamos até ${String(rule.weekendMaxKm).replace(".", ",")} km, então para esse endereço a entrega é de segunda a sexta.` : "";
-    if (q.kind === "fee" && q.beyond) return `📍 *${label}*: entregamos, sim. Fica a ${about}${kmAbout(q.km)} da nossa cozinha. Para essa distância o pedido mínimo é de ${brl(q.minOrder ?? 0)}${q.fee ? ` e a taxa é de ${brl(q.fee)}` : " e não há taxa de entrega"}.${weekend}`;
-    if (q.kind === "fee") return `📍 *${label}*: entregamos, sim. Fica a ${about}${kmAbout(q.km)} da nossa cozinha, então a taxa é de ${brl(q.fee)}${free != null ? ` (grátis em pedidos a partir de ${brl(free)})` : ""}.${q.minOrder ? ` O pedido mínimo é de ${brl(q.minOrder)}.` : ""}${approx ? " O valor certinho sai com o endereço completo." : ""}`;
-    if (q.kind === "team" && q.reason === "far") return `📍 *${label}* fica a ${about}${kmAbout(q.km ?? 0)} da nossa cozinha, fora da área de taxa fixa (até ${String(maxKm(rule)).replace(".", ",")} km). Nesses casos a equipe avalia a entrega e o valor. ${team}`;
-    return `Não consegui localizar *${place}* por aqui. Pode me mandar a rua e o bairro?`;
+    const weekend = rule.weekendMaxKm != null && q.kind === "fee" && q.km > rule.weekendMaxKm ? ` Só um detalhe: aos sábados e domingos entregamos até ${String(rule.weekendMaxKm).replace(".", ",")} km, então para lá a entrega é de segunda a sexta.` : "";
+    if (q.kind === "fee" && q.beyond) return `Entregamos em *${label}*, sim! Como fica a ${about}${kmAbout(q.km)} da nossa cozinha, o pedido mínimo para lá é de ${brl(q.minOrder ?? 0)}${q.fee ? `, com taxa de entrega de ${brl(q.fee)}` : ", e a entrega não tem taxa"}.${weekend}`;
+    if (q.kind === "fee") return `Entregamos em *${label}*, sim! Fica a ${about}${kmAbout(q.km)} da nossa cozinha, então a taxa de entrega é de ${brl(q.fee)}${free != null ? ` (grátis em pedidos a partir de ${brl(free)})` : ""}.${q.minOrder ? ` O pedido mínimo é de ${brl(q.minOrder)}.` : ""}${approx ? " Com o endereço completo eu confirmo o valor certinho." : ""}`;
+    if (q.kind === "team" && q.reason === "far") return `*${label}* fica a ${about}${kmAbout(q.km ?? 0)} da nossa cozinha, fora da área de taxa fixa (até ${String(maxKm(rule)).replace(".", ",")} km). Nesses casos a equipe avalia a entrega e o valor. ${team}`;
+    return `Não achei *${place}* aqui no mapa. Me manda o nome completo do bairro ou a rua, que eu vejo pra você?`;
   } catch (e) { console.error("[wa-agent] place", e instanceof Error ? e.message : "erro"); return "Não consegui consultar a distância agora. Me manda o endereço completo que eu vejo de novo, ou a equipe confirma pra você."; }
 }
 /** Por que o Pix não foi enviado junto com a confirmação (para o cliente não ficar esperando o código). */
@@ -328,7 +345,7 @@ export function pixPending(order: OrderData, s: Pick<WaSettings, "catalogClient"
 export const shortOfMinimum = (o: OrderData) =>
   `Ainda não dá pra fechar: ${o.delivery?.kind === "fee" && o.delivery.beyond ? `seu endereço fica a ${kmAbout(o.delivery.km)} da nossa cozinha e, para essa distância, o pedido mínimo é de ${brl(minOrderOf(o))}` : `o pedido mínimo é de ${brl(minOrderOf(o))}`}. Seu pedido está em ${brl(o.subtotal)}, faltam *${brl(belowMinimum(o))}*. Quer acrescentar mais algum prato? É só me dizer ou abrir o cardápio.`;
 /** PEDIDO1 é só da primeira compra: quem já tem pedido registrado neste número não usa de novo. */
-export const firstOrderCoupon = (c: { lastOrder?: OrderData | null }) => !(c.lastOrder?.lines?.length);
+export const firstOrderCoupon = (c: { lastOrder?: OrderData | null; orderSent?: boolean }) => !(c.lastOrder?.lines?.length && c.orderSent !== false);
 const stripCoupon = (notes: string | undefined) => (notes ?? "").replace(/\b(?:cupo[mn]\s+)?PEDIDO1\b[^·|;,.]*/gi, "").replace(/^[\s·|;,.]+|[\s·|;,.]+$/g, "").trim() || undefined;
 
 export const discountOf = (s: Pick<WaSettings, "catalogClient" | "flow">): QtyDiscount | null => (!s.flow && s.catalogClient === "leveamesa" ? LEVE_DISCOUNT : null);
@@ -409,6 +426,7 @@ FECHAMENTO RÁPIDO (poucas mensagens, sem repetir)
 - Quando o cliente tocar em "Confirmar pedido", marque stage="confirmado" e responda em uma frase curta, sem repetir o pedido.
 
 CLIENTE QUE JÁ PEDIU ANTES
+- Se o estado trouxer "PEDIDO NÃO FINALIZADO", o carrinho estiver vazio e o cliente cumprimentar ou ainda não disser o que quer: NÃO chame de "o de sempre" nem diga que ele já pediu. Diga em uma frase que ele montou um pedido (cite os itens) e que faltou enviar para a equipe, pergunte se quer finalizar esse pedido ou começar outro, e marque offer_repeat=true (o sistema mostra os botões "Finalizar pedido" e "Começar outro").
 - Se o estado trouxer "último pedido deste cliente", o carrinho estiver vazio e o cliente cumprimentar, pedir "o de sempre"/"o mesmo" ou ainda não disser o que quer: ofereça repetir em uma frase curta citando os itens (ex.: "Oi, Ana! Vai o de sempre, 1 Pacote Leve Clássicos, no mesmo endereço?") e marque offer_repeat=true (o sistema mostra os botões "O de sempre" e "Quero variar").
 - Se ele quiser mudar algo, comece pelo carrinho do último pedido e ajuste; reaproveite nome, endereço e pagamento do último pedido se ele confirmar que continuam iguais.
 - Se o cliente tocar em "Quero variar" ou "Mudar algo" (ou disser que quer mudar/trocar) sem dizer o quê: ele raramente sabe os pratos de cabeça. Responda em uma frase convidando a abrir o cardápio no botão para escolher, ou a escrever aqui o que quer mudar, e marque ask_category=true. Não ofereça a equipe nesse momento.
@@ -440,7 +458,7 @@ COMO FECHAR UM PEDIDO PELO WHATSAPP
 
 INFORMAÇÕES DA EMPRESA
 ${facts || "- (sem informações adicionais publicadas)"}
-${lam ? `- Formas de pagamento no WhatsApp: Pix, link de pagamento no crédito ou débito (a equipe envia o link) ou na entrega (cartão de crédito/débito na maquininha, dinheiro ou vale).\n- Pedido mínimo: R$ 35 para endereços a até 10 km da nossa cozinha; acima de 10 km o pedido mínimo é R$ 300 e não há taxa de entrega. Pode pedir um prato só, desde que o pedido chegue ao mínimo. Como o mínimo depende da distância, quando perguntarem de pedido mínimo ou de pedir pouco, diga os dois valores e pergunte o bairro ou o CEP (preencha check_place quando ele disser). O estado do pedido mostra o pedido mínimo que vale e quanto falta: se faltar, avise o valor que falta e sugira completar; o pedido não pode ser confirmado abaixo do mínimo.\n- Área de entrega: quando o cliente perguntar se entregamos em um bairro, CEP ou endereço, ou mandar só um CEP ou um bairro, preencha check_place com o que ele escreveu e responda apenas uma frase curta de ligação (ex.: \"Olha só 😊\"). O sistema acrescenta logo abaixo, na mesma mensagem, se entregamos, a distância e a taxa. Nesse caso não diga você que entrega, que não entrega, nem que a equipe confirma. Para fechar o pedido continua sendo preciso o endereço com rua e número.\n- Contato por e-mail: ${BUSINESS.email}\n- Desconto por quantidade (vale mais que o que estiver no RECADO DA EQUIPE sobre PACOTE10 e PACOTE15): pedidos de 10 a 14 pratos têm 10% e de 15 pratos ou mais têm 15%. O sistema aplica sozinho, sem código: não peça cupom para isso e não anote PACOTE10/PACOTE15 em notes. Um pacote pronto conta como 10 pratos; com 15 pratos ou mais no total (ex.: pacote + 5 avulsos, ou dois pacotes), tudo entra pelo preço cheio com 15%. Os descontos não somam: 15% é o máximo, mesmo com o cupom PEDIDO1. Nunca faça a conta: use o subtotal e o desconto que aparecem no estado do pedido. Quando o estado disser que faltam até 4 pratos para uma faixa de desconto, avise uma vez, de forma leve (ex.: "faltam 2 pratos pra você ganhar 10%").
+${lam ? `- Formas de pagamento no WhatsApp: Pix, link de pagamento no crédito ou débito (a equipe envia o link) ou na entrega (cartão de crédito/débito na maquininha, dinheiro ou vale).\n- Pedido mínimo: R$ 35 para endereços a até 10 km da nossa cozinha; acima de 10 km o pedido mínimo é R$ 300 e não há taxa de entrega. Pode pedir um prato só, desde que o pedido chegue ao mínimo. Como o mínimo depende da distância, quando perguntarem de pedido mínimo ou de pedir pouco, diga os dois valores e pergunte o bairro ou o CEP (preencha check_place quando ele disser). O estado do pedido mostra o pedido mínimo que vale e quanto falta: se faltar, avise o valor que falta e sugira completar; o pedido não pode ser confirmado abaixo do mínimo.\n- Área de entrega: quando o cliente perguntar se entregamos em um bairro, CEP ou endereço, ou mandar só um CEP ou um bairro, preencha check_place com o que ele escreveu e deixe reply vazio (\"\") se ele só perguntou isso; se perguntou outra coisa junto, responda em reply só a outra coisa. Quem responde se entregamos, a distância, a taxa e o pedido mínimo é o sistema, na mesma mensagem: não escreva nada sobre entrega, distância, equipe ou dia da semana, nem frase de ligação como \"Olha só\" ou \"Vou ver\". Para fechar o pedido continua sendo preciso o endereço com rua e número.\n- Contato por e-mail: ${BUSINESS.email}\n- Desconto por quantidade (vale mais que o que estiver no RECADO DA EQUIPE sobre PACOTE10 e PACOTE15): pedidos de 10 a 14 pratos têm 10% e de 15 pratos ou mais têm 15%. O sistema aplica sozinho, sem código: não peça cupom para isso e não anote PACOTE10/PACOTE15 em notes. Um pacote pronto conta como 10 pratos; com 15 pratos ou mais no total (ex.: pacote + 5 avulsos, ou dois pacotes), tudo entra pelo preço cheio com 15%. Os descontos não somam: 15% é o máximo, mesmo com o cupom PEDIDO1. Nunca faça a conta: use o subtotal e o desconto que aparecem no estado do pedido. Quando o estado disser que faltam até 4 pratos para uma faixa de desconto, avise uma vez, de forma leve (ex.: "faltam 2 pratos pra você ganhar 10%").
 - Pacote montado: quando o cliente disser um objetivo (ex.: perder gordura, ganhar massa, comer mais leve), escolha exatamente 5 pratos avulsos diferentes que combinem, coloque os 5 em "photos" e marque suggest_pack=true. O sistema oferece os 5 como um pacote montado pra ele, com o valor: 2 de cada (10 pratos, 10% de desconto) ou 3 de cada (15 pratos, 15% de desconto). Se ele aceitar o de 10 ("quero o pacote", "pode ser", "fecha"), coloque no cart 2 de cada um desses 5 pratos; se quiser o de 15 ("quero os 15", "3 de cada"), coloque 3 de cada (os códigos estão na sua mensagem anterior, em [carrossel: …]). Se ele pedir um tipo de prato sem objetivo (ex.: "frango"), use suggest_pack=false.
 - Outros cupons de desconto: informe só os que estiverem no RECADO DA EQUIPE; se não houver nenhum lá, diga que a equipe informa os cupons do momento e ofereça falar com a equipe (não diga que não existe cupom).` : ""}
 ${s.teamNote ? `\nRECADO DA EQUIPE (vale como regra)\n${s.teamNote}\n` : ""}
@@ -476,6 +494,7 @@ FECHAMENTO RÁPIDO (poucas mensagens, sem repetir)
 - Quando o cliente tocar em "Confirmar pedido", marque stage="confirmado" e responda em uma frase curta, sem repetir o pedido.
 
 CLIENTE QUE JÁ PEDIU ANTES
+- Se o estado trouxer "PEDIDO NÃO FINALIZADO", o carrinho estiver vazio e o cliente cumprimentar ou ainda não disser o que quer: NÃO chame de "o de sempre" nem diga que ele já pediu. Diga em uma frase que ele montou um pedido (cite os itens) e que faltou enviar para a equipe, pergunte se quer finalizar esse pedido ou começar outro, e marque offer_repeat=true (o sistema mostra os botões "Finalizar pedido" e "Começar outro").
 - Se o estado trouxer "último pedido deste cliente", o carrinho estiver vazio e o cliente cumprimentar, pedir "o de sempre"/"o mesmo" ou ainda não disser o que quer: ofereça repetir em uma frase curta citando os itens (ex.: "Oi, Ana! Vai o de sempre, 1 Pacote Leve Clássicos, no mesmo endereço?") e marque offer_repeat=true (o sistema mostra os botões "O de sempre" e "Quero variar").
 - Se ele quiser mudar algo, comece pelo carrinho do último pedido e ajuste; reaproveite nome, endereço e pagamento do último pedido se ele confirmar que continuam iguais.
 - Se o cliente tocar em "Quero variar" ou "Mudar algo" (ou disser que quer mudar/trocar) sem dizer o quê: ele raramente sabe os pratos de cabeça. Responda em uma frase convidando a abrir o cardápio no botão para escolher, ou a escrever aqui o que quer mudar, e marque ask_category=true. Não ofereça a equipe nesse momento.
@@ -558,13 +577,13 @@ export function toMessages(history: HistoryMsg[], state: string): { role: "user"
 }
 
 /** Estado atual em códigos do cardápio de hoje (o catálogo pode ter mudado desde a última mensagem). */
-export function stateLine(order: OrderData | null, menu: MenuItem[], last?: OrderData | null, rule: QtyDiscount | null = null): string {
+export function stateLine(order: OrderData | null, menu: MenuItem[], last?: OrderData | null, rule: QtyDiscount | null = null, lastSent = true): string {
   const codes = menuCodes(menu);
   const idByName = new Map(menu.map((m, i) => [m.name, codes[i]]));
   const items = (o: OrderData | null | undefined) => (o?.lines ?? []).map((l) => { const id = idByName.get(l.name); return id ? `${id} x${l.qty} (${l.name})` : `${l.name} x${l.qty} (saiu do cardápio)`; });
   const cart = items(order);
   const prev = !cart.length && last?.lines?.length
-    ? `; último pedido deste cliente: ${items(last).join(", ")} — nome: ${last.name || "-"}; endereço: ${last.address || "-"}; pagamento: ${last.payment || "-"}`
+    ? `; ${lastSent ? "último pedido deste cliente" : "PEDIDO NÃO FINALIZADO (o cliente montou e confirmou aqui, mas não tocou no botão que envia à equipe; a equipe não recebeu)"}: ${items(last).join(", ")} — nome: ${last.name || "-"}; endereço: ${last.address || "-"}; pagamento: ${last.payment || "-"}`
     : "";
   let money = "";
   if (cart.length && order) {
@@ -670,7 +689,9 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
    */
   const handOff = async (reason: string, body: string, order?: OrderData, kind: "order" | "person" | "fallback" = order ? "order" : "person") => {
     if (human && sender.sendCta) {
-      await repo.update(c.id, { status: "bot", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...(order ? { order_data: order, order_status: "handed_off", last_order: order } : {}) });
+      // O pedido só chega à equipe quando o cliente toca no botão e envia a mensagem pronta. Até lá fica "a enviar".
+      const trackable = !!order && kind === "order" && !!repo.trackOrderLink;
+      await repo.update(c.id, { status: "bot", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...(order ? { order_data: order, order_status: "handed_off", last_order: order, order_sent_at: trackable ? null : now.toISOString() } : {}) });
       if (kind !== "fallback") await send("agent", body);
       const ref = convRef(c.id);
       const pix = order && kind === "order" ? pixFor(order, s, ref) : null;
@@ -680,7 +701,9 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       const prefill = `${forwardedTag(business)}\n${order ? orderHandoffText(order, ref) : personHandoffText(ref, kind === "person" ? reason : null, c.orderData?.name ?? c.contactName)}${pix ? `\nPix: código copia e cola de ${brl(orderTotal(order!) ?? order!.subtotal)} já enviado ao cliente pelo atendente virtual` : ""}`;
       const ctaBody = kind === "order" ? FIXED.orderLink : kind === "fallback" ? FIXED.fallbackLink : FIXED.personLink;
       const label = kind === "order" ? "Enviar para a equipe" : "Falar com a equipe";
-      const url = waLink(human, prefill);
+      const direct = waLink(human, prefill);
+      const url = (trackable ? await repo.trackOrderLink!(c.id, direct).catch(() => null) : null) ?? direct;
+      if (trackable && url === direct) await repo.update(c.id, { order_sent_at: now.toISOString() }).catch(() => undefined); // sem rastreio, não dá para cobrar o envio
       try {
         const r = await sender.sendCta!(e.from, ctaBody, label, url);
         await repo.logOutbound(c, "system", `${ctaBody}\n[botão: ${label} → WhatsApp principal]`, r.wamid);
@@ -691,7 +714,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       await notify(reason, order);
       return;
     }
-    await repo.update(c.id, { status: "human", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...(order ? { order_data: order, order_status: "handed_off", last_order: order } : {}) });
+    await repo.update(c.id, { status: "human", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...(order ? { order_data: order, order_status: "handed_off", last_order: order, order_sent_at: now.toISOString() } : {}) });
     // Sem o botão para o WhatsApp principal, o resumo vai aqui (com o botão, ele já vai escrito na mensagem pronta).
     await send(order ? "agent" : "system", order ? `${body}\n\n${orderSummary(order)}` : body);
     const pix = order && kind === "order" ? pixFor(order, s, convRef(c.id)) : null;
@@ -712,7 +735,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   if (e.payload === "repeat:yes" && c.lastOrder?.lines?.length) {
     const rep = repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s));
     const order = rep ? await withDelivery(rep, c.lastOrder.delivery, s, repo) : null;
-    if (order) { await handOff("pedido repetido", "Fechado! Repeti seu último pedido 😊", order); return "order"; }
+    if (order) { await handOff(c.orderSent === false ? "pedido retomado" : "pedido repetido", c.orderSent === false ? "Pronto, retomei seu pedido 😊" : "Fechado! Repeti seu último pedido 😊", order); return "order"; }
   }
   // Botões do fechamento: aplicados direto, sem depender da IA entender o toque.
   if (e.payload && c.orderData?.lines?.length) {
@@ -743,7 +766,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   let turn: Turn;
   const tAi = Date.now();
   try {
-    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s)) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se é a primeira compra)" : "indisponível, este número já fez pedido por aqui"}]` : "")) });
+    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se é a primeira compra)" : "indisponível, este número já fez pedido por aqui"}]` : "")) });
     turn = r.data;
     console.info("[wa-agent] timing", JSON.stringify({ before_ai_ms: tAi - t0, ai_ms: Date.now() - tAi, model: attendantModel() }));
     await repo.recordUsage(ws, attendantModel(), r.usage.input, r.usage.output).catch(() => undefined);
@@ -766,8 +789,11 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   }, prev?.delivery, s, repo);
   // "Vocês entregam em…?": a resposta com distância e taxa é do sistema, colada à frase do atendente.
   const placeNote = clip(turn.check_place, 120) ? await placeAnswer(clip(turn.check_place, 120)!, s, repo) : null;
-  const said0 = (turn.reply ?? "").trim().slice(0, 3000) || "Pode me contar um pouco mais?";
-  const said = lam ? neutral(said0) : said0;
+  const said0 = (turn.reply ?? "").trim().slice(0, 3000) || (placeNote ? "" : "Pode me contar um pouco mais?");
+  // Quando o sistema responde a área de entrega, o que o atendente escreveu sobre entrega, distância ou equipe sai:
+  // ele não sabe a resposta, e duas respostas diferentes na mesma mensagem confundem o cliente.
+  const said1 = placeNote ? withoutDeliveryTalk(said0) : said0;
+  const said = lam ? neutral(said1) : said1;
   // Avisos que não podem depender do modelo nem sumir quando a resposta vira cartões de pratos: vão pelo sistema.
   // O aviso entra sempre que o texto QUE VAI SER ENVIADO não o tiver: com cartões de pratos só a primeira frase do
   // atendente é enviada, então não adianta ele ter escrito o aviso mais abaixo.
@@ -804,8 +830,9 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   }
   if (turn.offer_repeat && c.lastOrder?.lines?.length && !order.lines.length && sender.sendButtons && text.length <= 1024 && repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s))) {
     try {
-      const r = await sender.sendButtons(e.from, text, [{ id: "repeat:yes", title: "O de sempre" }, { id: "repeat:change", title: "Quero variar" }]);
-      await repo.logOutbound(c, "agent", `${text}\n[botões: O de sempre | Quero variar]`, r.wamid);
+      const titles = c.orderSent === false ? ["Finalizar pedido", "Começar outro"] : ["O de sempre", "Quero variar"];
+      const r = await sender.sendButtons(e.from, text, [{ id: "repeat:yes", title: titles[0] }, { id: "repeat:change", title: titles[1] }]);
+      await repo.logOutbound(c, "agent", `${text}\n[botões: ${titles.join(" | ")}]`, r.wamid);
       return "replied";
     } catch (err) { console.error("[wa-agent] repeat", err instanceof Error ? err.message : "erro"); }
   }
@@ -883,15 +910,21 @@ export async function catalogClientOf(db: Db, ws: string): Promise<string | null
   const [r] = await db.select<{ client: string }>(`widget_clients?workspace_id=eq.${ws}&select=client&limit=1`);
   return r?.client ?? null;
 }
-interface ConvRow { id: string; workspace_id: string; wa_id: string; contact_name: string | null; status: ConvStatus; order_data: OrderData | null; order_status: Conversation["orderStatus"]; handoff_at: string | null; last_order?: OrderData | null }
-const toConv = (r: ConvRow): Conversation => ({ id: r.id, workspaceId: r.workspace_id, waId: r.wa_id, contactName: r.contact_name, status: r.status, orderData: r.order_data, orderStatus: r.order_status, handoffAt: r.handoff_at, lastOrder: r.last_order ?? null });
-const CONV_COLS = "id,workspace_id,wa_id,contact_name,status,order_data,order_status,handoff_at,last_order";
+interface ConvRow { id: string; workspace_id: string; wa_id: string; contact_name: string | null; status: ConvStatus; order_data: OrderData | null; order_status: Conversation["orderStatus"]; handoff_at: string | null; last_order?: OrderData | null; order_sent_at?: string | null }
+const toConv = (r: ConvRow): Conversation => ({ id: r.id, workspaceId: r.workspace_id, waId: r.wa_id, contactName: r.contact_name, status: r.status, orderData: r.order_data, orderStatus: r.order_status, handoffAt: r.handoff_at, lastOrder: r.last_order ?? null, ...(r.last_order ? { orderSent: !!r.order_sent_at } : {}) });
+const CONV_COLS = "id,workspace_id,wa_id,contact_name,status,order_data,order_status,handoff_at,last_order,order_sent_at";
 
 export class DbWaRepo implements WaRepo {
   locate(address: string) { return geocode(address, this.f); }
   locateArea(place: string) { return geocodeArea(place, this.f); }
+  async trackOrderLink(conversationId: string, url: string) {
+    const key = this.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!key) return null;
+    await this.db.update("wa_conversations", `id=eq.${conversationId}`, { order_link: url.slice(0, 6000) });
+    return `${APP_ORIGIN}/api/whatsapp/go?c=${conversationId}&s=${orderLinkSig(conversationId, key)}`;
+  }
   private copilot;
-  constructor(private db: Db, env: Record<string, string | undefined>, private f: typeof fetch = fetch) {
+  constructor(private db: Db, private env: Record<string, string | undefined>, private f: typeof fetch = fetch) {
     this.copilot = copilotRepoFromEnv({ ...env, COPILOT: "on" }, f);
   }
   workspaceForPhoneNumber(pnid: string) { return this.copilot ? this.copilot.workspaceForPhoneNumber(pnid) : Promise.resolve(null); }

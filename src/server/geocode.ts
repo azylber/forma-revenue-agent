@@ -99,7 +99,9 @@ export async function geocodeOsm(address: string, f: FetchFn = fetch): Promise<G
 // ───────────── Bairro ou CEP (consulta "vocês entregam em…?") ─────────────
 // Aqui o ponto é aproximado de propósito: o centro do bairro, ou a rua do CEP sem número. Serve para dizer se a
 // região é atendida e a faixa provável; a taxa do pedido continua saindo do endereço completo.
-export type AreaResult = { ok: true; point: Point; label: string; kind: "cep" | "bairro" } | { ok: false; why: "not_found" | "unavailable" };
+export type AreaResult = { ok: true; point: Point; label: string; kind: "cep" | "bairro"; /** nome do lugar achado, quando o cliente usou apelido ou parte do nome */ name?: string } | { ok: false; why: "not_found" | "unavailable" };
+/** Como o carioca chama os bairros. */
+const NICK: Record<string, string> = { barra: "Barra da Tijuca", recreio: "Recreio dos Bandeirantes", copa: "Copacabana", jpa: "Jacarepaguá", ilha: "Ilha do Governador", "sao cristovao": "São Cristóvão", "vila da penha": "Vila da Penha", pechincha: "Pechincha", freguesia: "Freguesia (Jacarepaguá)" };
 const CEP = /\b(\d{5})-?(\d{3})\b/;
 const AREA_TYPES = new Set(["suburb", "neighbourhood", "quarter", "city_district", "borough", "city", "town", "municipality", "village", "residential", "administrative"]);
 const G_AREA = new Set(["sublocality", "sublocality_level_1", "neighborhood", "locality", "administrative_area_level_2", "postal_code"]);
@@ -129,11 +131,15 @@ async function areaOsm(name: string, city: string, f: FetchFn): Promise<AreaResu
     const j = await r.json(); if (!Array.isArray(j)) return { ok: false, why: "unavailable" };
     hits = j;
   } catch { return { ok: false, why: "unavailable" }; }
-  const want = norm(name).replace(/[^a-z0-9]+/g, " ").trim();
-  const hit = hits.find((h) => AREA_TYPES.has(h.addresstype ?? h.type ?? "") && norm(h.name ?? h.display_name?.split(",")[0] ?? "").replace(/[^a-z0-9]+/g, " ").trim() === want);
+  const flat = (x: string) => norm(x).replace(/[^a-z0-9]+/g, " ").trim();
+  const want = flat(name);
+  const nameOf = (h: (typeof hits)[number]) => h.name ?? h.display_name?.split(",")[0] ?? "";
+  const areas = hits.filter((h) => AREA_TYPES.has(h.addresstype ?? h.type ?? ""));
+  // O nome exato vale primeiro; depois, um bairro cujo nome contém o que foi dito ("Barra" → "Barra da Tijuca").
+  const hit = areas.find((h) => flat(nameOf(h)) === want) ?? areas.find((h) => ` ${flat(nameOf(h))} `.includes(` ${want} `));
   const p = hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null;
   if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lng) || !inBox(p)) return { ok: false, why: "not_found" };
-  return { ok: true, point: p, label: (hit!.display_name ?? name).slice(0, 200), kind: "bairro" };
+  return { ok: true, point: p, label: (hit!.display_name ?? name).slice(0, 200), kind: "bairro", ...(flat(nameOf(hit!)) !== want ? { name: nameOf(hit!).slice(0, 80) } : {}) };
 }
 async function areaGoogle(q: string, key: string, f: FetchFn): Promise<AreaResult | null> {
   const u = new URL("https://maps.googleapis.com/maps/api/geocode/json");
@@ -169,10 +175,13 @@ export async function geocodeArea(place: string, f: FetchFn = fetch, env: Record
   }
   const name = place.replace(/\s+/g, " ").replace(/^[\s,]+|[\s,.?!]+$/g, "").trim();
   if (name.length < 3 || name.length > 80) return { ok: false, why: "not_found" };
-  const [first, ...rest] = name.split(",").map((x) => x.trim()).filter(Boolean);
+  const [said, ...rest] = name.split(",").map((x) => x.trim()).filter(Boolean);
+  const nick = rest.length ? undefined : NICK[norm(said).replace(/[^a-z0-9]+/g, " ").trim()];
+  const first = nick ?? said;
   const city = rest.join(", ") || "Rio de Janeiro, RJ";
-  if (key) { const g = await areaGoogle(`${first}, ${city}`, key, f); if (g) return g; }
-  const r = await areaOsm(first, city, f);
+  const named = <T extends AreaResult>(r: T): T => (r.ok && nick && !r.name ? { ...r, name: nick } : r);
+  if (key) { const g = await areaGoogle(`${first}, ${city}`, key, f); if (g) return named(g); }
+  const r = named(await areaOsm(first.replace(/\s*\(.*\)$/, ""), city, f));
   // "Niterói" ou "Duque de Caxias" sozinhos são cidades, não bairros do Rio.
   return r.ok || rest.length ? r : areaOsm(first, "RJ", f);
 }

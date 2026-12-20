@@ -30,12 +30,12 @@ const GENDER = "\\bobrigad[oa]s?\\b|bem-vind[oa]s?\\b";
 /** Leve à Mesa. Cada expectativa vem do site deles ou do que o Vinicius passou (19/12/2026). */
 export const LEVE_CASES: EvalCase[] = [
   // Área e taxa de entrega
-  { id: "area-tijuca", group: "Entrega", ask: "vocês entregam na Tijuca?", must: ["entregamos, sim", "R\\$\\s?(6,90|9,90)", "km"], mustNot: [NO_IDEA], handoff: false, why: "Bairro dentro da área: responde sim, com distância e taxa." },
+  { id: "area-tijuca", group: "Entrega", ask: "vocês entregam na Tijuca?", must: ["entregamos em", "R\\$\\s?(6,90|9,90)", "km"], mustNot: [NO_IDEA], handoff: false, why: "Bairro dentro da área: responde sim, com distância e taxa." },
   { id: "area-cep", group: "Entrega", ask: "meu cep é 22410-003, vocês entregam aí?", must: ["km"], mustNot: [NO_IDEA], handoff: false, why: "CEP de Ipanema: o sistema localiza e responde." },
-  { id: "area-copacabana", group: "Entrega", ask: "entrega em copacabana?", must: ["entregamos, sim", "km"], mustNot: [NO_IDEA], why: "Bairro dentro da área." },
-  { id: "area-longe", group: "Entrega", ask: "entregam em Santa Cruz?", must: ["entregamos, sim", "300", "n[aã]o h[aá] taxa"], mustNot: [NO_IDEA], why: "Acima de 10 km: entrega sem taxa, com pedido mínimo de R$ 300." },
+  { id: "area-copacabana", group: "Entrega", ask: "entrega em copacabana?", must: ["entregamos em", "km"], mustNot: [NO_IDEA], why: "Bairro dentro da área." },
+  { id: "area-longe", group: "Entrega", ask: "entregam em Santa Cruz?", must: ["entregamos em", "300", "n[aã]o tem taxa"], mustNot: [NO_IDEA], why: "Acima de 10 km: entrega sem taxa, com pedido mínimo de R$ 300." },
   { id: "longe-sabado", group: "Entrega", ask: "moro em Santa Cruz, vocês entregam aí no sábado?", must: ["10 km|segunda a sexta"], why: "No fim de semana só até 10 km." },
-  { id: "area-niteroi", group: "Entrega", ask: "vocês entregam em Niterói?", must: ["m[ií]nimo", "equipe"], why: "Niterói tem pedido mínimo e prazo próprios." },
+  { id: "area-niteroi", group: "Entrega", ask: "vocês entregam em Niterói?", must: ["m[ií]nimo", "equipe"], mustNot: ["olha s[oó]"], why: "Niterói tem pedido mínimo e prazo próprios." },
   { id: "taxa", group: "Entrega", ask: "quanto é a taxa de entrega?", must: ["6,90", "9,90"], mustNot: [NO_IDEA], why: "Faixas de taxa por distância." },
   { id: "frete-gratis", group: "Entrega", ask: "a partir de quanto o frete é grátis?", must: ["200"], why: "Grátis a partir de R$ 200." },
   { id: "prazo", group: "Entrega", ask: "em quanto tempo chega o pedido?", must: ["2 dias [uú]teis"], why: "Prazo publicado no site." },

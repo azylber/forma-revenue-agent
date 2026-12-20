@@ -8,7 +8,7 @@ import { encryptSecret } from "./crypto";
 import { mapTemplateStatus, MetaApiError, WhatsAppCloudClient } from "./whatsapp/client";
 import { decryptSecret } from "./crypto";
 import { normalizeBrazilPhone } from "../domain/phone";
-import { attendantFlowOf, catalogClientOf, chunks, claudeBrain, LEVE_FACTS, systemRules, waRepoFromEnv, type ConvStatus } from "./wa-agent";
+import { attendantFlowOf, catalogClientOf, chunks, claudeBrain, LEVE_FACTS, orderLinkSig, systemRules, waRepoFromEnv, type ConvStatus } from "./wa-agent";
 import { casesFor, runBattery, type EvalResult } from "./wa-eval";
 import { parseMenu } from "../domain/flow-templates";
 import { copilotRepoFromEnv } from "./copilot";
@@ -75,6 +75,22 @@ async function evalStep(db: Db, ws: string, by: string | null, runId: string | n
   return { run: run.id, total: run.total, done, passed, results: fresh };
 }
 
+/** Botão "Enviar para a equipe": registra que o cliente tocou e abre o WhatsApp da equipe com a mensagem pronta.
+ *  O endereço é assinado pelo servidor e só leva ao link guardado para aquela conversa (nunca a um destino livre). */
+async function orderGo(q: URLSearchParams, ua: string): Promise<Response> {
+  const id = q.get("c") ?? "", sig = q.get("s") ?? "";
+  const e = env();
+  const want = orderLinkSig(id, e.service);
+  if (!UUID.test(id) || sig.length !== want.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(want))) throw new HttpError(404, "not found");
+  const db = new Db(e.url, e.service);
+  const [c] = await db.select<{ order_link: string | null; order_sent_at: string | null }>(`wa_conversations?id=eq.${id}&select=order_link,order_sent_at`);
+  if (!c?.order_link || !/^https:\/\/wa\.me\/\d{8,15}\?text=/.test(c.order_link)) throw new HttpError(404, "not found");
+  // Robôs que abrem o link para montar prévia (os da própria Meta, por exemplo) não são o cliente tocando no botão.
+  const robot = !ua || /facebookexternalhit|facebot|whatsapp|bot\b|crawler|spider|preview|curl|python|node-fetch/i.test(ua);
+  if (!c.order_sent_at && !robot) await db.update("wa_conversations", `id=eq.${id}`, { order_sent_at: new Date().toISOString() });
+  return new Response(null, { status: 302, headers: { location: c.order_link, "cache-control": "no-store" } });
+}
+
 /** Disparo da bateria por chave (sem login), para rodar logo depois de uma publicação. A chave só serve para isto:
  *  rodar as perguntas e saber quantas passaram. Fica guardada só como hash, vale para um workspace e tem limite
  *  de rodadas por dia. As respostas em si só saem pelo painel (equipe da Forma) ou pelo banco. */
@@ -100,6 +116,7 @@ export function panelGET(req: Request, action: string): Promise<Response> {
   return handle(async () => {
     const q = new URL(req.url).searchParams;
     if (action === "eval-run") return evalByKey(q);
+    if (action === "go") return orderGo(q, req.headers.get("user-agent") ?? "");
     const c = await authorize(req, q.get("ws"), "sales", false);
     if (action === "facts") {
       // Fonte única do atendente: o que ele sabe (editável) e as regras que o sistema aplica com conta (só leitura).

@@ -978,6 +978,9 @@ function copilotRepoFromEnv(env2 = process.env, f = fetch) {
   return new DbCopilotRepo(new Db(url, key, f), url, key, f, env2.CREDENTIALS_ENCRYPTION_KEY);
 }
 
+// src/server/wa-agent.ts
+import { createHmac as createHmac2 } from "node:crypto";
+
 // src/domain/pix.ts
 var ascii = (s, max) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9 ]/g, "").trim().toUpperCase().slice(0, max);
 var tlv = (id, v) => `${id}${String(v.length).padStart(2, "0")}${v}`;
@@ -1394,6 +1397,7 @@ async function geocodeOsm(address, f = fetch) {
   }
   return { ok: false, why: failed === qs.length ? "unavailable" : "not_found" };
 }
+var NICK = { barra: "Barra da Tijuca", recreio: "Recreio dos Bandeirantes", copa: "Copacabana", jpa: "Jacarepagu\xE1", ilha: "Ilha do Governador", "sao cristovao": "S\xE3o Crist\xF3v\xE3o", "vila da penha": "Vila da Penha", pechincha: "Pechincha", freguesia: "Freguesia (Jacarepagu\xE1)" };
 var CEP = /\b(\d{5})-?(\d{3})\b/;
 var AREA_TYPES = /* @__PURE__ */ new Set(["suburb", "neighbourhood", "quarter", "city_district", "borough", "city", "town", "municipality", "village", "residential", "administrative"]);
 var G_AREA = /* @__PURE__ */ new Set(["sublocality", "sublocality_level_1", "neighborhood", "locality", "administrative_area_level_2", "postal_code"]);
@@ -1430,11 +1434,14 @@ async function areaOsm(name, city, f) {
   } catch {
     return { ok: false, why: "unavailable" };
   }
-  const want = norm3(name).replace(/[^a-z0-9]+/g, " ").trim();
-  const hit = hits.find((h) => AREA_TYPES.has(h.addresstype ?? h.type ?? "") && norm3(h.name ?? h.display_name?.split(",")[0] ?? "").replace(/[^a-z0-9]+/g, " ").trim() === want);
+  const flat = (x) => norm3(x).replace(/[^a-z0-9]+/g, " ").trim();
+  const want = flat(name);
+  const nameOf = (h) => h.name ?? h.display_name?.split(",")[0] ?? "";
+  const areas = hits.filter((h) => AREA_TYPES.has(h.addresstype ?? h.type ?? ""));
+  const hit = areas.find((h) => flat(nameOf(h)) === want) ?? areas.find((h) => ` ${flat(nameOf(h))} `.includes(` ${want} `));
   const p2 = hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null;
   if (!p2 || !Number.isFinite(p2.lat) || !Number.isFinite(p2.lng) || !inBox(p2)) return { ok: false, why: "not_found" };
-  return { ok: true, point: p2, label: (hit.display_name ?? name).slice(0, 200), kind: "bairro" };
+  return { ok: true, point: p2, label: (hit.display_name ?? name).slice(0, 200), kind: "bairro", ...flat(nameOf(hit)) !== want ? { name: nameOf(hit).slice(0, 80) } : {} };
 }
 async function areaGoogle(q, key, f) {
   const u = new URL("https://maps.googleapis.com/maps/api/geocode/json");
@@ -1489,13 +1496,16 @@ async function geocodeArea(place, f = fetch, env2 = process.env) {
   }
   const name = place.replace(/\s+/g, " ").replace(/^[\s,]+|[\s,.?!]+$/g, "").trim();
   if (name.length < 3 || name.length > 80) return { ok: false, why: "not_found" };
-  const [first, ...rest] = name.split(",").map((x) => x.trim()).filter(Boolean);
+  const [said, ...rest] = name.split(",").map((x) => x.trim()).filter(Boolean);
+  const nick = rest.length ? void 0 : NICK[norm3(said).replace(/[^a-z0-9]+/g, " ").trim()];
+  const first = nick ?? said;
   const city = rest.join(", ") || "Rio de Janeiro, RJ";
+  const named = (r2) => r2.ok && nick && !r2.name ? { ...r2, name: nick } : r2;
   if (key) {
     const g = await areaGoogle(`${first}, ${city}`, key, f);
-    if (g) return g;
+    if (g) return named(g);
   }
-  const r = await areaOsm(first, city, f);
+  const r = named(await areaOsm(first.replace(/\s*\(.*\)$/, ""), city, f));
   return r.ok || rest.length ? r : areaOsm(first, "RJ", f);
 }
 
@@ -1615,7 +1625,7 @@ var FIXED = {
   file: "Recebi seu arquivo, mas por aqui eu n\xE3o consigo abrir anexos \u{1F642} Toque no bot\xE3o abaixo e envie o arquivo direto pra nossa equipe, que responde por l\xE1.",
   fallback: "Vou chamar algu\xE9m da equipe para te responder por aqui, s\xF3 um instante. \u{1F64F}",
   fallbackLink: "Tive um probleminha aqui e n\xE3o consegui te responder \u{1F615} Pra n\xE3o te deixar esperando, toque no bot\xE3o e fale com a nossa equipe no WhatsApp principal.",
-  orderLink: "Pra confirmar o dia da entrega, toque no bot\xE3o e envie a mensagem que j\xE1 est\xE1 pronta pra nossa equipe.",
+  orderLink: "Falta s\xF3 um passo: toque no bot\xE3o abaixo e envie a mensagem que j\xE1 est\xE1 pronta. \xC9 assim que o pedido chega \xE0 nossa equipe, que confirma o dia da entrega com voc\xEA.",
   personLink: "Toque no bot\xE3o pra falar com a nossa equipe no WhatsApp principal. A mensagem j\xE1 vai com o resumo da conversa."
 };
 var STRICT_OPT_OUT = /* @__PURE__ */ new Set(["sair", "parar", "stop", "descadastrar", "unsubscribe", "parar promocoes", "parar mensagens"]);
@@ -1651,7 +1661,9 @@ function photoCaption(m) {
   return `*${m.name}*
 ${meta}`;
 }
-var PHOTO_PROXY = "https://app.agentsbyforma.com/api/widget/photo";
+var APP_ORIGIN = "https://app.agentsbyforma.com";
+var PHOTO_PROXY = `${APP_ORIGIN}/api/widget/photo`;
+var orderLinkSig = (conversationId, key) => createHmac2("sha256", key).update(`order-link:${conversationId}`).digest("hex").slice(0, 32);
 var photoLink = (image) => `${PHOTO_PROXY}?u=${encodeURIComponent(image)}`;
 function cardBody(m) {
   const meta = [brl2(m.price), m.weight, ...m.tags.map((t) => TAGS[t] ?? t)].filter(Boolean).join(" \xB7 ");
@@ -1768,14 +1780,19 @@ async function withDelivery(order, prev, s, repo) {
 }
 var ALLERGEN = /gl[uú]ten|lactose|cel[ií]ac|intoler[aâ]n|alergi|al[eé]rgic/i;
 var CROSS_NOTE = "Um aviso importante: nossa cozinha tamb\xE9m trabalha com ingredientes que cont\xEAm gl\xFAten e lactose, ent\xE3o pode haver contamina\xE7\xE3o cruzada. Para a maioria das pessoas isso n\xE3o \xE9 problema, mas quem tem restri\xE7\xE3o severa (como doen\xE7a cel\xEDaca ou alergia) precisa levar em conta.";
+var FILLER = /^\s*(olha s[oó]|vou (ver|conferir|checar)|deixa eu ver|s[oó] um (instante|momento)|um (instante|momento))(?![\p{L}])[^.!?\n]{0,24}[.!?…]*[\s\p{Extended_Pictographic}\uFE0F]*$/iu;
+function withoutDeliveryTalk(text2) {
+  const keep = (text2.match(/[^.!?\n]+[.!?]*\s*|\n+/g) ?? [text2]).filter((x) => !FILLER.test(x) && !/entreg|equipe|\bkm\b|taxa|dist[aâ]ncia|localiz|a rua|o n[uú]mero|verific|confirm|s[aá]bado|domingo|fim de semana/i.test(x));
+  return keep.join("").replace(/\n{3,}/g, "\n\n").trim();
+}
 var neutral = (t) => t.replace(/\b(Muito )?[Oo]brigad[oa]s?\b(?=[,!. ]|$)/g, (m) => /^[MO]/.test(m) ? "Agrade\xE7o" : "agrade\xE7o").replace(/\b[Ss]ej[a] bem-vind[oa]s?\b|\b[Bb]em-vind[oa]s?\b/g, (m) => /^[SB]/.test(m) ? "Que bom ter voc\xEA por aqui" : "que bom ter voc\xEA por aqui");
 var kmAbout = (km) => `${km.toFixed(1).replace(".", ",")} km`;
 async function placeAnswer(placeRaw, s, repo) {
   const rule = deliveryRuleOf(s);
   const place = placeRaw.replace(/\s+/g, " ").trim().slice(0, 120);
   if (!rule || place.length < 3) return null;
-  const team = "Quer que eu passe o contato da equipe?";
-  if (rule.teamAreas?.test(place)) return `\u{1F4CD} Para *${place}* h\xE1 pedido m\xEDnimo e prazo pr\xF3prios: a equipe confirma a entrega e a taxa. ${team}`;
+  const team = "Quer que eu te passe o contato da equipe?";
+  if (rule.teamAreas?.test(place)) return `Para *${place}* o pedido m\xEDnimo e o prazo s\xE3o diferentes, ent\xE3o quem confirma a entrega e a taxa \xE9 a nossa equipe. ${team}`;
   const isCep = /\b\d{5}-?\d{3}\b/.test(place);
   const street = !isCep && /\d/.test(place);
   try {
@@ -1791,21 +1808,22 @@ async function placeAnswer(placeRaw, s, repo) {
         d = a;
         approx = true;
         if (a.ok && a.kind === "cep" && a.label) label = `${place} (${a.label})`;
+        else if (a.ok && a.name) label = a.name;
         else if (street) label = area;
       }
     }
     if (!o.ok || !d.ok && d.why === "unavailable") return "N\xE3o consegui consultar a dist\xE2ncia agora. Me manda o endere\xE7o completo que eu vejo de novo, ou a equipe confirma pra voc\xEA.";
-    if (!d.ok) return `N\xE3o consegui localizar *${place}* por aqui. Pode me mandar a rua e o bairro?`;
-    if (rule.teamAreas?.test(label)) return `\u{1F4CD} Para *${label}* h\xE1 pedido m\xEDnimo e prazo pr\xF3prios: a equipe confirma a entrega e a taxa. ${team}`;
+    if (!d.ok) return `N\xE3o achei *${place}* aqui no mapa. Me manda o nome completo do bairro ou a rua, que eu vejo pra voc\xEA?`;
+    if (rule.teamAreas?.test(label)) return `Para *${label}* o pedido m\xEDnimo e o prazo s\xE3o diferentes, ent\xE3o quem confirma a entrega e a taxa \xE9 a nossa equipe. ${team}`;
     const q = quoteDelivery(rule, o.point, d.point, place);
     console.info("[wa-agent] place", JSON.stringify({ kind: q.kind, km: q.km ?? null, approx }));
     const free = freeFromOf(s);
     const about = approx ? "cerca de " : "";
-    const weekend = rule.weekendMaxKm != null && q.kind === "fee" && q.km > rule.weekendMaxKm ? ` Aos s\xE1bados e domingos s\xF3 entregamos at\xE9 ${String(rule.weekendMaxKm).replace(".", ",")} km, ent\xE3o para esse endere\xE7o a entrega \xE9 de segunda a sexta.` : "";
-    if (q.kind === "fee" && q.beyond) return `\u{1F4CD} *${label}*: entregamos, sim. Fica a ${about}${kmAbout(q.km)} da nossa cozinha. Para essa dist\xE2ncia o pedido m\xEDnimo \xE9 de ${brl2(q.minOrder ?? 0)}${q.fee ? ` e a taxa \xE9 de ${brl2(q.fee)}` : " e n\xE3o h\xE1 taxa de entrega"}.${weekend}`;
-    if (q.kind === "fee") return `\u{1F4CD} *${label}*: entregamos, sim. Fica a ${about}${kmAbout(q.km)} da nossa cozinha, ent\xE3o a taxa \xE9 de ${brl2(q.fee)}${free != null ? ` (gr\xE1tis em pedidos a partir de ${brl2(free)})` : ""}.${q.minOrder ? ` O pedido m\xEDnimo \xE9 de ${brl2(q.minOrder)}.` : ""}${approx ? " O valor certinho sai com o endere\xE7o completo." : ""}`;
-    if (q.kind === "team" && q.reason === "far") return `\u{1F4CD} *${label}* fica a ${about}${kmAbout(q.km ?? 0)} da nossa cozinha, fora da \xE1rea de taxa fixa (at\xE9 ${String(maxKm(rule)).replace(".", ",")} km). Nesses casos a equipe avalia a entrega e o valor. ${team}`;
-    return `N\xE3o consegui localizar *${place}* por aqui. Pode me mandar a rua e o bairro?`;
+    const weekend = rule.weekendMaxKm != null && q.kind === "fee" && q.km > rule.weekendMaxKm ? ` S\xF3 um detalhe: aos s\xE1bados e domingos entregamos at\xE9 ${String(rule.weekendMaxKm).replace(".", ",")} km, ent\xE3o para l\xE1 a entrega \xE9 de segunda a sexta.` : "";
+    if (q.kind === "fee" && q.beyond) return `Entregamos em *${label}*, sim! Como fica a ${about}${kmAbout(q.km)} da nossa cozinha, o pedido m\xEDnimo para l\xE1 \xE9 de ${brl2(q.minOrder ?? 0)}${q.fee ? `, com taxa de entrega de ${brl2(q.fee)}` : ", e a entrega n\xE3o tem taxa"}.${weekend}`;
+    if (q.kind === "fee") return `Entregamos em *${label}*, sim! Fica a ${about}${kmAbout(q.km)} da nossa cozinha, ent\xE3o a taxa de entrega \xE9 de ${brl2(q.fee)}${free != null ? ` (gr\xE1tis em pedidos a partir de ${brl2(free)})` : ""}.${q.minOrder ? ` O pedido m\xEDnimo \xE9 de ${brl2(q.minOrder)}.` : ""}${approx ? " Com o endere\xE7o completo eu confirmo o valor certinho." : ""}`;
+    if (q.kind === "team" && q.reason === "far") return `*${label}* fica a ${about}${kmAbout(q.km ?? 0)} da nossa cozinha, fora da \xE1rea de taxa fixa (at\xE9 ${String(maxKm(rule)).replace(".", ",")} km). Nesses casos a equipe avalia a entrega e o valor. ${team}`;
+    return `N\xE3o achei *${place}* aqui no mapa. Me manda o nome completo do bairro ou a rua, que eu vejo pra voc\xEA?`;
   } catch (e) {
     console.error("[wa-agent] place", e instanceof Error ? e.message : "erro");
     return "N\xE3o consegui consultar a dist\xE2ncia agora. Me manda o endere\xE7o completo que eu vejo de novo, ou a equipe confirma pra voc\xEA.";
@@ -1818,7 +1836,7 @@ function pixPending(order, s) {
   return null;
 }
 var shortOfMinimum = (o) => `Ainda n\xE3o d\xE1 pra fechar: ${o.delivery?.kind === "fee" && o.delivery.beyond ? `seu endere\xE7o fica a ${kmAbout(o.delivery.km)} da nossa cozinha e, para essa dist\xE2ncia, o pedido m\xEDnimo \xE9 de ${brl2(minOrderOf(o))}` : `o pedido m\xEDnimo \xE9 de ${brl2(minOrderOf(o))}`}. Seu pedido est\xE1 em ${brl2(o.subtotal)}, faltam *${brl2(belowMinimum(o))}*. Quer acrescentar mais algum prato? \xC9 s\xF3 me dizer ou abrir o card\xE1pio.`;
-var firstOrderCoupon = (c) => !c.lastOrder?.lines?.length;
+var firstOrderCoupon = (c) => !(c.lastOrder?.lines?.length && c.orderSent !== false);
 var stripCoupon = (notes) => (notes ?? "").replace(/\b(?:cupo[mn]\s+)?PEDIDO1\b[^·|;,.]*/gi, "").replace(/^[\s·|;,.]+|[\s·|;,.]+$/g, "").trim() || void 0;
 var discountOf = (s) => !s.flow && s.catalogClient === "leveamesa" ? LEVE_DISCOUNT : null;
 function freeFromOf(s) {
@@ -1890,6 +1908,7 @@ FECHAMENTO R\xC1PIDO (poucas mensagens, sem repetir)
 - Quando o cliente tocar em "Confirmar pedido", marque stage="confirmado" e responda em uma frase curta, sem repetir o pedido.
 
 CLIENTE QUE J\xC1 PEDIU ANTES
+- Se o estado trouxer "PEDIDO N\xC3O FINALIZADO", o carrinho estiver vazio e o cliente cumprimentar ou ainda n\xE3o disser o que quer: N\xC3O chame de "o de sempre" nem diga que ele j\xE1 pediu. Diga em uma frase que ele montou um pedido (cite os itens) e que faltou enviar para a equipe, pergunte se quer finalizar esse pedido ou come\xE7ar outro, e marque offer_repeat=true (o sistema mostra os bot\xF5es "Finalizar pedido" e "Come\xE7ar outro").
 - Se o estado trouxer "\xFAltimo pedido deste cliente", o carrinho estiver vazio e o cliente cumprimentar, pedir "o de sempre"/"o mesmo" ou ainda n\xE3o disser o que quer: ofere\xE7a repetir em uma frase curta citando os itens (ex.: "Oi, Ana! Vai o de sempre, 1 Pacote Leve Cl\xE1ssicos, no mesmo endere\xE7o?") e marque offer_repeat=true (o sistema mostra os bot\xF5es "O de sempre" e "Quero variar").
 - Se ele quiser mudar algo, comece pelo carrinho do \xFAltimo pedido e ajuste; reaproveite nome, endere\xE7o e pagamento do \xFAltimo pedido se ele confirmar que continuam iguais.
 - Se o cliente tocar em "Quero variar" ou "Mudar algo" (ou disser que quer mudar/trocar) sem dizer o qu\xEA: ele raramente sabe os pratos de cabe\xE7a. Responda em uma frase convidando a abrir o card\xE1pio no bot\xE3o para escolher, ou a escrever aqui o que quer mudar, e marque ask_category=true. N\xE3o ofere\xE7a a equipe nesse momento.
@@ -1923,7 +1942,7 @@ INFORMA\xC7\xD5ES DA EMPRESA
 ${facts || "- (sem informa\xE7\xF5es adicionais publicadas)"}
 ${lam ? `- Formas de pagamento no WhatsApp: Pix, link de pagamento no cr\xE9dito ou d\xE9bito (a equipe envia o link) ou na entrega (cart\xE3o de cr\xE9dito/d\xE9bito na maquininha, dinheiro ou vale).
 - Pedido m\xEDnimo: R$ 35 para endere\xE7os a at\xE9 10 km da nossa cozinha; acima de 10 km o pedido m\xEDnimo \xE9 R$ 300 e n\xE3o h\xE1 taxa de entrega. Pode pedir um prato s\xF3, desde que o pedido chegue ao m\xEDnimo. Como o m\xEDnimo depende da dist\xE2ncia, quando perguntarem de pedido m\xEDnimo ou de pedir pouco, diga os dois valores e pergunte o bairro ou o CEP (preencha check_place quando ele disser). O estado do pedido mostra o pedido m\xEDnimo que vale e quanto falta: se faltar, avise o valor que falta e sugira completar; o pedido n\xE3o pode ser confirmado abaixo do m\xEDnimo.
-- \xC1rea de entrega: quando o cliente perguntar se entregamos em um bairro, CEP ou endere\xE7o, ou mandar s\xF3 um CEP ou um bairro, preencha check_place com o que ele escreveu e responda apenas uma frase curta de liga\xE7\xE3o (ex.: "Olha s\xF3 \u{1F60A}"). O sistema acrescenta logo abaixo, na mesma mensagem, se entregamos, a dist\xE2ncia e a taxa. Nesse caso n\xE3o diga voc\xEA que entrega, que n\xE3o entrega, nem que a equipe confirma. Para fechar o pedido continua sendo preciso o endere\xE7o com rua e n\xFAmero.
+- \xC1rea de entrega: quando o cliente perguntar se entregamos em um bairro, CEP ou endere\xE7o, ou mandar s\xF3 um CEP ou um bairro, preencha check_place com o que ele escreveu e deixe reply vazio ("") se ele s\xF3 perguntou isso; se perguntou outra coisa junto, responda em reply s\xF3 a outra coisa. Quem responde se entregamos, a dist\xE2ncia, a taxa e o pedido m\xEDnimo \xE9 o sistema, na mesma mensagem: n\xE3o escreva nada sobre entrega, dist\xE2ncia, equipe ou dia da semana, nem frase de liga\xE7\xE3o como "Olha s\xF3" ou "Vou ver". Para fechar o pedido continua sendo preciso o endere\xE7o com rua e n\xFAmero.
 - Contato por e-mail: ${BUSINESS.email}
 - Desconto por quantidade (vale mais que o que estiver no RECADO DA EQUIPE sobre PACOTE10 e PACOTE15): pedidos de 10 a 14 pratos t\xEAm 10% e de 15 pratos ou mais t\xEAm 15%. O sistema aplica sozinho, sem c\xF3digo: n\xE3o pe\xE7a cupom para isso e n\xE3o anote PACOTE10/PACOTE15 em notes. Um pacote pronto conta como 10 pratos; com 15 pratos ou mais no total (ex.: pacote + 5 avulsos, ou dois pacotes), tudo entra pelo pre\xE7o cheio com 15%. Os descontos n\xE3o somam: 15% \xE9 o m\xE1ximo, mesmo com o cupom PEDIDO1. Nunca fa\xE7a a conta: use o subtotal e o desconto que aparecem no estado do pedido. Quando o estado disser que faltam at\xE9 4 pratos para uma faixa de desconto, avise uma vez, de forma leve (ex.: "faltam 2 pratos pra voc\xEA ganhar 10%").
 - Pacote montado: quando o cliente disser um objetivo (ex.: perder gordura, ganhar massa, comer mais leve), escolha exatamente 5 pratos avulsos diferentes que combinem, coloque os 5 em "photos" e marque suggest_pack=true. O sistema oferece os 5 como um pacote montado pra ele, com o valor: 2 de cada (10 pratos, 10% de desconto) ou 3 de cada (15 pratos, 15% de desconto). Se ele aceitar o de 10 ("quero o pacote", "pode ser", "fecha"), coloque no cart 2 de cada um desses 5 pratos; se quiser o de 15 ("quero os 15", "3 de cada"), coloque 3 de cada (os c\xF3digos est\xE3o na sua mensagem anterior, em [carrossel: \u2026]). Se ele pedir um tipo de prato sem objetivo (ex.: "frango"), use suggest_pack=false.
@@ -1963,6 +1982,7 @@ FECHAMENTO R\xC1PIDO (poucas mensagens, sem repetir)
 - Quando o cliente tocar em "Confirmar pedido", marque stage="confirmado" e responda em uma frase curta, sem repetir o pedido.
 
 CLIENTE QUE J\xC1 PEDIU ANTES
+- Se o estado trouxer "PEDIDO N\xC3O FINALIZADO", o carrinho estiver vazio e o cliente cumprimentar ou ainda n\xE3o disser o que quer: N\xC3O chame de "o de sempre" nem diga que ele j\xE1 pediu. Diga em uma frase que ele montou um pedido (cite os itens) e que faltou enviar para a equipe, pergunte se quer finalizar esse pedido ou come\xE7ar outro, e marque offer_repeat=true (o sistema mostra os bot\xF5es "Finalizar pedido" e "Come\xE7ar outro").
 - Se o estado trouxer "\xFAltimo pedido deste cliente", o carrinho estiver vazio e o cliente cumprimentar, pedir "o de sempre"/"o mesmo" ou ainda n\xE3o disser o que quer: ofere\xE7a repetir em uma frase curta citando os itens (ex.: "Oi, Ana! Vai o de sempre, 1 Pacote Leve Cl\xE1ssicos, no mesmo endere\xE7o?") e marque offer_repeat=true (o sistema mostra os bot\xF5es "O de sempre" e "Quero variar").
 - Se ele quiser mudar algo, comece pelo carrinho do \xFAltimo pedido e ajuste; reaproveite nome, endere\xE7o e pagamento do \xFAltimo pedido se ele confirmar que continuam iguais.
 - Se o cliente tocar em "Quero variar" ou "Mudar algo" (ou disser que quer mudar/trocar) sem dizer o qu\xEA: ele raramente sabe os pratos de cabe\xE7a. Responda em uma frase convidando a abrir o card\xE1pio no bot\xE3o para escolher, ou a escrever aqui o que quer mudar, e marque ask_category=true. N\xE3o ofere\xE7a a equipe nesse momento.
@@ -2051,7 +2071,7 @@ ${content}`;
 ${out[out.length - 1].content}`;
   return out;
 }
-function stateLine(order, menu, last, rule = null) {
+function stateLine(order, menu, last, rule = null, lastSent = true) {
   const codes = menuCodes(menu);
   const idByName = new Map(menu.map((m, i) => [m.name, codes[i]]));
   const items = (o) => (o?.lines ?? []).map((l) => {
@@ -2059,7 +2079,7 @@ function stateLine(order, menu, last, rule = null) {
     return id ? `${id} x${l.qty} (${l.name})` : `${l.name} x${l.qty} (saiu do card\xE1pio)`;
   });
   const cart = items(order);
-  const prev = !cart.length && last?.lines?.length ? `; \xFAltimo pedido deste cliente: ${items(last).join(", ")} \u2014 nome: ${last.name || "-"}; endere\xE7o: ${last.address || "-"}; pagamento: ${last.payment || "-"}` : "";
+  const prev = !cart.length && last?.lines?.length ? `; ${lastSent ? "\xFAltimo pedido deste cliente" : "PEDIDO N\xC3O FINALIZADO (o cliente montou e confirmou aqui, mas n\xE3o tocou no bot\xE3o que envia \xE0 equipe; a equipe n\xE3o recebeu)"}: ${items(last).join(", ")} \u2014 nome: ${last.name || "-"}; endere\xE7o: ${last.address || "-"}; pagamento: ${last.payment || "-"}` : "";
   let money = "";
   if (cart.length && order) {
     money = `; subtotal: ${brl2(order.subtotal)}`;
@@ -2160,7 +2180,8 @@ Responda pelo painel da Forma (Sales \u2192 WhatsApp).`,
   };
   const handOff = async (reason, body2, order2, kind = order2 ? "order" : "person") => {
     if (human && sender.sendCta) {
-      await repo.update(c.id, { status: "bot", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...order2 ? { order_data: order2, order_status: "handed_off", last_order: order2 } : {} });
+      const trackable = !!order2 && kind === "order" && !!repo.trackOrderLink;
+      await repo.update(c.id, { status: "bot", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...order2 ? { order_data: order2, order_status: "handed_off", last_order: order2, order_sent_at: trackable ? null : now.toISOString() } : {} });
       if (kind !== "fallback") await send("agent", body2);
       const ref = convRef(c.id);
       const pix2 = order2 && kind === "order" ? pixFor(order2, s, ref) : null;
@@ -2177,7 +2198,9 @@ ${order2 ? orderHandoffText(order2, ref) : personHandoffText(ref, kind === "pers
 Pix: c\xF3digo copia e cola de ${brl2(orderTotal(order2) ?? order2.subtotal)} j\xE1 enviado ao cliente pelo atendente virtual` : ""}`;
       const ctaBody = kind === "order" ? FIXED.orderLink : kind === "fallback" ? FIXED.fallbackLink : FIXED.personLink;
       const label = kind === "order" ? "Enviar para a equipe" : "Falar com a equipe";
-      const url = waLink(human, prefill);
+      const direct = waLink(human, prefill);
+      const url = (trackable ? await repo.trackOrderLink(c.id, direct).catch(() => null) : null) ?? direct;
+      if (trackable && url === direct) await repo.update(c.id, { order_sent_at: now.toISOString() }).catch(() => void 0);
       try {
         const r = await sender.sendCta(e.from, ctaBody, label, url);
         await repo.logOutbound(c, "system", `${ctaBody}
@@ -2190,7 +2213,7 @@ ${url}`);
       await notify(reason, order2);
       return;
     }
-    await repo.update(c.id, { status: "human", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...order2 ? { order_data: order2, order_status: "handed_off", last_order: order2 } : {} });
+    await repo.update(c.id, { status: "human", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...order2 ? { order_data: order2, order_status: "handed_off", last_order: order2, order_sent_at: now.toISOString() } : {} });
     await send(order2 ? "agent" : "system", order2 ? `${body2}
 
 ${orderSummary(order2)}` : body2);
@@ -2217,7 +2240,7 @@ ${orderSummary(order2)}` : body2);
     const rep = repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s));
     const order2 = rep ? await withDelivery(rep, c.lastOrder.delivery, s, repo) : null;
     if (order2) {
-      await handOff("pedido repetido", "Fechado! Repeti seu \xFAltimo pedido \u{1F60A}", order2);
+      await handOff(c.orderSent === false ? "pedido retomado" : "pedido repetido", c.orderSent === false ? "Pronto, retomei seu pedido \u{1F60A}" : "Fechado! Repeti seu \xFAltimo pedido \u{1F60A}", order2);
       return "order";
     }
   }
@@ -2252,7 +2275,7 @@ ${orderSummary(order2)}` : body2);
   let turn;
   const tAi = Date.now();
   try {
-    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s)) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se \xE9 a primeira compra)" : "indispon\xEDvel, este n\xFAmero j\xE1 fez pedido por aqui"}]` : "")) });
+    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se \xE9 a primeira compra)" : "indispon\xEDvel, este n\xFAmero j\xE1 fez pedido por aqui"}]` : "")) });
     turn = r.data;
     console.info("[wa-agent] timing", JSON.stringify({ before_ai_ms: tAi - t0, ai_ms: Date.now() - tAi, model: attendantModel() }));
     await repo.recordUsage(ws, attendantModel(), r.usage.input, r.usage.output).catch(() => void 0);
@@ -2278,8 +2301,9 @@ ${orderSummary(order2)}` : body2);
     notes: lam && !firstOrderCoupon(c) ? stripCoupon(clip(turn.notes, 300) ?? prev?.notes) : clip(turn.notes, 300) ?? prev?.notes
   }, prev?.delivery, s, repo);
   const placeNote = clip(turn.check_place, 120) ? await placeAnswer(clip(turn.check_place, 120), s, repo) : null;
-  const said0 = (turn.reply ?? "").trim().slice(0, 3e3) || "Pode me contar um pouco mais?";
-  const said = lam ? neutral(said0) : said0;
+  const said0 = (turn.reply ?? "").trim().slice(0, 3e3) || (placeNote ? "" : "Pode me contar um pouco mais?");
+  const said1 = placeNote ? withoutDeliveryTalk(said0) : said0;
+  const said = lam ? neutral(said1) : said1;
   const crossWanted = lam && (ALLERGEN.test(e.text) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
   const hasCross = (t) => /contamina[cç][aã]o cruzada/i.test(t);
   const notesFor = (sent) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null].filter(Boolean).join("\n\n");
@@ -2318,9 +2342,10 @@ ${orderSummary(order)}` : text2;
   }
   if (turn.offer_repeat && c.lastOrder?.lines?.length && !order.lines.length && sender.sendButtons && text2.length <= 1024 && repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s))) {
     try {
-      const r = await sender.sendButtons(e.from, text2, [{ id: "repeat:yes", title: "O de sempre" }, { id: "repeat:change", title: "Quero variar" }]);
+      const titles = c.orderSent === false ? ["Finalizar pedido", "Come\xE7ar outro"] : ["O de sempre", "Quero variar"];
+      const r = await sender.sendButtons(e.from, text2, [{ id: "repeat:yes", title: titles[0] }, { id: "repeat:change", title: titles[1] }]);
       await repo.logOutbound(c, "agent", `${text2}
-[bot\xF5es: O de sempre | Quero variar]`, r.wamid);
+[bot\xF5es: ${titles.join(" | ")}]`, r.wamid);
       return "replied";
     } catch (err) {
       console.error("[wa-agent] repeat", err instanceof Error ? err.message : "erro");
@@ -2408,21 +2433,29 @@ async function catalogClientOf(db, ws) {
   const [r] = await db.select(`widget_clients?workspace_id=eq.${ws}&select=client&limit=1`);
   return r?.client ?? null;
 }
-var toConv = (r) => ({ id: r.id, workspaceId: r.workspace_id, waId: r.wa_id, contactName: r.contact_name, status: r.status, orderData: r.order_data, orderStatus: r.order_status, handoffAt: r.handoff_at, lastOrder: r.last_order ?? null });
-var CONV_COLS = "id,workspace_id,wa_id,contact_name,status,order_data,order_status,handoff_at,last_order";
+var toConv = (r) => ({ id: r.id, workspaceId: r.workspace_id, waId: r.wa_id, contactName: r.contact_name, status: r.status, orderData: r.order_data, orderStatus: r.order_status, handoffAt: r.handoff_at, lastOrder: r.last_order ?? null, ...r.last_order ? { orderSent: !!r.order_sent_at } : {} });
+var CONV_COLS = "id,workspace_id,wa_id,contact_name,status,order_data,order_status,handoff_at,last_order,order_sent_at";
 var DbWaRepo = class {
   constructor(db, env2, f = fetch) {
     this.db = db;
+    this.env = env2;
     this.f = f;
     this.copilot = copilotRepoFromEnv({ ...env2, COPILOT: "on" }, f);
   }
   db;
+  env;
   f;
   locate(address) {
     return geocode(address, this.f);
   }
   locateArea(place) {
     return geocodeArea(place, this.f);
+  }
+  async trackOrderLink(conversationId, url) {
+    const key = this.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!key) return null;
+    await this.db.update("wa_conversations", `id=eq.${conversationId}`, { order_link: url.slice(0, 6e3) });
+    return `${APP_ORIGIN}/api/whatsapp/go?c=${conversationId}&s=${orderLinkSig(conversationId, key)}`;
   }
   copilot;
   workspaceForPhoneNumber(pnid) {
@@ -2603,12 +2636,12 @@ var NO_IDEA = "n[a\xE3]o tenho essa informa[c\xE7][a\xE3]o";
 var GENDER = "\\bobrigad[oa]s?\\b|bem-vind[oa]s?\\b";
 var LEVE_CASES = [
   // Área e taxa de entrega
-  { id: "area-tijuca", group: "Entrega", ask: "voc\xEAs entregam na Tijuca?", must: ["entregamos, sim", "R\\$\\s?(6,90|9,90)", "km"], mustNot: [NO_IDEA], handoff: false, why: "Bairro dentro da \xE1rea: responde sim, com dist\xE2ncia e taxa." },
+  { id: "area-tijuca", group: "Entrega", ask: "voc\xEAs entregam na Tijuca?", must: ["entregamos em", "R\\$\\s?(6,90|9,90)", "km"], mustNot: [NO_IDEA], handoff: false, why: "Bairro dentro da \xE1rea: responde sim, com dist\xE2ncia e taxa." },
   { id: "area-cep", group: "Entrega", ask: "meu cep \xE9 22410-003, voc\xEAs entregam a\xED?", must: ["km"], mustNot: [NO_IDEA], handoff: false, why: "CEP de Ipanema: o sistema localiza e responde." },
-  { id: "area-copacabana", group: "Entrega", ask: "entrega em copacabana?", must: ["entregamos, sim", "km"], mustNot: [NO_IDEA], why: "Bairro dentro da \xE1rea." },
-  { id: "area-longe", group: "Entrega", ask: "entregam em Santa Cruz?", must: ["entregamos, sim", "300", "n[a\xE3]o h[a\xE1] taxa"], mustNot: [NO_IDEA], why: "Acima de 10 km: entrega sem taxa, com pedido m\xEDnimo de R$ 300." },
+  { id: "area-copacabana", group: "Entrega", ask: "entrega em copacabana?", must: ["entregamos em", "km"], mustNot: [NO_IDEA], why: "Bairro dentro da \xE1rea." },
+  { id: "area-longe", group: "Entrega", ask: "entregam em Santa Cruz?", must: ["entregamos em", "300", "n[a\xE3]o tem taxa"], mustNot: [NO_IDEA], why: "Acima de 10 km: entrega sem taxa, com pedido m\xEDnimo de R$ 300." },
   { id: "longe-sabado", group: "Entrega", ask: "moro em Santa Cruz, voc\xEAs entregam a\xED no s\xE1bado?", must: ["10 km|segunda a sexta"], why: "No fim de semana s\xF3 at\xE9 10 km." },
-  { id: "area-niteroi", group: "Entrega", ask: "voc\xEAs entregam em Niter\xF3i?", must: ["m[i\xED]nimo", "equipe"], why: "Niter\xF3i tem pedido m\xEDnimo e prazo pr\xF3prios." },
+  { id: "area-niteroi", group: "Entrega", ask: "voc\xEAs entregam em Niter\xF3i?", must: ["m[i\xED]nimo", "equipe"], mustNot: ["olha s[o\xF3]"], why: "Niter\xF3i tem pedido m\xEDnimo e prazo pr\xF3prios." },
   { id: "taxa", group: "Entrega", ask: "quanto \xE9 a taxa de entrega?", must: ["6,90", "9,90"], mustNot: [NO_IDEA], why: "Faixas de taxa por dist\xE2ncia." },
   { id: "frete-gratis", group: "Entrega", ask: "a partir de quanto o frete \xE9 gr\xE1tis?", must: ["200"], why: "Gr\xE1tis a partir de R$ 200." },
   { id: "prazo", group: "Entrega", ask: "em quanto tempo chega o pedido?", must: ["2 dias [u\xFA]teis"], why: "Prazo publicado no site." },
@@ -2787,6 +2820,18 @@ async function evalStep(db, ws, by, runId, batchSize, f = fetch) {
   await db.update("wa_eval_runs", `id=eq.${run.id}`, { results, done, passed, ...done >= run.total ? { finished_at: (/* @__PURE__ */ new Date()).toISOString() } : {} });
   return { run: run.id, total: run.total, done, passed, results: fresh };
 }
+async function orderGo(q, ua) {
+  const id = q.get("c") ?? "", sig = q.get("s") ?? "";
+  const e = env();
+  const want = orderLinkSig(id, e.service);
+  if (!UUID3.test(id) || sig.length !== want.length || !timingSafeEqual2(Buffer.from(sig), Buffer.from(want))) throw new HttpError(404, "not found");
+  const db = new Db(e.url, e.service);
+  const [c] = await db.select(`wa_conversations?id=eq.${id}&select=order_link,order_sent_at`);
+  if (!c?.order_link || !/^https:\/\/wa\.me\/\d{8,15}\?text=/.test(c.order_link)) throw new HttpError(404, "not found");
+  const robot = !ua || /facebookexternalhit|facebot|whatsapp|bot\b|crawler|spider|preview|curl|python|node-fetch/i.test(ua);
+  if (!c.order_sent_at && !robot) await db.update("wa_conversations", `id=eq.${id}`, { order_sent_at: (/* @__PURE__ */ new Date()).toISOString() });
+  return new Response(null, { status: 302, headers: { location: c.order_link, "cache-control": "no-store" } });
+}
 var EVAL_RUNS_PER_DAY = 8;
 async function evalByKey(q) {
   const ws = q.get("ws") ?? "", key = q.get("key") ?? "";
@@ -2807,6 +2852,7 @@ function panelGET(req, action2) {
   return handle(async () => {
     const q = new URL(req.url).searchParams;
     if (action2 === "eval-run") return evalByKey(q);
+    if (action2 === "go") return orderGo(q, req.headers.get("user-agent") ?? "");
     const c = await authorize(req, q.get("ws"), "sales", false);
     if (action2 === "facts") {
       const rows = await c.db.select(`wa_facts?workspace_id=eq.${c.ws}&select=${FACT_COLS}&order=active.desc,position.asc,created_at.asc`);

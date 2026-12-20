@@ -90,7 +90,9 @@ const TIJUCA = { lat: "-22.9320", lon: "-43.2410", name: "Tijuca", display_name:
 test("bairro: só vale o bairro com o nome pedido, dentro da região; rua de mesmo nome não serve", async () => {
   const r = await geocodeArea("Tijuca", net({ "nominatim": [{ ...TIJUCA, name: "Rua Tijuca", addresstype: "road" }, TIJUCA] }), {});
   assert.ok(r.ok && r.kind === "bairro" && r.point.lat === -22.932);
-  assert.deepEqual(await geocodeArea("Tijuca", net({ "nominatim": [{ ...TIJUCA, name: "Barra da Tijuca" }] }), {}), { ok: false, why: "not_found" });
+  const other = await geocodeArea("Tijuca", net({ "nominatim": [{ ...TIJUCA, name: "Barra da Tijuca" }] }), {});
+  assert.ok(other.ok && other.name === "Barra da Tijuca", "sem o bairro exato, vale o que contém o nome, e a resposta diz qual foi");
+  assert.deepEqual(await geocodeArea("Tijuca", net({ "nominatim": [{ ...TIJUCA, name: "Méier" }] }), {}), { ok: false, why: "not_found" });
   assert.deepEqual(await geocodeArea("Tijuca", net({ "nominatim": 503 }), {}), { ok: false, why: "unavailable" });
 });
 test("CEP: o ViaCEP dá a rua e o bairro; CEP que não existe é 'não achei', serviço fora é 'indisponível'", async () => {
@@ -109,19 +111,20 @@ const repoAt = (origin: { lat: number; lng: number }, area: Awaited<ReturnType<t
 });
 test("resposta de área: dentro da faixa diz a taxa e avisa que é aproximado; longe ou Niterói vai para a equipe; sem achar, pede a rua", async () => {
   const near = await placeAnswer("Tijuca", LAM, repoAt(O, { ok: true, point: north(3.2), label: "Tijuca", kind: "bairro" }));
-  assert.match(near!, /\*Tijuca\*: entregamos, sim\. Fica a cerca de 3,2 km .* taxa é de R\$\s?6,90 \(grátis em pedidos a partir de R\$\s?200,00\)\. O pedido mínimo é de R\$\s?35,00\. O valor certinho sai com o endereço completo\./);
+  assert.match(near!, /^Entregamos em \*Tijuca\*, sim! Fica a cerca de 3,2 km .* taxa de entrega é de R\$\s?6,90 \(grátis em pedidos a partir de R\$\s?200,00\)\. O pedido mínimo é de R\$\s?35,00\. Com o endereço completo eu confirmo o valor certinho\./);
   const second = await placeAnswer("22041-001", LAM, repoAt(O, { ok: true, point: north(8), label: "Rua Tonelero, Copacabana, Rio de Janeiro", kind: "cep" }));
-  assert.match(second!, /22041-001 \(Rua Tonelero, Copacabana, Rio de Janeiro\)\*: entregamos, sim.*R\$\s?9,90/);
+  assert.match(second!, /Entregamos em \*22041-001 \(Rua Tonelero, Copacabana, Rio de Janeiro\)\*, sim!.*R\$\s?9,90/);
   const far = await placeAnswer("Santa Cruz", LAM, repoAt(O, { ok: true, point: north(48.9), label: "Santa Cruz", kind: "bairro" }));
-  assert.match(far!, /\*Santa Cruz\*: entregamos, sim\. Fica a cerca de 48,9 km da nossa cozinha\. Para essa distância o pedido mínimo é de R\$\s?300,00 e não há taxa de entrega\. Aos sábados e domingos só entregamos até 10 km/);
+  assert.match(far!, /^Entregamos em \*Santa Cruz\*, sim! Como fica a cerca de 48,9 km da nossa cozinha, o pedido mínimo para lá é de R\$\s?300,00, e a entrega não tem taxa\. Só um detalhe: aos sábados e domingos entregamos até 10 km, então para lá a entrega é de segunda a sexta\./);
   assert.match(near!, /O pedido mínimo é de R\$\s?35,00\./);
   assert.ok(!/sábados/.test(near!), "dentro de 10 km o fim de semana não muda nada");
-  assert.match((await placeAnswer("Icaraí, Niterói", LAM, repoAt(O, { ok: false, why: "not_found" })))!, /pedido mínimo e prazo próprios: a equipe confirma/);
-  assert.match((await placeAnswer("Xyzlândia", LAM, repoAt(O, { ok: false, why: "not_found" })))!, /Não consegui localizar \*Xyzlândia\*.*rua e o bairro/);
+  assert.match((await placeAnswer("Icaraí, Niterói", LAM, repoAt(O, { ok: false, why: "not_found" })))!, /pedido mínimo e o prazo são diferentes, então quem confirma a entrega e a taxa é a nossa equipe/);
+  assert.match((await placeAnswer("Xyzlândia", LAM, repoAt(O, { ok: false, why: "not_found" })))!, /Não achei \*Xyzlândia\* aqui no mapa/);
   assert.match((await placeAnswer("Tijuca", LAM, repoAt(O, { ok: false, why: "unavailable" })))!, /Não consegui consultar a distância agora/);
   // endereço com rua e número: conta exata, sem "cerca de"
   const exact = await placeAnswer("Rua Barão de Mesquita, 314, Tijuca", LAM, repoAt(O, { ok: false, why: "not_found" }, north(2.5)));
   assert.match(exact!, /Fica a 2,5 km/); assert.ok(!/cerca de|valor certinho/.test(exact!));
+  assert.ok(![near, second, far, exact].some((t) => /📍|Olha só/.test(t!)), "resposta com jeito de gente, sem marcador de robô");
   assert.equal(await placeAnswer("Tijuca", { catalogClient: null, flow: null }, repoAt(O, { ok: false, why: "not_found" })), null, "empresa sem regra de entrega: o sistema não responde");
 });
 
@@ -151,4 +154,22 @@ test("instruções da Leve à Mesa: horários e janelas, todos os vales, troco, 
   assert.ok(!/horário exato de entrega\), não diga/.test(p), "o atendente não empurra mais o horário de entrega para a equipe");
   const other = systemPrompt([], { catalogClient: null, teamNote: null, flow: null });
   assert.ok(!/Green Card|contaminação cruzada/.test(other), "fatos da Leve à Mesa não vazam para outras empresas");
+});
+
+test("apelido de bairro: 'Barra' é a Barra da Tijuca, e a resposta diz o nome certo; o palpite do atendente sobre entrega sai", async () => {
+  const BARRA = { lat: "-23.0004", lon: "-43.3659", name: "Barra da Tijuca", display_name: "Barra da Tijuca, Rio de Janeiro", addresstype: "suburb" };
+  const asked: string[] = [];
+  const f = (async (u: URL | string) => { asked.push(String(u)); return { ok: true, status: 200, json: async () => [BARRA] }; }) as unknown as typeof fetch;
+  const r = await geocodeArea("Barra", f, {});
+  assert.ok(r.ok && r.name === "Barra da Tijuca");
+  assert.match(decodeURIComponent(asked[0]), /q=Barra\+da\+Tijuca|q=Barra da Tijuca/);
+  // sem apelido cadastrado: vale o bairro cujo nome contém o que foi dito
+  const part = await geocodeArea("Guaratiba", (async () => ({ ok: true, status: 200, json: async () => [{ ...BARRA, name: "Barra de Guaratiba" }] })) as unknown as typeof fetch, {});
+  assert.ok(part.ok && part.name === "Barra de Guaratiba");
+  const ans = await placeAnswer("Barra", LAM, repoAt(O, { ok: true, point: north(19.6), label: "Barra da Tijuca, Rio", kind: "bairro", name: "Barra da Tijuca" }));
+  assert.match(ans!, /^Entregamos em \*Barra da Tijuca\*, sim! Como fica a cerca de 19,6 km.*pedido mínimo para lá é de R\$\s?300,00, e a entrega não tem taxa\. Só um detalhe: aos sábados e domingos entregamos até 10 km/);
+  const { withoutDeliveryTalk } = await import("../src/server/wa-agent");
+  assert.equal(withoutDeliveryTalk("Olha só 😊 Pelo que tenho aqui, a Barra fica para a equipe confirmar. Hoje é sábado, e aos sábados só entregamos até 10 km da nossa cozinha. Se quiser, já me passa a rua e o número da Barra que eu verifico a distância pra você."), "");
+  assert.equal(withoutDeliveryTalk("Olha só 😊"), "", "frase de ligação solta não é jeito de gente falar");
+  assert.equal(withoutDeliveryTalk("Temos sim opções veganas! A entrega eu vejo já."), "Temos sim opções veganas!");
 });
