@@ -270,6 +270,8 @@ var WhatsAppCloudClient = class {
   creds;
   fetchFn;
   rawFetch;
+  /** O carrossel leva fotos e chega depois de uma mensagem de texto enviada logo em seguida: quem manda algo abaixo dele espera isto. */
+  afterCarouselMs = 5e3;
   url(path) {
     return `https://graph.facebook.com/${this.creds.graphVersion ?? DEFAULT_GRAPH_VERSION}/${path}`;
   }

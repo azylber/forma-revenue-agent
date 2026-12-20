@@ -564,6 +564,8 @@ var WhatsAppCloudClient = class {
   creds;
   fetchFn;
   rawFetch;
+  /** O carrossel leva fotos e chega depois de uma mensagem de texto enviada logo em seguida: quem manda algo abaixo dele espera isto. */
+  afterCarouselMs = 5e3;
   url(path) {
     return `https://graph.facebook.com/${this.creds.graphVersion ?? DEFAULT_GRAPH_VERSION}/${path}`;
   }
@@ -1840,7 +1842,7 @@ function withoutDeliveryTalk(text2) {
 var GOAL = /emagrec|perder (peso|barriga|gordura|uns quilos|\d+ ?(kg|quilos))|secar|definir|ganhar (massa|peso|m[uú]sculo)|hipertrofia|dieta|reeduca[cç][aã]o alimentar|diabet|colesterol|press[aã]o alta|gestante|gr[aá]vida|o que (devo|posso) comer|qual (o )?melhor (prato|op[cç][aã]o) para/i;
 function goalLead(items) {
   const common = items.length ? (items[0].tags ?? []).filter((t) => items.every((m) => (m.tags ?? []).includes(t))) : [];
-  const label = ["low_carb", "fit", "vegano", "vegetariano", "sem_gluten", "sem_lactose"].map((t) => common.includes(t) ? TAGS[t] ?? "" : "").find(Boolean);
+  const label = ["low_carb", "fit", "vegano", "vegetariano"].map((t) => common.includes(t) ? TAGS[t] ?? "" : "").find(Boolean);
   return `Para esse objetivo, sugiro estes pratos${label ? ` ${label}` : ""} \u{1F447}`;
 }
 var FROZEN_NOTE = "\u2744\uFE0F Pratos congelados \xB7 Entrega em at\xE9 2 dias \xFAteis.";
@@ -2026,7 +2028,7 @@ ${lam ? `- Formas de pagamento no WhatsApp: Pix, link de pagamento no cr\xE9dito
 - Contato por e-mail: ${BUSINESS.email}
 - Desconto por quantidade (vale mais que o que estiver no RECADO DA EQUIPE sobre PACOTE10 e PACOTE15): pedidos de 10 a 14 pratos t\xEAm 10% e de 15 pratos ou mais t\xEAm 15%. O sistema aplica sozinho, sem c\xF3digo: n\xE3o pe\xE7a cupom para isso e n\xE3o anote PACOTE10/PACOTE15 em notes. Um pacote pronto conta como 10 pratos; com 15 pratos ou mais no total (ex.: pacote + 5 avulsos, ou dois pacotes), tudo entra pelo pre\xE7o cheio com 15%. Os descontos n\xE3o somam: 15% \xE9 o m\xE1ximo, mesmo com o cupom PEDIDO1. Nunca fa\xE7a a conta: use o subtotal e o desconto que aparecem no estado do pedido. Quando o estado disser que faltam at\xE9 4 pratos para uma faixa de desconto, avise uma vez, de forma leve (ex.: "faltam 2 pratos pra voc\xEA ganhar 10%").
 - Objetivo de corpo ou sa\xFAde (emagrecer, perder barriga, secar, ganhar massa, dieta): voc\xEA sugere pratos, n\xE3o orienta. N\xE3o diga "o ideal \xE9", "o melhor para", "isso ajuda a emagrecer/secar" nem explique o que funciona para o corpo. Diga s\xF3 algo como "Para esse objetivo, sugiro estes pratos low carb" e mostre os pratos. Nunca prometa resultado.
-- Pacote montado: quando o cliente disser um objetivo (ex.: perder gordura, ganhar massa, comer mais leve), escolha exatamente 5 pratos avulsos diferentes que combinem, coloque os 5 em "photos" e marque suggest_pack=true. O sistema apresenta os pacotes com esses 5 pratos (10 refei\xE7\xF5es = 2 unidades de cada um dos 5 pratos; 15 refei\xE7\xF5es = 3 unidades de cada), com valor total, valor por refei\xE7\xE3o e desconto, e manda os bot\xF5es "Quero 10 refei\xE7\xF5es", "Quero 15 refei\xE7\xF5es" e "Montar meu pedido": n\xE3o escreva pre\xE7o, desconto nem instru\xE7\xE3o de bot\xE3o na sua resposta. Se ele aceitar o de 10 ("quero o pacote", "quero 10 refei\xE7\xF5es", "pode ser", "fecha"), coloque no cart 2 unidades de cada um desses 5 pratos; se quiser o de 15 ("quero os 15", "quero 15 refei\xE7\xF5es"), coloque 3 unidades de cada (os c\xF3digos est\xE3o na sua mensagem anterior, em [carrossel: \u2026]). Ao falar de um pacote, diga sempre o total de refei\xE7\xF5es e a composi\xE7\xE3o ("10 refei\xE7\xF5es: 2 unidades de cada um dos 5 pratos"); nunca escreva s\xF3 "2 de cada" ou "3 de cada". Se ele pedir um tipo de prato sem objetivo (ex.: "frango"), use suggest_pack=false.
+- Pacote montado: quando o cliente disser um objetivo ou pedir que voc\xEA sugira pratos sem dizer quais (ex.: perder gordura, ganhar massa, comer mais leve, "me sugere uns pratos"), escolha exatamente 5 pratos avulsos diferentes que combinem, coloque os 5 em "photos" e marque suggest_pack=true. O sistema apresenta os pacotes com esses 5 pratos (10 refei\xE7\xF5es = 2 unidades de cada um dos 5 pratos; 15 refei\xE7\xF5es = 3 unidades de cada), com valor total, valor por refei\xE7\xE3o e desconto, e manda os bot\xF5es "Quero 10 refei\xE7\xF5es", "Quero 15 refei\xE7\xF5es" e "Montar meu pedido": n\xE3o escreva pre\xE7o, desconto nem instru\xE7\xE3o de bot\xE3o na sua resposta. Se ele aceitar o de 10 ("quero o pacote", "quero 10 refei\xE7\xF5es", "pode ser", "fecha"), coloque no cart 2 unidades de cada um desses 5 pratos; se quiser o de 15 ("quero os 15", "quero 15 refei\xE7\xF5es"), coloque 3 unidades de cada (os c\xF3digos est\xE3o na sua mensagem anterior, em [carrossel: \u2026]). Ao falar de um pacote, diga sempre o total de refei\xE7\xF5es e a composi\xE7\xE3o ("10 refei\xE7\xF5es: 2 unidades de cada um dos 5 pratos"); nunca escreva s\xF3 "2 de cada" ou "3 de cada". Se ele pedir um tipo de prato sem objetivo (ex.: "frango"), use suggest_pack=false.
 - Outros cupons de desconto: informe s\xF3 os que estiverem no RECADO DA EQUIPE; se n\xE3o houver nenhum l\xE1, diga que a equipe informa os cupons do momento e ofere\xE7a falar com a equipe (n\xE3o diga que n\xE3o existe cupom).` : ""}
 ${s.teamNote ? `
 RECADO DA EQUIPE (vale como regra)
@@ -2126,12 +2128,13 @@ var TOOL = {
       photos: { type: "array", description: "At\xE9 5 c\xF3digos do card\xE1pio (ex.: F77) para mandar como foto com nome e pre\xE7o. Vazio se n\xE3o for mostrar pratos.", items: { type: "string" } },
       ask_category: { type: "boolean", description: "true para o sistema mostrar a lista de categorias do card\xE1pio." },
       menu_filter: { type: ["string", "null"], description: "Quando o bot\xE3o Ver card\xE1pio deve abrir j\xE1 filtrado, um destes valores: vegano, vegetariano, sem_gluten, sem_lactose, low_carb, carnes, frango, cremes_sopas, vegetarianos, pacotes. null para abrir completo." },
+      health_goal: { type: "boolean", description: 'true s\xF3 quando o pedido do cliente fala de corpo, sa\xFAde ou dieta (emagrecer, perder barriga, ganhar massa, diabetes, colesterol, gravidez, dieta). false para gosto, humor ou ocasi\xE3o (ex.: "algo gostoso", "pra ser feliz", "pra semana", "frango").' },
       suggest_pack: { type: "boolean", description: "true s\xF3 quando photos tiver exatamente 5 pratos avulsos diferentes sugeridos para um objetivo do cliente: o sistema oferece os 5 como pacote montado (2 de cada, 10 pratos, com desconto)." },
       check_place: { type: ["string", "null"], description: 'Bairro, CEP ou endere\xE7o que o cliente perguntou se \xE9 atendido (ex.: "Tijuca", "22041-001", "Rua X, 10, M\xE9ier"). O sistema acrescenta \xE0 sua resposta se entregamos, a dist\xE2ncia e a taxa. null se ele n\xE3o perguntou isso agora.' },
       offer_repeat: { type: "boolean", description: "true para oferecer repetir o \xFAltimo pedido do cliente com os bot\xF5es O de sempre / Quero variar." },
       ask: { type: ["string", "null"], enum: ["payment", "address_same", "confirm", null], description: "Pergunta com bot\xF5es: payment (forma de pagamento), address_same (usar o endere\xE7o do \xFAltimo pedido), confirm (confirma\xE7\xE3o final com o resumo). null se n\xE3o for perguntar nada disso." }
     },
-    required: ["reply", "cart", "stage", "handoff", "photos", "ask_category", "menu_filter", "suggest_pack", "check_place", "offer_repeat", "ask"]
+    required: ["reply", "cart", "stage", "handoff", "photos", "ask_category", "menu_filter", "suggest_pack", "health_goal", "check_place", "offer_repeat", "ask"]
   }
 };
 function toMessages(history, state) {
@@ -2404,7 +2407,7 @@ ${orderSummary(order2)}` : body2);
   const said = lam ? neutral(said1) : said1;
   const crossWanted = lam && (ALLERGEN.test(e.text) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
   const hasCross = (t) => /contamina[cç][aã]o cruzada/i.test(t);
-  const goalTopic = lam && (GOAL.test(e.text) || !!turn.suggest_pack);
+  const goalTopic = lam && (GOAL.test(e.text) || turn.health_goal === true);
   const goalWanted = goalTopic && !history.some((m) => m.author !== "customer" && /nutricionista/i.test(m.body));
   const notesFor = (sent) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
   const reply = [said, notesFor(said)].filter(Boolean).join("\n\n");
@@ -2494,6 +2497,8 @@ ${orderSummary(order)}` : text2;
       if (packs.length) {
         const ask = packQuestion(packs), ids = photos.map(codeOf).join(",");
         const options = [...packs.map((p2) => ({ id: `pack:${p2.each}:${ids}`, title: packTitle(p2) })), ...page && sender.sendCta ? [{ id: "build", title: "Montar meu pedido" }] : []];
+        const pause = sender.afterCarouselMs ?? 0;
+        if (pause > 0) await new Promise((done) => setTimeout(done, pause));
         try {
           const b = sender.sendButtons ? await sender.sendButtons(e.from, ask, options) : await sender.sendText(e.from, ask);
           await repo.logOutbound(c, "agent", sender.sendButtons ? `${ask}

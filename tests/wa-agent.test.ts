@@ -936,3 +936,32 @@ test("pacotes da Leve à Mesa: botões abaixo dos cartões; o toque leva a compo
   assert.equal(st.sent.at(-1), "Prefere o pacote de 10, de 15 ou quer montar o seu?");
   assert.doesNotMatch(carousels[1], /congelad/, "o aviso de congelados não se repete");
 });
+
+test("sugestão por gosto ou humor não vira conselho de saúde; os botões dos pacotes saem depois dos cartões", async () => {
+  const menu: MenuItem[] = [1, 2, 3, 4, 5].map((i) => ({ name: `Prato ${i}`, price: 36.8, category: "frango", tags: ["sem_gluten"], code: `F${i}`, image: `https://cdn.awsli.com.br/300x300/${i}.jpg` }));
+  const { repo } = fakeRepo({ catalogClient: "leveamesa" });
+  repo.menu = async () => menu;
+  const order: string[] = [];
+  const stamps: number[] = [];
+  let intro = "";
+  repo.sender = async () => ({
+    sendText: async () => ({ wamid: "t" }), sendImage: async () => ({ wamid: "i" }),
+    sendCarousel: async (_to, body) => { order.push("cartões"); stamps.push(Date.now()); intro = body; return { wamid: "c" }; },
+    sendButtons: async () => { order.push("botões"); stamps.push(Date.now()); return { wamid: "b" }; },
+    afterCarouselMs: 60,
+  });
+  await handleCustomerMessages([msg("Me sugere uns pratos pra ser feliz")], repo, brainOf({ reply: "Separei 5 pratos bem gostosos pra você 😋", photos: ["F1", "F2", "F3", "F4", "F5"], suggest_pack: true, health_goal: false }).brain, NOW);
+  assert.deepEqual(order, ["cartões", "botões"]);
+  assert.ok(stamps[1] - stamps[0] >= 50, "há uma pausa antes dos botões, para eles não chegarem antes dos cartões");
+  assert.match(intro, /^Separei 5 pratos bem gostosos pra você 😋\n\nSão \*5 pratos diferentes\*/);
+  assert.doesNotMatch(intro, /esse objetivo|nutricionista|sem glúten/);
+  assert.match(intro, /📦 \*10 refeições — R\$\s?331,20\*/);
+  // objetivo de saúde marcado pela IA (sem palavra-chave na mensagem): abertura neutra, sem citar "sem glúten"
+  let health = "";
+  const again = fakeRepo({ catalogClient: "leveamesa" });
+  again.repo.menu = async () => menu;
+  again.repo.sender = async () => ({ sendText: async () => ({ wamid: "t" }), sendImage: async () => ({ wamid: "i" }), sendCarousel: async (_to, body) => { health = body; return { wamid: "c" }; } });
+  await handleCustomerMessages([msg("quero ficar sarado")], again.repo, brainOf({ reply: "O ideal pra sarar é comer isto 👇", photos: ["F1", "F2", "F3", "F4", "F5"], suggest_pack: true, health_goal: true }).brain, NOW);
+  assert.match(health, /^Para esse objetivo, sugiro estes pratos\.\n/);
+  assert.match(health, /nutricionista/);
+});

@@ -35,6 +35,8 @@ export const DEFAULT_GRAPH_VERSION = process.env.META_GRAPH_VERSION ?? "v23.0";
 
 export class WhatsAppCloudClient {
   constructor(private creds: WhatsAppCredentials, private fetchFn: FetchLike = fetch as unknown as FetchLike, private rawFetch: typeof fetch = fetch) {}
+  /** O carrossel leva fotos e chega depois de uma mensagem de texto enviada logo em seguida: quem manda algo abaixo dele espera isto. */
+  readonly afterCarouselMs = 5000;
 
   private url(path: string) {
     return `https://graph.facebook.com/${this.creds.graphVersion ?? DEFAULT_GRAPH_VERSION}/${path}`;
