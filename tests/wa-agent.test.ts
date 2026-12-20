@@ -879,3 +879,17 @@ test("cartões da Leve à Mesa levam ao cardápio com o prato marcado; se a Meta
   assert.equal(refused.length, 2, "tenta de novo no formato que já funcionava");
   assert.ok(refused[1].cards.every((k) => !k.url && /^add:C[79]$/.test(k.buttonId)));
 });
+
+test("sugestões da Leve à Mesa avisam, uma vez por conversa, que os pratos são congelados e que prato quente é com a equipe", async () => {
+  const menu: MenuItem[] = [{ name: "Frango", price: 32, category: "frango", tags: [], code: "C7", image: "https://cdn.awsli.com.br/600x450/1/a.jpg" }, { name: "Peixe", price: 40, category: "carnes", tags: [], code: "C9", image: "https://cdn.awsli.com.br/600x450/1/b.jpg" }];
+  const { st, repo } = fakeRepo();
+  repo.menu = async () => menu;
+  const bodies: string[] = [];
+  repo.sender = async () => ({ sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; }, sendImage: async () => ({ wamid: "i" }), sendCarousel: async (_to, body) => { bodies.push(body); return { wamid: "c" }; } });
+  const brain = brainOf({ reply: "Olha estas opções 👇", photos: ["C7", "C9"] }, { reply: "Tem estas também 👇", photos: ["C9", "C7"] }).brain;
+  await handleCustomerMessages([msg("o que tem de bom?")], repo, brain, NOW);
+  await handleCustomerMessages([msg("e mais alguma?", "w2")], repo, brain, NOW);
+  assert.match(bodies[0], /Todos os pratos são congelados, com entrega em até 2 dias úteis\. Se quiser prato quente para hoje, é só me avisar que eu passo o contato da equipe\./);
+  assert.equal(bodies.length, 2);
+  assert.doesNotMatch(bodies[1], /congelad/, "não repete o aviso a cada leva de sugestões");
+});

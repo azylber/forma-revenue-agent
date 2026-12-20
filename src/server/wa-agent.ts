@@ -315,6 +315,8 @@ export function goalLead(items: Pick<MenuItem, "tags">[]): string {
   const label = ["low_carb", "fit", "vegano", "vegetariano", "sem_gluten", "sem_lactose"].map((t) => (common.includes(t) ? TAGS[t] ?? "" : "")).find(Boolean);
   return `Para esse objetivo, sugiro estes pratos${label ? ` ${label}` : ""} 👇`;
 }
+/** Aviso do sistema junto das sugestões: o que o atendente vende é congelado; prato quente para hoje é com a equipe. */
+export const FROZEN_NOTE = "Todos os pratos são congelados, com entrega em até 2 dias úteis. Se quiser prato quente para hoje, é só me avisar que eu passo o contato da equipe.";
 export const GOAL_NOTE = "Só um lembrete: minhas sugestões são para te ajudar a escolher os pratos e não substituem a orientação de nutricionista.";
 /** A marca fala sem gênero: "obrigado/obrigada" vira "agradeço", "bem-vindo(a)" vira "que bom ter você por aqui". */
 export const neutral = (t: string) => t.replace(/\b(Muito )?[Oo]brigad[oa]s?\b(?=[,!. ]|$)/g, (m) => (/^[MO]/.test(m) ? "Agradeço" : "agradeço")).replace(/\b[Ss]ej[a] bem-vind[oa]s?\b|\b[Bb]em-vind[oa]s?\b/g, (m) => (/^[SB]/.test(m) ? "Que bom ter você por aqui" : "que bom ter você por aqui"));
@@ -897,7 +899,9 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       // "o ideal é" ou "ajuda a emagrecer", que soam como orientação.
       const intro0 = carouselIntro(goalTopic ? goalLead(photos) : said, packed?.discount ? { total: packed.subtotal, pct: packed.discount.pct, dishes: packed.discount.dishes } : null,
         packed3?.discount && packed3.discount.pct > (packed?.discount?.pct ?? 0) ? { total: packed3.subtotal, pct: packed3.discount.pct, dishes: packed3.discount.dishes } : null, !!page);
-      const intro = [intro0, notesFor(intro0)].filter(Boolean).join("\n\n");
+      // Uma vez por conversa, junto das primeiras sugestões: sem isso o cliente não sabe se o prato é congelado ou quente.
+      const frozenNote = lam && !/congelad/i.test(intro0) && !history.some((m) => m.author !== "customer" && /congelad/i.test(m.body)) ? FROZEN_NOTE : null;
+      const intro = [intro0, frozenNote, notesFor(intro0)].filter(Boolean).join("\n\n");
       // Com página de cardápio, "Quero este" abre o cardápio com o prato já marcado (e o que já estava no pedido),
       // para o cliente escolher os outros antes de fechar. Sem página, o toque continua virando pedido na conversa.
       const inCart = order.lines.map((l) => ({ id: l.id, qty: l.qty }));

@@ -1831,6 +1831,7 @@ function goalLead(items) {
   const label = ["low_carb", "fit", "vegano", "vegetariano", "sem_gluten", "sem_lactose"].map((t) => common.includes(t) ? TAGS[t] ?? "" : "").find(Boolean);
   return `Para esse objetivo, sugiro estes pratos${label ? ` ${label}` : ""} \u{1F447}`;
 }
+var FROZEN_NOTE = "Todos os pratos s\xE3o congelados, com entrega em at\xE9 2 dias \xFAteis. Se quiser prato quente para hoje, \xE9 s\xF3 me avisar que eu passo o contato da equipe.";
 var GOAL_NOTE = "S\xF3 um lembrete: minhas sugest\xF5es s\xE3o para te ajudar a escolher os pratos e n\xE3o substituem a orienta\xE7\xE3o de nutricionista.";
 var neutral = (t) => t.replace(/\b(Muito )?[Oo]brigad[oa]s?\b(?=[,!. ]|$)/g, (m) => /^[MO]/.test(m) ? "Agrade\xE7o" : "agrade\xE7o").replace(/\b[Ss]ej[a] bem-vind[oa]s?\b|\b[Bb]em-vind[oa]s?\b/g, (m) => /^[SB]/.test(m) ? "Que bom ter voc\xEA por aqui" : "que bom ter voc\xEA por aqui");
 var kmAbout = (km) => `${km.toFixed(1).replace(".", ",")} km`;
@@ -2439,7 +2440,8 @@ ${orderSummary(order)}` : text2;
         packed3?.discount && packed3.discount.pct > (packed?.discount?.pct ?? 0) ? { total: packed3.subtotal, pct: packed3.discount.pct, dishes: packed3.discount.dishes } : null,
         !!page
       );
-      const intro = [intro0, notesFor(intro0)].filter(Boolean).join("\n\n");
+      const frozenNote = lam && !/congelad/i.test(intro0) && !history.some((m) => m.author !== "customer" && /congelad/i.test(m.body)) ? FROZEN_NOTE : null;
+      const intro = [intro0, frozenNote, notesFor(intro0)].filter(Boolean).join("\n\n");
       const inCart = order.lines.map((l) => ({ id: l.id, qty: l.qty }));
       const cardsFor = (links) => photos.map((m) => ({ image: photoLink(m.image), body: cardBody(m), buttonId: `add:${codeOf(m)}`, buttonTitle: "Quero este", ...links && page ? { url: menuLinkWith(page, codeOf(m), inCart) } : {} }));
       let r;
