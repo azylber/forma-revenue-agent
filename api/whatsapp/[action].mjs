@@ -1278,6 +1278,12 @@ var TAG_LABEL = { vegano: "vegano", vegetariano: "vegetariano", sem_gluten: "sem
 var CATEGORY_LABEL = { carnes: "Carnes", frango: "Frango", cremes_sopas: "Cremes e sopas", vegetarianos: "Vegetarianos e veganos", pacotes: "Pacotes" };
 
 // src/domain/delivery.ts
+var flatName = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+function servedCity(rule, placeCities) {
+  if (!rule.cities?.length || !placeCities?.length) return null;
+  const ok = new Set(rule.cities.map(flatName));
+  return placeCities.some((c) => ok.has(flatName(c)));
+}
 function distanceKm(a, b) {
   const R = 6371.0088, rad = (x) => x * Math.PI / 180;
   const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
@@ -1420,6 +1426,7 @@ async function areaOsm(name, city, f, anywhere = false) {
   u.searchParams.set("q", `${name}, ${city}`);
   u.searchParams.set("format", "jsonv2");
   u.searchParams.set("limit", "5");
+  u.searchParams.set("addressdetails", "1");
   u.searchParams.set("countrycodes", "br");
   u.searchParams.set("accept-language", "pt-BR");
   if (!anywhere) {
@@ -1443,7 +1450,16 @@ async function areaOsm(name, city, f, anywhere = false) {
   const hit = areas.find((h) => flat(nameOf(h)) === want) ?? areas.find((h) => ` ${flat(nameOf(h))} `.includes(` ${want} `));
   const p2 = hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null;
   if (!p2 || !Number.isFinite(p2.lat) || !Number.isFinite(p2.lng) || !anywhere && !inBox(p2)) return { ok: false, why: "not_found" };
-  return { ok: true, point: p2, label: (hit.display_name ?? name).slice(0, 200), kind: "bairro", ...flat(nameOf(hit)) !== want ? { name: nameOf(hit).slice(0, 80) } : {}, ...inBox(p2) ? {} : { outside: true } };
+  return {
+    ok: true,
+    point: p2,
+    label: (hit.display_name ?? name).slice(0, 200),
+    kind: "bairro",
+    ...flat(nameOf(hit)) !== want ? { name: nameOf(hit).slice(0, 80) } : {},
+    ...inBox(p2) ? {} : { outside: true },
+    // O município pode vir em campos diferentes conforme o lugar: guarda todos os candidatos.
+    cities: [hit.address?.city, hit.address?.town, hit.address?.municipality, hit.address?.village].filter((x) => !!x && !/regi[aã]o/i.test(x))
+  };
 }
 async function areaGoogle(q, key, f) {
   const u = new URL("https://maps.googleapis.com/maps/api/geocode/json");
@@ -1466,10 +1482,12 @@ async function areaGoogle(q, key, f) {
     console.error("[geocode] google area", j.status ?? "sem status");
     return null;
   }
-  const hit = j.results.find((h) => !!h.geometry?.location && inBox(h.geometry.location) && (h.types ?? []).some((t) => G_AREA.has(t)));
+  const areas = j.results.filter((h) => !!h.geometry?.location && (h.types ?? []).some((t) => G_AREA.has(t)));
+  const hit = areas.find((h) => inBox(h.geometry.location)) ?? areas[0];
   if (!hit) return { ok: false, why: "not_found" };
   const p2 = hit.geometry.location;
-  return { ok: true, point: { lat: p2.lat, lng: p2.lng }, label: (hit.formatted_address ?? q).slice(0, 200), kind: (hit.types ?? []).includes("postal_code") ? "cep" : "bairro" };
+  const cities = (hit.address_components ?? []).filter((c) => c.types.includes("administrative_area_level_2") || c.types.includes("locality")).map((c) => c.long_name);
+  return { ok: true, point: { lat: p2.lat, lng: p2.lng }, label: (hit.formatted_address ?? q).slice(0, 200), kind: (hit.types ?? []).includes("postal_code") ? "cep" : "bairro", cities, ...inBox(p2) ? {} : { outside: true } };
 }
 async function geocodeArea(place, f = fetch, env2 = process.env) {
   const key = env2.GOOGLE_MAPS_API_KEY;
@@ -1761,7 +1779,9 @@ var LEVE_DELIVERY = {
   minOrder: 35,
   beyond: { fee: 0, minOrder: 300, upToKm: 20 },
   weekendMaxKm: 10,
-  areaName: "a cidade do Rio de Janeiro, Niter\xF3i e a Baixada Fluminense"
+  areaName: "a cidade do Rio de Janeiro, Niter\xF3i e a Baixada Fluminense",
+  // O site diz: toda a cidade do Rio, Niterói e a Baixada Fluminense. Os 13 municípios da Baixada, pela divisão usual.
+  cities: ["Rio de Janeiro", "Niter\xF3i", "Duque de Caxias", "Nova Igua\xE7u", "S\xE3o Jo\xE3o de Meriti", "Nil\xF3polis", "Belford Roxo", "Mesquita", "Queimados", "Japeri", "Mag\xE9", "Guapimirim", "Serop\xE9dica", "Itagua\xED", "Paracambi"]
 };
 var deliveryRuleOf = (s) => !s.flow && s.catalogClient === "leveamesa" ? LEVE_DELIVERY : null;
 var ORIGINS = /* @__PURE__ */ new Map();
@@ -1823,7 +1843,8 @@ async function placeAnswer(placeRaw, s, repo) {
     }
     if (!o.ok || !d.ok && d.why === "unavailable") return "N\xE3o consegui consultar a dist\xE2ncia agora. Me manda o endere\xE7o completo que eu vejo de novo, ou a equipe confirma pra voc\xEA.";
     if (!d.ok) return `N\xE3o achei *${place}* aqui no mapa. Me manda o nome completo do bairro ou a rua, que eu vejo pra voc\xEA?`;
-    if (d.ok && "outside" in d && d.outside) {
+    const served = d.ok && "cities" in d ? servedCity(rule, d.cities) : null;
+    if (d.ok && (served === false || served === null && "outside" in d && d.outside)) {
       const far = o.ok ? distanceKm(o.point, d.point) : null;
       return `*${label}* fica ${far != null ? `a uns ${Math.round(far)} km da nossa cozinha, ` : ""}fora da nossa \xE1rea de entrega${rule.areaName ? `, que \xE9 ${rule.areaName}` : ""}. Infelizmente por l\xE1 a gente n\xE3o entrega.`;
     }
@@ -1878,6 +1899,7 @@ function systemRules(s) {
     out.push({ topic: "Taxa de entrega", body: `Pela dist\xE2ncia em linha reta a partir de ${d.originAddress}: ${tiers.map((t, i) => `${i ? `de ${km(tiers[i - 1].upToKm)} a ${km(t.upToKm)} km` : `at\xE9 ${km(t.upToKm)} km`} ${brl2(t.fee)}`).join("; ")}${d.beyond ? `; ${d.beyond.upToKm != null ? `de ${km(maxKm(d))} a ${km(d.beyond.upToKm)} km` : `acima de ${km(maxKm(d))} km`} ${d.beyond.fee ? brl2(d.beyond.fee) : "sem taxa"}${d.beyond.upToKm != null ? `; acima de ${km(d.beyond.upToKm)} km a equipe decide` : ""}` : `; acima de ${km(maxKm(d))} km a equipe decide`}.${free != null ? ` Gr\xE1tis em pedidos a partir de ${brl2(free)}.` : ""}` });
     if (d.minOrder || d.beyond) out.push({ topic: "Pedido m\xEDnimo", body: `${d.minOrder ? `${brl2(d.minOrder)} at\xE9 ${km(maxKm(d))} km` : ""}${d.minOrder && d.beyond ? "; " : ""}${d.beyond ? `${brl2(d.beyond.minOrder)} ${d.beyond.upToKm != null ? `de ${km(maxKm(d))} a ${km(d.beyond.upToKm)} km` : `acima de ${km(maxKm(d))} km`}` : ""}. Abaixo do m\xEDnimo o pedido n\xE3o \xE9 fechado: o atendente diz quanto falta.` });
     if (d.weekendMaxKm != null) out.push({ topic: "Fim de semana", body: `S\xE1bado e domingo s\xF3 at\xE9 ${km(d.weekendMaxKm)} km. Para o cliente o atendente diz apenas que a \xE1rea de entrega \xE9 reduzida no fim de semana, sem citar a dist\xE2ncia.` });
+    if (d.cities?.length) out.push({ topic: "Onde entrega", body: `S\xF3 nos munic\xEDpios que a empresa publica: ${d.cities.join(", ")}. Lugar em qualquer outro munic\xEDpio: o atendente diz que n\xE3o entregamos l\xE1.` });
     if (d.teamAreas) out.push({ topic: "Regi\xF5es com regra pr\xF3pria", body: "Niter\xF3i: a equipe confirma pedido m\xEDnimo, prazo e taxa." });
   } else if (free != null) out.push({ topic: "Entrega gr\xE1tis", body: `Em pedidos a partir de ${brl2(free)}.` });
   if (q) out.push({ topic: "Desconto por quantidade", body: `${q.tiers.map((t) => `${t.min} pratos ou mais: ${t.pct}%`).join("; ")}. Pacote pronto conta como ${q.packSize} pratos.` });

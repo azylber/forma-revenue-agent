@@ -14,6 +14,8 @@ export interface DeliveryRule {
   beyond?: { fee: number; minOrder: number; /** até onde isso vale; além daqui, a equipe decide */ upToKm?: number };
   /** Como a empresa descreve a região que atende; usado para dizer que um lugar fica fora dela. */
   areaName?: string;
+  /** Municípios atendidos, como a empresa publica. Lugar em outro município não é atendido, a qualquer distância. */
+  cities?: string[];
   /** Aos sábados e domingos só se entrega até esta distância. */
   weekendMaxKm?: number;
 }
@@ -23,6 +25,13 @@ export type DeliveryQuote =
   | { kind: "fee"; fee: number; km: number; address: string; minOrder?: number; beyond?: boolean }
   | { kind: "team"; reason: TeamReason; km?: number; address: string };
 
+const flatName = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+/** O lugar fica num município atendido? true/false quando dá para saber; null quando o mapa não disse o município. */
+export function servedCity(rule: Pick<DeliveryRule, "cities">, placeCities: string[] | undefined): boolean | null {
+  if (!rule.cities?.length || !placeCities?.length) return null;
+  const ok = new Set(rule.cities.map(flatName));
+  return placeCities.some((c) => ok.has(flatName(c)));
+}
 export function distanceKm(a: Point, b: Point): number {
   const R = 6371.0088, rad = (x: number) => (x * Math.PI) / 180;
   const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);

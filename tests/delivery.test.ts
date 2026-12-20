@@ -199,3 +199,22 @@ test("outra cidade: 'Cidade Itaipava' é achada fora da região e a resposta é 
   const tij = await geocodeArea("Tijuca", net({ nominatim: [TIJUCA] }), {});
   assert.ok(tij.ok && !tij.outside);
 });
+
+test("fora é o que está fora do que o site publica: município decide, não a distância nem um retângulo no mapa", async () => {
+  const { servedCity } = await import("../src/domain/delivery");
+  const { LEVE_DELIVERY } = await import("../src/server/wa-agent");
+  assert.equal(servedCity(LEVE_DELIVERY, ["Rio de Janeiro"]), true);
+  assert.equal(servedCity(LEVE_DELIVERY, ["niteroi"]), true);
+  assert.equal(servedCity(LEVE_DELIVERY, ["São João de Meriti"]), true);
+  assert.equal(servedCity(LEVE_DELIVERY, ["Petrópolis", "Itaipava"]), false);
+  assert.equal(servedCity(LEVE_DELIVERY, ["São Gonçalo"]), false);
+  assert.equal(servedCity(LEVE_DELIVERY, []), null, "sem município informado não dá para afirmar");
+  // Magé é Baixada: mesmo achado fora da região de busca, é atendido (pela distância, vai para a equipe)
+  const mage = await placeAnswer("Magé", LAM, repoAt(O, { ok: true, point: north(30), label: "Magé", kind: "bairro", cities: ["Magé"], outside: true }));
+  assert.match(mage!, /\*Magé\* fica a cerca de 30,0 km da nossa cozinha\. Para essa distância quem vê a entrega é a nossa equipe/);
+  // São Gonçalo fica perto, mas não está no que o site publica
+  const sg = await placeAnswer("São Gonçalo", LAM, repoAt(O, { ok: true, point: north(15), label: "São Gonçalo", kind: "bairro", cities: ["São Gonçalo"] }));
+  assert.match(sg!, /^\*São Gonçalo\* fica a uns 15 km da nossa cozinha, fora da nossa área de entrega, que é a cidade do Rio de Janeiro, Niterói e a Baixada Fluminense\. Infelizmente por lá a gente não entrega\.$/);
+  // bairro do Rio continua normal
+  assert.match((await placeAnswer("Tijuca", LAM, repoAt(O, { ok: true, point: north(3), label: "Tijuca", kind: "bairro", cities: ["Rio de Janeiro"] })))!, /^Entregamos em \*Tijuca\*, sim!/);
+});
