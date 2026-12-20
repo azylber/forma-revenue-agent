@@ -141,9 +141,10 @@ test("Pix que não vai na hora é explicado; cupom de primeira compra não vale 
 });
 
 test("pacote montado oferece também 15 pratos; a fala da marca não usa gênero", () => {
-  const t = carouselIntro("Separei estes pra você 👇", { total: 270, pct: 10, dishes: 10 }, { total: 382.5, pct: 15, dishes: 15 });
-  assert.match(t, /2 de cada \(10 pratos\) sai por \*R\$\s?270,00\*, já com 10% de desconto\. Com 3 de cada \(15 pratos\) o desconto sobe para 15%: \*R\$\s?382,50\*\. Responda \*quero o pacote\* ou \*quero os 15\*/);
-  assert.ok(!/15 pratos/.test(carouselIntro("Oi 👇", { total: 270, pct: 10, dishes: 10 })));
+  const p10 = { meals: 10, each: 2, total: 270, pct: 10 }, p15 = { meals: 15, each: 3, total: 382.5, pct: 15 };
+  const t = carouselIntro("Separei estes pra você 👇", { layout: true, count: 5, packs: [p10, p15] });
+  assert.match(t, /📦 \*10 refeições — R\$\s?270,00\*\n2 unidades de cada um dos 5 pratos sugeridos\.\nR\$\s?27,00 por refeição · \*10% OFF\*\n\n📦 \*15 refeições — R\$\s?382,50\*\n3 unidades de cada um dos 5 pratos sugeridos\.\nR\$\s?25,50 por refeição · \*15% OFF\*/);
+  assert.ok(!/15 refeições/.test(carouselIntro("Oi 👇", { layout: true, count: 5, packs: [p10] })));
   assert.equal(neutral("Obrigado, Vinicius! Anotei."), "Agradeço, Vinicius! Anotei.");
   assert.equal(neutral("Muito obrigada! Seja bem-vinda."), "Agradeço! Que bom ter você por aqui.");
   assert.equal(neutral("Fico feliz em ajudar."), "Fico feliz em ajudar.");
@@ -151,7 +152,7 @@ test("pacote montado oferece também 15 pratos; a fala da marca não usa gênero
 
 test("instruções da Leve à Mesa: horários e janelas, todos os vales, troco, contaminação cruzada, área e cupom", () => {
   const p = systemPrompt([], { catalogClient: "leveamesa", teamNote: null, flow: null });
-  for (const re of [/segunda a quinta, das 9h às 22h; sexta, das 9h às 17h; sábado e domingo, das 11h às 17h/, /área de entrega é reduzida\./, /Pedido mínimo: R\$ 35 .* de 10 a 20 km o pedido mínimo é R\$ 300 e não há taxa de entrega; acima de 20 km a equipe avalia/, /por aqui você vende só os congelados/, /9h às 12h; 12h às 16h; 16h às 18h; 18h às 22h/, /TODOS os vales-refeição e vales-alimentação/, /Green Card/, /levamos troco, sim.*troco por Pix/i, /contaminação cruzada/, /check_place/, /PEDIDO1 vale só para a primeira compra/, /3 de cada \(15 pratos, 15% de desconto\)/, /"O de sempre" e "Quero variar"/])
+  for (const re of [/segunda a quinta, das 9h às 22h; sexta, das 9h às 17h; sábado e domingo, das 11h às 17h/, /área de entrega é reduzida\./, /Pedido mínimo: R\$ 35 .* de 10 a 20 km o pedido mínimo é R\$ 300 e não há taxa de entrega; acima de 20 km a equipe avalia/, /por aqui você vende só os congelados/, /9h às 12h; 12h às 16h; 16h às 18h; 18h às 22h/, /TODOS os vales-refeição e vales-alimentação/, /Green Card/, /levamos troco, sim.*troco por Pix/i, /contaminação cruzada/, /check_place/, /PEDIDO1 vale só para a primeira compra/, /15 refeições = 3 unidades de cada/, /nunca escreva só "2 de cada" ou "3 de cada"/, /Congelados são o padrão/, /Nunca prometa disponibilidade nem entrega imediata/, /pergunte em uma frase se ela procura prato quente para hoje ou congelados/, /"O de sempre" e "Quero variar"/])
     assert.match(p, re);
   assert.ok(!/horário exato de entrega\), não diga/.test(p), "o atendente não empurra mais o horário de entrega para a equipe");
   const other = systemPrompt([], { catalogClient: null, teamNote: null, flow: null });

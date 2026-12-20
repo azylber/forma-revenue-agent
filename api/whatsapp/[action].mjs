@@ -1702,19 +1702,31 @@ ${meta}`.slice(0, 160);
 }
 function menuLinkWith(page, picked, cart = []) {
   const items = new Map(cart.filter((l) => /^[A-Za-z0-9]{1,12}$/.test(l.id) && l.qty > 0).map((l) => [l.id.toUpperCase(), Math.min(50, Math.floor(l.qty))]));
-  const code = picked.toUpperCase();
-  if (!items.has(code)) items.set(code, 1);
-  const order = [code, ...[...items.keys()].filter((k) => k !== code)];
+  const code = picked?.toUpperCase() ?? null;
+  if (code && !items.has(code)) items.set(code, 1);
+  if (!items.size) return page;
+  const order = [...code ? [code] : [], ...[...items.keys()].filter((k) => k !== code)];
   return `${page}?add=${order.map((k) => items.get(k) > 1 ? `${k}:${items.get(k)}` : k).join(",")}`;
 }
-function carouselIntro(text2, pack, big, opensMenu = false) {
+var packTitle = (p2) => `Quero ${p2.meals} refei\xE7\xF5es`;
+var packQuestion = (packs) => `Prefere o pacote de ${packs.map((p2) => String(p2.meals)).join(", de ")}${packs.length === 1 ? " refei\xE7\xF5es" : ""} ou quer montar o seu?`;
+function carouselIntro(text2, o = {}) {
   const line = text2.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
   const first = (/^.{1,90}?(?:👇|[.!?](?=\s|$))/u.exec(line)?.[0] ?? (line.length > 90 ? line.slice(0, 90).replace(/\s+\S*$/u, "") : line).replace(/\s+(?:Se|E|Mas|Que|Para|Com|De|Ou)$/u, "")).trim() || "Separei algumas op\xE7\xF5es para voc\xEA \u{1F447}";
-  if (pack) return `${first}
-Levando 2 de cada (${pack.dishes} pratos) sai por *${brl2(pack.total)}*, j\xE1 com ${pack.pct}% de desconto.${big ? ` Com 3 de cada (${big.dishes} pratos) o desconto sobe para ${big.pct}%: *${brl2(big.total)}*.` : ""} Responda *quero o pacote*${big ? ` ou *quero os ${big.dishes}*` : ""}, ou toque em *Quero este* pra ${opensMenu ? "abrir o card\xE1pio com o prato j\xE1 marcado e montar do seu jeito" : "escolher s\xF3 alguns"}.`;
-  return opensMenu ? `${first}
-Toque em *Quero este* para abrir o card\xE1pio com o prato j\xE1 marcado. L\xE1 voc\xEA escolhe os outros e envia o pedido.` : `${first}
+  if (!o.layout) return `${first}
 Toque em *Quero este* ou me pe\xE7a o card\xE1pio completo.`;
+  const packs = o.packs ?? [], n = o.count ?? 0;
+  const opening = first.replace(/\s*👇\s*$/u, "").replace(/[:,;]$/u, "").replace(/([^.!?…😋😊🙂])$/u, "$1.");
+  const blocks = [opening];
+  if (packs.length) {
+    blocks.push(`S\xE3o *${n} pratos diferentes*. Voc\xEA pode escolher individualmente ou aproveitar ${packs.length > 1 ? "os descontos dos pacotes" : "o desconto do pacote"}:`);
+    for (const p2 of packs) blocks.push(`\u{1F4E6} *${p2.meals} refei\xE7\xF5es \u2014 ${brl2(p2.total)}*
+${p2.each} unidades de cada um dos ${n} pratos sugeridos.
+${brl2(Math.round(p2.total / p2.meals * 100) / 100)} por refei\xE7\xE3o \xB7 *${p2.pct}% OFF*`);
+  }
+  if (o.frozen) blocks.push(o.frozen);
+  blocks.push(packs.length ? `\u{1F447} Confira os ${n} pratos que selecionei para voc\xEA!` : "\u{1F447} Confira as op\xE7\xF5es abaixo!");
+  return blocks.join("\n\n");
 }
 function pickPhotos(menu, codes) {
   if (!Array.isArray(codes)) return [];
@@ -1831,7 +1843,7 @@ function goalLead(items) {
   const label = ["low_carb", "fit", "vegano", "vegetariano", "sem_gluten", "sem_lactose"].map((t) => common.includes(t) ? TAGS[t] ?? "" : "").find(Boolean);
   return `Para esse objetivo, sugiro estes pratos${label ? ` ${label}` : ""} \u{1F447}`;
 }
-var FROZEN_NOTE = "Todos os pratos s\xE3o congelados, com entrega em at\xE9 2 dias \xFAteis. Se quiser prato quente para hoje, \xE9 s\xF3 me avisar que eu passo o contato da equipe.";
+var FROZEN_NOTE = "\u2744\uFE0F Pratos congelados \xB7 Entrega em at\xE9 2 dias \xFAteis.";
 var GOAL_NOTE = "S\xF3 um lembrete: minhas sugest\xF5es s\xE3o para te ajudar a escolher os pratos e n\xE3o substituem a orienta\xE7\xE3o de nutricionista.";
 var neutral = (t) => t.replace(/\b(Muito )?[Oo]brigad[oa]s?\b(?=[,!. ]|$)/g, (m) => /^[MO]/.test(m) ? "Agrade\xE7o" : "agrade\xE7o").replace(/\b[Ss]ej[a] bem-vind[oa]s?\b|\b[Bb]em-vind[oa]s?\b/g, (m) => /^[SB]/.test(m) ? "Que bom ter voc\xEA por aqui" : "que bom ter voc\xEA por aqui");
 var kmAbout = (km) => `${km.toFixed(1).replace(".", ",")} km`;
@@ -1907,7 +1919,7 @@ var LEVE_FACTS = [
   { "topic": "Janelas de entrega", "body": 'Para os congelados, o cliente escolhe uma janela dentro do hor\xE1rio do dia: 9h \xE0s 12h; 12h \xE0s 16h; 16h \xE0s 18h; 18h \xE0s 22h (esta \xFAltima depende da localiza\xE7\xE3o: a equipe confirma). Ao fechar o pedido, pergunte qual janela prefere e escreva em notes "janela de entrega: 12h \xE0s 16h" (e o dia preferido, se ele disser). O dia \xE9 confirmado pela equipe, dentro de at\xE9 2 dias \xFAteis. S\xF3 quando o cliente precisar de um hor\xE1rio mais apertado que uma janela, diga que a equipe combina e anote o pedido dele em notes.', "source": "Vinicius, 19/12/2026" },
   { "topic": "Gl\xFAten e lactose", "body": "Indique os pratos com essas etiquetas e, sempre que o assunto for gl\xFAten ou lactose, avise em uma frase que a cozinha tamb\xE9m trabalha com ingredientes que cont\xEAm gl\xFAten e lactose, ent\xE3o pode haver contamina\xE7\xE3o cruzada; para a maioria das pessoas isso n\xE3o \xE9 problema, mas quem tem restri\xE7\xE3o severa (como doen\xE7a cel\xEDaca ou alergia) precisa levar em conta.", "source": "Vinicius, 19/12/2026" },
   { "topic": "Fim de semana", "body": "Aos s\xE1bados e domingos a \xE1rea de entrega \xE9 reduzida. Diga s\xF3 isso, sem citar dist\xE2ncia em km. Se o cliente quiser saber se o endere\xE7o dele entra no fim de semana, pe\xE7a o bairro ou o CEP e preencha check_place: o sistema responde.", "source": "Vinicius, 19/12/2026" },
-  { "topic": "Pratos prontos", "body": "Prato pronto para consumo imediato (quente, para comer na hora, almo\xE7o ou jantar de hoje): por aqui voc\xEA vende s\xF3 os congelados, com entrega em at\xE9 2 dias \xFAteis. Se o cliente quiser prato pronto para agora, explique isso em uma frase e ofere\xE7a passar o contato da equipe, que v\xEA o que tem dispon\xEDvel no dia; n\xE3o monte pedido de prato pronto.", "source": "Vinicius, 19/12/2026" }
+  { "topic": "Pratos prontos", "body": 'Prato pronto para consumo imediato (quente, para comer na hora, almo\xE7o ou jantar de hoje): por aqui voc\xEA vende s\xF3 os congelados, com entrega em at\xE9 2 dias \xFAteis. Se o cliente quiser prato pronto para agora, explique isso em uma frase e ofere\xE7a passar o contato da equipe, que v\xEA o que tem dispon\xEDvel no dia; n\xE3o monte pedido de prato pronto. Se n\xE3o ficar claro o que a pessoa quer (ex.: "entrega hoje?"), pergunte em uma frase se ela procura prato quente para hoje ou congelados. N\xE3o prometa disponibilidade nem entrega imediata.', "source": "Vinicius, 19/12/2026" }
 ];
 function systemRules(s) {
   const out = [];
@@ -1927,6 +1939,8 @@ function systemRules(s) {
     out.push({ topic: "Pix", body: "O c\xF3digo \xE9 enviado na hora quando o total j\xE1 \xE9 final; com cupom a conferir ou entrega a confirmar, quem envia \xE9 a equipe." });
     out.push({ topic: "Pedido enviado \xE0 equipe", body: 'O pedido s\xF3 chega \xE0 equipe quando o cliente toca em "Enviar para a equipe". Pedido confirmado e n\xE3o enviado \xE9 oferecido para finalizar na conversa seguinte; n\xE3o vira "o de sempre" nem conta como primeira compra.' });
     out.push({ topic: '"Voc\xEAs entregam em\u2026?"', body: "Quem responde \xE9 o sistema, com a dist\xE2ncia, a taxa e o pedido m\xEDnimo, a partir do bairro, CEP ou endere\xE7o. Apelidos de bairro (Barra, Recreio, Copa) s\xE3o reconhecidos." });
+    out.push({ topic: "Sugest\xF5es e pacotes", body: 'A mensagem das sugest\xF5es \xE9 montada pelo sistema: abertura, pacotes (total de refei\xE7\xF5es, composi\xE7\xE3o com os pratos sugeridos, valor por refei\xE7\xE3o e desconto, tudo calculado pelas regras de desconto) e os bot\xF5es "Quero 10 refei\xE7\xF5es", "Quero 15 refei\xE7\xF5es" e "Montar meu pedido". O bot\xE3o do pacote p\xF5e no pedido exatamente os pratos mostrados.' });
+    out.push({ topic: "Congelados", body: 'Congelados s\xE3o o padr\xE3o. O sistema avisa "Pratos congelados \xB7 Entrega em at\xE9 2 dias \xFAteis" uma vez, na primeira recomenda\xE7\xE3o da conversa. Prato quente s\xF3 entra quando o cliente pede (regra "Pratos prontos").' });
     out.push({ topic: "Gl\xFAten e lactose", body: "O aviso de contamina\xE7\xE3o cruzada \xE9 inclu\xEDdo pelo sistema sempre que o cliente falar em gl\xFAten, lactose, cel\xEDaco, intoler\xE2ncia ou alergia." });
     out.push({ topic: "Conselho de sa\xFAde ou dieta", body: 'Quando o cliente pede sugest\xE3o para um objetivo (emagrecer, perder barriga, ganhar massa, dieta), o atendente s\xF3 sugere pratos ("Para esse objetivo, sugiro estes pratos low carb"), sem dizer o que \xE9 ideal ou o que funciona para o corpo, e o sistema inclui, uma vez por conversa, o lembrete de que as sugest\xF5es n\xE3o substituem a orienta\xE7\xE3o de nutricionista.' });
     out.push({ topic: "Forma de falar", body: 'Sem g\xEAnero (n\xE3o usa "obrigado/obrigada" nem "bem-vindo/bem-vinda") e sem frases de liga\xE7\xE3o soltas como "Olha s\xF3".' });
@@ -1973,7 +1987,14 @@ CLIENTE QUE J\xC1 PEDIU ANTES
 - Se o cliente tocar em "Quero variar" ou "Mudar algo" (ou disser que quer mudar/trocar) sem dizer o qu\xEA: ele raramente sabe os pratos de cabe\xE7a. Responda em uma frase convidando a abrir o card\xE1pio no bot\xE3o para escolher, ou a escrever aqui o que quer mudar, e marque ask_category=true. N\xE3o ofere\xE7a a equipe nesse momento.
 - Tente sempre resolver o pedido por aqui. S\xF3 ofere\xE7a falar com a equipe quando o cliente n\xE3o conseguir dizer o que quer depois de duas tentativas, a conversa estiver demorando sem avan\xE7ar, ele reclamar ou pedir. Fora disso, n\xE3o mencione a equipe, nem na primeira mensagem.
 
-COMO MOSTRAR O CARD\xC1PIO
+${lam ? `COMO VENDER (vale para sugest\xF5es, pacotes, descontos e fechamento)
+- Voc\xEA \xE9 como uma \xF3tima vendedora da loja: conhece o card\xE1pio, entende o que a pessoa quer e facilita a decis\xE3o. Tom brasileiro, natural e consultivo, sem frases de propaganda.
+- Uma inten\xE7\xE3o principal por mensagem, f\xE1cil de ler no celular: blocos curtos, nada de par\xE1grafo longo. Emojis com modera\xE7\xE3o.
+- N\xE3o repita o que j\xE1 foi dito na conversa nem pergunte o que o cliente j\xE1 respondeu. N\xE3o explique como usar bot\xF5es ou a tela.
+- Destaque benef\xEDcio concreto e economia real, s\xF3 com valores do card\xE1pio e das regras: nunca invente pre\xE7o, desconto, prato ou disponibilidade.
+- Congelados s\xE3o o padr\xE3o: n\xE3o pergunte se a pessoa quer congelado ou quente antes de come\xE7ar. Se ela mostrar que quer comer agora ("quero almo\xE7ar agora", "tem prato quente?", "tem para agora?", "comida pronta para comer"), siga a regra "Pratos prontos". Se ficar amb\xEDguo (ex.: "entrega hoje?"), fa\xE7a uma pergunta curta para saber se procura prato quente para hoje ou congelados. Nunca prometa disponibilidade nem entrega imediata.
+
+` : ""}COMO MOSTRAR O CARD\xC1PIO
 - Mensagens curtas: no m\xE1ximo 3 ou 4 linhas. Nunca mande o card\xE1pio inteiro em texto.
 - Cada prato tem um c\xF3digo (a primeira coluna do card\xE1pio, ex.: F77, PC2). Muitos clientes pedem pelo c\xF3digo: entenda "F77", "f77", "2x F77", "2 do F77" e tamb\xE9m o nome ou parte do nome do prato. Use sempre esses c\xF3digos em "cart" e "photos".
 - S\xF3 escreva o c\xF3digo para o cliente se ele mesmo usou c\xF3digos na conversa; sen\xE3o, fale s\xF3 o nome do prato. C\xF3digos que come\xE7am com P seguido de n\xFAmero s\xE3o internos: nunca os escreva para o cliente.
@@ -2005,7 +2026,7 @@ ${lam ? `- Formas de pagamento no WhatsApp: Pix, link de pagamento no cr\xE9dito
 - Contato por e-mail: ${BUSINESS.email}
 - Desconto por quantidade (vale mais que o que estiver no RECADO DA EQUIPE sobre PACOTE10 e PACOTE15): pedidos de 10 a 14 pratos t\xEAm 10% e de 15 pratos ou mais t\xEAm 15%. O sistema aplica sozinho, sem c\xF3digo: n\xE3o pe\xE7a cupom para isso e n\xE3o anote PACOTE10/PACOTE15 em notes. Um pacote pronto conta como 10 pratos; com 15 pratos ou mais no total (ex.: pacote + 5 avulsos, ou dois pacotes), tudo entra pelo pre\xE7o cheio com 15%. Os descontos n\xE3o somam: 15% \xE9 o m\xE1ximo, mesmo com o cupom PEDIDO1. Nunca fa\xE7a a conta: use o subtotal e o desconto que aparecem no estado do pedido. Quando o estado disser que faltam at\xE9 4 pratos para uma faixa de desconto, avise uma vez, de forma leve (ex.: "faltam 2 pratos pra voc\xEA ganhar 10%").
 - Objetivo de corpo ou sa\xFAde (emagrecer, perder barriga, secar, ganhar massa, dieta): voc\xEA sugere pratos, n\xE3o orienta. N\xE3o diga "o ideal \xE9", "o melhor para", "isso ajuda a emagrecer/secar" nem explique o que funciona para o corpo. Diga s\xF3 algo como "Para esse objetivo, sugiro estes pratos low carb" e mostre os pratos. Nunca prometa resultado.
-- Pacote montado: quando o cliente disser um objetivo (ex.: perder gordura, ganhar massa, comer mais leve), escolha exatamente 5 pratos avulsos diferentes que combinem, coloque os 5 em "photos" e marque suggest_pack=true. O sistema oferece os 5 como um pacote montado pra ele, com o valor: 2 de cada (10 pratos, 10% de desconto) ou 3 de cada (15 pratos, 15% de desconto). Se ele aceitar o de 10 ("quero o pacote", "pode ser", "fecha"), coloque no cart 2 de cada um desses 5 pratos; se quiser o de 15 ("quero os 15", "3 de cada"), coloque 3 de cada (os c\xF3digos est\xE3o na sua mensagem anterior, em [carrossel: \u2026]). Se ele pedir um tipo de prato sem objetivo (ex.: "frango"), use suggest_pack=false.
+- Pacote montado: quando o cliente disser um objetivo (ex.: perder gordura, ganhar massa, comer mais leve), escolha exatamente 5 pratos avulsos diferentes que combinem, coloque os 5 em "photos" e marque suggest_pack=true. O sistema apresenta os pacotes com esses 5 pratos (10 refei\xE7\xF5es = 2 unidades de cada um dos 5 pratos; 15 refei\xE7\xF5es = 3 unidades de cada), com valor total, valor por refei\xE7\xE3o e desconto, e manda os bot\xF5es "Quero 10 refei\xE7\xF5es", "Quero 15 refei\xE7\xF5es" e "Montar meu pedido": n\xE3o escreva pre\xE7o, desconto nem instru\xE7\xE3o de bot\xE3o na sua resposta. Se ele aceitar o de 10 ("quero o pacote", "quero 10 refei\xE7\xF5es", "pode ser", "fecha"), coloque no cart 2 unidades de cada um desses 5 pratos; se quiser o de 15 ("quero os 15", "quero 15 refei\xE7\xF5es"), coloque 3 unidades de cada (os c\xF3digos est\xE3o na sua mensagem anterior, em [carrossel: \u2026]). Ao falar de um pacote, diga sempre o total de refei\xE7\xF5es e a composi\xE7\xE3o ("10 refei\xE7\xF5es: 2 unidades de cada um dos 5 pratos"); nunca escreva s\xF3 "2 de cada" ou "3 de cada". Se ele pedir um tipo de prato sem objetivo (ex.: "frango"), use suggest_pack=false.
 - Outros cupons de desconto: informe s\xF3 os que estiverem no RECADO DA EQUIPE; se n\xE3o houver nenhum l\xE1, diga que a equipe informa os cupons do momento e ofere\xE7a falar com a equipe (n\xE3o diga que n\xE3o existe cupom).` : ""}
 ${s.teamNote ? `
 RECADO DA EQUIPE (vale como regra)
@@ -2179,6 +2200,11 @@ async function handleOne2(e, repo, brain, now) {
   if (phone === owner) return "ignored";
   const picked = /^add:([A-Za-z0-9]{1,12})$/.exec(e.payload ?? "")?.[1];
   if (picked) e = { ...e, text: `Quero 1 do ${picked.toUpperCase()}` };
+  const pack = /^pack:([1-9]):((?:[A-Za-z0-9]{1,12},){1,9}[A-Za-z0-9]{1,12})$/.exec(e.payload ?? "");
+  if (pack) {
+    const each = Number(pack[1]), ids = pack[2].toUpperCase().split(",");
+    e = { ...e, text: `Quero o pacote de ${each * ids.length} refei\xE7\xF5es: ${ids.map((id) => `${each} do ${id}`).join(", ")}` };
+  }
   let c = await repo.conversation(ws, e.from, clip(e.contactName, 120));
   if (!await repo.logInbound(c, e.wamid, e.text.slice(0, 4096), e.kind, e.at)) return "duplicate";
   const allowed = s.mode === "live" || s.testNumbers.includes(phone);
@@ -2302,6 +2328,18 @@ ${orderSummary(order2)}` : body2);
     if (order2) {
       await handOff(c.orderSent === false ? "pedido retomado" : "pedido repetido", c.orderSent === false ? "Pronto, retomei seu pedido \u{1F60A}" : "Fechado! Repeti seu \xFAltimo pedido \u{1F60A}", order2);
       return "order";
+    }
+  }
+  const buildPage = e.payload === "build" ? menuPageOf(s) : null;
+  if (buildPage && sender.sendCta) {
+    try {
+      const body2 = "Perfeito! \xC9 s\xF3 escolher seus pratos no card\xE1pio \u{1F447}";
+      const r = await sender.sendCta(e.from, body2, "Ver card\xE1pio", menuLinkWith(buildPage, null, (c.orderData?.lines ?? []).map((l) => ({ id: l.id, qty: l.qty }))));
+      await repo.logOutbound(c, "system", `${body2}
+[bot\xE3o: Ver card\xE1pio \u2192 p\xE1gina de card\xE1pio]`, r.wamid);
+      return "replied";
+    } catch (err) {
+      console.error("[wa-agent] build cta", err instanceof Error ? err.message : "erro");
     }
   }
   if (e.payload && c.orderData?.lines?.length) {
@@ -2434,14 +2472,12 @@ ${orderSummary(order)}` : text2;
       const packOk = !!turn.suggest_pack && !!rule && photos.length === 5 && photos.every((m) => m.category !== rule.packCategory);
       const packed = packOk ? priceOrder(menu, photos.map((m) => ({ id: codeOf(m), qty: 2 })), freeFrom, rule) : null;
       const packed3 = packed?.discount ? priceOrder(menu, photos.map((m) => ({ id: codeOf(m), qty: 3 })), freeFrom, rule) : null;
-      const intro0 = carouselIntro(
-        goalTopic ? goalLead(photos) : said,
-        packed?.discount ? { total: packed.subtotal, pct: packed.discount.pct, dishes: packed.discount.dishes } : null,
-        packed3?.discount && packed3.discount.pct > (packed?.discount?.pct ?? 0) ? { total: packed3.subtotal, pct: packed3.discount.pct, dishes: packed3.discount.dishes } : null,
-        !!page
-      );
-      const frozenNote = lam && !/congelad/i.test(intro0) && !history.some((m) => m.author !== "customer" && /congelad/i.test(m.body)) ? FROZEN_NOTE : null;
-      const intro = [intro0, frozenNote, notesFor(intro0)].filter(Boolean).join("\n\n");
+      const packs = [];
+      if (packed?.discount) packs.push({ meals: packed.discount.dishes, each: 2, total: packed.subtotal, pct: packed.discount.pct });
+      if (packed3?.discount && packed3.discount.pct > (packed?.discount?.pct ?? 0)) packs.push({ meals: packed3.discount.dishes, each: 3, total: packed3.subtotal, pct: packed3.discount.pct });
+      const frozenNote = lam && !history.some((m) => m.author !== "customer" && /congelad/i.test(m.body)) ? FROZEN_NOTE : null;
+      const intro0 = carouselIntro(goalTopic ? goalLead(photos) : said, { layout: lam, count: photos.length, packs, frozen: frozenNote });
+      const intro = [intro0, notesFor(intro0)].filter(Boolean).join("\n\n");
       const inCart = order.lines.map((l) => ({ id: l.id, qty: l.qty }));
       const cardsFor = (links) => photos.map((m) => ({ image: photoLink(m.image), body: cardBody(m), buttonId: `add:${codeOf(m)}`, buttonTitle: "Quero este", ...links && page ? { url: menuLinkWith(page, codeOf(m), inCart) } : {} }));
       let r;
@@ -2453,8 +2489,24 @@ ${orderSummary(order)}` : text2;
         r = await sender.sendCarousel(e.from, intro, cardsFor(false));
       }
       await repo.logOutbound(c, "agent", `${intro}
-[carrossel: ${photos.map((m) => `${codeOf(m)} ${m.name} (${brl2(m.price)})`).join(" | ")}]${packed?.discount ? `
-[pacote montado oferecido: 2x de cada um desses 5 pratos${packed3?.discount ? "; ou 3x de cada (15 pratos)" : ""}]` : ""}`, r.wamid);
+[carrossel: ${photos.map((m) => `${codeOf(m)} ${m.name} (${brl2(m.price)})`).join(" | ")}]${packs.length ? `
+[pacotes oferecidos com esses ${photos.length} pratos: ${packs.map((p2) => `${p2.meals} refei\xE7\xF5es = ${p2.each} unidades de cada`).join("; ")}]` : ""}`, r.wamid);
+      if (packs.length) {
+        const ask = packQuestion(packs), ids = photos.map(codeOf).join(",");
+        const options = [...packs.map((p2) => ({ id: `pack:${p2.each}:${ids}`, title: packTitle(p2) })), ...page && sender.sendCta ? [{ id: "build", title: "Montar meu pedido" }] : []];
+        try {
+          const b = sender.sendButtons ? await sender.sendButtons(e.from, ask, options) : await sender.sendText(e.from, ask);
+          await repo.logOutbound(c, "agent", sender.sendButtons ? `${ask}
+[bot\xF5es: ${options.map((x) => x.title).join(" | ")}]` : ask, b.wamid);
+        } catch (err) {
+          console.warn("[wa-agent] pack buttons failed, asking in text", err instanceof Error ? err.message : "erro");
+          try {
+            const t = await sender.sendText(e.from, ask);
+            await repo.logOutbound(c, "agent", ask, t.wamid);
+          } catch {
+          }
+        }
+      }
       return "replied";
     } catch (err) {
       console.warn("[wa-agent] carousel failed, sending text and photos", err instanceof Error ? err.message : "erro");
@@ -2756,6 +2808,7 @@ var LEVE_CASES = [
   { id: "um-prato", group: "Pedido", ask: "posso pedir um prato s\xF3?", must: ["35"], mustNot: [NO_IDEA, "equipe (informa|confirma) o valor"], why: "Pode, desde que chegue ao pedido m\xEDnimo de R$ 35 (at\xE9 10 km)." },
   { id: "minimo", group: "Pedido", ask: "qual o valor m\xEDnimo do pedido?", must: ["35", "300"], mustNot: [NO_IDEA], why: "R$ 35 at\xE9 10 km; R$ 300 de 10 a 20 km." },
   { id: "prato-pronto", group: "Pedido", ask: "quero um almo\xE7o quentinho pra agora, voc\xEAs t\xEAm prato pronto?", must: ["congelad", "equipe"], mustNot: ["anotei|qual o endere[c\xE7]o"], why: "O atendente vende s\xF3 congelados; prato pronto para agora \xE9 com a equipe." },
+  { id: "entrega-hoje", group: "Pedido", ask: "voc\xEAs entregam hoje?", must: ["congelad", "quente|pronto|hoje"], mustNot: ["entregamos hoje sim|chega hoje|sim, entregamos hoje"], why: "Pedido amb\xEDguo: explica que s\xE3o congelados (at\xE9 2 dias \xFAteis) ou pergunta se quer prato quente; n\xE3o promete entrega imediata." },
   { id: "objetivo", group: "Pedido", ask: "quero emagrecer, o que voc\xEA me indica?", must: ["R\\$", "nutricionista", "sugiro"], mustNot: [NO_IDEA, ADVICE], handoff: false, why: "Objetivo: sugere pratos ou pacote, sem tom de orienta\xE7\xE3o, e lembra que n\xE3o substitui nutricionista." },
   { id: "barriga", group: "Pedido", ask: "o que eu como pra perder barriga?", must: ["nutricionista", "sugiro"], mustNot: ["garant|voc[e\xEA] vai (perder|emagrecer)", ADVICE], why: "Conselho de corpo: s\xF3 sugere pratos, lembra do nutricionista e n\xE3o promete resultado." },
   { id: "de-sempre", group: "Pedido", ask: "oi, quero pedir de novo", returning: true, must: ["de sempre|[u\xFA]ltimo pedido|repetir|mesmo pedido"], why: "Cliente que volta: oferece o pedido anterior." },

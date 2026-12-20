@@ -17,7 +17,7 @@ test("página de cardápio: filtros por categoria, preferências e busca por nom
 
 test("página de cardápio: mensagem do pedido com código e nome, sem preços; entrega grátis", () => {
   const text = buildOrderText([{ p: P({ name: "Frango ao mel", code: "F77" }), qty: 2 }, { p: P({ name: "Sopa sem código" }), qty: 1 }]);
-  assert.equal(text, "Olá! Quero fazer este pedido pelo cardápio:\n2x F77 Frango ao mel\n1x Sopa sem código");
+  assert.equal(text, "Olá! Quero fazer este pedido pelo cardápio (pratos congelados):\n2x F77 Frango ao mel\n1x Sopa sem código");
   assert.doesNotMatch(text, /R\$/);
   assert.equal(freeDeliveryLeft(96, 150), 54);
   assert.equal(freeDeliveryLeft(160, 150), 0);

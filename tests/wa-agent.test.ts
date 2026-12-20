@@ -666,7 +666,8 @@ test("desconto por quantidade da Leve: 10% de 10 a 14 pratos, 15% a partir de 15
   const o = { lines: mix.lines, subtotal: mix.subtotal, freeDelivery: true, discount: mix.discount };
   assert.match(orderSummary(o), /Desconto de 15% \(15 pratos\): −R\$\s?72,60\nSubtotal: \*R\$\s?411,40\*/);
   assert.match(stateLine({ lines: ten.lines, subtotal: ten.subtotal, freeDelivery: true, discount: ten.discount }, menu, null, R), /subtotal: R\$\s?297,00 \(já com 10% de desconto por quantidade, 10 pratos\); faltam 5 pratos para 15% de desconto/);
-  assert.match(carouselIntro("Separei opções low carb 👇", { total: 297, pct: 10, dishes: 10 }), /^Separei opções low carb 👇\nLevando 2 de cada \(10 pratos\) sai por \*R\$\s?297,00\*, já com 10% de desconto\. Responda \*quero o pacote\*/);
+  assert.equal(carouselIntro("Separei opções low carb 👇", { layout: true, count: 5, packs: [{ meals: 10, each: 2, total: 297, pct: 10 }] }).replace(/\u00a0/g, " "),
+    "Separei opções low carb.\n\nSão *5 pratos diferentes*. Você pode escolher individualmente ou aproveitar o desconto do pacote:\n\n📦 *10 refeições — R$ 297,00*\n2 unidades de cada um dos 5 pratos sugeridos.\nR$ 29,70 por refeição · *10% OFF*\n\n👇 Confira os 5 pratos que selecionei para você!");
 });
 
 test("pacote montado: 5 sugestões com suggest_pack viram oferta de 2 de cada com o valor já com 10%", async () => {
@@ -681,8 +682,12 @@ test("pacote montado: 5 sugestões com suggest_pack viram oferta de 2 de cada co
   });
   const b = brainOf({ reply: "Separei opções low carb pra você 👇\nPrato 1 (R$ 30,00)", photos: ["F1", "F2", "F3", "F4", "F5"], suggest_pack: true });
   assert.deepEqual(await handleCustomerMessages([msg("quero perder gordura")], repo, b.brain, NOW), ["replied"]);
-  assert.match(bodies[0], /Levando 2 de cada \(10 pratos\) sai por \*R\$\s?270,00\*, já com 10% de desconto/);
-  assert.ok(st.history.some((h) => h.body.includes("[pacote montado oferecido")));
+  assert.match(bodies[0], /📦 \*10 refeições — R\$\s?270,00\*\n2 unidades de cada um dos 5 pratos sugeridos\.\nR\$\s?27,00 por refeição · \*10% OFF\*/);
+  assert.match(bodies[0], /📦 \*15 refeições — R\$\s?382,50\*\n3 unidades de cada um dos 5 pratos sugeridos\.\nR\$\s?25,50 por refeição · \*15% OFF\*/);
+  assert.doesNotMatch(bodies[0], /\d de cada \(|Responda|Toque em|prato quente/, "sem expressões soltas nem instruções de uso");
+  assert.ok(st.history.some((h) => h.body.includes("[pacotes oferecidos com esses 5 pratos: 10 refeições = 2 unidades de cada; 15 refeições = 3 unidades de cada]")));
+  // sem botões neste remetente, a pergunta dos pacotes vai em texto
+  assert.deepEqual(st.sent, ["Prefere o pacote de 10, de 15 ou quer montar o seu?"]);
 });
 
 // ───────────── taxa de entrega por distância (Leve à Mesa) ─────────────
@@ -840,7 +845,7 @@ test("conselho de emagrecer ou perder barriga: o sistema lembra que não substit
   await handleCustomerMessages([msg("quero emagrecer, o que você indica?")], repo, b.brain, NOW);
   assert.equal(cards.length, 1);
   assert.match(cards[0], /não substituem a orientação de nutricionista/);
-  assert.match(cards[0], /^Para esse objetivo, sugiro estes pratos low carb 👇/, "abertura do sistema: sugere, não orienta");
+  assert.match(cards[0], /^Para esse objetivo, sugiro estes pratos low carb\.\n/, "abertura do sistema: sugere, não orienta");
   assert.doesNotMatch(cards[0], /emagrecer com equilíbrio|o ideal/);
   await handleCustomerMessages([msg("e pra perder barriga?")], repo, b.brain, NOW);
   assert.doesNotMatch(st.sent.at(-1)!, /nutricionista/, "já foi dito nesta conversa");
@@ -874,13 +879,13 @@ test("cartões da Leve à Mesa levam ao cardápio com o prato marcado; se a Meta
   const ok = await run(false);
   assert.equal(ok.length, 1);
   assert.deepEqual(ok[0].cards.map((k) => k.url), ["https://app.agentsbyforma.com/cardapio/leveamesa?add=C7", "https://app.agentsbyforma.com/cardapio/leveamesa?add=C9"]);
-  assert.match(ok[0].body, /abrir o cardápio com o prato já marcado/);
+  assert.match(ok[0].body, /^Olha estas opções\.\n\n❄️ Pratos congelados · Entrega em até 2 dias úteis\.\n\n👇 Confira as opções abaixo!$/);
   const refused = await run(true);
   assert.equal(refused.length, 2, "tenta de novo no formato que já funcionava");
   assert.ok(refused[1].cards.every((k) => !k.url && /^add:C[79]$/.test(k.buttonId)));
 });
 
-test("sugestões da Leve à Mesa avisam, uma vez por conversa, que os pratos são congelados e que prato quente é com a equipe", async () => {
+test("sugestões da Leve à Mesa avisam, só na primeira recomendação, que os pratos são congelados", async () => {
   const menu: MenuItem[] = [{ name: "Frango", price: 32, category: "frango", tags: [], code: "C7", image: "https://cdn.awsli.com.br/600x450/1/a.jpg" }, { name: "Peixe", price: 40, category: "carnes", tags: [], code: "C9", image: "https://cdn.awsli.com.br/600x450/1/b.jpg" }];
   const { st, repo } = fakeRepo();
   repo.menu = async () => menu;
@@ -889,7 +894,45 @@ test("sugestões da Leve à Mesa avisam, uma vez por conversa, que os pratos sã
   const brain = brainOf({ reply: "Olha estas opções 👇", photos: ["C7", "C9"] }, { reply: "Tem estas também 👇", photos: ["C9", "C7"] }).brain;
   await handleCustomerMessages([msg("o que tem de bom?")], repo, brain, NOW);
   await handleCustomerMessages([msg("e mais alguma?", "w2")], repo, brain, NOW);
-  assert.match(bodies[0], /Todos os pratos são congelados, com entrega em até 2 dias úteis\. Se quiser prato quente para hoje, é só me avisar que eu passo o contato da equipe\./);
+  assert.match(bodies[0], /\n\n❄️ Pratos congelados · Entrega em até 2 dias úteis\.\n\n/);
+  assert.doesNotMatch(bodies[0], /prato quente/, "prato quente só entra quando o cliente pede");
   assert.equal(bodies.length, 2);
   assert.doesNotMatch(bodies[1], /congelad/, "não repete o aviso a cada leva de sugestões");
+});
+
+test("pacotes da Leve à Mesa: botões abaixo dos cartões; o toque leva a composição exata; 'Montar meu pedido' abre o cardápio", async () => {
+  const menu: MenuItem[] = [1, 2, 3, 4, 5].map((i) => ({ name: `Prato ${i}`, price: 31, category: "frango", tags: ["low_carb"], code: `F${i}`, image: `https://cdn.awsli.com.br/300x300/${i}.jpg` }));
+  const { st, repo } = fakeRepo({ catalogClient: "leveamesa" });
+  repo.menu = async () => menu;
+  const carousels: string[] = [];
+  const buttons: { body: string; buttons: { id: string; title: string }[] }[] = [];
+  const ctas: { body: string; label: string; url: string }[] = [];
+  let failButtons = false;
+  repo.sender = async () => ({
+    sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; }, sendImage: async () => ({ wamid: "i" }),
+    sendCarousel: async (_to, body) => { carousels.push(body); return { wamid: "c" }; },
+    sendButtons: async (_to, body, bs) => { if (failButtons) throw new Error("(#131009)"); buttons.push({ body, buttons: bs }); return { wamid: "b" }; },
+    sendCta: async (_to, body, label, url) => { ctas.push({ body, label, url }); return { wamid: "u" }; },
+  });
+  const b = brainOf({ reply: "Separei 5 pratos low carb pra você 😋", photos: ["F1", "F2", "F3", "F4", "F5"], suggest_pack: true }, { reply: "Fechado! Me diz seu nome e o endereço de entrega?", cart: [1, 2, 3, 4, 5].map((i) => ({ id: `F${i}`, qty: 3 })) },
+    { reply: "Separei mais 5 😋", photos: ["F1", "F2", "F3", "F4", "F5"], suggest_pack: true });
+  await handleCustomerMessages([msg("quero emagrecer")], repo, b.brain, NOW);
+  // valores vêm da conta do pedido: 10 x 31 = 310 − 10% = 279; 15 x 31 = 465 − 15% = 395,25
+  assert.match(carousels[0], /São \*5 pratos diferentes\*\. Você pode escolher individualmente ou aproveitar os descontos dos pacotes:\n\n📦 \*10 refeições — R\$\s?279,00\*\n2 unidades de cada um dos 5 pratos sugeridos\.\nR\$\s?27,90 por refeição · \*10% OFF\*\n\n📦 \*15 refeições — R\$\s?395,25\*\n3 unidades de cada um dos 5 pratos sugeridos\.\nR\$\s?26,35 por refeição · \*15% OFF\*\n\n❄️ Pratos congelados · Entrega em até 2 dias úteis\.\n\n👇 Confira os 5 pratos que selecionei para você!/);
+  assert.match(carousels[0], /nutricionista/, "o lembrete de nutricionista continua");
+  assert.deepEqual(buttons[0], { body: "Prefere o pacote de 10, de 15 ou quer montar o seu?", buttons: [{ id: "pack:2:F1,F2,F3,F4,F5", title: "Quero 10 refeições" }, { id: "pack:3:F1,F2,F3,F4,F5", title: "Quero 15 refeições" }, { id: "build", title: "Montar meu pedido" }] });
+  assert.ok(buttons[0].buttons.every((x) => x.title.length <= 20 && x.id.length <= 256));
+  // toque em "Quero 15 refeições": a IA recebe os pratos e as quantidades do pacote mostrado
+  await handleCustomerMessages([msg("Quero 15 refeições", "w2", { kind: "interactive", payload: "pack:3:F1,F2,F3,F4,F5" })], repo, b.brain, NOW);
+  assert.match(String(b.calls[1].messages.at(-1)?.content), /Quero o pacote de 15 refeições: 3 do F1, 3 do F2, 3 do F3, 3 do F4, 3 do F5/);
+  assert.equal(st.conv.orderData?.subtotal, 395.25, "o carrinho bate com o pacote anunciado");
+  // "Montar meu pedido": cardápio com o que já está no pedido, sem passar pela IA
+  await handleCustomerMessages([msg("Montar meu pedido", "w3", { kind: "interactive", payload: "build" })], repo, b.brain, NOW);
+  assert.equal(b.calls.length, 2);
+  assert.deepEqual(ctas.at(-1), { body: "Perfeito! É só escolher seus pratos no cardápio 👇", label: "Ver cardápio", url: "https://app.agentsbyforma.com/cardapio/leveamesa?add=F1:3,F2:3,F3:3,F4:3,F5:3" });
+  // botões recusados: a pergunta vai em texto
+  failButtons = true;
+  await handleCustomerMessages([msg("tem mais opções pra emagrecer?", "w4")], repo, b.brain, NOW);
+  assert.equal(st.sent.at(-1), "Prefere o pacote de 10, de 15 ou quer montar o seu?");
+  assert.doesNotMatch(carousels[1], /congelad/, "o aviso de congelados não se repete");
 });

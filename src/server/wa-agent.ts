@@ -170,20 +170,41 @@ export function cardBody(m: MenuItem): string {
 }
 /** Frase curta de cima do carrossel: a primeira linha da resposta (o resto, a lista em texto, fica só para o caso de o carrossel falhar). */
 /** Link do cardápio com pratos já marcados: o que o cliente tocou e o que já estava no pedido dele. */
-export function menuLinkWith(page: string, picked: string, cart: { id: string; qty: number }[] = []): string {
+export function menuLinkWith(page: string, picked: string | null, cart: { id: string; qty: number }[] = []): string {
   const items = new Map<string, number>(cart.filter((l) => /^[A-Za-z0-9]{1,12}$/.test(l.id) && l.qty > 0).map((l) => [l.id.toUpperCase(), Math.min(50, Math.floor(l.qty))]));
-  const code = picked.toUpperCase();
-  if (!items.has(code)) items.set(code, 1);
+  const code = picked?.toUpperCase() ?? null;
+  if (code && !items.has(code)) items.set(code, 1);
+  if (!items.size) return page;
   // o prato tocado vai primeiro: é nele que a página abre
-  const order = [code, ...[...items.keys()].filter((k) => k !== code)];
+  const order = [...(code ? [code] : []), ...[...items.keys()].filter((k) => k !== code)];
   return `${page}?add=${order.map((k) => (items.get(k)! > 1 ? `${k}:${items.get(k)}` : k)).join(",")}`;
 }
-export function carouselIntro(text: string, pack?: { total: number; pct: number; dishes: number } | null, big?: { total: number; pct: number; dishes: number } | null, opensMenu = false): string {
+/** Um pacote montado com os pratos sugeridos: total de refeições, unidades de cada prato, valor já com o desconto. */
+export interface PackOffer { meals: number; each: number; total: number; pct: number }
+export const packTitle = (p: PackOffer) => `Quero ${p.meals} refeições`;
+/** Pergunta curta que acompanha os botões dos pacotes (e que serve sozinha se os botões falharem). */
+export const packQuestion = (packs: PackOffer[]) => `Prefere o pacote de ${packs.map((p) => String(p.meals)).join(", de ")}${packs.length === 1 ? " refeições" : ""} ou quer montar o seu?`;
+/**
+ * Texto de cima do carrossel. `layout` (Leve à Mesa) monta a mensagem em blocos curtos: a frase de abertura, os pacotes
+ * (total de refeições primeiro, depois a composição e o valor por refeição), o aviso de congelados e a chamada para os
+ * cartões. Sem `layout` (outros clientes), fica a frase de abertura com a instrução de sempre.
+ */
+export function carouselIntro(text: string, o: { layout?: boolean; count?: number; packs?: PackOffer[]; frozen?: string | null } = {}): string {
   const line = text.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
   // Só a primeira frase, curta: o carrossel já mostra os pratos.
   const first = (/^.{1,90}?(?:👇|[.!?](?=\s|$))/u.exec(line)?.[0] ?? (line.length > 90 ? line.slice(0, 90).replace(/\s+\S*$/u, "") : line).replace(/\s+(?:Se|E|Mas|Que|Para|Com|De|Ou)$/u, "")).trim() || "Separei algumas opções para você 👇";
-  if (pack) return `${first}\nLevando 2 de cada (${pack.dishes} pratos) sai por *${brl(pack.total)}*, já com ${pack.pct}% de desconto.${big ? ` Com 3 de cada (${big.dishes} pratos) o desconto sobe para ${big.pct}%: *${brl(big.total)}*.` : ""} Responda *quero o pacote*${big ? ` ou *quero os ${big.dishes}*` : ""}, ou toque em *Quero este* pra ${opensMenu ? "abrir o cardápio com o prato já marcado e montar do seu jeito" : "escolher só alguns"}.`;
-  return opensMenu ? `${first}\nToque em *Quero este* para abrir o cardápio com o prato já marcado. Lá você escolhe os outros e envia o pedido.` : `${first}\nToque em *Quero este* ou me peça o cardápio completo.`;
+  if (!o.layout) return `${first}\nToque em *Quero este* ou me peça o cardápio completo.`;
+  const packs = o.packs ?? [], n = o.count ?? 0;
+  // A seta fica só na última linha, que é a que aponta para os cartões.
+  const opening = first.replace(/\s*👇\s*$/u, "").replace(/[:,;]$/u, "").replace(/([^.!?…😋😊🙂])$/u, "$1.");
+  const blocks = [opening];
+  if (packs.length) {
+    blocks.push(`São *${n} pratos diferentes*. Você pode escolher individualmente ou aproveitar ${packs.length > 1 ? "os descontos dos pacotes" : "o desconto do pacote"}:`);
+    for (const p of packs) blocks.push(`📦 *${p.meals} refeições — ${brl(p.total)}*\n${p.each} unidades de cada um dos ${n} pratos sugeridos.\n${brl(Math.round((p.total / p.meals) * 100) / 100)} por refeição · *${p.pct}% OFF*`);
+  }
+  if (o.frozen) blocks.push(o.frozen);
+  blocks.push(packs.length ? `👇 Confira os ${n} pratos que selecionei para você!` : "👇 Confira as opções abaixo!");
+  return blocks.join("\n\n");
 }
 /** Fotos pedidas pela IA, só de pratos do cardápio que têm foto, sem repetir, no máximo 5. */
 export function pickPhotos(menu: MenuItem[], codes: unknown): MenuItem[] {
@@ -315,8 +336,9 @@ export function goalLead(items: Pick<MenuItem, "tags">[]): string {
   const label = ["low_carb", "fit", "vegano", "vegetariano", "sem_gluten", "sem_lactose"].map((t) => (common.includes(t) ? TAGS[t] ?? "" : "")).find(Boolean);
   return `Para esse objetivo, sugiro estes pratos${label ? ` ${label}` : ""} 👇`;
 }
-/** Aviso do sistema junto das sugestões: o que o atendente vende é congelado; prato quente para hoje é com a equipe. */
-export const FROZEN_NOTE = "Todos os pratos são congelados, com entrega em até 2 dias úteis. Se quiser prato quente para hoje, é só me avisar que eu passo o contato da equipe.";
+/** Linha discreta do sistema na primeira recomendação da conversa: o que o atendente vende é congelado. Prato quente
+ *  não é oferecido aqui: quando o cliente pede, vale a regra "Pratos prontos" (contato da equipe). */
+export const FROZEN_NOTE = "❄️ Pratos congelados · Entrega em até 2 dias úteis.";
 export const GOAL_NOTE = "Só um lembrete: minhas sugestões são para te ajudar a escolher os pratos e não substituem a orientação de nutricionista.";
 /** A marca fala sem gênero: "obrigado/obrigada" vira "agradeço", "bem-vindo(a)" vira "que bom ter você por aqui". */
 export const neutral = (t: string) => t.replace(/\b(Muito )?[Oo]brigad[oa]s?\b(?=[,!. ]|$)/g, (m) => (/^[MO]/.test(m) ? "Agradeço" : "agradeço")).replace(/\b[Ss]ej[a] bem-vind[oa]s?\b|\b[Bb]em-vind[oa]s?\b/g, (m) => (/^[SB]/.test(m) ? "Que bom ter você por aqui" : "que bom ter você por aqui"));
@@ -398,7 +420,7 @@ export const LEVE_FACTS: Fact[] = [
   {"topic": "Janelas de entrega", "body": "Para os congelados, o cliente escolhe uma janela dentro do horário do dia: 9h às 12h; 12h às 16h; 16h às 18h; 18h às 22h (esta última depende da localização: a equipe confirma). Ao fechar o pedido, pergunte qual janela prefere e escreva em notes \"janela de entrega: 12h às 16h\" (e o dia preferido, se ele disser). O dia é confirmado pela equipe, dentro de até 2 dias úteis. Só quando o cliente precisar de um horário mais apertado que uma janela, diga que a equipe combina e anote o pedido dele em notes.", "source": "Vinicius, 19/12/2026"},
   {"topic": "Glúten e lactose", "body": "Indique os pratos com essas etiquetas e, sempre que o assunto for glúten ou lactose, avise em uma frase que a cozinha também trabalha com ingredientes que contêm glúten e lactose, então pode haver contaminação cruzada; para a maioria das pessoas isso não é problema, mas quem tem restrição severa (como doença celíaca ou alergia) precisa levar em conta.", "source": "Vinicius, 19/12/2026"},
   {"topic": "Fim de semana", "body": "Aos sábados e domingos a área de entrega é reduzida. Diga só isso, sem citar distância em km. Se o cliente quiser saber se o endereço dele entra no fim de semana, peça o bairro ou o CEP e preencha check_place: o sistema responde.", "source": "Vinicius, 19/12/2026"},
-  {"topic": "Pratos prontos", "body": "Prato pronto para consumo imediato (quente, para comer na hora, almoço ou jantar de hoje): por aqui você vende só os congelados, com entrega em até 2 dias úteis. Se o cliente quiser prato pronto para agora, explique isso em uma frase e ofereça passar o contato da equipe, que vê o que tem disponível no dia; não monte pedido de prato pronto.", "source": "Vinicius, 19/12/2026"},
+  {"topic": "Pratos prontos", "body": "Prato pronto para consumo imediato (quente, para comer na hora, almoço ou jantar de hoje): por aqui você vende só os congelados, com entrega em até 2 dias úteis. Se o cliente quiser prato pronto para agora, explique isso em uma frase e ofereça passar o contato da equipe, que vê o que tem disponível no dia; não monte pedido de prato pronto. Se não ficar claro o que a pessoa quer (ex.: \"entrega hoje?\"), pergunte em uma frase se ela procura prato quente para hoje ou congelados. Não prometa disponibilidade nem entrega imediata.", "source": "Vinicius, 19/12/2026"},
 ];
 /** As regras que o sistema aplica com conta, escritas a partir da própria configuração (o texto não tem como
  *  divergir do que o atendente faz). Aparecem na fonte única só para leitura. */
@@ -420,6 +442,8 @@ export function systemRules(s: Pick<WaSettings, "catalogClient" | "flow">): Fact
     out.push({ topic: "Pix", body: "O código é enviado na hora quando o total já é final; com cupom a conferir ou entrega a confirmar, quem envia é a equipe." });
     out.push({ topic: "Pedido enviado à equipe", body: "O pedido só chega à equipe quando o cliente toca em \"Enviar para a equipe\". Pedido confirmado e não enviado é oferecido para finalizar na conversa seguinte; não vira \"o de sempre\" nem conta como primeira compra." });
     out.push({ topic: "\"Vocês entregam em…?\"", body: "Quem responde é o sistema, com a distância, a taxa e o pedido mínimo, a partir do bairro, CEP ou endereço. Apelidos de bairro (Barra, Recreio, Copa) são reconhecidos." });
+    out.push({ topic: "Sugestões e pacotes", body: "A mensagem das sugestões é montada pelo sistema: abertura, pacotes (total de refeições, composição com os pratos sugeridos, valor por refeição e desconto, tudo calculado pelas regras de desconto) e os botões \"Quero 10 refeições\", \"Quero 15 refeições\" e \"Montar meu pedido\". O botão do pacote põe no pedido exatamente os pratos mostrados." });
+    out.push({ topic: "Congelados", body: "Congelados são o padrão. O sistema avisa \"Pratos congelados · Entrega em até 2 dias úteis\" uma vez, na primeira recomendação da conversa. Prato quente só entra quando o cliente pede (regra \"Pratos prontos\")." });
     out.push({ topic: "Glúten e lactose", body: "O aviso de contaminação cruzada é incluído pelo sistema sempre que o cliente falar em glúten, lactose, celíaco, intolerância ou alergia." });
     out.push({ topic: "Conselho de saúde ou dieta", body: "Quando o cliente pede sugestão para um objetivo (emagrecer, perder barriga, ganhar massa, dieta), o atendente só sugere pratos (\"Para esse objetivo, sugiro estes pratos low carb\"), sem dizer o que é ideal ou o que funciona para o corpo, e o sistema inclui, uma vez por conversa, o lembrete de que as sugestões não substituem a orientação de nutricionista." });
     out.push({ topic: "Forma de falar", body: "Sem gênero (não usa \"obrigado/obrigada\" nem \"bem-vindo/bem-vinda\") e sem frases de ligação soltas como \"Olha só\"." });
@@ -467,7 +491,14 @@ CLIENTE QUE JÁ PEDIU ANTES
 - Se o cliente tocar em "Quero variar" ou "Mudar algo" (ou disser que quer mudar/trocar) sem dizer o quê: ele raramente sabe os pratos de cabeça. Responda em uma frase convidando a abrir o cardápio no botão para escolher, ou a escrever aqui o que quer mudar, e marque ask_category=true. Não ofereça a equipe nesse momento.
 - Tente sempre resolver o pedido por aqui. Só ofereça falar com a equipe quando o cliente não conseguir dizer o que quer depois de duas tentativas, a conversa estiver demorando sem avançar, ele reclamar ou pedir. Fora disso, não mencione a equipe, nem na primeira mensagem.
 
-COMO MOSTRAR O CARDÁPIO
+${lam ? `COMO VENDER (vale para sugestões, pacotes, descontos e fechamento)
+- Você é como uma ótima vendedora da loja: conhece o cardápio, entende o que a pessoa quer e facilita a decisão. Tom brasileiro, natural e consultivo, sem frases de propaganda.
+- Uma intenção principal por mensagem, fácil de ler no celular: blocos curtos, nada de parágrafo longo. Emojis com moderação.
+- Não repita o que já foi dito na conversa nem pergunte o que o cliente já respondeu. Não explique como usar botões ou a tela.
+- Destaque benefício concreto e economia real, só com valores do cardápio e das regras: nunca invente preço, desconto, prato ou disponibilidade.
+- Congelados são o padrão: não pergunte se a pessoa quer congelado ou quente antes de começar. Se ela mostrar que quer comer agora ("quero almoçar agora", "tem prato quente?", "tem para agora?", "comida pronta para comer"), siga a regra "Pratos prontos". Se ficar ambíguo (ex.: "entrega hoje?"), faça uma pergunta curta para saber se procura prato quente para hoje ou congelados. Nunca prometa disponibilidade nem entrega imediata.
+
+` : ""}COMO MOSTRAR O CARDÁPIO
 - Mensagens curtas: no máximo 3 ou 4 linhas. Nunca mande o cardápio inteiro em texto.
 - Cada prato tem um código (a primeira coluna do cardápio, ex.: F77, PC2). Muitos clientes pedem pelo código: entenda "F77", "f77", "2x F77", "2 do F77" e também o nome ou parte do nome do prato. Use sempre esses códigos em "cart" e "photos".
 - Só escreva o código para o cliente se ele mesmo usou códigos na conversa; senão, fale só o nome do prato. Códigos que começam com P seguido de número são internos: nunca os escreva para o cliente.
@@ -495,7 +526,7 @@ INFORMAÇÕES DA EMPRESA
 ${facts || "- (sem informações adicionais publicadas)"}
 ${lam ? `- Formas de pagamento no WhatsApp: Pix, link de pagamento no crédito ou débito (a equipe envia o link) ou na entrega (cartão de crédito/débito na maquininha, dinheiro ou vale).\n- Pedido mínimo: R$ 35 para endereços a até 10 km da nossa cozinha; de 10 a 20 km o pedido mínimo é R$ 300 e não há taxa de entrega; acima de 20 km a equipe avalia a entrega. Pode pedir um prato só, desde que o pedido chegue ao mínimo. Como o mínimo depende da distância, quando perguntarem de pedido mínimo ou de pedir pouco, diga os dois valores e pergunte o bairro ou o CEP (preencha check_place quando ele disser). O estado do pedido mostra o pedido mínimo que vale e quanto falta: se faltar, avise o valor que falta e sugira completar; o pedido não pode ser confirmado abaixo do mínimo.\n- Área de entrega: quando o cliente perguntar se entregamos em um bairro, CEP ou endereço, ou mandar só um CEP ou um bairro, preencha check_place com o que ele escreveu e deixe reply vazio (\"\") se ele só perguntou isso; se perguntou outra coisa junto, responda em reply só a outra coisa. Quem responde se entregamos, a distância, a taxa e o pedido mínimo é o sistema, na mesma mensagem: não escreva nada sobre entrega, distância, equipe ou dia da semana, nem frase de ligação como \"Olha só\" ou \"Vou ver\". Para fechar o pedido continua sendo preciso o endereço com rua e número.\n- Contato por e-mail: ${BUSINESS.email}\n- Desconto por quantidade (vale mais que o que estiver no RECADO DA EQUIPE sobre PACOTE10 e PACOTE15): pedidos de 10 a 14 pratos têm 10% e de 15 pratos ou mais têm 15%. O sistema aplica sozinho, sem código: não peça cupom para isso e não anote PACOTE10/PACOTE15 em notes. Um pacote pronto conta como 10 pratos; com 15 pratos ou mais no total (ex.: pacote + 5 avulsos, ou dois pacotes), tudo entra pelo preço cheio com 15%. Os descontos não somam: 15% é o máximo, mesmo com o cupom PEDIDO1. Nunca faça a conta: use o subtotal e o desconto que aparecem no estado do pedido. Quando o estado disser que faltam até 4 pratos para uma faixa de desconto, avise uma vez, de forma leve (ex.: "faltam 2 pratos pra você ganhar 10%").
 - Objetivo de corpo ou saúde (emagrecer, perder barriga, secar, ganhar massa, dieta): você sugere pratos, não orienta. Não diga "o ideal é", "o melhor para", "isso ajuda a emagrecer/secar" nem explique o que funciona para o corpo. Diga só algo como "Para esse objetivo, sugiro estes pratos low carb" e mostre os pratos. Nunca prometa resultado.
-- Pacote montado: quando o cliente disser um objetivo (ex.: perder gordura, ganhar massa, comer mais leve), escolha exatamente 5 pratos avulsos diferentes que combinem, coloque os 5 em "photos" e marque suggest_pack=true. O sistema oferece os 5 como um pacote montado pra ele, com o valor: 2 de cada (10 pratos, 10% de desconto) ou 3 de cada (15 pratos, 15% de desconto). Se ele aceitar o de 10 ("quero o pacote", "pode ser", "fecha"), coloque no cart 2 de cada um desses 5 pratos; se quiser o de 15 ("quero os 15", "3 de cada"), coloque 3 de cada (os códigos estão na sua mensagem anterior, em [carrossel: …]). Se ele pedir um tipo de prato sem objetivo (ex.: "frango"), use suggest_pack=false.
+- Pacote montado: quando o cliente disser um objetivo (ex.: perder gordura, ganhar massa, comer mais leve), escolha exatamente 5 pratos avulsos diferentes que combinem, coloque os 5 em "photos" e marque suggest_pack=true. O sistema apresenta os pacotes com esses 5 pratos (10 refeições = 2 unidades de cada um dos 5 pratos; 15 refeições = 3 unidades de cada), com valor total, valor por refeição e desconto, e manda os botões "Quero 10 refeições", "Quero 15 refeições" e "Montar meu pedido": não escreva preço, desconto nem instrução de botão na sua resposta. Se ele aceitar o de 10 ("quero o pacote", "quero 10 refeições", "pode ser", "fecha"), coloque no cart 2 unidades de cada um desses 5 pratos; se quiser o de 15 ("quero os 15", "quero 15 refeições"), coloque 3 unidades de cada (os códigos estão na sua mensagem anterior, em [carrossel: …]). Ao falar de um pacote, diga sempre o total de refeições e a composição ("10 refeições: 2 unidades de cada um dos 5 pratos"); nunca escreva só "2 de cada" ou "3 de cada". Se ele pedir um tipo de prato sem objetivo (ex.: "frango"), use suggest_pack=false.
 - Outros cupons de desconto: informe só os que estiverem no RECADO DA EQUIPE; se não houver nenhum lá, diga que a equipe informa os cupons do momento e ofereça falar com a equipe (não diga que não existe cupom).` : ""}
 ${s.teamNote ? `\nRECADO DA EQUIPE (vale como regra)\n${s.teamNote}\n` : ""}
 CARDÁPIO (código | prato | preço | peso | etiquetas | foto)
@@ -668,6 +699,13 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // Toque em "Quero este" num cartão do carrossel: vira um pedido claro, com o código do prato.
   const picked = /^add:([A-Za-z0-9]{1,12})$/.exec(e.payload ?? "")?.[1];
   if (picked) e = { ...e, text: `Quero 1 do ${picked.toUpperCase()}` };
+  // Toque em "Quero 10 refeições" / "Quero 15 refeições": o pedido chega à IA com a composição exata do pacote
+  // oferecido (os mesmos pratos do carrossel), para o carrinho bater com o que foi mostrado.
+  const pack = /^pack:([1-9]):((?:[A-Za-z0-9]{1,12},){1,9}[A-Za-z0-9]{1,12})$/.exec(e.payload ?? "");
+  if (pack) {
+    const each = Number(pack[1]), ids = pack[2].toUpperCase().split(",");
+    e = { ...e, text: `Quero o pacote de ${each * ids.length} refeições: ${ids.map((id) => `${each} do ${id}`).join(", ")}` };
+  }
   let c = await repo.conversation(ws, e.from, clip(e.contactName, 120));
   if (!(await repo.logInbound(c, e.wamid, e.text.slice(0, 4096), e.kind, e.at))) return "duplicate";
   const allowed = s.mode === "live" || s.testNumbers.includes(phone);
@@ -772,6 +810,16 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     const rep = repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s));
     const order = rep ? await withDelivery(rep, c.lastOrder.delivery, s, repo) : null;
     if (order) { await handOff(c.orderSent === false ? "pedido retomado" : "pedido repetido", c.orderSent === false ? "Pronto, retomei seu pedido 😊" : "Fechado! Repeti seu último pedido 😊", order); return "order"; }
+  }
+  // "Montar meu pedido": abre o cardápio (com o que já estiver no pedido marcado), sem passar pela IA.
+  const buildPage = e.payload === "build" ? menuPageOf(s) : null;
+  if (buildPage && sender.sendCta) {
+    try {
+      const body = "Perfeito! É só escolher seus pratos no cardápio 👇";
+      const r = await sender.sendCta(e.from, body, "Ver cardápio", menuLinkWith(buildPage, null, (c.orderData?.lines ?? []).map((l) => ({ id: l.id, qty: l.qty }))));
+      await repo.logOutbound(c, "system", `${body}\n[botão: Ver cardápio → página de cardápio]`, r.wamid);
+      return "replied";
+    } catch (err) { console.error("[wa-agent] build cta", err instanceof Error ? err.message : "erro"); }
   }
   // Botões do fechamento: aplicados direto, sem depender da IA entender o toque.
   if (e.payload && c.orderData?.lines?.length) {
@@ -897,11 +945,14 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       const packed3 = packed?.discount ? priceOrder(menu, photos.map((m) => ({ id: codeOf(m), qty: 3 })), freeFrom, rule) : null;
       // Objetivo de corpo ou saúde: a abertura é do sistema e só sugere ("para esse objetivo, sugiro…"); nada de
       // "o ideal é" ou "ajuda a emagrecer", que soam como orientação.
-      const intro0 = carouselIntro(goalTopic ? goalLead(photos) : said, packed?.discount ? { total: packed.subtotal, pct: packed.discount.pct, dishes: packed.discount.dishes } : null,
-        packed3?.discount && packed3.discount.pct > (packed?.discount?.pct ?? 0) ? { total: packed3.subtotal, pct: packed3.discount.pct, dishes: packed3.discount.dishes } : null, !!page);
-      // Uma vez por conversa, junto das primeiras sugestões: sem isso o cliente não sabe se o prato é congelado ou quente.
-      const frozenNote = lam && !/congelad/i.test(intro0) && !history.some((m) => m.author !== "customer" && /congelad/i.test(m.body)) ? FROZEN_NOTE : null;
-      const intro = [intro0, frozenNote, notesFor(intro0)].filter(Boolean).join("\n\n");
+      // Pacotes: valores, descontos e quantidades saem da conta do pedido (as mesmas regras do fechamento), nunca de texto fixo.
+      const packs: PackOffer[] = [];
+      if (packed?.discount) packs.push({ meals: packed.discount.dishes, each: 2, total: packed.subtotal, pct: packed.discount.pct });
+      if (packed3?.discount && packed3.discount.pct > (packed?.discount?.pct ?? 0)) packs.push({ meals: packed3.discount.dishes, each: 3, total: packed3.subtotal, pct: packed3.discount.pct });
+      // Congelados: uma linha discreta, só na primeira recomendação da conversa.
+      const frozenNote = lam && !history.some((m) => m.author !== "customer" && /congelad/i.test(m.body)) ? FROZEN_NOTE : null;
+      const intro0 = carouselIntro(goalTopic ? goalLead(photos) : said, { layout: lam, count: photos.length, packs, frozen: frozenNote });
+      const intro = [intro0, notesFor(intro0)].filter(Boolean).join("\n\n");
       // Com página de cardápio, "Quero este" abre o cardápio com o prato já marcado (e o que já estava no pedido),
       // para o cliente escolher os outros antes de fechar. Sem página, o toque continua virando pedido na conversa.
       const inCart = order.lines.map((l) => ({ id: l.id, qty: l.qty }));
@@ -914,7 +965,20 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
         console.warn("[wa-agent] carousel with links refused, retrying with reply buttons", err instanceof Error ? err.message : "erro");
         r = await sender.sendCarousel(e.from, intro, cardsFor(false));
       }
-      await repo.logOutbound(c, "agent", `${intro}\n[carrossel: ${photos.map((m) => `${codeOf(m)} ${m.name} (${brl(m.price)})`).join(" | ")}]${packed?.discount ? `\n[pacote montado oferecido: 2x de cada um desses 5 pratos${packed3?.discount ? "; ou 3x de cada (15 pratos)" : ""}]` : ""}`, r.wamid);
+      await repo.logOutbound(c, "agent", `${intro}\n[carrossel: ${photos.map((m) => `${codeOf(m)} ${m.name} (${brl(m.price)})`).join(" | ")}]${packs.length ? `\n[pacotes oferecidos com esses ${photos.length} pratos: ${packs.map((p) => `${p.meals} refeições = ${p.each} unidades de cada`).join("; ")}]` : ""}`, r.wamid);
+      // Os pacotes viram botões numa mensagem logo abaixo dos cartões (o carrossel só aceita um botão por cartão).
+      if (packs.length) {
+        const ask = packQuestion(packs), ids = photos.map(codeOf).join(",");
+        const options = [...packs.map((p) => ({ id: `pack:${p.each}:${ids}`, title: packTitle(p) })), ...(page && sender.sendCta ? [{ id: "build", title: "Montar meu pedido" }] : [])];
+        try {
+          const b = sender.sendButtons ? await sender.sendButtons(e.from, ask, options) : await sender.sendText(e.from, ask);
+          await repo.logOutbound(c, "agent", sender.sendButtons ? `${ask}\n[botões: ${options.map((x) => x.title).join(" | ")}]` : ask, b.wamid);
+        } catch (err) {
+          // Sem botões, a pergunta vai em texto: o cliente responde escrevendo, como sempre pôde.
+          console.warn("[wa-agent] pack buttons failed, asking in text", err instanceof Error ? err.message : "erro");
+          try { const t = await sender.sendText(e.from, ask); await repo.logOutbound(c, "agent", ask, t.wamid); } catch { /* os cartões já foram */ }
+        }
+      }
       return "replied";
     } catch (err) { console.warn("[wa-agent] carousel failed, sending text and photos", err instanceof Error ? err.message : "erro"); }
   }

@@ -25,7 +25,7 @@ export function menuGroups(list: PageProduct[], order: string[]): [string, PageP
 /** Mensagem que o cliente envia ao atendente: código (quando há) + nome + quantidade. Sem preços: quem calcula é o servidor. */
 export function buildOrderText(lines: { p: PageProduct; qty: number }[]): string {
   const rows = lines.map(({ p, qty }) => `${qty}x ${p.code ? `${p.code} ` : ""}${p.name}`);
-  return ["Olá! Quero fazer este pedido pelo cardápio:", ...rows].join("\n");
+  return ["Olá! Quero fazer este pedido pelo cardápio (pratos congelados):", ...rows].join("\n");
 }
 
 /** Pratos já marcados pelo link (?add=C99,C7:2): só códigos que existem no cardápio, com quantidade de 1 a 50. */

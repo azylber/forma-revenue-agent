@@ -109,7 +109,10 @@ test("'Quero este' abre o cardápio com o prato marcado: link, página e formato
   assert.deepEqual(initialCart("?add=C7:3,C99:2,ZZ9,C7", products), [{ key: "k2", qty: 3 }, { key: "k0", qty: 2 }], "código que não existe é ignorado; repetido conta uma vez");
   assert.deepEqual(initialCart("?tag=low_carb", products), []);
   assert.deepEqual(initialCart("?add=<script>,C99:999", products), []);
-  assert.match(carouselIntro("Temos sim!", null, null, true), /Toque em \*Quero este\* para abrir o cardápio com o prato já marcado\. Lá você escolhe os outros e envia o pedido\./);
+  assert.equal(carouselIntro("Temos sim!", { layout: true, count: 3, frozen: "❄️ Pratos congelados · Entrega em até 2 dias úteis." }), "Temos sim!\n\n❄️ Pratos congelados · Entrega em até 2 dias úteis.\n\n👇 Confira as opções abaixo!");
+  assert.equal(carouselIntro("Separei opções de frango 👇"), "Separei opções de frango 👇\nToque em *Quero este* ou me peça o cardápio completo.", "outros clientes seguem com o texto de antes");
+  assert.equal(menuLinkWith(page, null), page);
+  assert.equal(menuLinkWith(page, null, [{ id: "C99", qty: 2 }]), `${page}?add=C99:2`);
   let sent: any = null;
   const f = (async (_u: string, i?: RequestInit) => { sent = JSON.parse(String(i?.body)); return new Response(JSON.stringify({ messages: [{ id: "w" }] }), { status: 200 }); }) as unknown as typeof fetch;
   const c = new WhatsAppCloudClient({ phoneNumberId: "1", wabaId: "2", accessToken: "t" }, f as never);

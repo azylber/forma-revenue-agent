@@ -1,4 +1,4 @@
-// Página de cardápio da Forma (celular): fotos, filtros e +/−; "Enviar pedido" abre o WhatsApp do atendente com o
+// Página de cardápio da Leve à Mesa (celular, congelados): fotos, filtros e +/−; "Enviar pedido" abre o WhatsApp do atendente com o
 // pedido já escrito (código + nome + quantidade). Os preços daqui são só para o cliente acompanhar: quem calcula o
 // pedido de verdade é o servidor, a partir do cardápio publicado. Nada é guardado fora da memória da página.
 import { buildOrderText, freeDeliveryLeft, menuGroups, matches, type PageProduct, initialCart, initialFilter } from "./logic";
