@@ -422,7 +422,8 @@ export const LEVE_FACTS: Fact[] = [
   {"topic": "Janelas de entrega", "body": "Para os congelados, o cliente escolhe uma janela dentro do horário do dia: 9h às 12h; 12h às 16h; 16h às 18h; 18h às 22h (esta última depende da localização: a equipe confirma). Ao fechar o pedido, pergunte qual janela prefere e escreva em notes \"janela de entrega: 12h às 16h\" (e o dia preferido, se ele disser). O dia é confirmado pela equipe, dentro de até 2 dias úteis. Só quando o cliente precisar de um horário mais apertado que uma janela, diga que a equipe combina e anote o pedido dele em notes.", "source": "Vinicius, 19/12/2026"},
   {"topic": "Glúten e lactose", "body": "Indique os pratos com essas etiquetas e, sempre que o assunto for glúten ou lactose, avise em uma frase que a cozinha também trabalha com ingredientes que contêm glúten e lactose, então pode haver contaminação cruzada; para a maioria das pessoas isso não é problema, mas quem tem restrição severa (como doença celíaca ou alergia) precisa levar em conta.", "source": "Vinicius, 19/12/2026"},
   {"topic": "Fim de semana", "body": "Aos sábados e domingos a área de entrega é reduzida. Diga só isso, sem citar distância em km. Se o cliente quiser saber se o endereço dele entra no fim de semana, peça o bairro ou o CEP e preencha check_place: o sistema responde.", "source": "Vinicius, 19/12/2026"},
-  {"topic": "Pratos prontos", "body": "Prato pronto para consumo imediato (quente, para comer na hora, almoço ou jantar de hoje): por aqui você vende só os congelados, com entrega em até 2 dias úteis. Se o cliente quiser prato pronto para agora, explique isso em uma frase e ofereça passar o contato da equipe, que vê o que tem disponível no dia; não monte pedido de prato pronto. Se não ficar claro o que a pessoa quer (ex.: \"entrega hoje?\"), pergunte em uma frase se ela procura prato quente para hoje ou congelados. Não prometa disponibilidade nem entrega imediata.", "source": "Vinicius, 19/12/2026"},
+  {"topic": "Pratos prontos", "body": "Prato pronto para consumo imediato (quente, para comer na hora, almoço ou jantar de hoje): por aqui você vende só os congelados, com entrega em até 2 dias úteis. Se o cliente quiser prato pronto para agora, explique isso em uma frase e ofereça passar o contato da equipe, que vê o que tem disponível no dia; não monte pedido de prato pronto. Não prometa disponibilidade nem entrega imediata. Pergunta sobre entregar hoje ou agora segue a regra \"Entrega para hoje\".", "source": "Vinicius, 19/12/2026"},
+  {"topic": "Entrega para hoje", "body": "Quando o cliente perguntar se vocês entregam hoje ou agora (\"entregam agora?\", \"chega hoje?\", \"tem como receber hoje?\"), olhe em \"agora\", no estado informado pelo sistema, se está DENTRO ou FORA do horário de atendimento. FORA do horário: responda que hoje não entregamos mais, porque já estamos fora do horário de atendimento (diga o horário de hoje e quando reabre); não ofereça verificar entrega para hoje nem passar contato; diga que ele pode deixar o pedido feito e, para isso, peça o CEP com o endereço completo. DENTRO do horário: não confirme nem negue; peça primeiro o CEP com o endereço completo e diga que, sendo na área de atendimento, você verifica com a equipe a possibilidade de entregar ainda hoje. Quando ele mandar o CEP ou o endereço, preencha check_place: se o sistema disser que entregamos lá, marque handoff=true com handoff_reason \"cliente quer entrega hoje; endereço: …\" e avise que a equipe confirma; se disser que não entregamos, não passe para a equipe. Nunca prometa entrega no mesmo dia.", "source": "Vinicius, 21/12/2026"},
 ];
 /** As regras que o sistema aplica com conta, escritas a partir da própria configuração (o texto não tem como
  *  divergir do que o atendente faz). Aparecem na fonte única só para leitura. */
@@ -498,7 +499,7 @@ ${lam ? `COMO VENDER (vale para sugestões, pacotes, descontos e fechamento)
 - Uma intenção principal por mensagem, fácil de ler no celular: blocos curtos, nada de parágrafo longo. Emojis com moderação.
 - Não repita o que já foi dito na conversa nem pergunte o que o cliente já respondeu. Não explique como usar botões ou a tela.
 - Destaque benefício concreto e economia real, só com valores do cardápio e das regras: nunca invente preço, desconto, prato ou disponibilidade.
-- Congelados são o padrão: não pergunte se a pessoa quer congelado ou quente antes de começar. Se ela mostrar que quer comer agora ("quero almoçar agora", "tem prato quente?", "tem para agora?", "comida pronta para comer"), siga a regra "Pratos prontos". Se ficar ambíguo (ex.: "entrega hoje?"), faça uma pergunta curta para saber se procura prato quente para hoje ou congelados. Nunca prometa disponibilidade nem entrega imediata.
+- Congelados são o padrão: não pergunte se a pessoa quer congelado ou quente antes de começar. Se ela mostrar que quer comer agora ("quero almoçar agora", "tem prato quente?", "tem para agora?", "comida pronta para comer"), siga a regra "Pratos prontos". Pergunta sobre entregar hoje ou agora ("entregam agora?", "chega hoje?") segue a regra "Entrega para hoje": fora do horário, hoje não entregamos mais; dentro do horário, peça o CEP com o endereço completo antes de qualquer resposta. Nunca prometa disponibilidade nem entrega imediata.
 
 ` : ""}COMO MOSTRAR O CARDÁPIO
 - Mensagens curtas: no máximo 3 ou 4 linhas. Nunca mande o cardápio inteiro em texto.
@@ -648,7 +649,7 @@ export function toMessages(history: HistoryMsg[], state: string): { role: "user"
 }
 
 /** Estado atual em códigos do cardápio de hoje (o catálogo pode ter mudado desde a última mensagem). */
-export function stateLine(order: OrderData | null, menu: MenuItem[], last?: OrderData | null, rule: QtyDiscount | null = null, lastSent = true): string {
+export function stateLine(order: OrderData | null, menu: MenuItem[], last?: OrderData | null, rule: QtyDiscount | null = null, lastSent = true, hours: WeekHours | null = null): string {
   const codes = menuCodes(menu);
   const idByName = new Map(menu.map((m, i) => [m.name, codes[i]]));
   const items = (o: OrderData | null | undefined) => (o?.lines ?? []).map((l) => { const id = idByName.get(l.name); return id ? `${id} x${l.qty} (${l.name})` : `${l.name} x${l.qty} (saiu do cardápio)`; });
@@ -667,7 +668,29 @@ export function stateLine(order: OrderData | null, menu: MenuItem[], last?: Orde
       if (next) money += `; faltam ${next.missing} ${next.missing === 1 ? "prato" : "pratos"} para ${next.pct}% de desconto`;
     }
   }
-  return `[Estado do pedido, informado pelo sistema — não é mensagem do cliente] carrinho: ${cart.join(", ") || "vazio"}; nome: ${order?.name || "-"}; endereço: ${order?.address || "-"}; pagamento: ${order?.payment || "-"}; observações: ${order?.notes || "-"}${money}${cart.length ? `; entrega grátis: ${order?.freeDelivery ? "sim" : "não"}` : ""}${order && cart.length && minOrderOf(order) ? `; pedido mínimo: ${brl(minOrderOf(order))}${belowMinimum(order) ? ` (FALTAM ${brl(belowMinimum(order))}: o pedido ainda não pode ser confirmado)` : " (atingido)"}` : ""}${order?.delivery ? `; taxa de entrega: ${deliveryOf(order).short}${orderTotal(order) != null && deliveryOf(order).fee ? `; total com entrega: ${brl(orderTotal(order)!)}` : ""}` : ""}${prev}; agora: ${nowSP()}`;
+  return `[Estado do pedido, informado pelo sistema — não é mensagem do cliente] carrinho: ${cart.join(", ") || "vazio"}; nome: ${order?.name || "-"}; endereço: ${order?.address || "-"}; pagamento: ${order?.payment || "-"}; observações: ${order?.notes || "-"}${money}${cart.length ? `; entrega grátis: ${order?.freeDelivery ? "sim" : "não"}` : ""}${order && cart.length && minOrderOf(order) ? `; pedido mínimo: ${brl(minOrderOf(order))}${belowMinimum(order) ? ` (FALTAM ${brl(belowMinimum(order))}: o pedido ainda não pode ser confirmado)` : " (atingido)"}` : ""}${order?.delivery ? `; taxa de entrega: ${deliveryOf(order).short}${orderTotal(order) != null && deliveryOf(order).fee ? `; total com entrega: ${brl(orderTotal(order)!)}` : ""}` : ""}${prev}; agora: ${nowSP()}${hours ? `, ${openStatus(hours).text}` : ""}`;
+}
+
+/** Horário de atendimento por dia da semana (0 = domingo), em horas cheias de Brasília. */
+export type WeekHours = Record<number, [number, number]>;
+/** Leve à Mesa (Vinicius, 19/12/2026): seg a qui 9h–22h; sex 9h–17h; sáb e dom 11h–17h. */
+export const LEVE_HOURS: WeekHours = { 0: [11, 17], 1: [9, 22], 2: [9, 22], 3: [9, 22], 4: [9, 22], 5: [9, 17], 6: [11, 17] };
+export const hoursOf = (s: Pick<WaSettings, "catalogClient" | "flow">): WeekHours | null => (!s.flow && s.catalogClient === "leveamesa" ? LEVE_HOURS : null);
+const DAYS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+/**
+ * Se a loja está aberta agora, dito para a IA em uma frase (ela não faz conta de horário): "DENTRO do horário de
+ * atendimento (hoje até as 17h)" ou "FORA do horário de atendimento (hoje foi das 11h às 17h; reabre segunda-feira às 9h)".
+ */
+export function openStatus(hours: WeekHours, d = new Date()): { open: boolean; text: string } {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d);
+  const get = (t: string) => parts.find((x) => x.type === t)?.value ?? "";
+  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(get("weekday"));
+  const now = Number(get("hour")) + Number(get("minute")) / 60;
+  const [from, to] = hours[day] ?? [0, 0];
+  if (now >= from && now < to) return { open: true, text: `DENTRO do horário de atendimento (hoje até as ${to}h)` };
+  if (now < from) return { open: false, text: `FORA do horário de atendimento (hoje abre às ${from}h e vai até as ${to}h)` };
+  const next = [1, 2, 3, 4, 5, 6, 7].map((n) => (day + n) % 7).find((n) => hours[n]) ?? day;
+  return { open: false, text: `FORA do horário de atendimento (hoje foi das ${from}h às ${to}h; reabre ${next === (day + 1) % 7 ? "amanhã" : DAYS[next]} às ${hours[next][0]}h)` };
 }
 
 /** "quarta-feira, 16:20" no horário de Brasília. */
@@ -854,7 +877,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   let turn: Turn;
   const tAi = Date.now();
   try {
-    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se é a primeira compra)" : "indisponível, este número já fez pedido por aqui"}]` : "")) });
+    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s)) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se é a primeira compra)" : "indisponível, este número já fez pedido por aqui"}]` : "")) });
     turn = r.data;
     console.info("[wa-agent] timing", JSON.stringify({ before_ai_ms: tAi - t0, ai_ms: Date.now() - tAi, model: attendantModel() }));
     await repo.recordUsage(ws, attendantModel(), r.usage.input, r.usage.output).catch(() => undefined);

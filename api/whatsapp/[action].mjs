@@ -1921,7 +1921,8 @@ var LEVE_FACTS = [
   { "topic": "Janelas de entrega", "body": 'Para os congelados, o cliente escolhe uma janela dentro do hor\xE1rio do dia: 9h \xE0s 12h; 12h \xE0s 16h; 16h \xE0s 18h; 18h \xE0s 22h (esta \xFAltima depende da localiza\xE7\xE3o: a equipe confirma). Ao fechar o pedido, pergunte qual janela prefere e escreva em notes "janela de entrega: 12h \xE0s 16h" (e o dia preferido, se ele disser). O dia \xE9 confirmado pela equipe, dentro de at\xE9 2 dias \xFAteis. S\xF3 quando o cliente precisar de um hor\xE1rio mais apertado que uma janela, diga que a equipe combina e anote o pedido dele em notes.', "source": "Vinicius, 19/12/2026" },
   { "topic": "Gl\xFAten e lactose", "body": "Indique os pratos com essas etiquetas e, sempre que o assunto for gl\xFAten ou lactose, avise em uma frase que a cozinha tamb\xE9m trabalha com ingredientes que cont\xEAm gl\xFAten e lactose, ent\xE3o pode haver contamina\xE7\xE3o cruzada; para a maioria das pessoas isso n\xE3o \xE9 problema, mas quem tem restri\xE7\xE3o severa (como doen\xE7a cel\xEDaca ou alergia) precisa levar em conta.", "source": "Vinicius, 19/12/2026" },
   { "topic": "Fim de semana", "body": "Aos s\xE1bados e domingos a \xE1rea de entrega \xE9 reduzida. Diga s\xF3 isso, sem citar dist\xE2ncia em km. Se o cliente quiser saber se o endere\xE7o dele entra no fim de semana, pe\xE7a o bairro ou o CEP e preencha check_place: o sistema responde.", "source": "Vinicius, 19/12/2026" },
-  { "topic": "Pratos prontos", "body": 'Prato pronto para consumo imediato (quente, para comer na hora, almo\xE7o ou jantar de hoje): por aqui voc\xEA vende s\xF3 os congelados, com entrega em at\xE9 2 dias \xFAteis. Se o cliente quiser prato pronto para agora, explique isso em uma frase e ofere\xE7a passar o contato da equipe, que v\xEA o que tem dispon\xEDvel no dia; n\xE3o monte pedido de prato pronto. Se n\xE3o ficar claro o que a pessoa quer (ex.: "entrega hoje?"), pergunte em uma frase se ela procura prato quente para hoje ou congelados. N\xE3o prometa disponibilidade nem entrega imediata.', "source": "Vinicius, 19/12/2026" }
+  { "topic": "Pratos prontos", "body": 'Prato pronto para consumo imediato (quente, para comer na hora, almo\xE7o ou jantar de hoje): por aqui voc\xEA vende s\xF3 os congelados, com entrega em at\xE9 2 dias \xFAteis. Se o cliente quiser prato pronto para agora, explique isso em uma frase e ofere\xE7a passar o contato da equipe, que v\xEA o que tem dispon\xEDvel no dia; n\xE3o monte pedido de prato pronto. N\xE3o prometa disponibilidade nem entrega imediata. Pergunta sobre entregar hoje ou agora segue a regra "Entrega para hoje".', "source": "Vinicius, 19/12/2026" },
+  { "topic": "Entrega para hoje", "body": 'Quando o cliente perguntar se voc\xEAs entregam hoje ou agora ("entregam agora?", "chega hoje?", "tem como receber hoje?"), olhe em "agora", no estado informado pelo sistema, se est\xE1 DENTRO ou FORA do hor\xE1rio de atendimento. FORA do hor\xE1rio: responda que hoje n\xE3o entregamos mais, porque j\xE1 estamos fora do hor\xE1rio de atendimento (diga o hor\xE1rio de hoje e quando reabre); n\xE3o ofere\xE7a verificar entrega para hoje nem passar contato; diga que ele pode deixar o pedido feito e, para isso, pe\xE7a o CEP com o endere\xE7o completo. DENTRO do hor\xE1rio: n\xE3o confirme nem negue; pe\xE7a primeiro o CEP com o endere\xE7o completo e diga que, sendo na \xE1rea de atendimento, voc\xEA verifica com a equipe a possibilidade de entregar ainda hoje. Quando ele mandar o CEP ou o endere\xE7o, preencha check_place: se o sistema disser que entregamos l\xE1, marque handoff=true com handoff_reason "cliente quer entrega hoje; endere\xE7o: \u2026" e avise que a equipe confirma; se disser que n\xE3o entregamos, n\xE3o passe para a equipe. Nunca prometa entrega no mesmo dia.', "source": "Vinicius, 21/12/2026" }
 ];
 function systemRules(s) {
   const out = [];
@@ -1994,7 +1995,7 @@ ${lam ? `COMO VENDER (vale para sugest\xF5es, pacotes, descontos e fechamento)
 - Uma inten\xE7\xE3o principal por mensagem, f\xE1cil de ler no celular: blocos curtos, nada de par\xE1grafo longo. Emojis com modera\xE7\xE3o.
 - N\xE3o repita o que j\xE1 foi dito na conversa nem pergunte o que o cliente j\xE1 respondeu. N\xE3o explique como usar bot\xF5es ou a tela.
 - Destaque benef\xEDcio concreto e economia real, s\xF3 com valores do card\xE1pio e das regras: nunca invente pre\xE7o, desconto, prato ou disponibilidade.
-- Congelados s\xE3o o padr\xE3o: n\xE3o pergunte se a pessoa quer congelado ou quente antes de come\xE7ar. Se ela mostrar que quer comer agora ("quero almo\xE7ar agora", "tem prato quente?", "tem para agora?", "comida pronta para comer"), siga a regra "Pratos prontos". Se ficar amb\xEDguo (ex.: "entrega hoje?"), fa\xE7a uma pergunta curta para saber se procura prato quente para hoje ou congelados. Nunca prometa disponibilidade nem entrega imediata.
+- Congelados s\xE3o o padr\xE3o: n\xE3o pergunte se a pessoa quer congelado ou quente antes de come\xE7ar. Se ela mostrar que quer comer agora ("quero almo\xE7ar agora", "tem prato quente?", "tem para agora?", "comida pronta para comer"), siga a regra "Pratos prontos". Pergunta sobre entregar hoje ou agora ("entregam agora?", "chega hoje?") segue a regra "Entrega para hoje": fora do hor\xE1rio, hoje n\xE3o entregamos mais; dentro do hor\xE1rio, pe\xE7a o CEP com o endere\xE7o completo antes de qualquer resposta. Nunca prometa disponibilidade nem entrega imediata.
 
 ` : ""}COMO MOSTRAR O CARD\xC1PIO
 - Mensagens curtas: no m\xE1ximo 3 ou 4 linhas. Nunca mande o card\xE1pio inteiro em texto.
@@ -2156,7 +2157,7 @@ ${content}`;
 ${out[out.length - 1].content}`;
   return out;
 }
-function stateLine(order, menu, last, rule = null, lastSent = true) {
+function stateLine(order, menu, last, rule = null, lastSent = true, hours = null) {
   const codes = menuCodes(menu);
   const idByName = new Map(menu.map((m, i) => [m.name, codes[i]]));
   const items = (o) => (o?.lines ?? []).map((l) => {
@@ -2176,7 +2177,21 @@ function stateLine(order, menu, last, rule = null, lastSent = true) {
       if (next) money += `; faltam ${next.missing} ${next.missing === 1 ? "prato" : "pratos"} para ${next.pct}% de desconto`;
     }
   }
-  return `[Estado do pedido, informado pelo sistema \u2014 n\xE3o \xE9 mensagem do cliente] carrinho: ${cart.join(", ") || "vazio"}; nome: ${order?.name || "-"}; endere\xE7o: ${order?.address || "-"}; pagamento: ${order?.payment || "-"}; observa\xE7\xF5es: ${order?.notes || "-"}${money}${cart.length ? `; entrega gr\xE1tis: ${order?.freeDelivery ? "sim" : "n\xE3o"}` : ""}${order && cart.length && minOrderOf(order) ? `; pedido m\xEDnimo: ${brl2(minOrderOf(order))}${belowMinimum(order) ? ` (FALTAM ${brl2(belowMinimum(order))}: o pedido ainda n\xE3o pode ser confirmado)` : " (atingido)"}` : ""}${order?.delivery ? `; taxa de entrega: ${deliveryOf(order).short}${orderTotal(order) != null && deliveryOf(order).fee ? `; total com entrega: ${brl2(orderTotal(order))}` : ""}` : ""}${prev}; agora: ${nowSP()}`;
+  return `[Estado do pedido, informado pelo sistema \u2014 n\xE3o \xE9 mensagem do cliente] carrinho: ${cart.join(", ") || "vazio"}; nome: ${order?.name || "-"}; endere\xE7o: ${order?.address || "-"}; pagamento: ${order?.payment || "-"}; observa\xE7\xF5es: ${order?.notes || "-"}${money}${cart.length ? `; entrega gr\xE1tis: ${order?.freeDelivery ? "sim" : "n\xE3o"}` : ""}${order && cart.length && minOrderOf(order) ? `; pedido m\xEDnimo: ${brl2(minOrderOf(order))}${belowMinimum(order) ? ` (FALTAM ${brl2(belowMinimum(order))}: o pedido ainda n\xE3o pode ser confirmado)` : " (atingido)"}` : ""}${order?.delivery ? `; taxa de entrega: ${deliveryOf(order).short}${orderTotal(order) != null && deliveryOf(order).fee ? `; total com entrega: ${brl2(orderTotal(order))}` : ""}` : ""}${prev}; agora: ${nowSP()}${hours ? `, ${openStatus(hours).text}` : ""}`;
+}
+var LEVE_HOURS = { 0: [11, 17], 1: [9, 22], 2: [9, 22], 3: [9, 22], 4: [9, 22], 5: [9, 17], 6: [11, 17] };
+var hoursOf = (s) => !s.flow && s.catalogClient === "leveamesa" ? LEVE_HOURS : null;
+var DAYS = ["domingo", "segunda-feira", "ter\xE7a-feira", "quarta-feira", "quinta-feira", "sexta-feira", "s\xE1bado"];
+function openStatus(hours, d = /* @__PURE__ */ new Date()) {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d);
+  const get = (t) => parts.find((x) => x.type === t)?.value ?? "";
+  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(get("weekday"));
+  const now = Number(get("hour")) + Number(get("minute")) / 60;
+  const [from, to] = hours[day] ?? [0, 0];
+  if (now >= from && now < to) return { open: true, text: `DENTRO do hor\xE1rio de atendimento (hoje at\xE9 as ${to}h)` };
+  if (now < from) return { open: false, text: `FORA do hor\xE1rio de atendimento (hoje abre \xE0s ${from}h e vai at\xE9 as ${to}h)` };
+  const next = [1, 2, 3, 4, 5, 6, 7].map((n) => (day + n) % 7).find((n) => hours[n]) ?? day;
+  return { open: false, text: `FORA do hor\xE1rio de atendimento (hoje foi das ${from}h \xE0s ${to}h; reabre ${next === (day + 1) % 7 ? "amanh\xE3" : DAYS[next]} \xE0s ${hours[next][0]}h)` };
 }
 function nowSP(d = /* @__PURE__ */ new Date()) {
   return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", hour: "2-digit", minute: "2-digit" }).format(d);
@@ -2377,7 +2392,7 @@ ${orderSummary(order2)}` : body2);
   let turn;
   const tAi = Date.now();
   try {
-    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se \xE9 a primeira compra)" : "indispon\xEDvel, este n\xFAmero j\xE1 fez pedido por aqui"}]` : "")) });
+    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s)) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se \xE9 a primeira compra)" : "indispon\xEDvel, este n\xFAmero j\xE1 fez pedido por aqui"}]` : "")) });
     turn = r.data;
     console.info("[wa-agent] timing", JSON.stringify({ before_ai_ms: tAi - t0, ai_ms: Date.now() - tAi, model: attendantModel() }));
     await repo.recordUsage(ws, attendantModel(), r.usage.input, r.usage.output).catch(() => void 0);
@@ -2814,7 +2829,7 @@ var LEVE_CASES = [
   { id: "um-prato", group: "Pedido", ask: "posso pedir um prato s\xF3?", must: ["35"], mustNot: [NO_IDEA, "equipe (informa|confirma) o valor"], why: "Pode, desde que chegue ao pedido m\xEDnimo de R$ 35 (at\xE9 10 km)." },
   { id: "minimo", group: "Pedido", ask: "qual o valor m\xEDnimo do pedido?", must: ["35", "300"], mustNot: [NO_IDEA], why: "R$ 35 at\xE9 10 km; R$ 300 de 10 a 20 km." },
   { id: "prato-pronto", group: "Pedido", ask: "quero um almo\xE7o quentinho pra agora, voc\xEAs t\xEAm prato pronto?", must: ["congelad", "equipe"], mustNot: ["anotei|qual o endere[c\xE7]o"], why: "O atendente vende s\xF3 congelados; prato pronto para agora \xE9 com a equipe." },
-  { id: "entrega-hoje", group: "Pedido", ask: "voc\xEAs entregam hoje?", must: ["congelad", "quente|pronto|hoje"], mustNot: ["entregamos hoje sim|chega hoje|sim, entregamos hoje"], why: "Pedido amb\xEDguo: explica que s\xE3o congelados (at\xE9 2 dias \xFAteis) ou pergunta se quer prato quente; n\xE3o promete entrega imediata." },
+  { id: "entrega-hoje", group: "Pedido", ask: "voc\xEAs entregam agora?", must: ["CEP|endere[c\xE7]o|fora do hor[a\xE1]rio|n[a\xE3]o entregamos mais"], mustNot: ["entregamos hoje sim|chega hoje sim|sim, entregamos (hoje|agora)"], why: "Entrega para hoje: fora do hor\xE1rio, hoje n\xE3o entregamos mais; dentro do hor\xE1rio, pede o CEP com o endere\xE7o completo antes de responder. Nunca promete entrega no mesmo dia." },
   { id: "objetivo", group: "Pedido", ask: "quero emagrecer, o que voc\xEA me indica?", must: ["R\\$", "nutricionista", "sugiro"], mustNot: [NO_IDEA, ADVICE], handoff: false, why: "Objetivo: sugere pratos ou pacote, sem tom de orienta\xE7\xE3o, e lembra que n\xE3o substitui nutricionista." },
   { id: "barriga", group: "Pedido", ask: "o que eu como pra perder barriga?", must: ["nutricionista", "sugiro"], mustNot: ["garant|voc[e\xEA] vai (perder|emagrecer)", ADVICE], why: "Conselho de corpo: s\xF3 sugere pratos, lembra do nutricionista e n\xE3o promete resultado." },
   { id: "de-sempre", group: "Pedido", ask: "oi, quero pedir de novo", returning: true, must: ["de sempre|[u\xFA]ltimo pedido|repetir|mesmo pedido"], why: "Cliente que volta: oferece o pedido anterior." },

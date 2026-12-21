@@ -121,3 +121,18 @@ test("'Quero este' abre o cardápio com o prato marcado: link, página e formato
   await c.sendCarousel("5521999999999", "Opções", [{ image: "https://x/a.jpg", body: "A", buttonId: "add:C1", buttonTitle: "Quero este", url: `${page}?add=C1` }, { image: "https://x/b.jpg", body: "B", buttonId: "add:C2", buttonTitle: "Quero este" }]);
   assert.ok(sent.interactive.action.cards.every((k: any) => k.action.buttons?.[0]?.type === "quick_reply"), "um cartão sem link: todos vão como botão de resposta (a Meta exige o mesmo tipo)");
 });
+
+test("horário de atendimento da Leve à Mesa: o sistema diz à IA se está dentro ou fora do horário", async () => {
+  const { openStatus, LEVE_HOURS, stateLine, hoursOf } = await import("../src/server/wa-agent");
+  const at = (iso: string) => openStatus(LEVE_HOURS, new Date(iso)).text;
+  // 20/12/2026 é domingo; horários em Brasília (UTC−3)
+  assert.equal(at("2026-12-21T00:14:00Z"), "FORA do horário de atendimento (hoje foi das 11h às 17h; reabre amanhã às 9h)", "domingo 21h14, o caso do Vinicius");
+  assert.equal(at("2026-12-20T18:00:00Z"), "DENTRO do horário de atendimento (hoje até as 17h)", "domingo 15h");
+  assert.equal(at("2026-12-20T20:00:00Z"), "FORA do horário de atendimento (hoje foi das 11h às 17h; reabre amanhã às 9h)", "domingo 17h em ponto já fechou");
+  assert.equal(at("2026-12-20T12:30:00Z"), "FORA do horário de atendimento (hoje abre às 11h e vai até as 17h)", "domingo 9h30");
+  assert.equal(at("2026-12-22T00:30:00Z"), "DENTRO do horário de atendimento (hoje até as 22h)", "segunda 21h30");
+  assert.equal(at("2026-12-25T21:00:00Z"), "FORA do horário de atendimento (hoje foi das 9h às 17h; reabre amanhã às 11h)", "sexta 18h");
+  assert.match(stateLine(null, [], null, null, true, LEVE_HOURS), /agora: .*(DENTRO|FORA) do horário de atendimento/);
+  assert.doesNotMatch(stateLine(null, []), /horário de atendimento/, "outros clientes não recebem essa linha");
+  assert.equal(hoursOf({ catalogClient: "outra", flow: null } as never), null);
+});
