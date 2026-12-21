@@ -1016,3 +1016,25 @@ test("'Começar outro' fica registrado: o atendente não volta a perguntar pelo 
   await handleCustomerMessages([msg("oi, tudo bem?", "k1")], keep.repo, b4.brain, NOW);
   assert.ok(!keep.st.patches.some((p) => "order_dropped_at" in p));
 });
+
+test("horário de entrega: janelas numa lista para tocar; a escolha chega clara à IA; reação não recebe resposta (Vinicius, 21/12)", async () => {
+  const { st, repo } = fakeRepo();
+  const lists: { body: string; button: string; rows: { id: string; title: string; description?: string }[] }[] = [];
+  repo.sender = async () => ({ sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; }, sendList: async (_to, body, button, rows) => { lists.push({ body, button, rows }); return { wamid: "l" }; } });
+  const b = brainOf({ reply: "Vou verificar essa possibilidade para você! Nossas entregas são por janela, e às 10h seria na primeira. Essa faixa atende ou você tem alguma restrição?", ask: "window" }, { reply: "Perfeito, deixei a preferência pela janela das 9h às 12h.", notes: "janela de entrega: 9h às 12h" });
+  await handleCustomerMessages([msg("Podemos marcar a entrega para amanhã 10h?", "j1")], repo, b.brain, NOW);
+  assert.equal(lists.length, 1);
+  assert.equal(lists[0].button, "Escolher horário");
+  assert.deepEqual(lists[0].rows, [{ id: "win:9-12", title: "9h às 12h" }, { id: "win:12-16", title: "12h às 16h" }, { id: "win:16-18", title: "16h às 18h" }, { id: "win:18-22", title: "18h às 22h", description: "Depende da localização: a equipe confirma" }]);
+  assert.ok(lists[0].rows.every((r) => r.title.length <= 24) && lists[0].button.length <= 20);
+  await handleCustomerMessages([msg("9h às 12h", "j2", { kind: "interactive", payload: "win:9-12" })], repo, b.brain, NOW);
+  assert.match(JSON.stringify(b.calls[1].messages), /Prefiro a entrega na janela das 9h às 12h/);
+  // reação: nada de "só consigo ler mensagens de texto"
+  const sentBefore = st.sent.length;
+  assert.deepEqual(await handleCustomerMessages([msg("[reaction]", "j3", { kind: "reaction" })], repo, b.brain, NOW), ["stored"]);
+  assert.equal(st.sent.length, sentBefore);
+  assert.equal(b.calls.length, 2);
+  // a regra do Vinicius está no que o atendente sabe
+  const p = systemPrompt(MENU, st.settings);
+  for (const re of [/NÃO diga que está marcado, anotado ou confirmado/, /vai verificar essa possibilidade/, /ask=\\?"window\\?"/, /não puxe pedido antigo/]) assert.match(p, re);
+});

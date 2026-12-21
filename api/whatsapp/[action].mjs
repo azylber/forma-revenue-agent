@@ -1760,6 +1760,13 @@ Chave: ${p2.keyLabel} (${BUSINESS.name}, ${p2.bank})
 Se preferir, copie o c\xF3digo da pr\xF3xima mensagem e cole no app do seu banco em "Pix Copia e Cola": o valor j\xE1 vem preenchido. Depois \xE9 s\xF3 mandar o comprovante pra equipe \u{1F60A}` };
 }
 var PAY_LINK_NOTE = "Pagar por link de pagamento (cr\xE9dito/d\xE9bito) \u2014 a equipe envia o link";
+var LEVE_WINDOWS = [
+  { id: "9-12", title: "9h \xE0s 12h" },
+  { id: "12-16", title: "12h \xE0s 16h" },
+  { id: "16-18", title: "16h \xE0s 18h" },
+  { id: "18-22", title: "18h \xE0s 22h", note: "Depende da localiza\xE7\xE3o: a equipe confirma" }
+];
+var windowsOf = (s) => !s.flow && s.catalogClient === "leveamesa" ? LEVE_WINDOWS : null;
 function askButtons(ask, order, last, s) {
   if (ask === "payment" && order.lines.length) {
     if (!s.flow?.params) return [{ id: "pay:pix", title: "Pix" }, { id: "pay:link", title: "Link de pagamento" }, { id: "pay:cartao_entrega", title: "Na entrega" }];
@@ -1918,7 +1925,7 @@ var LEVE_FACTS = [
   { "topic": "Vales", "body": "Aceitamos TODOS os vales-refei\xE7\xE3o e vales-alimenta\xE7\xE3o, de qualquer bandeira (Alelo, Sodexo/Pluxee, VR, Ticket, Green Card, Ben, ValeCard e os demais), sempre na entrega. Se perguntarem por uma bandeira, a resposta \xE9 sim: n\xE3o diga que a equipe confirma.", "source": "Vinicius, 19/12/2026" },
   { "topic": "Troco", "body": 'Levamos troco, sim. Sugira receber o troco por Pix, que \xE9 mais pr\xE1tico; se preferir em dinheiro, anote em notes "dinheiro, troco para R$ X".', "source": "Vinicius, 19/12/2026" },
   { "topic": "Hor\xE1rio das entregas", "body": "De segunda a quinta, das 9h \xE0s 22h; sexta, das 9h \xE0s 17h; s\xE1bado e domingo, das 11h \xE0s 17h. Quando perguntarem o hor\xE1rio de entrega sem dizer o dia, responda com a semana inteira (os tr\xEAs hor\xE1rios), nunca s\xF3 o do dia de hoje. Aos s\xE1bados e domingos a \xE1rea de entrega \xE9 reduzida.", "source": "Vinicius, 19/12/2026" },
-  { "topic": "Janelas de entrega", "body": 'Para os congelados, o cliente escolhe uma janela dentro do hor\xE1rio do dia: 9h \xE0s 12h; 12h \xE0s 16h; 16h \xE0s 18h; 18h \xE0s 22h (esta \xFAltima depende da localiza\xE7\xE3o: a equipe confirma). Ao fechar o pedido, pergunte qual janela prefere e escreva em notes "janela de entrega: 12h \xE0s 16h" (e o dia preferido, se ele disser). O dia \xE9 confirmado pela equipe, dentro de at\xE9 2 dias \xFAteis. S\xF3 quando o cliente precisar de um hor\xE1rio mais apertado que uma janela, diga que a equipe combina e anote o pedido dele em notes.', "source": "Vinicius, 19/12/2026" },
+  { "topic": "Janelas de entrega", "body": 'As entregas dos congelados s\xE3o a partir das 9h, em quatro janelas: 9h \xE0s 12h; 12h \xE0s 16h; 16h \xE0s 18h; 18h \xE0s 22h (esta \xFAltima depende da localiza\xE7\xE3o: a equipe confirma). Quando o cliente pedir um dia ou um hor\xE1rio (ex.: "podemos marcar para amanh\xE3 10h?") ou na hora de fechar o pedido, N\xC3O diga que est\xE1 marcado, anotado ou confirmado: diga que vai verificar essa possibilidade, explique em uma frase que as entregas s\xE3o por janela, diga em qual janela o hor\xE1rio pedido cai e pergunte se essa faixa atende ou se ele tem alguma restri\xE7\xE3o; preencha ask="window" para o sistema mostrar as janelas para ele tocar. Se ele tiver restri\xE7\xE3o de hor\xE1rio (precisa de um hor\xE1rio mais apertado que uma janela), diga que voc\xEA v\xEA com a equipe a melhor maneira de atender e anote em notes. Quando ele escolher, escreva em notes "janela de entrega: 9h \xE0s 12h" (e o dia preferido, se ele disser). O dia \xE9 confirmado pela equipe, dentro de at\xE9 2 dias \xFAteis. Ao responder sobre hor\xE1rio, fale s\xF3 disso: n\xE3o puxe pedido antigo nem ofere\xE7a retomar pedido.', "source": "Vinicius, 21/12/2026" },
   { "topic": "Gl\xFAten e lactose", "body": "Indique os pratos com essas etiquetas e, sempre que o assunto for gl\xFAten ou lactose, avise em uma frase que a cozinha tamb\xE9m trabalha com ingredientes que cont\xEAm gl\xFAten e lactose, ent\xE3o pode haver contamina\xE7\xE3o cruzada; para a maioria das pessoas isso n\xE3o \xE9 problema, mas quem tem restri\xE7\xE3o severa (como doen\xE7a cel\xEDaca ou alergia) precisa levar em conta.", "source": "Vinicius, 19/12/2026" },
   { "topic": "Fim de semana", "body": "Aos s\xE1bados e domingos a \xE1rea de entrega \xE9 reduzida. Diga s\xF3 isso, sem citar dist\xE2ncia em km. Se o cliente quiser saber se o endere\xE7o dele entra no fim de semana, pe\xE7a o bairro ou o CEP e preencha check_place: o sistema responde.", "source": "Vinicius, 19/12/2026" },
   { "topic": "Pratos prontos", "body": 'Prato pronto para consumo imediato (quente, para comer na hora, almo\xE7o ou jantar de hoje): por aqui voc\xEA vende s\xF3 os congelados, com entrega em at\xE9 2 dias \xFAteis. Se o cliente quiser prato pronto para agora, explique isso em uma frase e ofere\xE7a passar o contato da equipe, que v\xEA o que tem dispon\xEDvel no dia; n\xE3o monte pedido de prato pronto. Isso vale DENTRO do hor\xE1rio de atendimento (veja "agora", no estado informado pelo sistema). FORA do hor\xE1rio: diga que agora estamos fechados (o hor\xE1rio de hoje e quando reabre) e n\xE3o ofere\xE7a o contato da equipe; ele pode pedir prato pronto quando reabrir ou deixar um pedido de congelados feito. N\xE3o prometa disponibilidade nem entrega imediata. Pergunta sobre entregar hoje ou agora segue a regra "Entrega para hoje".', "source": "Vinicius, 21/12/2026" },
@@ -2134,7 +2141,7 @@ var TOOL = {
       suggest_pack: { type: "boolean", description: "true s\xF3 quando photos tiver exatamente 5 pratos avulsos diferentes sugeridos para um objetivo do cliente: o sistema oferece os 5 como pacote montado (2 de cada, 10 pratos, com desconto)." },
       check_place: { type: ["string", "null"], description: 'Bairro, CEP ou endere\xE7o que o cliente perguntou se \xE9 atendido (ex.: "Tijuca", "22041-001", "Rua X, 10, M\xE9ier"). O sistema acrescenta \xE0 sua resposta se entregamos, a dist\xE2ncia e a taxa. null se ele n\xE3o perguntou isso agora.' },
       offer_repeat: { type: "boolean", description: "true para oferecer repetir o \xFAltimo pedido do cliente com os bot\xF5es O de sempre / Quero variar." },
-      ask: { type: ["string", "null"], enum: ["payment", "address_same", "confirm", null], description: "Pergunta com bot\xF5es: payment (forma de pagamento), address_same (usar o endere\xE7o do \xFAltimo pedido), confirm (confirma\xE7\xE3o final com o resumo). null se n\xE3o for perguntar nada disso." }
+      ask: { type: ["string", "null"], enum: ["payment", "address_same", "confirm", "window", null], description: "Pergunta com bot\xF5es: payment (forma de pagamento), address_same (usar o endere\xE7o do \xFAltimo pedido), confirm (confirma\xE7\xE3o final com o resumo), window (faixa de hor\xE1rio da entrega: o sistema mostra as janelas para o cliente tocar). null se n\xE3o for perguntar nada disso." }
     },
     required: ["reply", "cart", "stage", "handoff", "photos", "ask_category", "menu_filter", "suggest_pack", "health_goal", "check_place", "offer_repeat", "ask"]
   }
@@ -2218,6 +2225,9 @@ async function handleOne2(e, repo, brain, now) {
   if (s.flow && s.flow.status !== "active") return "ignored";
   const phone = e164Of(e.from);
   if (phone === owner) return "ignored";
+  const win = /^win:([0-9-]{3,5})$/.exec(e.payload ?? "")?.[1];
+  const winTitle = win ? windowsOf(s)?.find((w) => w.id === win)?.title : null;
+  if (winTitle) e = { ...e, text: `Prefiro a entrega na janela das ${winTitle}` };
   const picked = /^add:([A-Za-z0-9]{1,12})$/.exec(e.payload ?? "")?.[1];
   if (picked) e = { ...e, text: `Quero 1 do ${picked.toUpperCase()}` };
   const pack = /^pack:([1-9]):((?:[A-Za-z0-9]{1,12},){1,9}[A-Za-z0-9]{1,12})$/.exec(e.payload ?? "");
@@ -2342,6 +2352,7 @@ ${orderSummary(order2)}` : body2);
     }
     await notify(reason, order2);
   };
+  if (e.kind === "reaction") return "stored";
   if (!TEXT_KINDS.has(e.kind)) {
     if ((e.kind === "document" || e.kind === "image") && human && sender.sendCta) {
       await handOff("quer enviar um arquivo ou foto para a equipe (ex.: plano alimentar para prato personalizado)", FIXED.file, void 0, "person");
@@ -2455,6 +2466,17 @@ ${orderSummary(order2)}` : body2);
   await repo.update(c.id, { order_data: order.lines.length || prev ? order : null, order_status: order.lines.length ? orderComplete(order) ? "ready" : "building" : null });
   void changed;
   const text2 = reply;
+  const windows = turn.ask === "window" && sender.sendList && text2.length <= 1024 ? windowsOf(s) : null;
+  if (windows) {
+    try {
+      const r = await sender.sendList(e.from, text2, "Escolher hor\xE1rio", windows.map((w) => ({ id: `win:${w.id}`, title: w.title, ...w.note ? { description: w.note } : {} })));
+      await repo.logOutbound(c, "agent", `${text2}
+[lista: ${windows.map((w) => w.title).join(" | ")}]`, r.wamid);
+      return "replied";
+    } catch (err) {
+      console.error("[wa-agent] windows", err instanceof Error ? err.message : "erro");
+    }
+  }
   const buttons = sender.sendButtons ? askButtons(turn.ask, order, c.lastOrder, s) : null;
   if (buttons) {
     const body2 = turn.ask === "confirm" ? `${text2}
@@ -2652,7 +2674,7 @@ var DbWaRepo = class {
   /** Quatro segundos: o bastante para pegar quem escreve em mensagens curtas seguidas, sem deixar a resposta lenta. */
   settleMs = 4e3;
   async laterInbound(c, wamid) {
-    const [last] = await this.db.select(`wa_messages?conversation_id=eq.${c.id}&direction=eq.in&select=wamid&order=id.desc&limit=1`);
+    const [last] = await this.db.select(`wa_messages?conversation_id=eq.${c.id}&direction=eq.in&kind=in.(text,button,interactive)&select=wamid&order=id.desc&limit=1`);
     return !!last && last.wamid !== wamid;
   }
   async history(id, limit) {

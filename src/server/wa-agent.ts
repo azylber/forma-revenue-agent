@@ -109,7 +109,7 @@ export interface Turn {
   /** true: oferece repetir o último pedido, com os botões "O de sempre" e "Quero variar". */
   offer_repeat?: boolean | null;
   /** Pergunta com botões: forma de pagamento, mesmo endereço do último pedido ou confirmação final (com o resumo). */
-  ask?: "payment" | "address_same" | "confirm" | null;
+  ask?: "payment" | "address_same" | "confirm" | "window" | null;
 }
 export type Brain = (input: { system: string; messages: { role: "user" | "assistant"; content: string }[] }) => Promise<{ data: Turn; usage: { input: number; output: number } }>;
 
@@ -246,6 +246,12 @@ export function pixFor(order: OrderData, s: Pick<WaSettings, "catalogClient" | "
 
 export const PAY_LINK_NOTE = "Pagar por link de pagamento (crédito/débito) — a equipe envia o link";
 
+/** Janelas de entrega dos congelados da Leve à Mesa (Vinicius, 19/12/2026). A última depende da localização. */
+export const LEVE_WINDOWS: { id: string; title: string; note?: string }[] = [
+  { id: "9-12", title: "9h às 12h" }, { id: "12-16", title: "12h às 16h" }, { id: "16-18", title: "16h às 18h" },
+  { id: "18-22", title: "18h às 22h", note: "Depende da localização: a equipe confirma" },
+];
+export const windowsOf = (s: Pick<WaSettings, "catalogClient" | "flow">) => (!s.flow && s.catalogClient === "leveamesa" ? LEVE_WINDOWS : null);
 /** Botões da pergunta de fechamento; null quando a pergunta não cabe no estado atual. */
 export function askButtons(ask: Turn["ask"], order: OrderData, last: OrderData | null | undefined, s: Pick<WaSettings, "flow">): { id: string; title: string }[] | null {
   if (ask === "payment" && order.lines.length) {
@@ -425,7 +431,7 @@ export const LEVE_FACTS: Fact[] = [
   {"topic": "Vales", "body": "Aceitamos TODOS os vales-refeição e vales-alimentação, de qualquer bandeira (Alelo, Sodexo/Pluxee, VR, Ticket, Green Card, Ben, ValeCard e os demais), sempre na entrega. Se perguntarem por uma bandeira, a resposta é sim: não diga que a equipe confirma.", "source": "Vinicius, 19/12/2026"},
   {"topic": "Troco", "body": "Levamos troco, sim. Sugira receber o troco por Pix, que é mais prático; se preferir em dinheiro, anote em notes \"dinheiro, troco para R$ X\".", "source": "Vinicius, 19/12/2026"},
   {"topic": "Horário das entregas", "body": "De segunda a quinta, das 9h às 22h; sexta, das 9h às 17h; sábado e domingo, das 11h às 17h. Quando perguntarem o horário de entrega sem dizer o dia, responda com a semana inteira (os três horários), nunca só o do dia de hoje. Aos sábados e domingos a área de entrega é reduzida.", "source": "Vinicius, 19/12/2026"},
-  {"topic": "Janelas de entrega", "body": "Para os congelados, o cliente escolhe uma janela dentro do horário do dia: 9h às 12h; 12h às 16h; 16h às 18h; 18h às 22h (esta última depende da localização: a equipe confirma). Ao fechar o pedido, pergunte qual janela prefere e escreva em notes \"janela de entrega: 12h às 16h\" (e o dia preferido, se ele disser). O dia é confirmado pela equipe, dentro de até 2 dias úteis. Só quando o cliente precisar de um horário mais apertado que uma janela, diga que a equipe combina e anote o pedido dele em notes.", "source": "Vinicius, 19/12/2026"},
+  {"topic": "Janelas de entrega", "body": "As entregas dos congelados são a partir das 9h, em quatro janelas: 9h às 12h; 12h às 16h; 16h às 18h; 18h às 22h (esta última depende da localização: a equipe confirma). Quando o cliente pedir um dia ou um horário (ex.: \"podemos marcar para amanhã 10h?\") ou na hora de fechar o pedido, NÃO diga que está marcado, anotado ou confirmado: diga que vai verificar essa possibilidade, explique em uma frase que as entregas são por janela, diga em qual janela o horário pedido cai e pergunte se essa faixa atende ou se ele tem alguma restrição; preencha ask=\"window\" para o sistema mostrar as janelas para ele tocar. Se ele tiver restrição de horário (precisa de um horário mais apertado que uma janela), diga que você vê com a equipe a melhor maneira de atender e anote em notes. Quando ele escolher, escreva em notes \"janela de entrega: 9h às 12h\" (e o dia preferido, se ele disser). O dia é confirmado pela equipe, dentro de até 2 dias úteis. Ao responder sobre horário, fale só disso: não puxe pedido antigo nem ofereça retomar pedido.", "source": "Vinicius, 21/12/2026"},
   {"topic": "Glúten e lactose", "body": "Indique os pratos com essas etiquetas e, sempre que o assunto for glúten ou lactose, avise em uma frase que a cozinha também trabalha com ingredientes que contêm glúten e lactose, então pode haver contaminação cruzada; para a maioria das pessoas isso não é problema, mas quem tem restrição severa (como doença celíaca ou alergia) precisa levar em conta.", "source": "Vinicius, 19/12/2026"},
   {"topic": "Fim de semana", "body": "Aos sábados e domingos a área de entrega é reduzida. Diga só isso, sem citar distância em km. Se o cliente quiser saber se o endereço dele entra no fim de semana, peça o bairro ou o CEP e preencha check_place: o sistema responde.", "source": "Vinicius, 19/12/2026"},
   {"topic": "Pratos prontos", "body": "Prato pronto para consumo imediato (quente, para comer na hora, almoço ou jantar de hoje): por aqui você vende só os congelados, com entrega em até 2 dias úteis. Se o cliente quiser prato pronto para agora, explique isso em uma frase e ofereça passar o contato da equipe, que vê o que tem disponível no dia; não monte pedido de prato pronto. Isso vale DENTRO do horário de atendimento (veja \"agora\", no estado informado pelo sistema). FORA do horário: diga que agora estamos fechados (o horário de hoje e quando reabre) e não ofereça o contato da equipe; ele pode pedir prato pronto quando reabrir ou deixar um pedido de congelados feito. Não prometa disponibilidade nem entrega imediata. Pergunta sobre entregar hoje ou agora segue a regra \"Entrega para hoje\".", "source": "Vinicius, 21/12/2026"},
@@ -632,7 +638,7 @@ export const TOOL = {
       suggest_pack: { type: "boolean", description: "true só quando photos tiver exatamente 5 pratos avulsos diferentes sugeridos para um objetivo do cliente: o sistema oferece os 5 como pacote montado (2 de cada, 10 pratos, com desconto)." },
       check_place: { type: ["string", "null"], description: "Bairro, CEP ou endereço que o cliente perguntou se é atendido (ex.: \"Tijuca\", \"22041-001\", \"Rua X, 10, Méier\"). O sistema acrescenta à sua resposta se entregamos, a distância e a taxa. null se ele não perguntou isso agora." },
       offer_repeat: { type: "boolean", description: "true para oferecer repetir o último pedido do cliente com os botões O de sempre / Quero variar." },
-      ask: { type: ["string", "null"], enum: ["payment", "address_same", "confirm", null], description: "Pergunta com botões: payment (forma de pagamento), address_same (usar o endereço do último pedido), confirm (confirmação final com o resumo). null se não for perguntar nada disso." },
+      ask: { type: ["string", "null"], enum: ["payment", "address_same", "confirm", "window", null], description: "Pergunta com botões: payment (forma de pagamento), address_same (usar o endereço do último pedido), confirm (confirmação final com o resumo), window (faixa de horário da entrega: o sistema mostra as janelas para o cliente tocar). null se não for perguntar nada disso." },
     },
     required: ["reply", "cart", "stage", "handoff", "photos", "ask_category", "menu_filter", "suggest_pack", "health_goal", "check_place", "offer_repeat", "ask"],
   },
@@ -732,6 +738,10 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   if (phone === owner) return "ignored"; // conversa do copiloto do dono
 
   // Toque em "Quero este" num cartão do carrossel: vira um pedido claro, com o código do prato.
+  // Toque numa faixa de horário da lista: chega à IA como uma frase clara, que ela anota nas observações.
+  const win = /^win:([0-9-]{3,5})$/.exec(e.payload ?? "")?.[1];
+  const winTitle = win ? windowsOf(s)?.find((w) => w.id === win)?.title : null;
+  if (winTitle) e = { ...e, text: `Prefiro a entrega na janela das ${winTitle}` };
   const picked = /^add:([A-Za-z0-9]{1,12})$/.exec(e.payload ?? "")?.[1];
   if (picked) e = { ...e, text: `Quero 1 do ${picked.toUpperCase()}` };
   // Toque em "Quero 10 refeições" / "Quero 15 refeições": o pedido chega à IA com a composição exata do pacote
@@ -848,6 +858,8 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   };
 
   // Arquivo ou foto (ex.: plano alimentar): o atendente não abre anexos, então leva direto à equipe, que responde.
+  // Reação (👍 numa mensagem) não é pergunta: fica registrada e não recebe resposta.
+  if (e.kind === "reaction") return "stored";
   if (!TEXT_KINDS.has(e.kind)) {
     if ((e.kind === "document" || e.kind === "image") && human && sender.sendCta) { await handOff("quer enviar um arquivo ou foto para a equipe (ex.: plano alimentar para prato personalizado)", FIXED.file, undefined, "person"); return "handoff"; }
     await send("system", FIXED.media); return "replied";
@@ -961,6 +973,15 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   await repo.update(c.id, { order_data: order.lines.length || prev ? order : null, order_status: order.lines.length ? (orderComplete(order) ? "ready" : "building") : null });
   void changed; // o resumo só aparece na confirmação
   const text = reply;
+  // Faixa de horário: as janelas viram uma lista para tocar (são quatro, e os botões comuns só comportam três).
+  const windows = turn.ask === "window" && sender.sendList && text.length <= 1024 ? windowsOf(s) : null;
+  if (windows) {
+    try {
+      const r = await sender.sendList!(e.from, text, "Escolher horário", windows.map((w) => ({ id: `win:${w.id}`, title: w.title, ...(w.note ? { description: w.note } : {}) })));
+      await repo.logOutbound(c, "agent", `${text}\n[lista: ${windows.map((w) => w.title).join(" | ")}]`, r.wamid);
+      return "replied";
+    } catch (err) { console.error("[wa-agent] windows", err instanceof Error ? err.message : "erro"); }
+  }
   const buttons = sender.sendButtons ? askButtons(turn.ask, order, c.lastOrder, s) : null;
   if (buttons) {
     const body = turn.ask === "confirm" ? `${text}\n\n${orderSummary(order)}` : text;
@@ -1129,7 +1150,7 @@ export class DbWaRepo implements WaRepo {
   /** Quatro segundos: o bastante para pegar quem escreve em mensagens curtas seguidas, sem deixar a resposta lenta. */
   readonly settleMs = 4000;
   async laterInbound(c: Conversation, wamid: string) {
-    const [last] = await this.db.select<{ wamid: string | null }>(`wa_messages?conversation_id=eq.${c.id}&direction=eq.in&select=wamid&order=id.desc&limit=1`);
+    const [last] = await this.db.select<{ wamid: string | null }>(`wa_messages?conversation_id=eq.${c.id}&direction=eq.in&kind=in.(text,button,interactive)&select=wamid&order=id.desc&limit=1`); // reação ou anexo não contam: não trazem resposta
     return !!last && last.wamid !== wamid;
   }
   async history(id: string, limit: number) {
