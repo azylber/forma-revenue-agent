@@ -46,11 +46,13 @@ export interface Conversation {
   /** false: o cliente confirmou o último pedido aqui, mas não tocou no botão que o envia à equipe. Esse pedido não
    *  é "o de sempre": é um pedido a finalizar. (Indefinido = sem rastreio do botão; vale como enviado.) */
   orderSent?: boolean;
+  /** O cliente deixou de lado o pedido que não tinha enviado ("Começar outro"): o atendente não volta a perguntar por ele. */
+  orderDropped?: boolean;
 }
 export interface HistoryMsg { author: "customer" | "agent" | "team" | "system"; body: string }
 export interface ConvPatch {
   status?: ConvStatus; order_data?: OrderData | null; order_status?: Conversation["orderStatus"]; handoff_reason?: string | null; handoff_at?: string | null;
-  last_inbound_at?: string; last_message_at?: string; contact_name?: string; last_order?: OrderData; order_sent_at?: string | null;
+  last_inbound_at?: string; last_message_at?: string; contact_name?: string; last_order?: OrderData; order_sent_at?: string | null; order_dropped_at?: string | null;
 }
 
 export interface WaRepo {
@@ -62,6 +64,10 @@ export interface WaRepo {
   /** false quando a mensagem já foi registrada (reenvio da Meta). */
   logInbound(c: Conversation, wamid: string, body: string, kind: string, at: string): Promise<boolean>;
   history(conversationId: string, limit: number): Promise<HistoryMsg[]>;
+  /** Pausa (ms) antes de responder a uma mensagem de texto, para juntar mensagens mandadas em sequência numa resposta só. */
+  settleMs?: number;
+  /** true quando já chegou outra mensagem do cliente depois desta (quem responde é a mais recente, com a conversa toda). */
+  laterInbound?(c: Conversation, wamid: string): Promise<boolean>;
   logOutbound(c: Conversation, author: HistoryMsg["author"], body: string, wamid?: string): Promise<void>;
   update(conversationId: string, patch: ConvPatch): Promise<void>;
   menu(client: string | null, flow?: AttendantFlow | null): Promise<MenuItem[]>;
@@ -701,7 +707,9 @@ export function nowSP(d = new Date()): string {
 const clip = (s: string | null | undefined, n: number) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n) || undefined;
 
 // ───────────── processamento ─────────────
-export type Outcome = "ignored" | "duplicate" | "stored" | "replied" | "handoff" | "order" | "error";
+export type Outcome = "ignored" | "duplicate" | "stored" | "merged" | "replied" | "handoff" | "order" | "error";
+/** O cliente diz que quer deixar de lado o pedido pendente e fazer outro. */
+const START_OVER = /\bcome[cç]ar (um |de )?(outro|novo)\b|\b(outro|novo) pedido\b|\bpedido novo\b|\bn[aã]o quero (mais )?(esse|aquele|o) pedido\b/i;
 
 export async function handleCustomerMessages(events: WebhookEvent[], repo: WaRepo, brain: Brain, now = new Date()): Promise<Outcome[]> {
   const out: Outcome[] = [];
@@ -764,6 +772,21 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   if (!sender) return "stored";
   // "digitando…" na hora, enquanto o agente pensa (some com a resposta ou em 25 s).
   const typing = sender.markReadTyping ? sender.markReadTyping(e.wamid).catch(() => undefined) : Promise.resolve();
+  // Mensagens mandadas em sequência ("Boa noite" / "Tudo bom?" / "Queria fazer um pedido") recebem uma resposta só:
+  // cada uma espera um instante e, se chegou outra depois, sai de cena; a última responde lendo a conversa inteira.
+  // Toque em botão não espera.
+  if (!e.payload && TEXT_KINDS.has(e.kind) && repo.settleMs && repo.laterInbound) {
+    await new Promise((done) => setTimeout(done, repo.settleMs));
+    if (await repo.laterInbound(c, e.wamid).catch(() => false)) return "merged";
+  }
+  // "Começar outro" (botão ou escrito) sobre um pedido que não chegou à equipe: fica registrado, e o atendente não
+  // volta a perguntar se o cliente quer finalizar aquele pedido.
+  if (c.orderSent === false && !c.orderDropped && (e.payload === "repeat:change" || START_OVER.test(e.text))) {
+    await repo.update(c.id, { order_dropped_at: now.toISOString() });
+    c = { ...c, orderDropped: true };
+  }
+  // Pedido deixado de lado: para a conversa é como se não existisse (não é "o de sempre" nem "pedido não finalizado").
+  if (c.orderSent === false && c.orderDropped) c = { ...c, lastOrder: null, orderSent: undefined };
   const send = async (author: HistoryMsg["author"], body: string) => {
     for (const part of chunks(body)) { const r = await sender.sendText(e.from, part); await repo.logOutbound(c, author, part, r.wamid); }
   };
@@ -792,7 +815,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     if (human && sender.sendCta) {
       // O pedido só chega à equipe quando o cliente toca no botão e envia a mensagem pronta. Até lá fica "a enviar".
       const trackable = !!order && kind === "order" && !!repo.trackOrderLink;
-      await repo.update(c.id, { status: "bot", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...(order ? { order_data: order, order_status: "handed_off", last_order: order, order_sent_at: trackable ? null : now.toISOString() } : {}) });
+      await repo.update(c.id, { status: "bot", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...(order ? { order_data: order, order_status: "handed_off", last_order: order, order_dropped_at: null, order_sent_at: trackable ? null : now.toISOString() } : {}) });
       if (kind !== "fallback") await send("agent", body);
       const ref = convRef(c.id);
       const pix = order && kind === "order" ? pixFor(order, s, ref) : null;
@@ -815,7 +838,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       await notify(reason, order);
       return;
     }
-    await repo.update(c.id, { status: "human", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...(order ? { order_data: order, order_status: "handed_off", last_order: order, order_sent_at: now.toISOString() } : {}) });
+    await repo.update(c.id, { status: "human", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...(order ? { order_data: order, order_status: "handed_off", last_order: order, order_dropped_at: null, order_sent_at: now.toISOString() } : {}) });
     // Sem o botão para o WhatsApp principal, o resumo vai aqui (com o botão, ele já vai escrito na mensagem pronta).
     await send(order ? "agent" : "system", order ? `${body}\n\n${orderSummary(order)}` : body);
     const pix = order && kind === "order" ? pixFor(order, s, convRef(c.id)) : null;
@@ -1063,9 +1086,9 @@ export async function catalogClientOf(db: Db, ws: string): Promise<string | null
   const [r] = await db.select<{ client: string }>(`widget_clients?workspace_id=eq.${ws}&select=client&limit=1`);
   return r?.client ?? null;
 }
-interface ConvRow { id: string; workspace_id: string; wa_id: string; contact_name: string | null; status: ConvStatus; order_data: OrderData | null; order_status: Conversation["orderStatus"]; handoff_at: string | null; last_order?: OrderData | null; order_sent_at?: string | null }
-const toConv = (r: ConvRow): Conversation => ({ id: r.id, workspaceId: r.workspace_id, waId: r.wa_id, contactName: r.contact_name, status: r.status, orderData: r.order_data, orderStatus: r.order_status, handoffAt: r.handoff_at, lastOrder: r.last_order ?? null, ...(r.last_order ? { orderSent: !!r.order_sent_at } : {}) });
-const CONV_COLS = "id,workspace_id,wa_id,contact_name,status,order_data,order_status,handoff_at,last_order,order_sent_at";
+interface ConvRow { id: string; workspace_id: string; wa_id: string; contact_name: string | null; status: ConvStatus; order_data: OrderData | null; order_status: Conversation["orderStatus"]; handoff_at: string | null; last_order?: OrderData | null; order_sent_at?: string | null; order_dropped_at?: string | null }
+const toConv = (r: ConvRow): Conversation => ({ id: r.id, workspaceId: r.workspace_id, waId: r.wa_id, contactName: r.contact_name, status: r.status, orderData: r.order_data, orderStatus: r.order_status, handoffAt: r.handoff_at, lastOrder: r.last_order ?? null, ...(r.last_order ? { orderSent: !!r.order_sent_at, orderDropped: !!r.order_dropped_at } : {}) });
+const CONV_COLS = "id,workspace_id,wa_id,contact_name,status,order_data,order_status,handoff_at,last_order,order_sent_at,order_dropped_at";
 
 export class DbWaRepo implements WaRepo {
   locate(address: string) { return geocode(address, this.f); }
@@ -1102,6 +1125,12 @@ export class DbWaRepo implements WaRepo {
   async logInbound(c: Conversation, wamid: string, body: string, kind: string, at: string) {
     const rows = await this.db.insert<{ id: number }>("wa_messages", { workspace_id: c.workspaceId, conversation_id: c.id, direction: "in", author: "customer", body, kind: kind.slice(0, 40), wamid, at }, { upsert: "wamid" });
     return rows.length > 0;
+  }
+  /** Quatro segundos: o bastante para pegar quem escreve em mensagens curtas seguidas, sem deixar a resposta lenta. */
+  readonly settleMs = 4000;
+  async laterInbound(c: Conversation, wamid: string) {
+    const [last] = await this.db.select<{ wamid: string | null }>(`wa_messages?conversation_id=eq.${c.id}&direction=eq.in&select=wamid&order=id.desc&limit=1`);
+    return !!last && last.wamid !== wamid;
   }
   async history(id: string, limit: number) {
     const rows = await this.db.select<HistoryMsg>(`wa_messages?conversation_id=eq.${id}&select=author,body&order=at.desc,id.desc&limit=${limit}`);

@@ -31,7 +31,7 @@ function fakeRepo(over: Partial<WaSettings> = {}, conv: Partial<Conversation> = 
     logInbound: async (_c, wamid, body) => { if (st.seen.has(wamid)) return false; st.seen.add(wamid); st.history.push({ author: "customer", body }); return true; },
     history: async () => st.history.slice(-20),
     logOutbound: async (_c, author, body) => { st.history.push({ author, body }); },
-    update: async (_id, patch) => { st.patches.push(patch); st.conv = { ...st.conv, ...(patch.status ? { status: patch.status } : {}), ...("order_data" in patch ? { orderData: patch.order_data ?? null } : {}), ...("order_status" in patch ? { orderStatus: patch.order_status ?? null } : {}), ...("handoff_at" in patch ? { handoffAt: patch.handoff_at ?? null } : {}) }; },
+    update: async (_id, patch) => { st.patches.push(patch); st.conv = { ...st.conv, ...(patch.status ? { status: patch.status } : {}), ...("order_data" in patch ? { orderData: patch.order_data ?? null } : {}), ...("order_status" in patch ? { orderStatus: patch.order_status ?? null } : {}), ...("handoff_at" in patch ? { handoffAt: patch.handoff_at ?? null } : {}), ...("order_dropped_at" in patch ? { orderDropped: !!patch.order_dropped_at } : {}), ...(patch.last_order ? { lastOrder: patch.last_order } : {}), ...("order_sent_at" in patch && patch.last_order ? { orderSent: !!patch.order_sent_at } : {}) }; },
     menu: async () => MENU,
     sender: async () => ({ sendText: async (_to, body) => { st.sent.push(body); return { wamid: `out${st.sent.length}` }; } }),
     budgetOk: async () => st.budget,
@@ -969,4 +969,50 @@ test("sugestão por gosto ou humor não vira conselho de saúde; os botões dos 
   await handleCustomerMessages([msg("quero ficar sarado")], again.repo, brainOf({ reply: "O ideal pra sarar é comer isto 👇", photos: ["F1", "F2", "F3", "F4", "F5"], suggest_pack: true, health_goal: true }).brain, NOW);
   assert.match(health, /^Para esse objetivo, sugiro estes pratos\.\n/);
   assert.match(health, /nutricionista/);
+});
+
+test("mensagens em sequência recebem uma resposta só, que lê a conversa inteira (Vinicius, 21/12)", async () => {
+  const { st, repo } = fakeRepo();
+  const order = ["w1", "w2", "w3"];
+  (repo as { settleMs?: number }).settleMs = 15;
+  repo.laterInbound = async (_c, wamid) => order.indexOf(wamid) < order.length - 1;
+  const b = brainOf({ reply: "Boa noite! Tudo bem por aqui. O que você procura hoje?" });
+  const out = await handleCustomerMessages([msg("Boa noite", "w1"), msg("Tudo bom?", "w2"), msg("Queria fazer um pedido", "w3")], repo, b.brain, NOW);
+  assert.deepEqual(out, ["merged", "merged", "replied"]);
+  assert.equal(b.calls.length, 1, "a IA responde uma vez");
+  assert.equal(st.sent.length, 1);
+  const seen = JSON.stringify(b.calls[0].messages);
+  for (const t of ["Boa noite", "Tudo bom?", "Queria fazer um pedido"]) assert.ok(seen.includes(t), `a resposta leva em conta "${t}"`);
+  // toque em botão não espera nem é juntado
+  let asked = 0;
+  repo.laterInbound = async () => { asked++; return true; };
+  const b2 = brainOf({ reply: "Claro!" });
+  assert.deepEqual(await handleCustomerMessages([msg("Quero variar", "w4", { kind: "interactive", payload: "repeat:change" })], repo, b2.brain, NOW), ["replied"]);
+  assert.equal(asked, 0);
+});
+
+test("'Começar outro' fica registrado: o atendente não volta a perguntar pelo pedido que não foi enviado (Vinicius, 21/12)", async () => {
+  const last: OrderData = { lines: [{ id: "P2", name: "Carne com abobrinha", qty: 2, unit: 32, total: 64 }], subtotal: 64, freeDelivery: false, name: "Vinicius", address: "Rua A, 1", payment: "pix" };
+  const { st, repo } = fakeRepo({}, { lastOrder: last, orderSent: false });
+  const b = brainOf({ reply: "Você montou um pedido que não foi enviado. Quer finalizar ou começar outro?", offer_repeat: true }, { reply: "Tudo bem! Vamos começar outro. O que você procura?" }, { reply: "Claro, pode perguntar!" }, { reply: "Obrigado pelo CEP!" });
+  const stateOf = (i: number) => String(b.calls[i].messages.at(-1)?.content);
+  await handleCustomerMessages([msg("Boa noite", "a1")], repo, b.brain, NOW);
+  assert.match(stateOf(0), /PEDIDO NÃO FINALIZADO/);
+  await handleCustomerMessages([msg("Começar outro", "a2", { kind: "interactive", payload: "repeat:change" })], repo, b.brain, NOW);
+  assert.ok(st.patches.some((p) => typeof p.order_dropped_at === "string"), "a escolha fica gravada na conversa");
+  assert.doesNotMatch(stateOf(1), /PEDIDO NÃO FINALIZADO|Carne com abobrinha/);
+  await handleCustomerMessages([msg("Queria tirar uma dúvida", "a3")], repo, b.brain, NOW);
+  await handleCustomerMessages([msg("22245-110", "a4")], repo, b.brain, NOW);
+  for (const i of [2, 3]) assert.doesNotMatch(stateOf(i), /PEDIDO NÃO FINALIZADO|último pedido|Carne com abobrinha/, "as mensagens seguintes não trazem mais o pedido antigo");
+  // escrito, sem botão, também vale
+  const typed = fakeRepo({}, { lastOrder: last, orderSent: false });
+  const b3 = brainOf({ reply: "Vamos lá!" });
+  await handleCustomerMessages([msg("prefiro começar outro", "t1")], typed.repo, b3.brain, NOW);
+  assert.ok(typed.st.patches.some((p) => typeof p.order_dropped_at === "string"));
+  assert.doesNotMatch(String(b3.calls[0].messages.at(-1)?.content), /PEDIDO NÃO FINALIZADO/);
+  // quem só cumprimenta não perde o pedido pendente
+  const keep = fakeRepo({}, { lastOrder: last, orderSent: false });
+  const b4 = brainOf({ reply: "Oi!" });
+  await handleCustomerMessages([msg("oi, tudo bem?", "k1")], keep.repo, b4.brain, NOW);
+  assert.ok(!keep.st.patches.some((p) => "order_dropped_at" in p));
 });

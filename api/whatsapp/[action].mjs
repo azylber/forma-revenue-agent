@@ -2197,6 +2197,7 @@ function nowSP(d = /* @__PURE__ */ new Date()) {
   return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", hour: "2-digit", minute: "2-digit" }).format(d);
 }
 var clip = (s, n) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n) || void 0;
+var START_OVER = /\bcome[cç]ar (um |de )?(outro|novo)\b|\b(outro|novo) pedido\b|\bpedido novo\b|\bn[aã]o quero (mais )?(esse|aquele|o) pedido\b/i;
 async function handleCustomerMessages(events, repo, brain, now = /* @__PURE__ */ new Date()) {
   const out = [];
   for (const e of events) {
@@ -2259,6 +2260,15 @@ async function handleOne2(e, repo, brain, now) {
   const sender = await senderP;
   if (!sender) return "stored";
   const typing = sender.markReadTyping ? sender.markReadTyping(e.wamid).catch(() => void 0) : Promise.resolve();
+  if (!e.payload && TEXT_KINDS.has(e.kind) && repo.settleMs && repo.laterInbound) {
+    await new Promise((done) => setTimeout(done, repo.settleMs));
+    if (await repo.laterInbound(c, e.wamid).catch(() => false)) return "merged";
+  }
+  if (c.orderSent === false && !c.orderDropped && (e.payload === "repeat:change" || START_OVER.test(e.text))) {
+    await repo.update(c.id, { order_dropped_at: now.toISOString() });
+    c = { ...c, orderDropped: true };
+  }
+  if (c.orderSent === false && c.orderDropped) c = { ...c, lastOrder: null, orderSent: void 0 };
   const send = async (author, body2) => {
     for (const part of chunks(body2)) {
       const r = await sender.sendText(e.from, part);
@@ -2286,7 +2296,7 @@ Responda pelo painel da Forma (Sales \u2192 WhatsApp).`,
   const handOff = async (reason, body2, order2, kind = order2 ? "order" : "person") => {
     if (human && sender.sendCta) {
       const trackable = !!order2 && kind === "order" && !!repo.trackOrderLink;
-      await repo.update(c.id, { status: "bot", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...order2 ? { order_data: order2, order_status: "handed_off", last_order: order2, order_sent_at: trackable ? null : now.toISOString() } : {} });
+      await repo.update(c.id, { status: "bot", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...order2 ? { order_data: order2, order_status: "handed_off", last_order: order2, order_dropped_at: null, order_sent_at: trackable ? null : now.toISOString() } : {} });
       if (kind !== "fallback") await send("agent", body2);
       const ref = convRef(c.id);
       const pix2 = order2 && kind === "order" ? pixFor(order2, s, ref) : null;
@@ -2318,7 +2328,7 @@ ${url}`);
       await notify(reason, order2);
       return;
     }
-    await repo.update(c.id, { status: "human", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...order2 ? { order_data: order2, order_status: "handed_off", last_order: order2, order_sent_at: now.toISOString() } : {} });
+    await repo.update(c.id, { status: "human", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...order2 ? { order_data: order2, order_status: "handed_off", last_order: order2, order_dropped_at: null, order_sent_at: now.toISOString() } : {} });
     await send(order2 ? "agent" : "system", order2 ? `${body2}
 
 ${orderSummary(order2)}` : body2);
@@ -2579,8 +2589,8 @@ async function catalogClientOf(db, ws) {
   const [r] = await db.select(`widget_clients?workspace_id=eq.${ws}&select=client&limit=1`);
   return r?.client ?? null;
 }
-var toConv = (r) => ({ id: r.id, workspaceId: r.workspace_id, waId: r.wa_id, contactName: r.contact_name, status: r.status, orderData: r.order_data, orderStatus: r.order_status, handoffAt: r.handoff_at, lastOrder: r.last_order ?? null, ...r.last_order ? { orderSent: !!r.order_sent_at } : {} });
-var CONV_COLS = "id,workspace_id,wa_id,contact_name,status,order_data,order_status,handoff_at,last_order,order_sent_at";
+var toConv = (r) => ({ id: r.id, workspaceId: r.workspace_id, waId: r.wa_id, contactName: r.contact_name, status: r.status, orderData: r.order_data, orderStatus: r.order_status, handoffAt: r.handoff_at, lastOrder: r.last_order ?? null, ...r.last_order ? { orderSent: !!r.order_sent_at, orderDropped: !!r.order_dropped_at } : {} });
+var CONV_COLS = "id,workspace_id,wa_id,contact_name,status,order_data,order_status,handoff_at,last_order,order_sent_at,order_dropped_at";
 var DbWaRepo = class {
   constructor(db, env2, f = fetch) {
     this.db = db;
@@ -2638,6 +2648,12 @@ var DbWaRepo = class {
   async logInbound(c, wamid, body2, kind, at) {
     const rows = await this.db.insert("wa_messages", { workspace_id: c.workspaceId, conversation_id: c.id, direction: "in", author: "customer", body: body2, kind: kind.slice(0, 40), wamid, at }, { upsert: "wamid" });
     return rows.length > 0;
+  }
+  /** Quatro segundos: o bastante para pegar quem escreve em mensagens curtas seguidas, sem deixar a resposta lenta. */
+  settleMs = 4e3;
+  async laterInbound(c, wamid) {
+    const [last] = await this.db.select(`wa_messages?conversation_id=eq.${c.id}&direction=eq.in&select=wamid&order=id.desc&limit=1`);
+    return !!last && last.wamid !== wamid;
   }
   async history(id, limit) {
     const rows = await this.db.select(`wa_messages?conversation_id=eq.${id}&select=author,body&order=at.desc,id.desc&limit=${limit}`);
