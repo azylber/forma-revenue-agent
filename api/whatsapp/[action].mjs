@@ -1125,6 +1125,12 @@ Total: *${brl2(o.subtotal + d.fee)}*` : d.line;
   const extra = [o.name && `Nome: ${o.name}`, o.address && `Endere\xE7o: ${o.address}`, o.payment && `Pagamento: ${PAYMENT_LABEL[o.payment]}`, o.notes && `Obs.: ${o.notes}`].filter(Boolean);
   return ["*Resumo do pedido*", ...rows, ...discountRow(o), `Subtotal: *${brl2(o.subtotal)}*`, ...minRow(o), delivery, ...extra].join("\n");
 }
+function orderBill(o) {
+  if (!o.lines.length) return "";
+  const d = deliveryOf(o);
+  const total = d.fee != null ? `Total: *${brl2(o.subtotal + d.fee)}*` : `Total: *${brl2(o.subtotal)}* + taxa de entrega`;
+  return ["*Conta do pedido*", ...o.lines.map((l) => `${l.qty}x ${l.name} \u2014 ${brl2(l.total)}`), ...discountRow(o), `Subtotal: ${brl2(o.subtotal)}`, ...minRow(o), d.line, total].join("\n");
+}
 function teamSummary(o, contact) {
   return [
     `Pedido de ${o.name || contact} pelo WhatsApp`,
@@ -1846,6 +1852,14 @@ function withoutDeliveryTalk(text2) {
   const keep = (text2.match(/[^.!?\n]+[.!?]*\s*|\n+/g) ?? [text2]).filter((x) => !FILLER.test(x) && !/entreg|equipe|\bkm\b|taxa|dist[aâ]ncia|localiz|a rua|o n[uú]mero|verific|confirm|s[aá]bado|domingo|fim de semana/i.test(x));
   return keep.join("").replace(/\n{3,}/g, "\n\n").trim();
 }
+var COUPON_TALK = /cupo[mn]|pedido ?1|primeira compra|primeiro pedido|c[oó]digo (de|promocional)|promo[cç][aã]o/i;
+function withoutCouponPitch(text2) {
+  const parts = text2.match(/[^.!?\n]+[.!?]*\s*|\n+/g) ?? [text2];
+  const keep = parts.filter((x) => !/cupo[mn]|PEDIDO1/i.test(x)).join("").replace(/\n{3,}/g, "\n\n").trim();
+  return keep || text2;
+}
+var VALUE_ASK = /\b(qual|quanto)\b.{0,25}\b(valor|total|pre[cç]o|fic(a|ou)|deu|sai|custa)\b|\bvalor total\b|\bquanto (é|e|fica|ficou|deu|sai)\b/i;
+var VALUE_OTHER = /\b(prato|sopa|pacote|frango|carne|peixe|taxa|entrega|frete|cada|unidade)\b/i;
 var GOAL = /emagrec|perder (peso|barriga|gordura|uns quilos|\d+ ?(kg|quilos))|secar|definir|ganhar (massa|peso|m[uú]sculo)|hipertrofia|dieta|reeduca[cç][aã]o alimentar|diabet|colesterol|press[aã]o alta|gestante|gr[aá]vida|o que (devo|posso) comer|qual (o )?melhor (prato|op[cç][aã]o) para/i;
 function goalLead(items) {
   const common = items.length ? (items[0].tags ?? []).filter((t) => items.every((m) => (m.tags ?? []).includes(t))) : [];
@@ -1945,7 +1959,8 @@ function systemRules(s) {
   } else if (free != null) out.push({ topic: "Entrega gr\xE1tis", body: `Em pedidos a partir de ${brl2(free)}.` });
   if (q) out.push({ topic: "Desconto por quantidade", body: `${q.tiers.map((t) => `${t.min} pratos ou mais: ${t.pct}%`).join("; ")}. Pacote pronto conta como ${q.packSize} pratos.` });
   if (!s.flow?.params && s.catalogClient === "leveamesa") {
-    out.push({ topic: "Cupom PEDIDO1", body: "15% na primeira compra. N\xFAmero de WhatsApp que j\xE1 fez pedido pelo atendente n\xE3o usa de novo; nos outros casos a equipe confere." });
+    out.push({ topic: "Cupom PEDIDO1", body: "15% na primeira compra. N\xFAmero de WhatsApp que j\xE1 fez pedido pelo atendente n\xE3o usa de novo; nos outros casos a equipe confere. O atendente n\xE3o oferece o cupom por conta pr\xF3pria: s\xF3 fala dele quando o cliente pergunta (o sistema tira a oferta da resposta nos outros casos)." });
+    out.push({ topic: "Valor do pedido", body: "Quando o cliente pergunta quanto deu o pedido, o sistema responde com a conta discriminada: itens, desconto, subtotal, entrega e total." });
     out.push({ topic: "Pix", body: "O c\xF3digo \xE9 enviado na hora quando o total j\xE1 \xE9 final; com cupom a conferir ou entrega a confirmar, quem envia \xE9 a equipe." });
     out.push({ topic: "Pedido enviado \xE0 equipe", body: 'O pedido s\xF3 chega \xE0 equipe quando o cliente toca em "Enviar para a equipe". Pedido confirmado e n\xE3o enviado \xE9 oferecido para finalizar na conversa seguinte; n\xE3o vira "o de sempre" nem conta como primeira compra.' });
     out.push({ topic: '"Voc\xEAs entregam em\u2026?"', body: "Quem responde \xE9 o sistema, com a dist\xE2ncia, a taxa e o pedido m\xEDnimo, a partir do bairro, CEP ou endere\xE7o. Apelidos de bairro (Barra, Recreio, Copa) s\xE3o reconhecidos." });
@@ -2000,6 +2015,9 @@ CLIENTE QUE J\xC1 PEDIU ANTES
 ${lam ? `COMO VENDER (vale para sugest\xF5es, pacotes, descontos e fechamento)
 - Voc\xEA \xE9 como uma \xF3tima vendedora da loja: conhece o card\xE1pio, entende o que a pessoa quer e facilita a decis\xE3o. Tom brasileiro, natural e consultivo, sem frases de propaganda.
 - Uma inten\xE7\xE3o principal por mensagem, f\xE1cil de ler no celular: blocos curtos, nada de par\xE1grafo longo. Emojis com modera\xE7\xE3o.
+- Responda o que foi perguntado e pare: n\xE3o emende pedido de nome e endere\xE7o nem outra oferta na resposta a uma pergunta. Pergunta sobre desconto: explique o desconto por quantidade (que \xE9 autom\xE1tico) e termine a\xED.
+- N\xE3o ofere\xE7a o cupom PEDIDO1 por conta pr\xF3pria. S\xF3 fale dele quando o cliente perguntar por cupom ou por desconto de primeira compra.
+- Quando perguntarem o valor do pedido, o sistema manda a conta discriminada (itens, desconto, entrega e total): n\xE3o escreva voc\xEA os valores.
 - N\xE3o repita o que j\xE1 foi dito na conversa nem pergunte o que o cliente j\xE1 respondeu. N\xE3o explique como usar bot\xF5es ou a tela.
 - Destaque benef\xEDcio concreto e economia real, s\xF3 com valores do card\xE1pio e das regras: nunca invente pre\xE7o, desconto, prato ou disponibilidade.
 - Congelados s\xE3o o padr\xE3o: n\xE3o pergunte se a pessoa quer congelado ou quente antes de come\xE7ar. Se ela mostrar que quer comer agora ("quero almo\xE7ar agora", "tem prato quente?", "tem para agora?", "comida pronta para comer"), siga a regra "Pratos prontos" (fora do hor\xE1rio de atendimento, diga que estamos fechados e n\xE3o ofere\xE7a o contato da equipe). Pergunta sobre entregar hoje ou agora ("entregam agora?", "chega hoje?") segue a regra "Entrega para hoje": fora do hor\xE1rio, hoje n\xE3o entregamos mais; dentro do hor\xE1rio, pe\xE7a o CEP com o endere\xE7o completo antes de qualquer resposta. Nunca prometa disponibilidade nem entrega imediata.
@@ -2441,7 +2459,8 @@ ${orderSummary(order2)}` : body2);
   const placeNote = clip(turn.check_place, 120) ? await placeAnswer(clip(turn.check_place, 120), s, repo) : null;
   const said0 = (turn.reply ?? "").trim().slice(0, 3e3) || (placeNote ? "" : "Pode me contar um pouco mais?");
   const said1 = placeNote ? withoutDeliveryTalk(said0) : said0;
-  const said = lam ? neutral(said1) : said1;
+  const couponContext = COUPON_TALK.test(e.text) || /cupo[mn]|PEDIDO1/i.test(order.notes ?? "") || history.filter((m) => m.author === "customer").slice(-3).some((m) => COUPON_TALK.test(m.body));
+  const said = lam ? neutral(couponContext ? said1 : withoutCouponPitch(said1)) : said1;
   const crossWanted = lam && (ALLERGEN.test(e.text) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
   const hasCross = (t) => /contamina[cç][aã]o cruzada/i.test(t);
   const goalTopic = lam && (GOAL.test(e.text) || turn.health_goal === true);
@@ -2465,7 +2484,10 @@ ${orderSummary(order2)}` : body2);
   const changed = !sameCart(prev?.lines, order.lines);
   await repo.update(c.id, { order_data: order.lines.length || prev ? order : null, order_status: order.lines.length ? orderComplete(order) ? "ready" : "building" : null });
   void changed;
-  const text2 = reply;
+  const bill = lam && order.lines.length && turn.ask !== "confirm" && VALUE_ASK.test(e.text) && !VALUE_OTHER.test(e.text) ? orderBill(order) : "";
+  const text2 = bill ? `${c.contactName || order.name ? `${(order.name || c.contactName || "").split(" ")[0]}, segue` : "Segue"} a conta do seu pedido:
+
+${bill}` : reply;
   const windows = turn.ask === "window" && sender.sendList && text2.length <= 1024 ? windowsOf(s) : null;
   if (windows) {
     try {

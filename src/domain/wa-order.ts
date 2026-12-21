@@ -147,6 +147,14 @@ export function orderSummary(o: OrderData): string {
   return ["*Resumo do pedido*", ...rows, ...discountRow(o), `Subtotal: *${brl(o.subtotal)}*`, ...minRow(o), delivery, ...extra].join("\n");
 }
 
+/** A conta do pedido, item por item, para quando o cliente pergunta o valor: itens, desconto, subtotal, entrega e total. */
+export function orderBill(o: OrderData): string {
+  if (!o.lines.length) return "";
+  const d = deliveryOf(o);
+  const total = d.fee != null ? `Total: *${brl(o.subtotal + d.fee)}*` : `Total: *${brl(o.subtotal)}* + taxa de entrega`;
+  return ["*Conta do pedido*", ...o.lines.map((l) => `${l.qty}x ${l.name} — ${brl(l.total)}`), ...discountRow(o), `Subtotal: ${brl(o.subtotal)}`, ...minRow(o), d.line, total].join("\n");
+}
+
 /** Texto para a equipe (painel e aviso ao dono). */
 export function teamSummary(o: OrderData, contact: string): string {
   return [`Pedido de ${o.name || contact} pelo WhatsApp`, ...o.lines.map((l) => `• ${l.qty}x ${l.name} (${brl(l.total)})`), ...discountRow(o), `Subtotal: ${brl(o.subtotal)} · ${deliveryOf(o).short}${deliveryOf(o).fee ? ` · total ${brl(o.subtotal + deliveryOf(o).fee!)}` : ""}`,

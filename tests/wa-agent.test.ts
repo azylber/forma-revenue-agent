@@ -1038,3 +1038,37 @@ test("horário de entrega: janelas numa lista para tocar; a escolha chega clara 
   const p = systemPrompt(MENU, st.settings);
   for (const re of [/NÃO diga que está marcado, anotado ou confirmado/, /vai verificar essa possibilidade/, /ask=\\?"window\\?"/, /não puxe pedido antigo/]) assert.match(p, re);
 });
+
+test("cupom só quando o cliente pergunta; 'qual o valor?' recebe a conta discriminada (Vinicius, 21/12)", async () => {
+  const { withoutCouponPitch } = await import("../src/server/wa-agent");
+  assert.equal(withoutCouponPitch("Tem sim! Seu pedido já ganhou 15% de desconto por quantidade. Esse desconto é automático, não precisa de código. Se for sua primeira compra, também dá para usar o cupom PEDIDO1 (15%). Quer usar o cupom?"),
+    "Tem sim! Seu pedido já ganhou 15% de desconto por quantidade. Esse desconto é automático, não precisa de código.");
+  const cart = [{ id: "P1", qty: 15 }];
+  const { st, repo } = fakeRepo();
+  const b = brainOf(
+    { reply: "Anotei 15 unidades!", cart },
+    { reply: "Tem sim, Ana! Seu pedido já ganhou 15% de desconto por quantidade, porque são 15 pratos. Esse desconto é automático, não precisa de código. Se for sua primeira compra, também dá para usar o cupom PEDIDO1 (15%), que não soma com o desconto por quantidade. Quer usar o cupom?", cart },
+    { reply: "Ana, o subtotal do seu pedido é R$ 1,00. Quer usar o cupom PEDIDO1?", cart },
+    { reply: "O cupom PEDIDO1 dá 15% na primeira compra e não soma com o desconto por quantidade.", cart },
+  );
+  await handleCustomerMessages([msg("quero 15 do P1", "v1")], repo, b.brain, NOW);
+  await handleCustomerMessages([msg("tem desconto?", "v2")], repo, b.brain, NOW);
+  assert.equal(st.sent.at(-1), "Tem sim, Ana! Seu pedido já ganhou 15% de desconto por quantidade, porque são 15 pratos. Esse desconto é automático, não precisa de código.");
+  await handleCustomerMessages([msg("Qual o valor?", "v3")], repo, b.brain, NOW);
+  const bill = st.sent.at(-1)!.replace(/\u00a0/g, " ");
+  const sub = st.conv.orderData!.subtotal, disc = st.conv.orderData!.discount!;
+  assert.match(bill, /^Ana, segue a conta do seu pedido:\n\n\*Conta do pedido\*\n15x /);
+  assert.ok(bill.includes(`Desconto de 15% (15 pratos): −R$ ${disc.amount.toFixed(2).replace(".", ",")}`));
+  assert.ok(bill.includes(`Subtotal: R$ ${sub.toFixed(2).replace(".", ",")}`));
+  assert.match(bill, /\nEntrega: .+\nTotal: \*R\$ /);
+  assert.doesNotMatch(bill, /cupom|PEDIDO1|R\$ 1,00/, "os números são os do pedido, e nada de cupom");
+  // quando o cliente pergunta do cupom, a resposta sobre ele continua
+  await handleCustomerMessages([msg("posso usar cupom de primeira compra?", "v4")], repo, b.brain, NOW);
+  assert.match(st.sent.at(-1)!, /cupom PEDIDO1 dá 15% na primeira compra/);
+  // preço de um prato não vira conta do pedido
+  const other = fakeRepo();
+  const b2 = brainOf({ reply: "Anotei!", cart }, { reply: "A sopa sai por R$ 20,00." , cart });
+  await handleCustomerMessages([msg("quero 15 do P1", "o1")], other.repo, b2.brain, NOW);
+  await handleCustomerMessages([msg("quanto custa a sopa?", "o2")], other.repo, b2.brain, NOW);
+  assert.equal(other.st.sent.at(-1), "A sopa sai por R$ 20,00.");
+});

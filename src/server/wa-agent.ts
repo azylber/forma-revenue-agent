@@ -11,7 +11,7 @@ import { createHmac } from "node:crypto";
 import { normalizeBrazilPhone } from "../domain/phone";
 import { pixCopiaECola } from "../domain/pix";
 import { FREE_DELIVERY_FROM,
-  brl, discountTier, menuCodes, menuIndex, orderComplete, orderHandoffText, orderSummary, priceOrder, sameCart, teamSummary,
+  brl, discountTier, menuCodes, menuIndex, orderComplete, orderHandoffText, orderBill, orderSummary, priceOrder, sameCart, teamSummary,
   type MenuItem, type OrderData, type Payment, type Picked, type QtyDiscount,
 } from "../domain/wa-order";
 import { BUSINESS, CATEGORY_LABEL, FAQS, PRODUCTS, TAG_LABEL } from "../widget/kb-leveamesa";
@@ -341,6 +341,17 @@ export function withoutDeliveryTalk(text: string): string {
   const keep = (text.match(/[^.!?\n]+[.!?]*\s*|\n+/g) ?? [text]).filter((x) => !FILLER.test(x) && !/entreg|equipe|\bkm\b|taxa|dist[aâ]ncia|localiz|a rua|o n[uú]mero|verific|confirm|s[aá]bado|domingo|fim de semana/i.test(x));
   return keep.join("").replace(/\n{3,}/g, "\n\n").trim();
 }
+/** O cliente falou de cupom ou de desconto de primeira compra (só aí o PEDIDO1 entra na conversa). */
+const COUPON_TALK = /cupo[mn]|pedido ?1|primeira compra|primeiro pedido|c[oó]digo (de|promocional)|promo[cç][aã]o/i;
+/** Tira da resposta as frases que oferecem cupom sem o cliente ter perguntado (Vinicius, 21/12/2026). */
+export function withoutCouponPitch(text: string): string {
+  const parts = text.match(/[^.!?\n]+[.!?]*\s*|\n+/g) ?? [text];
+  const keep = parts.filter((x) => !/cupo[mn]|PEDIDO1/i.test(x)).join("").replace(/\n{3,}/g, "\n\n").trim();
+  return keep || text;
+}
+/** O cliente pergunta quanto deu o pedido (e não o preço de um prato ou da entrega). */
+const VALUE_ASK = /\b(qual|quanto)\b.{0,25}\b(valor|total|pre[cç]o|fic(a|ou)|deu|sai|custa)\b|\bvalor total\b|\bquanto (é|e|fica|ficou|deu|sai)\b/i;
+const VALUE_OTHER = /\b(prato|sopa|pacote|frango|carne|peixe|taxa|entrega|frete|cada|unidade)\b/i;
 /** Pedido de conselho sobre corpo ou saúde: o atendente sugere pratos, mas não substitui nutricionista (Adriano, 20/12/2026). */
 const GOAL = /emagrec|perder (peso|barriga|gordura|uns quilos|\d+ ?(kg|quilos))|secar|definir|ganhar (massa|peso|m[uú]sculo)|hipertrofia|dieta|reeduca[cç][aã]o alimentar|diabet|colesterol|press[aã]o alta|gestante|gr[aá]vida|o que (devo|posso) comer|qual (o )?melhor (prato|op[cç][aã]o) para/i;
 /** Abertura neutra dos cartões quando o cliente falou de um objetivo: cita a marca que todos os pratos têm em comum. */
@@ -453,7 +464,8 @@ export function systemRules(s: Pick<WaSettings, "catalogClient" | "flow">): Fact
   } else if (free != null) out.push({ topic: "Entrega grátis", body: `Em pedidos a partir de ${brl(free)}.` });
   if (q) out.push({ topic: "Desconto por quantidade", body: `${q.tiers.map((t) => `${t.min} pratos ou mais: ${t.pct}%`).join("; ")}. Pacote pronto conta como ${q.packSize} pratos.` });
   if (!s.flow?.params && s.catalogClient === "leveamesa") {
-    out.push({ topic: "Cupom PEDIDO1", body: "15% na primeira compra. Número de WhatsApp que já fez pedido pelo atendente não usa de novo; nos outros casos a equipe confere." });
+    out.push({ topic: "Cupom PEDIDO1", body: "15% na primeira compra. Número de WhatsApp que já fez pedido pelo atendente não usa de novo; nos outros casos a equipe confere. O atendente não oferece o cupom por conta própria: só fala dele quando o cliente pergunta (o sistema tira a oferta da resposta nos outros casos)." });
+    out.push({ topic: "Valor do pedido", body: "Quando o cliente pergunta quanto deu o pedido, o sistema responde com a conta discriminada: itens, desconto, subtotal, entrega e total." });
     out.push({ topic: "Pix", body: "O código é enviado na hora quando o total já é final; com cupom a conferir ou entrega a confirmar, quem envia é a equipe." });
     out.push({ topic: "Pedido enviado à equipe", body: "O pedido só chega à equipe quando o cliente toca em \"Enviar para a equipe\". Pedido confirmado e não enviado é oferecido para finalizar na conversa seguinte; não vira \"o de sempre\" nem conta como primeira compra." });
     out.push({ topic: "\"Vocês entregam em…?\"", body: "Quem responde é o sistema, com a distância, a taxa e o pedido mínimo, a partir do bairro, CEP ou endereço. Apelidos de bairro (Barra, Recreio, Copa) são reconhecidos." });
@@ -509,6 +521,9 @@ CLIENTE QUE JÁ PEDIU ANTES
 ${lam ? `COMO VENDER (vale para sugestões, pacotes, descontos e fechamento)
 - Você é como uma ótima vendedora da loja: conhece o cardápio, entende o que a pessoa quer e facilita a decisão. Tom brasileiro, natural e consultivo, sem frases de propaganda.
 - Uma intenção principal por mensagem, fácil de ler no celular: blocos curtos, nada de parágrafo longo. Emojis com moderação.
+- Responda o que foi perguntado e pare: não emende pedido de nome e endereço nem outra oferta na resposta a uma pergunta. Pergunta sobre desconto: explique o desconto por quantidade (que é automático) e termine aí.
+- Não ofereça o cupom PEDIDO1 por conta própria. Só fale dele quando o cliente perguntar por cupom ou por desconto de primeira compra.
+- Quando perguntarem o valor do pedido, o sistema manda a conta discriminada (itens, desconto, entrega e total): não escreva você os valores.
 - Não repita o que já foi dito na conversa nem pergunte o que o cliente já respondeu. Não explique como usar botões ou a tela.
 - Destaque benefício concreto e economia real, só com valores do cardápio e das regras: nunca invente preço, desconto, prato ou disponibilidade.
 - Congelados são o padrão: não pergunte se a pessoa quer congelado ou quente antes de começar. Se ela mostrar que quer comer agora ("quero almoçar agora", "tem prato quente?", "tem para agora?", "comida pronta para comer"), siga a regra "Pratos prontos" (fora do horário de atendimento, diga que estamos fechados e não ofereça o contato da equipe). Pergunta sobre entregar hoje ou agora ("entregam agora?", "chega hoje?") segue a regra "Entrega para hoje": fora do horário, hoje não entregamos mais; dentro do horário, peça o CEP com o endereço completo antes de qualquer resposta. Nunca prometa disponibilidade nem entrega imediata.
@@ -939,7 +954,9 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // Quando o sistema responde a área de entrega, o que o atendente escreveu sobre entrega, distância ou equipe sai:
   // ele não sabe a resposta, e duas respostas diferentes na mesma mensagem confundem o cliente.
   const said1 = placeNote ? withoutDeliveryTalk(said0) : said0;
-  const said = lam ? neutral(said1) : said1;
+  // Cupom PEDIDO1 só entra quando o cliente fala dele (ou a conversa já está nele); oferta por conta própria sai.
+  const couponContext = COUPON_TALK.test(e.text) || /cupo[mn]|PEDIDO1/i.test(order.notes ?? "") || history.filter((m) => m.author === "customer").slice(-3).some((m) => COUPON_TALK.test(m.body));
+  const said = lam ? neutral(couponContext ? said1 : withoutCouponPitch(said1)) : said1;
   // Avisos que não podem depender do modelo nem sumir quando a resposta vira cartões de pratos: vão pelo sistema.
   // O aviso entra sempre que o texto QUE VAI SER ENVIADO não o tiver: com cartões de pratos só a primeira frase do
   // atendente é enviada, então não adianta ele ter escrito o aviso mais abaixo.
@@ -972,7 +989,9 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const changed = !sameCart(prev?.lines, order.lines);
   await repo.update(c.id, { order_data: order.lines.length || prev ? order : null, order_status: order.lines.length ? (orderComplete(order) ? "ready" : "building") : null });
   void changed; // o resumo só aparece na confirmação
-  const text = reply;
+  // "Qual o valor?" com pedido em andamento: a conta vai discriminada, montada pelo sistema com os números do pedido.
+  const bill = lam && order.lines.length && turn.ask !== "confirm" && VALUE_ASK.test(e.text) && !VALUE_OTHER.test(e.text) ? orderBill(order) : "";
+  const text = bill ? `${c.contactName || order.name ? `${(order.name || c.contactName || "").split(" ")[0]}, segue` : "Segue"} a conta do seu pedido:\n\n${bill}` : reply;
   // Faixa de horário: as janelas viram uma lista para tocar (são quatro, e os botões comuns só comportam três).
   const windows = turn.ask === "window" && sender.sendList && text.length <= 1024 ? windowsOf(s) : null;
   if (windows) {
