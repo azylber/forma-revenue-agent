@@ -577,7 +577,7 @@ ${lam ? `COMO VENDER (vale para sugestões, pacotes, descontos e fechamento)
 - Se o cliente pedir o cardápio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o cardápio com fotos no botão e dizendo que dá para montar o pedido lá ou mandar aqui o código ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o botão "Ver cardápio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
 - Quando chegar a mensagem "Quero fazer este pedido pelo cardápio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endereço e pagamento (se houver último pedido, pergunte se pode usar o mesmo endereço e pagamento).
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}${lam ? (menuPage ? ` Se ele quiser ver tudo, marque ask_category=true com menu_filter (o sistema manda o botão do cardápio); não mande link do site.` : ` Se ele quiser ver tudo, mande o link ${BUSINESS.site}.`) : ""}
-${lam ? `- Se o cliente disser um gosto (ex.: "frutos do mar", "algo leve"): mande direto até 5 pratos em "photos", com uma frase curta de abertura (o sistema mostra os cartões com nome e preço: não liste os pratos no texto). Objetivo de corpo ou saúde e pedido de sugestão sem dizer o prato seguem a regra "Pacote montado" (exatamente 5 pratos, suggest_pack=true). Não pergunte se ele quer ver sugestões: mande.` : `- Se o cliente disser um objetivo ou gosto (ex.: "quero perder gordura" → low carb; "ganhar massa" → pratos com mais proteína; "frutos do mar"; "algo leve") ou pedir uma sugestão: sugira direto, na mesma resposta, de 3 a 5 pratos com nome e preço, preencha "photos" e, se fizer sentido ver mais, marque ask_category=true com menu_filter no filtro certo (ex.: "low_carb"). Não pergunte se ele quer ver sugestões: mande.`}
+${lam ? `- Se o cliente disser um gosto (ex.: "frutos do mar", "algo leve"): mande direto até 5 pratos em "photos", no mesmo formato da regra acima (uma frase curta na primeira linha e, abaixo, os pratos com nome e preço). Objetivo de corpo ou saúde e pedido de sugestão sem dizer o prato seguem a regra "Pacote montado" (exatamente 5 pratos, suggest_pack=true). Não pergunte se ele quer ver sugestões: mande.` : `- Se o cliente disser um objetivo ou gosto (ex.: "quero perder gordura" → low carb; "ganhar massa" → pratos com mais proteína; "frutos do mar"; "algo leve") ou pedir uma sugestão: sugira direto, na mesma resposta, de 3 a 5 pratos com nome e preço, preencha "photos" e, se fizer sentido ver mais, marque ask_category=true com menu_filter no filtro certo (ex.: "low_carb"). Não pergunte se ele quer ver sugestões: mande.`}
 - Sempre que marcar ask_category=true depois de o cliente falar de um tipo de prato, preencha menu_filter para o cardápio abrir já filtrado.
 - Se o cliente já disse o prato que quer, não mande fotos nem lista: siga com o pedido.
 QUANDO CHAMAR A EQUIPE
@@ -995,12 +995,38 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const freeFrom = freeFromOf(s);
   const priced = priceOrder(menu, Array.isArray(turn.cart) ? turn.cart : [], freeFrom, discountOf(s));
   const prev = c.orderData;
-  const order: OrderData = await withDelivery({
+  let order: OrderData = await withDelivery({
     lines: priced.lines, subtotal: priced.subtotal, freeDelivery: priced.freeDelivery, freeFrom, discount: priced.discount, minOrder: deliveryRuleOf(s)?.minOrder,
     name: clip(turn.name, 80) ?? prev?.name, address: clip(turn.address, 240) ?? prev?.address,
     payment: turn.payment === "pix" || turn.payment === "cartao_entrega" || turn.payment === "outro" ? turn.payment : prev?.payment,
     notes: lam && !firstOrderCoupon(c) ? stripCoupon(clip(turn.notes, 300) ?? prev?.notes) : clip(turn.notes, 300) ?? prev?.notes,
   }, prev?.delivery, s, repo);
+  // O que o cliente disse nesta vez: quando ele manda várias mensagens seguidas, só a última chega aqui, mas os
+  // avisos e as respostas do sistema (contaminação cruzada, nutricionista, conta, horário) valem para todas.
+  const lastOut = history.map((m) => m.author !== "customer").lastIndexOf(true);
+  const burst = history.slice(lastOut + 1).filter((m) => m.author === "customer").map((m) => m.body);
+  const heard = burst.includes(e.text) || burst.some((b) => e.text.startsWith(b)) ? burst.join("\n") : [...burst, e.text].join("\n");
+  // Dia e hora pedidos para a entrega: valem o horário daquele dia (sábado e domingo vão das 11h às 17h; sexta, até as
+  // 17h). O dia pode ter sido dito numa mensagem anterior ("Sábado 18h" … "Preciso que seja 18h"). Vem antes de
+  // confirmar o pedido ou passar para a equipe: um horário em que não há entrega não é anotado nem encaminhado.
+  const dayHours = hoursOf(s);
+  const recentAsk = [...history.filter((m) => m.author === "customer").slice(-4).map((m) => m.body), heard];
+  const askedDay = dayHours ? recentAsk.map((t) => dayIn(t, now)).filter((d): d is number => d != null).at(-1) ?? null : null;
+  const offHours = dayHours && askedDay != null && !e.payload ? scheduleNote(askedDay, hourIn(heard), dayHours) : null;
+  if (offHours) {
+    order = { ...order, notes: prev?.notes };
+    await repo.update(c.id, { order_data: order.lines.length || prev ? order : null, order_status: order.lines.length ? "building" : null });
+    const day = windowsForDay(windowsOf(s) ?? [], dayHours![askedDay!]);
+    if (sender.sendList && day.length) {
+      try {
+        const r = await sender.sendList(e.from, offHours, "Escolher horário", day.map((w) => ({ id: `win:${w.id}`, title: w.title, ...(w.note ? { description: w.note } : {}) })));
+        await repo.logOutbound(c, "system", `${offHours}\n[lista: ${day.map((w) => w.title).join(" | ")}]`, r.wamid);
+        return "replied";
+      } catch (err) { console.error("[wa-agent] windows", err instanceof Error ? err.message : "erro"); }
+    }
+    await send("system", offHours);
+    return "replied";
+  }
   // "Vocês entregam em…?": a resposta com distância e taxa é do sistema, colada à frase do atendente.
   const placeNote = clip(turn.check_place, 120) ? await placeAnswer(clip(turn.check_place, 120)!, s, repo) : null;
   const said0 = (turn.reply ?? "").trim().slice(0, 3000) || (placeNote ? "" : "Pode me contar um pouco mais?");
@@ -1008,18 +1034,16 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // ele não sabe a resposta, e duas respostas diferentes na mesma mensagem confundem o cliente.
   const said1 = placeNote ? withoutDeliveryTalk(said0) : said0;
   // Cupom PEDIDO1 só entra quando o cliente fala dele (ou a conversa já está nele); oferta por conta própria sai.
-  const couponContext = COUPON_TALK.test(e.text) || /cupo[mn]|PEDIDO1/i.test(order.notes ?? "") || history.filter((m) => m.author === "customer").slice(-3).some((m) => COUPON_TALK.test(m.body));
+  const couponContext = COUPON_TALK.test(heard) || /cupo[mn]|PEDIDO1/i.test(order.notes ?? "") || history.filter((m) => m.author === "customer").slice(-3).some((m) => COUPON_TALK.test(m.body));
   const said = lam ? neutral(couponContext ? said1 : withoutCouponPitch(said1)) : said1;
   // Avisos que não podem depender do modelo nem sumir quando a resposta vira cartões de pratos: vão pelo sistema.
   // O aviso entra sempre que o texto QUE VAI SER ENVIADO não o tiver: com cartões de pratos só a primeira frase do
   // atendente é enviada, então não adianta ele ter escrito o aviso mais abaixo.
-  const crossWanted = lam && (ALLERGEN.test(e.text) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
+  const crossWanted = lam && (ALLERGEN.test(heard) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
   const hasCross = (t: string) => /contamina[cç][aã]o cruzada/i.test(t);
-  // Objetivo de saúde ou de corpo (emagrecer, perder barriga, ganhar massa): a sugestão não substitui nutricionista.
-  // Dito uma vez por conversa, para não virar ladainha.
   // Objetivo de corpo ou saúde (pela mensagem do cliente ou marcado pela IA): abertura neutra e lembrete de nutricionista.
   // Pedir sugestão por gosto ou humor ("pra ser feliz") não é isso, mesmo quando vem com pacote.
-  const goalTopic = lam && (GOAL.test(e.text) || turn.health_goal === true);
+  const goalTopic = lam && (GOAL.test(heard) || turn.health_goal === true);
   // O lembrete acompanha toda resposta a um pedido desse tipo; só não se repete quando acabou de ser dito (nas duas
   // últimas mensagens do atendente), para não sair em respostas seguidas.
   const goalWanted = goalTopic && !history.filter((m) => m.author !== "customer").slice(-2).some((m) => /nutricionista/i.test(m.body));
@@ -1043,16 +1067,10 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   await repo.update(c.id, { order_data: order.lines.length || prev ? order : null, order_status: order.lines.length ? (orderComplete(order) ? "ready" : "building") : null });
   void changed; // o resumo só aparece na confirmação
   // "Qual o valor?" com pedido em andamento: a conta vai discriminada, montada pelo sistema com os números do pedido.
-  const bill = lam && order.lines.length && turn.ask !== "confirm" && VALUE_ASK.test(e.text) && !VALUE_OTHER.test(e.text) ? orderBill(order) : "";
-  // Dia e hora pedidos para a entrega: valem o horário daquele dia (sábado e domingo vão das 11h às 17h; sexta, até as
-  // 17h). O dia pode ter sido dito numa mensagem anterior ("Sábado 18h" … "Preciso que seja 18h").
-  const dayHours = hoursOf(s);
-  const recentAsk = [...history.filter((m) => m.author === "customer").slice(-4).map((m) => m.body), e.text];
-  const askedDay = dayHours ? recentAsk.map((t) => dayIn(t, now)).filter((d): d is number => d != null).at(-1) ?? null : null;
-  const offHours = dayHours && askedDay != null && hourIn(e.text) != null && /entreg|marcar|agend|hor[aá]rio|precis|receb|\bàs?\b|\bh\b|\d\s*h/i.test(e.text) ? scheduleNote(askedDay, hourIn(e.text), dayHours) : null;
-  const text = offHours ? offHours : bill ? `${c.contactName || order.name ? `${(order.name || c.contactName || "").split(" ")[0]}, segue` : "Segue"} a conta do seu pedido:\n\n${bill}` : reply;
+  const bill = lam && order.lines.length && turn.ask !== "confirm" && VALUE_ASK.test(heard) && !VALUE_OTHER.test(heard) ? orderBill(order) : "";
+  const text = bill ? `${c.contactName || order.name ? `${(order.name || c.contactName || "").split(" ")[0]}, segue` : "Segue"} a conta do seu pedido:\n\n${bill}` : reply;
   // Faixa de horário: as janelas viram uma lista para tocar (são quatro, e os botões comuns só comportam três).
-  const allWindows = (turn.ask === "window" || offHours) && sender.sendList && text.length <= 1024 ? windowsOf(s) : null;
+  const allWindows = turn.ask === "window" && sender.sendList && text.length <= 1024 ? windowsOf(s) : null;
   const windows = allWindows ? windowsForDay(allWindows, dayHours && askedDay != null ? dayHours[askedDay] : null) : null;
   if (windows) {
     try {

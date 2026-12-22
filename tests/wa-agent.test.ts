@@ -1108,3 +1108,53 @@ test("horário pedido fora do horário do dia; janelas do dia; conta com a soma 
   const p = systemPrompt(MENU, st.settings);
   for (const re of [/Troca de prato em pacote/, /Não diga que não consegue nem mande o cliente procurar a equipe/, /sábado e domingo, das 11h às 17h \(não há entrega antes das 11h nem depois das 17h\)/, /diga "nossa equipe"/]) assert.match(p, re);
 });
+
+test("revisão 22/12: remetente real do WhatsApp passa pelo ajuste de texto sem perder nenhum envio", async () => {
+  const { WhatsAppCloudClient } = await import("../src/server/whatsapp/client");
+  const menu: MenuItem[] = [1, 2, 3, 4, 5].map((i) => ({ name: `Prato ${i}`, price: 31, category: "frango", tags: ["low_carb"], code: `F${i}`, image: `https://cdn.awsli.com.br/300x300/${i}.jpg` }));
+  const { repo } = fakeRepo({ catalogClient: "leveamesa" });
+  repo.menu = async () => menu;
+  const posted: { type: string; interactive?: { type: string; body?: { text: string } }; text?: { body: string } }[] = [];
+  const f = (async (_u: string, i?: RequestInit) => { if (i?.body) posted.push(JSON.parse(String(i.body))); return new Response(JSON.stringify({ messages: [{ id: `w${posted.length}` }] }), { status: 200 }); }) as unknown as typeof fetch;
+  const client = new WhatsAppCloudClient({ phoneNumberId: "1", wabaId: "2", accessToken: "t" }, f as never);
+  (client as unknown as { afterCarouselMs: number }).afterCarouselMs = 5;
+  repo.sender = async () => client;
+  const b = brainOf(
+    { reply: "A equipe confirma o dia da entrega com você.", },
+    { reply: "Separei 5 pratos 😋", photos: ["F1", "F2", "F3", "F4", "F5"], suggest_pack: true },
+    { reply: "Vou verificar essa possibilidade com a equipe. Qual faixa prefere?", ask: "window" },
+    { reply: "Abra o cardápio no botão.", ask_category: true },
+  );
+  assert.deepEqual(await handleCustomerMessages([msg("quem confirma o dia?", "r1")], repo, b.brain, NOW), ["replied"]);
+  assert.equal(posted.find((p) => p.type === "text")?.text?.body, "A nossa equipe confirma o dia da entrega com você.");
+  assert.deepEqual(await handleCustomerMessages([msg("quero emagrecer", "r2")], repo, b.brain, NOW), ["replied"]);
+  const kinds = () => posted.filter((p) => p.type === "interactive").map((p) => p.interactive!.type);
+  assert.ok(kinds().includes("carousel"), "cartões enviados pela classe real");
+  assert.ok(kinds().includes("button"), "botões dos pacotes enviados pela classe real");
+  assert.deepEqual(await handleCustomerMessages([msg("pode ser na terça às 10h?", "r3")], repo, b.brain, NOW), ["replied"]);
+  const list = posted.filter((p) => p.interactive?.type === "list").at(-1);
+  assert.match(list!.interactive!.body!.text, /com a nossa equipe/);
+  assert.deepEqual(await handleCustomerMessages([msg("quero ver o cardápio", "r4")], repo, b.brain, NOW), ["replied"]);
+  assert.ok(kinds().includes("cta_url"), "botão do cardápio enviado pela classe real");
+});
+
+test("revisão 22/12: avisos valem para a sequência toda; horário sem entrega não é confirmado nem anotado", async () => {
+  // "sou celíaca" e, em seguida, "o que você indica?": só a última chega à IA, mas o aviso de contaminação cruzada sai
+  const a = fakeRepo();
+  (a.repo as { settleMs?: number }).settleMs = 5;
+  a.repo.laterInbound = async (_c, wamid) => wamid === "c1";
+  const b = brainOf({ reply: "Indico os pratos com a etiqueta sem glúten." });
+  assert.deepEqual(await handleCustomerMessages([msg("sou celíaca", "c1"), msg("o que você indica?", "c2")], a.repo, b.brain, NOW), ["merged", "replied"]);
+  assert.match(a.st.sent.at(-1)!, /contaminação cruzada/);
+  // cliente fecha o pedido pedindo "sábado às 18h": o pedido não vai para a equipe com um horário que não existe
+  const cart = [{ id: "P1", qty: 10 }];
+  const z = fakeRepo();
+  const lists: string[] = [];
+  z.repo.sender = async () => ({ sendText: async (_to, body) => { z.st.sent.push(body); return { wamid: "t" }; }, sendList: async (_to, body) => { lists.push(body); return { wamid: "l" }; } });
+  const bz = brainOf({ reply: "Anotei!", cart, name: "Ana", address: "Rua A, 1, Tijuca", payment: "pix" }, { reply: "Pedido confirmado para sábado às 18h!", cart, name: "Ana", address: "Rua A, 1, Tijuca", payment: "pix", stage: "confirmado", notes: "entrega sábado 18h" });
+  await handleCustomerMessages([msg("10 do P1, Ana, Rua A 1 Tijuca, pix", "z1")], z.repo, bz.brain, NOW);
+  assert.deepEqual(await handleCustomerMessages([msg("confirma, entrega sábado às 18h", "z2")], z.repo, bz.brain, NOW), ["replied"]);
+  assert.match(lists.at(-1)!, /^Aos sábados as entregas vão das 11h às 17h, então às 18h não conseguimos entregar/);
+  assert.ok(!/18h/.test(z.st.conv.orderData?.notes ?? ""), "o horário impossível não fica nas observações");
+  assert.ok(!z.st.patches.some((p) => p.last_order), "o pedido não foi encaminhado");
+});

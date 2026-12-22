@@ -2062,7 +2062,7 @@ ${lam ? `COMO VENDER (vale para sugest\xF5es, pacotes, descontos e fechamento)
 - Se o cliente pedir o card\xE1pio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o card\xE1pio com fotos no bot\xE3o e dizendo que d\xE1 para montar o pedido l\xE1 ou mandar aqui o c\xF3digo ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o bot\xE3o "Ver card\xE1pio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
 - Quando chegar a mensagem "Quero fazer este pedido pelo card\xE1pio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endere\xE7o e pagamento (se houver \xFAltimo pedido, pergunte se pode usar o mesmo endere\xE7o e pagamento).
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}${lam ? menuPage ? ` Se ele quiser ver tudo, marque ask_category=true com menu_filter (o sistema manda o bot\xE3o do card\xE1pio); n\xE3o mande link do site.` : ` Se ele quiser ver tudo, mande o link ${BUSINESS.site}.` : ""}
-${lam ? `- Se o cliente disser um gosto (ex.: "frutos do mar", "algo leve"): mande direto at\xE9 5 pratos em "photos", com uma frase curta de abertura (o sistema mostra os cart\xF5es com nome e pre\xE7o: n\xE3o liste os pratos no texto). Objetivo de corpo ou sa\xFAde e pedido de sugest\xE3o sem dizer o prato seguem a regra "Pacote montado" (exatamente 5 pratos, suggest_pack=true). N\xE3o pergunte se ele quer ver sugest\xF5es: mande.` : `- Se o cliente disser um objetivo ou gosto (ex.: "quero perder gordura" \u2192 low carb; "ganhar massa" \u2192 pratos com mais prote\xEDna; "frutos do mar"; "algo leve") ou pedir uma sugest\xE3o: sugira direto, na mesma resposta, de 3 a 5 pratos com nome e pre\xE7o, preencha "photos" e, se fizer sentido ver mais, marque ask_category=true com menu_filter no filtro certo (ex.: "low_carb"). N\xE3o pergunte se ele quer ver sugest\xF5es: mande.`}
+${lam ? `- Se o cliente disser um gosto (ex.: "frutos do mar", "algo leve"): mande direto at\xE9 5 pratos em "photos", no mesmo formato da regra acima (uma frase curta na primeira linha e, abaixo, os pratos com nome e pre\xE7o). Objetivo de corpo ou sa\xFAde e pedido de sugest\xE3o sem dizer o prato seguem a regra "Pacote montado" (exatamente 5 pratos, suggest_pack=true). N\xE3o pergunte se ele quer ver sugest\xF5es: mande.` : `- Se o cliente disser um objetivo ou gosto (ex.: "quero perder gordura" \u2192 low carb; "ganhar massa" \u2192 pratos com mais prote\xEDna; "frutos do mar"; "algo leve") ou pedir uma sugest\xE3o: sugira direto, na mesma resposta, de 3 a 5 pratos com nome e pre\xE7o, preencha "photos" e, se fizer sentido ver mais, marque ask_category=true com menu_filter no filtro certo (ex.: "low_carb"). N\xE3o pergunte se ele quer ver sugest\xF5es: mande.`}
 - Sempre que marcar ask_category=true depois de o cliente falar de um tipo de prato, preencha menu_filter para o card\xE1pio abrir j\xE1 filtrado.
 - Se o cliente j\xE1 disse o prato que quer, n\xE3o mande fotos nem lista: siga com o pedido.
 QUANDO CHAMAR A EQUIPE
@@ -2488,7 +2488,7 @@ ${orderSummary(order2)}` : body2);
   const freeFrom = freeFromOf(s);
   const priced = priceOrder(menu, Array.isArray(turn.cart) ? turn.cart : [], freeFrom, discountOf(s));
   const prev = c.orderData;
-  const order = await withDelivery({
+  let order = await withDelivery({
     lines: priced.lines,
     subtotal: priced.subtotal,
     freeDelivery: priced.freeDelivery,
@@ -2500,14 +2500,38 @@ ${orderSummary(order2)}` : body2);
     payment: turn.payment === "pix" || turn.payment === "cartao_entrega" || turn.payment === "outro" ? turn.payment : prev?.payment,
     notes: lam && !firstOrderCoupon(c) ? stripCoupon(clip(turn.notes, 300) ?? prev?.notes) : clip(turn.notes, 300) ?? prev?.notes
   }, prev?.delivery, s, repo);
+  const lastOut = history.map((m) => m.author !== "customer").lastIndexOf(true);
+  const burst = history.slice(lastOut + 1).filter((m) => m.author === "customer").map((m) => m.body);
+  const heard = burst.includes(e.text) || burst.some((b) => e.text.startsWith(b)) ? burst.join("\n") : [...burst, e.text].join("\n");
+  const dayHours = hoursOf(s);
+  const recentAsk = [...history.filter((m) => m.author === "customer").slice(-4).map((m) => m.body), heard];
+  const askedDay = dayHours ? recentAsk.map((t) => dayIn(t, now)).filter((d) => d != null).at(-1) ?? null : null;
+  const offHours = dayHours && askedDay != null && !e.payload ? scheduleNote(askedDay, hourIn(heard), dayHours) : null;
+  if (offHours) {
+    order = { ...order, notes: prev?.notes };
+    await repo.update(c.id, { order_data: order.lines.length || prev ? order : null, order_status: order.lines.length ? "building" : null });
+    const day = windowsForDay(windowsOf(s) ?? [], dayHours[askedDay]);
+    if (sender.sendList && day.length) {
+      try {
+        const r = await sender.sendList(e.from, offHours, "Escolher hor\xE1rio", day.map((w) => ({ id: `win:${w.id}`, title: w.title, ...w.note ? { description: w.note } : {} })));
+        await repo.logOutbound(c, "system", `${offHours}
+[lista: ${day.map((w) => w.title).join(" | ")}]`, r.wamid);
+        return "replied";
+      } catch (err) {
+        console.error("[wa-agent] windows", err instanceof Error ? err.message : "erro");
+      }
+    }
+    await send("system", offHours);
+    return "replied";
+  }
   const placeNote = clip(turn.check_place, 120) ? await placeAnswer(clip(turn.check_place, 120), s, repo) : null;
   const said0 = (turn.reply ?? "").trim().slice(0, 3e3) || (placeNote ? "" : "Pode me contar um pouco mais?");
   const said1 = placeNote ? withoutDeliveryTalk(said0) : said0;
-  const couponContext = COUPON_TALK.test(e.text) || /cupo[mn]|PEDIDO1/i.test(order.notes ?? "") || history.filter((m) => m.author === "customer").slice(-3).some((m) => COUPON_TALK.test(m.body));
+  const couponContext = COUPON_TALK.test(heard) || /cupo[mn]|PEDIDO1/i.test(order.notes ?? "") || history.filter((m) => m.author === "customer").slice(-3).some((m) => COUPON_TALK.test(m.body));
   const said = lam ? neutral(couponContext ? said1 : withoutCouponPitch(said1)) : said1;
-  const crossWanted = lam && (ALLERGEN.test(e.text) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
+  const crossWanted = lam && (ALLERGEN.test(heard) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
   const hasCross = (t) => /contamina[cç][aã]o cruzada/i.test(t);
-  const goalTopic = lam && (GOAL.test(e.text) || turn.health_goal === true);
+  const goalTopic = lam && (GOAL.test(heard) || turn.health_goal === true);
   const goalWanted = goalTopic && !history.filter((m) => m.author !== "customer").slice(-2).some((m) => /nutricionista/i.test(m.body));
   const notesFor = (sent) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
   const reply = [said, notesFor(said)].filter(Boolean).join("\n\n");
@@ -2528,15 +2552,11 @@ ${orderSummary(order2)}` : body2);
   const changed = !sameCart(prev?.lines, order.lines);
   await repo.update(c.id, { order_data: order.lines.length || prev ? order : null, order_status: order.lines.length ? orderComplete(order) ? "ready" : "building" : null });
   void changed;
-  const bill = lam && order.lines.length && turn.ask !== "confirm" && VALUE_ASK.test(e.text) && !VALUE_OTHER.test(e.text) ? orderBill(order) : "";
-  const dayHours = hoursOf(s);
-  const recentAsk = [...history.filter((m) => m.author === "customer").slice(-4).map((m) => m.body), e.text];
-  const askedDay = dayHours ? recentAsk.map((t) => dayIn(t, now)).filter((d) => d != null).at(-1) ?? null : null;
-  const offHours = dayHours && askedDay != null && hourIn(e.text) != null && /entreg|marcar|agend|hor[aá]rio|precis|receb|\bàs?\b|\bh\b|\d\s*h/i.test(e.text) ? scheduleNote(askedDay, hourIn(e.text), dayHours) : null;
-  const text2 = offHours ? offHours : bill ? `${c.contactName || order.name ? `${(order.name || c.contactName || "").split(" ")[0]}, segue` : "Segue"} a conta do seu pedido:
+  const bill = lam && order.lines.length && turn.ask !== "confirm" && VALUE_ASK.test(heard) && !VALUE_OTHER.test(heard) ? orderBill(order) : "";
+  const text2 = bill ? `${c.contactName || order.name ? `${(order.name || c.contactName || "").split(" ")[0]}, segue` : "Segue"} a conta do seu pedido:
 
 ${bill}` : reply;
-  const allWindows = (turn.ask === "window" || offHours) && sender.sendList && text2.length <= 1024 ? windowsOf(s) : null;
+  const allWindows = turn.ask === "window" && sender.sendList && text2.length <= 1024 ? windowsOf(s) : null;
   const windows = allWindows ? windowsForDay(allWindows, dayHours && askedDay != null ? dayHours[askedDay] : null) : null;
   if (windows) {
     try {
