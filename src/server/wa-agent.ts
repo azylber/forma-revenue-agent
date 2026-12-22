@@ -525,6 +525,8 @@ export function systemRules(s: Pick<WaSettings, "catalogClient" | "flow">): Fact
     out.push({ topic: "Pix", body: "O código é enviado na hora quando o total já é final; com cupom a conferir ou entrega a confirmar, quem envia é a equipe." });
     out.push({ topic: "Pedido enviado à equipe", body: "O pedido só chega à equipe quando o cliente toca em \"Enviar para a equipe\". Pedido confirmado e não enviado é oferecido para finalizar na conversa seguinte; não vira \"o de sempre\" nem conta como primeira compra." });
     out.push({ topic: "\"Vocês entregam em…?\"", body: "Quem responde é o sistema, com a distância, a taxa e o pedido mínimo, a partir do bairro, CEP ou endereço. Apelidos de bairro (Barra, Recreio, Copa) são reconhecidos." });
+    out.push({ topic: "Pedido montado e não fechado", body: "Cliente que volta mais de 2 horas depois com um pedido ainda montado recebe do sistema a pergunta \"continuar esse pedido ou começar outro?\", com botões. \"Começar outro\" ou \"não vou fazer pedido agora\" esvazia o carrinho na hora." });
+    out.push({ topic: "Mensagens em sequência", body: "Quando o cliente manda várias mensagens seguidas, só a última é respondida, lendo todas. Se chegar mensagem nova enquanto a resposta é preparada, essa resposta é descartada e a mais nova responde." });
     out.push({ topic: "Sugestões e pacotes", body: "A mensagem das sugestões é montada pelo sistema: abertura, pacotes (total de refeições, composição com os pratos sugeridos, valor por refeição e desconto, tudo calculado pelas regras de desconto) e os botões \"Quero 10 refeições\", \"Quero 15 refeições\" e \"Montar meu pedido\". O botão do pacote põe no pedido exatamente os pratos mostrados." });
     out.push({ topic: "Congelados", body: "Congelados são o padrão. O sistema avisa \"Pratos congelados · Entrega em até 2 dias úteis\" uma vez, na primeira recomendação da conversa. Prato quente só entra quando o cliente pede (regra \"Pratos prontos\")." });
     out.push({ topic: "Glúten e lactose", body: "O aviso de contaminação cruzada é incluído pelo sistema sempre que o cliente falar em glúten, lactose, celíaco, intolerância ou alergia." });
@@ -577,6 +579,7 @@ CLIENTE QUE JÁ PEDIU ANTES
 ${lam ? `COMO VENDER (vale para sugestões, pacotes, descontos e fechamento)
 - Você é como uma ótima vendedora da loja: conhece o cardápio, entende o que a pessoa quer e facilita a decisão. Tom brasileiro, natural e consultivo, sem frases de propaganda.
 - Uma intenção principal por mensagem, fácil de ler no celular: blocos curtos, nada de parágrafo longo. Emojis com moderação.
+- Carrinho com itens de antes: se o cliente pedir outra coisa (sugestões, uma dúvida, outro tipo de prato), responda ao que ele pediu. Não diga "seu pedido já está montado" nem peça nome e endereço em resposta a uma pergunta. Não pergunte você se ele quer "finalizar ou começar outro" um carrinho em andamento: quando o cliente volta depois de horas, é o sistema que pergunta, com botões. "Esses pratos", depois de você falar de um tipo de prato, são os pratos daquele tipo, não os do carrinho.
 - Ao falar das pessoas da loja, diga "nossa equipe" (não "a equipe").
 - Responda o que foi perguntado e pare: não emende pedido de nome e endereço nem outra oferta na resposta a uma pergunta. Pergunta sobre desconto: explique o desconto por quantidade (que é automático) e termine aí.
 - Não ofereça o cupom PEDIDO1 por conta própria. Só fale dele quando o cliente perguntar por cupom ou por desconto de primeira compra.
@@ -794,6 +797,17 @@ const clip = (s: string | null | undefined, n: number) => (s ?? "").replace(/\s+
 // ───────────── processamento ─────────────
 export type Outcome = "ignored" | "duplicate" | "stored" | "merged" | "replied" | "handoff" | "order" | "error";
 /** O cliente diz que quer deixar de lado o pedido pendente e fazer outro. */
+/** O cliente desiste do pedido que estava montando ("não vou fazer pedido agora", "cancela o pedido"). */
+const NOT_NOW = /\bn[aã]o vou (fazer|querer|pedir)\b.{0,20}\b(pedido|agora|hoje|mais)\b|\bdeixa (pra|para) (l[aá]|depois)\b|\bdesisti\b|\bcancela(r)? (o |esse |meu )?pedido\b|\bn[aã]o quero mais\b/i;
+/** Depois de quanto tempo parado um pedido em montagem é tratado como "de outra conversa". */
+const STALE_CART_MS = 2 * 3600_000;
+/** "1 Pacote Leve Clássicos, 2 Frango acebolado e mais 3 itens": o que está no carrinho, em uma frase curta. */
+export function cartPhrase(lines: { name: string; qty: number }[]): string {
+  const short = (n: string) => n.split(/[,(|]/)[0].trim();
+  const head = lines.slice(0, 2).map((l) => `${l.qty} ${short(l.name)}`);
+  const rest = lines.length - head.length;
+  return rest > 0 ? `${head.join(", ")} e mais ${rest} ${rest === 1 ? "item" : "itens"}` : head.join(" e ");
+}
 const START_OVER = /\bcome[cç]ar (um |de )?(outro|novo)\b|\b(outro|novo) pedido\b|\bpedido novo\b|\bn[aã]o quero (mais )?(esse|aquele|o) pedido\b/i;
 
 export async function handleCustomerMessages(events: WebhookEvent[], repo: WaRepo, brain: Brain, now = new Date()): Promise<Outcome[]> {
@@ -825,6 +839,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const win = /^win:([0-9-]{3,5})$/.exec(e.payload ?? "")?.[1];
   const winTitle = win && windowsOf(s) && /^\d{1,2}-\d{1,2}$/.test(win) ? win.replace(/^(\d+)-(\d+)$/, "$1h às $2h") : null;
   if (winTitle) e = { ...e, text: `Prefiro a entrega na janela das ${winTitle}` };
+  if (e.payload === "cart:keep") e = { ...e, text: "Quero continuar esse pedido" };
   const picked = /^add:([A-Za-z0-9]{1,12})$/.exec(e.payload ?? "")?.[1];
   if (picked) e = { ...e, text: `Quero 1 do ${picked.toUpperCase()}` };
   // Toque em "Quero 10 refeições" / "Quero 15 refeições": o pedido chega à IA com a composição exata do pacote
@@ -885,6 +900,12 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   if (c.orderSent === false && !c.orderDropped && (e.payload === "repeat:change" || START_OVER.test(e.text))) {
     await repo.update(c.id, { order_dropped_at: now.toISOString() });
     c = { ...c, orderDropped: true };
+  }
+  // O mesmo vale para o pedido que ainda estava sendo montado: "começar outro" ou "não vou fazer pedido agora" esvazia
+  // o carrinho na hora, sem depender de a IA lembrar de esvaziar.
+  if (c.orderData?.lines?.length && c.orderStatus !== "handed_off" && (e.payload === "repeat:change" || START_OVER.test(e.text) || NOT_NOW.test(e.text))) {
+    await repo.update(c.id, { order_data: null, order_status: null });
+    c = { ...c, orderData: null, orderStatus: null };
   }
   // Pedido deixado de lado: para a conversa é como se não existisse (não é "o de sempre" nem "pedido não finalizado").
   if (c.orderSent === false && c.orderDropped) c = { ...c, lastOrder: null, orderSent: undefined };
@@ -1006,6 +1027,20 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const [budget, history] = await Promise.all([repo.budgetOk(ws), repo.history(c.id, HISTORY), typing]);
   if (!budget) { await handOff("limite mensal de IA atingido", FIXED.fallback, undefined, "fallback"); return "handoff"; }
 
+  // Cliente que volta horas depois com um pedido ainda montado: quem pergunta é o sistema, com botões, antes de
+  // qualquer outra coisa. Sem isso a IA tratava o carrinho antigo como o assunto da conversa nova.
+  const before = history.slice(0, history.map((m) => m.author !== "customer").lastIndexOf(true) + 1).at(-1);
+  const idleMs = before?.at ? now.getTime() - Date.parse(before.at) : 0;
+  if (c.orderData?.lines?.length && c.orderStatus !== "handed_off" && idleMs > STALE_CART_MS && !e.payload && !/pelo card[aá]pio|continuar|finalizar|fechar o pedido|confirm/i.test(e.text) && sender.sendButtons) {
+    const who = (c.orderData.name || c.contactName || "").split(" ")[0];
+    const body = `Oi${who ? `, ${who}` : ""}! Você deixou um pedido montado por aqui: ${cartPhrase(c.orderData.lines)}. Quer continuar esse pedido ou começar outro?`;
+    try {
+      const r = await sender.sendButtons(e.from, body, [{ id: "cart:keep", title: "Continuar pedido" }, { id: "repeat:change", title: "Começar outro" }]);
+      await repo.logOutbound(c, "system", `${body}\n[botões: Continuar pedido | Começar outro]`, r.wamid);
+      return "replied";
+    } catch (err) { console.error("[wa-agent] stale cart", err instanceof Error ? err.message : "erro"); }
+  }
+
   let turn: Turn;
   const tAi = Date.now();
   try {
@@ -1013,6 +1048,9 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     turn = r.data;
     console.info("[wa-agent] timing", JSON.stringify({ before_ai_ms: tAi - t0, ai_ms: Date.now() - tAi, model: attendantModel() }));
     await repo.recordUsage(ws, attendantModel(), r.usage.input, r.usage.output).catch(() => undefined);
+    // Enquanto a IA pensava, o cliente mandou mais uma mensagem: esta resposta já nasceria velha. Sai de cena, e a
+    // mensagem mais nova responde lendo tudo (é o que junta quem escreve com 5 ou 6 segundos entre as mensagens).
+    if (!e.payload && TEXT_KINDS.has(e.kind) && repo.settleMs && repo.laterInbound && await repo.laterInbound(c, e.wamid).catch(() => false)) return "merged";
   } catch (err) {
     console.error("[wa-agent] ai", err instanceof Error ? err.message : "erro");
     await handOff("o agente não conseguiu responder", FIXED.fallback, undefined, "fallback");

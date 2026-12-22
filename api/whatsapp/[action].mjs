@@ -2015,6 +2015,8 @@ function systemRules(s) {
     out.push({ topic: "Pix", body: "O c\xF3digo \xE9 enviado na hora quando o total j\xE1 \xE9 final; com cupom a conferir ou entrega a confirmar, quem envia \xE9 a equipe." });
     out.push({ topic: "Pedido enviado \xE0 equipe", body: 'O pedido s\xF3 chega \xE0 equipe quando o cliente toca em "Enviar para a equipe". Pedido confirmado e n\xE3o enviado \xE9 oferecido para finalizar na conversa seguinte; n\xE3o vira "o de sempre" nem conta como primeira compra.' });
     out.push({ topic: '"Voc\xEAs entregam em\u2026?"', body: "Quem responde \xE9 o sistema, com a dist\xE2ncia, a taxa e o pedido m\xEDnimo, a partir do bairro, CEP ou endere\xE7o. Apelidos de bairro (Barra, Recreio, Copa) s\xE3o reconhecidos." });
+    out.push({ topic: "Pedido montado e n\xE3o fechado", body: 'Cliente que volta mais de 2 horas depois com um pedido ainda montado recebe do sistema a pergunta "continuar esse pedido ou come\xE7ar outro?", com bot\xF5es. "Come\xE7ar outro" ou "n\xE3o vou fazer pedido agora" esvazia o carrinho na hora.' });
+    out.push({ topic: "Mensagens em sequ\xEAncia", body: "Quando o cliente manda v\xE1rias mensagens seguidas, s\xF3 a \xFAltima \xE9 respondida, lendo todas. Se chegar mensagem nova enquanto a resposta \xE9 preparada, essa resposta \xE9 descartada e a mais nova responde." });
     out.push({ topic: "Sugest\xF5es e pacotes", body: 'A mensagem das sugest\xF5es \xE9 montada pelo sistema: abertura, pacotes (total de refei\xE7\xF5es, composi\xE7\xE3o com os pratos sugeridos, valor por refei\xE7\xE3o e desconto, tudo calculado pelas regras de desconto) e os bot\xF5es "Quero 10 refei\xE7\xF5es", "Quero 15 refei\xE7\xF5es" e "Montar meu pedido". O bot\xE3o do pacote p\xF5e no pedido exatamente os pratos mostrados.' });
     out.push({ topic: "Congelados", body: 'Congelados s\xE3o o padr\xE3o. O sistema avisa "Pratos congelados \xB7 Entrega em at\xE9 2 dias \xFAteis" uma vez, na primeira recomenda\xE7\xE3o da conversa. Prato quente s\xF3 entra quando o cliente pede (regra "Pratos prontos").' });
     out.push({ topic: "Gl\xFAten e lactose", body: "O aviso de contamina\xE7\xE3o cruzada \xE9 inclu\xEDdo pelo sistema sempre que o cliente falar em gl\xFAten, lactose, cel\xEDaco, intoler\xE2ncia ou alergia." });
@@ -2066,6 +2068,7 @@ CLIENTE QUE J\xC1 PEDIU ANTES
 ${lam ? `COMO VENDER (vale para sugest\xF5es, pacotes, descontos e fechamento)
 - Voc\xEA \xE9 como uma \xF3tima vendedora da loja: conhece o card\xE1pio, entende o que a pessoa quer e facilita a decis\xE3o. Tom brasileiro, natural e consultivo, sem frases de propaganda.
 - Uma inten\xE7\xE3o principal por mensagem, f\xE1cil de ler no celular: blocos curtos, nada de par\xE1grafo longo. Emojis com modera\xE7\xE3o.
+- Carrinho com itens de antes: se o cliente pedir outra coisa (sugest\xF5es, uma d\xFAvida, outro tipo de prato), responda ao que ele pediu. N\xE3o diga "seu pedido j\xE1 est\xE1 montado" nem pe\xE7a nome e endere\xE7o em resposta a uma pergunta. N\xE3o pergunte voc\xEA se ele quer "finalizar ou come\xE7ar outro" um carrinho em andamento: quando o cliente volta depois de horas, \xE9 o sistema que pergunta, com bot\xF5es. "Esses pratos", depois de voc\xEA falar de um tipo de prato, s\xE3o os pratos daquele tipo, n\xE3o os do carrinho.
 - Ao falar das pessoas da loja, diga "nossa equipe" (n\xE3o "a equipe").
 - Responda o que foi perguntado e pare: n\xE3o emende pedido de nome e endere\xE7o nem outra oferta na resposta a uma pergunta. Pergunta sobre desconto: explique o desconto por quantidade (que \xE9 autom\xE1tico) e termine a\xED.
 - N\xE3o ofere\xE7a o cupom PEDIDO1 por conta pr\xF3pria. S\xF3 fale dele quando o cliente perguntar por cupom ou por desconto de primeira compra.
@@ -2284,6 +2287,14 @@ function nowSP(d = /* @__PURE__ */ new Date()) {
   return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", hour: "2-digit", minute: "2-digit" }).format(d);
 }
 var clip = (s, n) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n) || void 0;
+var NOT_NOW = /\bn[aã]o vou (fazer|querer|pedir)\b.{0,20}\b(pedido|agora|hoje|mais)\b|\bdeixa (pra|para) (l[aá]|depois)\b|\bdesisti\b|\bcancela(r)? (o |esse |meu )?pedido\b|\bn[aã]o quero mais\b/i;
+var STALE_CART_MS = 2 * 36e5;
+function cartPhrase(lines) {
+  const short = (n) => n.split(/[,(|]/)[0].trim();
+  const head = lines.slice(0, 2).map((l) => `${l.qty} ${short(l.name)}`);
+  const rest = lines.length - head.length;
+  return rest > 0 ? `${head.join(", ")} e mais ${rest} ${rest === 1 ? "item" : "itens"}` : head.join(" e ");
+}
 var START_OVER = /\bcome[cç]ar (um |de )?(outro|novo)\b|\b(outro|novo) pedido\b|\bpedido novo\b|\bn[aã]o quero (mais )?(esse|aquele|o) pedido\b/i;
 async function handleCustomerMessages(events, repo, brain, now = /* @__PURE__ */ new Date()) {
   const out = [];
@@ -2310,6 +2321,7 @@ async function handleOne2(e, repo, brain, now, followed = false) {
   const win = /^win:([0-9-]{3,5})$/.exec(e.payload ?? "")?.[1];
   const winTitle = win && windowsOf(s) && /^\d{1,2}-\d{1,2}$/.test(win) ? win.replace(/^(\d+)-(\d+)$/, "$1h \xE0s $2h") : null;
   if (winTitle) e = { ...e, text: `Prefiro a entrega na janela das ${winTitle}` };
+  if (e.payload === "cart:keep") e = { ...e, text: "Quero continuar esse pedido" };
   const picked = /^add:([A-Za-z0-9]{1,12})$/.exec(e.payload ?? "")?.[1];
   if (picked) e = { ...e, text: `Quero 1 do ${picked.toUpperCase()}` };
   const pack = /^pack:([1-9]):((?:[A-Za-z0-9]{1,12},){1,9}[A-Za-z0-9]{1,12})$/.exec(e.payload ?? "");
@@ -2366,6 +2378,10 @@ async function handleOne2(e, repo, brain, now, followed = false) {
   if (c.orderSent === false && !c.orderDropped && (e.payload === "repeat:change" || START_OVER.test(e.text))) {
     await repo.update(c.id, { order_dropped_at: now.toISOString() });
     c = { ...c, orderDropped: true };
+  }
+  if (c.orderData?.lines?.length && c.orderStatus !== "handed_off" && (e.payload === "repeat:change" || START_OVER.test(e.text) || NOT_NOW.test(e.text))) {
+    await repo.update(c.id, { order_data: null, order_status: null });
+    c = { ...c, orderData: null, orderStatus: null };
   }
   if (c.orderSent === false && c.orderDropped) c = { ...c, lastOrder: null, orderSent: void 0 };
   const send = async (author, body2) => {
@@ -2504,6 +2520,20 @@ ${orderSummary(order2)}` : body2);
     await handOff("limite mensal de IA atingido", FIXED.fallback, void 0, "fallback");
     return "handoff";
   }
+  const before = history.slice(0, history.map((m) => m.author !== "customer").lastIndexOf(true) + 1).at(-1);
+  const idleMs = before?.at ? now.getTime() - Date.parse(before.at) : 0;
+  if (c.orderData?.lines?.length && c.orderStatus !== "handed_off" && idleMs > STALE_CART_MS && !e.payload && !/pelo card[aá]pio|continuar|finalizar|fechar o pedido|confirm/i.test(e.text) && sender.sendButtons) {
+    const who = (c.orderData.name || c.contactName || "").split(" ")[0];
+    const body2 = `Oi${who ? `, ${who}` : ""}! Voc\xEA deixou um pedido montado por aqui: ${cartPhrase(c.orderData.lines)}. Quer continuar esse pedido ou come\xE7ar outro?`;
+    try {
+      const r = await sender.sendButtons(e.from, body2, [{ id: "cart:keep", title: "Continuar pedido" }, { id: "repeat:change", title: "Come\xE7ar outro" }]);
+      await repo.logOutbound(c, "system", `${body2}
+[bot\xF5es: Continuar pedido | Come\xE7ar outro]`, r.wamid);
+      return "replied";
+    } catch (err) {
+      console.error("[wa-agent] stale cart", err instanceof Error ? err.message : "erro");
+    }
+  }
   let turn;
   const tAi = Date.now();
   try {
@@ -2511,6 +2541,7 @@ ${orderSummary(order2)}` : body2);
     turn = r.data;
     console.info("[wa-agent] timing", JSON.stringify({ before_ai_ms: tAi - t0, ai_ms: Date.now() - tAi, model: attendantModel() }));
     await repo.recordUsage(ws, attendantModel(), r.usage.input, r.usage.output).catch(() => void 0);
+    if (!e.payload && TEXT_KINDS.has(e.kind) && repo.settleMs && repo.laterInbound && await repo.laterInbound(c, e.wamid).catch(() => false)) return "merged";
   } catch (err) {
     console.error("[wa-agent] ai", err instanceof Error ? err.message : "erro");
     await handOff("o agente n\xE3o conseguiu responder", FIXED.fallback, void 0, "fallback");

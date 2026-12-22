@@ -1188,7 +1188,7 @@ test("revisão 22/12 (4ª): mensagens entregues juntas, 'pare' seguido de outra 
   const b = brainOf({ reply: "Boa noite! O que você procura hoje?" });
   assert.deepEqual(await handleCustomerMessages([msg("Boa noite", "g1"), msg("Tudo bom?", "g2"), msg("Queria fazer um pedido", "g3")], a.repo, b.brain, NOW), ["merged", "merged", "replied"]);
   assert.equal(b.calls.length, 1);
-  assert.equal(asked, 1, "só a última consulta se chegou algo depois");
+  assert.equal(asked, 2, "só a última consulta se chegou algo depois: antes e depois de a IA pensar");
   for (const t of ["Boa noite", "Tudo bom?", "Queria fazer um pedido"]) assert.ok(JSON.stringify(b.calls[0].messages).includes(t));
   // mensagens de clientes diferentes na mesma entrega não se juntam
   const two = fakeRepo();
@@ -1266,4 +1266,43 @@ test("contagem do cardápio é do sistema e não mistura pacote com prato; códi
   assert.match(p, /CONTAGEM DO CARDÁPIO[\s\S]*low carb: 2[\s\S]*Pacote não é prato/);
   assert.doesNotMatch(p, /Códigos que começam com P seguido de número são internos/, "o cardápio tem o código p1 de verdade");
   assert.match(p, /Use sempre o código exatamente como está na primeira coluna do cardápio/);
+});
+
+test("pedido montado de outra conversa: o sistema pergunta com botões; 'começar outro' esvazia o carrinho; resposta velha é descartada (Vinicius, 22/12)", async () => {
+  const { cartPhrase } = await import("../src/server/wa-agent");
+  assert.equal(cartPhrase([{ name: "Pacote Leve Clássicos (10 pratos)", qty: 1 }, { name: "Frango acebolado, arroz de brócolis e purê de abóbora", qty: 2 }, { name: "Sopa", qty: 1 }, { name: "Tilápia", qty: 1 }]), "1 Pacote Leve Clássicos, 2 Frango acebolado e mais 2 itens");
+  assert.equal(cartPhrase([{ name: "Sopa Detox de legumes", qty: 5 }]), "5 Sopa Detox de legumes");
+  const cart: OrderData = { lines: [{ id: "P1", name: "Frango com legumes", qty: 2, unit: 32, total: 64 }, { id: "P2", name: "Carne com abobrinha", qty: 1, unit: 32, total: 32 }], subtotal: 96, freeDelivery: false };
+  const { st, repo } = fakeRepo({}, { orderData: cart, orderStatus: "building", contactName: "Vinicius" });
+  const buttons: { body: string; titles: string[] }[] = [];
+  repo.sender = async () => ({ sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; }, sendButtons: async (_to, body, bs) => { buttons.push({ body, titles: bs.map((x) => x.title) }); return { wamid: "b" }; } });
+  // a última mensagem do atendente foi há 3 horas
+  const old = new Date(NOW.getTime() - 3 * 3600_000).toISOString();
+  const base = repo.history.bind(repo);
+  st.history.push({ author: "agent", body: "Anotei seus pratos." });
+  repo.history = async (id, n) => (await base(id, n)).map((m) => (m.author === "customer" && /^(oi|começar outro|quero frango)$/.test(m.body) ? { ...m, at: NOW.toISOString() } : { ...m, at: old }));
+  const b = brainOf({ reply: "Vamos começar um pedido novo! O que você procura?" }, { reply: "Claro!" });
+  assert.deepEqual(await handleCustomerMessages([msg("oi", "sc1")], repo, b.brain, NOW), ["replied"]);
+  assert.equal(b.calls.length, 0, "quem pergunta é o sistema, sem passar pela IA");
+  assert.deepEqual(buttons[0], { body: "Oi, Vinicius! Você deixou um pedido montado por aqui: 2 Frango com legumes e 1 Carne com abobrinha. Quer continuar esse pedido ou começar outro?", titles: ["Continuar pedido", "Começar outro"] });
+  // "começar outro" escrito (sem tocar no botão): o carrinho é esvaziado na hora
+  await handleCustomerMessages([msg("começar outro", "sc2")], repo, b.brain, NOW);
+  assert.equal(st.conv.orderData, null);
+  assert.match(String(b.calls[0].messages.at(-1)?.content), /carrinho: vazio/);
+  // "não vou fazer pedido agora" também esvazia
+  const n = fakeRepo({}, { orderData: cart, orderStatus: "building" });
+  await handleCustomerMessages([msg("Não vou fazer pedido agora", "nn1")], n.repo, brainOf({ reply: "Tudo bem! Fico à disposição." }).brain, NOW);
+  assert.equal(n.st.conv.orderData, null);
+  // quem continua no mesmo embalo (sem pausa longa) não recebe a pergunta
+  const k = fakeRepo({}, { orderData: cart, orderStatus: "building" });
+  const bk = brainOf({ reply: "Anotei!", cart: [{ id: "P1", qty: 3 }] });
+  await handleCustomerMessages([msg("mais um do P1", "kk1")], k.repo, bk.brain, NOW);
+  assert.equal(bk.calls.length, 1);
+  // resposta que ficou velha enquanto a IA pensava: não é enviada
+  const late = fakeRepo();
+  (late.repo as { settleMs?: number }).settleMs = 5;
+  let checks = 0;
+  late.repo.laterInbound = async () => ++checks >= 2; // nada novo antes da IA; chegou mensagem durante
+  assert.deepEqual(await handleCustomerMessages([msg("queria pedir pratos low carb", "lt1")], late.repo, brainOf({ reply: "resposta velha" }).brain, NOW), ["merged"]);
+  assert.equal(late.st.sent.length, 0);
 });
