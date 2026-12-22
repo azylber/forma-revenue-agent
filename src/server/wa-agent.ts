@@ -525,7 +525,7 @@ export function systemRules(s: Pick<WaSettings, "catalogClient" | "flow">): Fact
     out.push({ topic: "Pix", body: "O código é enviado na hora quando o total já é final; com cupom a conferir ou entrega a confirmar, quem envia é a equipe." });
     out.push({ topic: "Pedido enviado à equipe", body: "O pedido só chega à equipe quando o cliente toca em \"Enviar para a equipe\". Pedido confirmado e não enviado é oferecido para finalizar na conversa seguinte; não vira \"o de sempre\" nem conta como primeira compra." });
     out.push({ topic: "\"Vocês entregam em…?\"", body: "Quem responde é o sistema, com a distância, a taxa e o pedido mínimo, a partir do bairro, CEP ou endereço. Apelidos de bairro (Barra, Recreio, Copa) são reconhecidos." });
-    out.push({ topic: "Pedido montado e não fechado", body: "Cliente que volta mais de 2 horas depois com um pedido ainda montado recebe do sistema a pergunta \"continuar esse pedido ou começar outro?\", com botões. \"Começar outro\" ou \"não vou fazer pedido agora\" esvazia o carrinho na hora." });
+    out.push({ topic: "Pedido montado e não fechado", body: "Cliente que volta mais de 2 horas depois com um pedido ainda montado recebe do sistema a pergunta \"continuar esse pedido ou começar outro?\", com botões. \"Começar outro\" ou \"não vou fazer pedido agora\" esvazia o carrinho na hora e deixa de lado o pedido que não chegou à equipe. Quem confirmou o pedido e não tocou no botão de enviar, ao voltar mais de 2 horas depois, recebe do sistema a pergunta \"finalizar esse pedido ou começar outro?\", com botões; se escrever \"pode finalizar\", o botão de enviar para a equipe vai de novo. Nos 30 minutos depois de o botão de enviar sair, o atendente não cobra o envio de novo." });
     out.push({ topic: "Mensagens em sequência", body: "Quando o cliente manda várias mensagens seguidas, só a última é respondida, lendo todas. Se chegar mensagem nova enquanto a resposta é preparada, essa resposta é descartada e a mais nova responde." });
     out.push({ topic: "Sugestões e pacotes", body: "A mensagem das sugestões é montada pelo sistema: abertura, pacotes (total de refeições, composição com os pratos sugeridos, valor por refeição e desconto, tudo calculado pelas regras de desconto) e os botões \"Quero 10 refeições\", \"Quero 15 refeições\" e \"Montar meu pedido\". O botão do pacote põe no pedido exatamente os pratos mostrados." });
     out.push({ topic: "Congelados", body: "Congelados são o padrão. O sistema avisa \"Pratos congelados · Entrega em até 2 dias úteis\" uma vez, na primeira recomendação da conversa. Prato quente só entra quando o cliente pede (regra \"Pratos prontos\")." });
@@ -743,13 +743,13 @@ export function toMessages(history: HistoryMsg[], state: string): { role: "user"
 }
 
 /** Estado atual em códigos do cardápio de hoje (o catálogo pode ter mudado desde a última mensagem). */
-export function stateLine(order: OrderData | null, menu: MenuItem[], last?: OrderData | null, rule: QtyDiscount | null = null, lastSent = true, hours: WeekHours | null = null): string {
+export function stateLine(order: OrderData | null, menu: MenuItem[], last?: OrderData | null, rule: QtyDiscount | null = null, lastSent = true, hours: WeekHours | null = null, justSent = false): string {
   const codes = menuCodes(menu);
   const idByName = new Map(menu.map((m, i) => [m.name, codes[i]]));
   const items = (o: OrderData | null | undefined) => (o?.lines ?? []).map((l) => { const id = idByName.get(l.name); return id ? `${id} x${l.qty} (${l.name})` : `${l.name} x${l.qty} (saiu do cardápio)`; });
   const cart = items(order);
   const prev = !cart.length && last?.lines?.length
-    ? `; ${lastSent ? "último pedido deste cliente" : "PEDIDO NÃO FINALIZADO (o cliente montou e confirmou aqui, mas não tocou no botão que envia à equipe; a equipe não recebeu)"}: ${items(last).join(", ")} — nome: ${last.name || "-"}; endereço: ${last.address || "-"}; pagamento: ${last.payment || "-"}`
+    ? `; ${lastSent ? "último pedido deste cliente" : justSent ? "PEDIDO CONFIRMADO HÁ POUCO, AGUARDANDO ENVIO (o botão que envia à equipe acabou de ser mandado: não pergunte se quer finalizar nem se quer começar outro e não marque offer_repeat; se o cliente só agradecer ou se despedir, responda em uma frase e, no máximo uma vez, lembre de tocar no botão)" : "PEDIDO NÃO FINALIZADO (o cliente montou e confirmou aqui, mas não tocou no botão que envia à equipe; a equipe não recebeu)"}: ${items(last).join(", ")} — nome: ${last.name || "-"}; endereço: ${last.address || "-"}; pagamento: ${last.payment || "-"}`
     : "";
   let money = "";
   if (cart.length && order) {
@@ -808,6 +808,9 @@ export function cartPhrase(lines: { name: string; qty: number }[]): string {
   const rest = lines.length - head.length;
   return rest > 0 ? `${head.join(", ")} e mais ${rest} ${rest === 1 ? "item" : "itens"}` : head.join(" e ");
 }
+/** O cliente pede para fechar o pedido que ficou pendente ("pode finalizar", "pode enviar", "quero fechar"). */
+const FINISH = /^\s*(sim[, ]+)?(pode |quero |vamos |bora )?(finalizar|finaliza|fechar|concluir)( (esse|este|o|meu) pedido)?( sim)?[\s.!]*$|\b(finalizar|fechar|concluir|enviar) (esse |este |o |meu )?pedido\b/i;
+export const FINISH_TYPED = (t: string): boolean => FINISH.test(t) && !/\bn[aã]o\b|\bcancel|\bdesist|\?/i.test(t);
 const START_OVER = /\bcome[cç]ar (um |de )?(outro|novo)\b|\b(outro|novo) pedido\b|\bpedido novo\b|\bn[aã]o quero (mais )?(esse|aquele|o) pedido\b/i;
 
 export async function handleCustomerMessages(events: WebhookEvent[], repo: WaRepo, brain: Brain, now = new Date()): Promise<Outcome[]> {
@@ -840,6 +843,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const winTitle = win && windowsOf(s) && /^\d{1,2}-\d{1,2}$/.test(win) ? win.replace(/^(\d+)-(\d+)$/, "$1h às $2h") : null;
   if (winTitle) e = { ...e, text: `Prefiro a entrega na janela das ${winTitle}` };
   if (e.payload === "cart:keep") e = { ...e, text: "Quero continuar esse pedido" };
+  const finishTyped = !e.payload && FINISH_TYPED(e.text);
   const picked = /^add:([A-Za-z0-9]{1,12})$/.exec(e.payload ?? "")?.[1];
   if (picked) e = { ...e, text: `Quero 1 do ${picked.toUpperCase()}` };
   // Toque em "Quero 10 refeições" / "Quero 15 refeições": o pedido chega à IA com a composição exata do pacote
@@ -897,7 +901,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // valem mesmo quando o cliente manda outra mensagem logo em seguida.)
   // "Começar outro" (botão ou escrito) sobre um pedido que não chegou à equipe: fica registrado, e o atendente não
   // volta a perguntar se o cliente quer finalizar aquele pedido.
-  if (c.orderSent === false && !c.orderDropped && (e.payload === "repeat:change" || START_OVER.test(e.text))) {
+  if (c.orderSent === false && !c.orderDropped && (e.payload === "repeat:change" || START_OVER.test(e.text) || NOT_NOW.test(e.text))) {
     await repo.update(c.id, { order_dropped_at: now.toISOString() });
     c = { ...c, orderDropped: true };
   }
@@ -986,7 +990,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const menu = await menuP;
 
   // "Sim, manda": repete o último pedido com os preços de hoje, sem passar pela IA.
-  if (e.payload === "repeat:yes" && c.lastOrder?.lines?.length) {
+  if ((e.payload === "repeat:yes" || (finishTyped && c.orderSent === false && !c.orderData?.lines?.length)) && c.lastOrder?.lines?.length) {
     const rep = repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s));
     const order = rep ? await withDelivery(rep, c.lastOrder.delivery, s, repo) : null;
     if (order) { await handOff(c.orderSent === false ? "pedido retomado" : "pedido repetido", c.orderSent === false ? "Pronto, retomei seu pedido 😊" : "Fechado! Repeti seu último pedido 😊", order); return "order"; }
@@ -1041,10 +1045,25 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     } catch (err) { console.error("[wa-agent] stale cart", err instanceof Error ? err.message : "erro"); }
   }
 
+  // O mesmo para o pedido confirmado que não chegou à equipe (o cliente não tocou no botão de enviar): horas depois,
+  // quem lembra é o sistema, com os botões, em vez de depender de a IA perguntar e marcar os botões.
+  if (!c.orderData?.lines?.length && c.orderSent === false && c.lastOrder?.lines?.length && idleMs > STALE_CART_MS && !e.payload && !/pelo card[aá]pio/i.test(e.text) && sender.sendButtons
+    && repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s))) {
+    const who = (c.lastOrder.name || c.contactName || "").split(" ")[0];
+    const body = `Oi${who ? `, ${who}` : ""}! Seu pedido de ${cartPhrase(c.lastOrder.lines)} ficou pronto por aqui, mas ainda não foi enviado para a nossa equipe. Quer finalizar esse pedido ou começar outro?`;
+    try {
+      const r = await sender.sendButtons(e.from, body, [{ id: "repeat:yes", title: "Finalizar pedido" }, { id: "repeat:change", title: "Começar outro" }]);
+      await repo.logOutbound(c, "system", `${body}\n[botões: Finalizar pedido | Começar outro]`, r.wamid);
+      return "replied";
+    } catch (err) { console.error("[wa-agent] unsent order", err instanceof Error ? err.message : "erro"); }
+  }
+  // O botão de enviar à equipe acabou de sair (última meia hora): a IA não deve cobrar o envio de novo.
+  const justSent = c.orderSent === false && history.some((m) => m.author === "system" && /\[botão: Enviar para a equipe/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 30 * 60_000));
+
   let turn: Turn;
   const tAi = Date.now();
   try {
-    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s)) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se é a primeira compra)" : "indisponível, este número já fez pedido por aqui"}]` : "")) });
+    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s), justSent) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se é a primeira compra)" : "indisponível, este número já fez pedido por aqui"}]` : "")) });
     turn = r.data;
     console.info("[wa-agent] timing", JSON.stringify({ before_ai_ms: tAi - t0, ai_ms: Date.now() - tAi, model: attendantModel() }));
     await repo.recordUsage(ws, attendantModel(), r.usage.input, r.usage.output).catch(() => undefined);
@@ -1166,7 +1185,17 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       return "replied";
     } catch (err) { console.error("[wa-agent] ask", err instanceof Error ? err.message : "erro"); }
   }
-  if (turn.offer_repeat && c.lastOrder?.lines?.length && !order.lines.length && sender.sendButtons && text.length <= 1024 && repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s))) {
+  // Os botões acompanham a pergunta mesmo quando a IA esquece de marcar offer_repeat: vale o que ela escreveu.
+  const asksRepeat = !!turn.offer_repeat || /\bo de sempre\b|\brepetir (o|seu) (último |mesmo )?pedido\b|\b(finalizar|continuar) (esse|este|o|seu) pedido ou come[cç]ar (um )?(outro|novo)\b/i.test(text);
+  // Carrinho em montagem e a IA pergunta "continuar ou começar outro": a pergunta vai com os botões do carrinho.
+  if (asksRepeat && order.lines.length && !justSent && /come[cç]ar (um )?(outro|novo)/i.test(text) && sender.sendButtons && text.length <= 1024) {
+    try {
+      const r = await sender.sendButtons(e.from, text, [{ id: "cart:keep", title: "Continuar pedido" }, { id: "repeat:change", title: "Começar outro" }]);
+      await repo.logOutbound(c, "agent", `${text}\n[botões: Continuar pedido | Começar outro]`, r.wamid);
+      return "replied";
+    } catch (err) { console.error("[wa-agent] cart buttons", err instanceof Error ? err.message : "erro"); }
+  }
+  if (asksRepeat && !justSent && c.lastOrder?.lines?.length && !order.lines.length && sender.sendButtons && text.length <= 1024 && repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s))) {
     try {
       const titles = c.orderSent === false ? ["Finalizar pedido", "Começar outro"] : ["O de sempre", "Quero variar"];
       const r = await sender.sendButtons(e.from, text, [{ id: "repeat:yes", title: titles[0] }, { id: "repeat:change", title: titles[1] }]);

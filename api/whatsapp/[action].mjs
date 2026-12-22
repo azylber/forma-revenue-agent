@@ -2015,7 +2015,7 @@ function systemRules(s) {
     out.push({ topic: "Pix", body: "O c\xF3digo \xE9 enviado na hora quando o total j\xE1 \xE9 final; com cupom a conferir ou entrega a confirmar, quem envia \xE9 a equipe." });
     out.push({ topic: "Pedido enviado \xE0 equipe", body: 'O pedido s\xF3 chega \xE0 equipe quando o cliente toca em "Enviar para a equipe". Pedido confirmado e n\xE3o enviado \xE9 oferecido para finalizar na conversa seguinte; n\xE3o vira "o de sempre" nem conta como primeira compra.' });
     out.push({ topic: '"Voc\xEAs entregam em\u2026?"', body: "Quem responde \xE9 o sistema, com a dist\xE2ncia, a taxa e o pedido m\xEDnimo, a partir do bairro, CEP ou endere\xE7o. Apelidos de bairro (Barra, Recreio, Copa) s\xE3o reconhecidos." });
-    out.push({ topic: "Pedido montado e n\xE3o fechado", body: 'Cliente que volta mais de 2 horas depois com um pedido ainda montado recebe do sistema a pergunta "continuar esse pedido ou come\xE7ar outro?", com bot\xF5es. "Come\xE7ar outro" ou "n\xE3o vou fazer pedido agora" esvazia o carrinho na hora.' });
+    out.push({ topic: "Pedido montado e n\xE3o fechado", body: 'Cliente que volta mais de 2 horas depois com um pedido ainda montado recebe do sistema a pergunta "continuar esse pedido ou come\xE7ar outro?", com bot\xF5es. "Come\xE7ar outro" ou "n\xE3o vou fazer pedido agora" esvazia o carrinho na hora e deixa de lado o pedido que n\xE3o chegou \xE0 equipe. Quem confirmou o pedido e n\xE3o tocou no bot\xE3o de enviar, ao voltar mais de 2 horas depois, recebe do sistema a pergunta "finalizar esse pedido ou come\xE7ar outro?", com bot\xF5es; se escrever "pode finalizar", o bot\xE3o de enviar para a equipe vai de novo. Nos 30 minutos depois de o bot\xE3o de enviar sair, o atendente n\xE3o cobra o envio de novo.' });
     out.push({ topic: "Mensagens em sequ\xEAncia", body: "Quando o cliente manda v\xE1rias mensagens seguidas, s\xF3 a \xFAltima \xE9 respondida, lendo todas. Se chegar mensagem nova enquanto a resposta \xE9 preparada, essa resposta \xE9 descartada e a mais nova responde." });
     out.push({ topic: "Sugest\xF5es e pacotes", body: 'A mensagem das sugest\xF5es \xE9 montada pelo sistema: abertura, pacotes (total de refei\xE7\xF5es, composi\xE7\xE3o com os pratos sugeridos, valor por refei\xE7\xE3o e desconto, tudo calculado pelas regras de desconto) e os bot\xF5es "Quero 10 refei\xE7\xF5es", "Quero 15 refei\xE7\xF5es" e "Montar meu pedido". O bot\xE3o do pacote p\xF5e no pedido exatamente os pratos mostrados.' });
     out.push({ topic: "Congelados", body: 'Congelados s\xE3o o padr\xE3o. O sistema avisa "Pratos congelados \xB7 Entrega em at\xE9 2 dias \xFAteis" uma vez, na primeira recomenda\xE7\xE3o da conversa. Prato quente s\xF3 entra quando o cliente pede (regra "Pratos prontos").' });
@@ -2247,7 +2247,7 @@ ${content}`;
 ${out[out.length - 1].content}`;
   return out;
 }
-function stateLine(order, menu, last, rule = null, lastSent = true, hours = null) {
+function stateLine(order, menu, last, rule = null, lastSent = true, hours = null, justSent = false) {
   const codes = menuCodes(menu);
   const idByName = new Map(menu.map((m, i) => [m.name, codes[i]]));
   const items = (o) => (o?.lines ?? []).map((l) => {
@@ -2255,7 +2255,7 @@ function stateLine(order, menu, last, rule = null, lastSent = true, hours = null
     return id ? `${id} x${l.qty} (${l.name})` : `${l.name} x${l.qty} (saiu do card\xE1pio)`;
   });
   const cart = items(order);
-  const prev = !cart.length && last?.lines?.length ? `; ${lastSent ? "\xFAltimo pedido deste cliente" : "PEDIDO N\xC3O FINALIZADO (o cliente montou e confirmou aqui, mas n\xE3o tocou no bot\xE3o que envia \xE0 equipe; a equipe n\xE3o recebeu)"}: ${items(last).join(", ")} \u2014 nome: ${last.name || "-"}; endere\xE7o: ${last.address || "-"}; pagamento: ${last.payment || "-"}` : "";
+  const prev = !cart.length && last?.lines?.length ? `; ${lastSent ? "\xFAltimo pedido deste cliente" : justSent ? "PEDIDO CONFIRMADO H\xC1 POUCO, AGUARDANDO ENVIO (o bot\xE3o que envia \xE0 equipe acabou de ser mandado: n\xE3o pergunte se quer finalizar nem se quer come\xE7ar outro e n\xE3o marque offer_repeat; se o cliente s\xF3 agradecer ou se despedir, responda em uma frase e, no m\xE1ximo uma vez, lembre de tocar no bot\xE3o)" : "PEDIDO N\xC3O FINALIZADO (o cliente montou e confirmou aqui, mas n\xE3o tocou no bot\xE3o que envia \xE0 equipe; a equipe n\xE3o recebeu)"}: ${items(last).join(", ")} \u2014 nome: ${last.name || "-"}; endere\xE7o: ${last.address || "-"}; pagamento: ${last.payment || "-"}` : "";
   let money = "";
   if (cart.length && order) {
     money = `; subtotal: ${brl2(order.subtotal)}`;
@@ -2295,6 +2295,8 @@ function cartPhrase(lines) {
   const rest = lines.length - head.length;
   return rest > 0 ? `${head.join(", ")} e mais ${rest} ${rest === 1 ? "item" : "itens"}` : head.join(" e ");
 }
+var FINISH = /^\s*(sim[, ]+)?(pode |quero |vamos |bora )?(finalizar|finaliza|fechar|concluir)( (esse|este|o|meu) pedido)?( sim)?[\s.!]*$|\b(finalizar|fechar|concluir|enviar) (esse |este |o |meu )?pedido\b/i;
+var FINISH_TYPED = (t) => FINISH.test(t) && !/\bn[aã]o\b|\bcancel|\bdesist|\?/i.test(t);
 var START_OVER = /\bcome[cç]ar (um |de )?(outro|novo)\b|\b(outro|novo) pedido\b|\bpedido novo\b|\bn[aã]o quero (mais )?(esse|aquele|o) pedido\b/i;
 async function handleCustomerMessages(events, repo, brain, now = /* @__PURE__ */ new Date()) {
   const out = [];
@@ -2322,6 +2324,7 @@ async function handleOne2(e, repo, brain, now, followed = false) {
   const winTitle = win && windowsOf(s) && /^\d{1,2}-\d{1,2}$/.test(win) ? win.replace(/^(\d+)-(\d+)$/, "$1h \xE0s $2h") : null;
   if (winTitle) e = { ...e, text: `Prefiro a entrega na janela das ${winTitle}` };
   if (e.payload === "cart:keep") e = { ...e, text: "Quero continuar esse pedido" };
+  const finishTyped = !e.payload && FINISH_TYPED(e.text);
   const picked = /^add:([A-Za-z0-9]{1,12})$/.exec(e.payload ?? "")?.[1];
   if (picked) e = { ...e, text: `Quero 1 do ${picked.toUpperCase()}` };
   const pack = /^pack:([1-9]):((?:[A-Za-z0-9]{1,12},){1,9}[A-Za-z0-9]{1,12})$/.exec(e.payload ?? "");
@@ -2375,7 +2378,7 @@ async function handleOne2(e, repo, brain, now, followed = false) {
     ...sender0.markReadTyping ? { markReadTyping: sender0.markReadTyping.bind(sender0) } : {}
   } : sender0;
   const typing = sender.markReadTyping ? sender.markReadTyping(e.wamid).catch(() => void 0) : Promise.resolve();
-  if (c.orderSent === false && !c.orderDropped && (e.payload === "repeat:change" || START_OVER.test(e.text))) {
+  if (c.orderSent === false && !c.orderDropped && (e.payload === "repeat:change" || START_OVER.test(e.text) || NOT_NOW.test(e.text))) {
     await repo.update(c.id, { order_dropped_at: now.toISOString() });
     c = { ...c, orderDropped: true };
   }
@@ -2472,7 +2475,7 @@ ${orderSummary(order2)}` : body2);
     return "replied";
   }
   const menu = await menuP;
-  if (e.payload === "repeat:yes" && c.lastOrder?.lines?.length) {
+  if ((e.payload === "repeat:yes" || finishTyped && c.orderSent === false && !c.orderData?.lines?.length) && c.lastOrder?.lines?.length) {
     const rep = repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s));
     const order2 = rep ? await withDelivery(rep, c.lastOrder.delivery, s, repo) : null;
     if (order2) {
@@ -2534,10 +2537,23 @@ ${orderSummary(order2)}` : body2);
       console.error("[wa-agent] stale cart", err instanceof Error ? err.message : "erro");
     }
   }
+  if (!c.orderData?.lines?.length && c.orderSent === false && c.lastOrder?.lines?.length && idleMs > STALE_CART_MS && !e.payload && !/pelo card[aá]pio/i.test(e.text) && sender.sendButtons && repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s))) {
+    const who = (c.lastOrder.name || c.contactName || "").split(" ")[0];
+    const body2 = `Oi${who ? `, ${who}` : ""}! Seu pedido de ${cartPhrase(c.lastOrder.lines)} ficou pronto por aqui, mas ainda n\xE3o foi enviado para a nossa equipe. Quer finalizar esse pedido ou come\xE7ar outro?`;
+    try {
+      const r = await sender.sendButtons(e.from, body2, [{ id: "repeat:yes", title: "Finalizar pedido" }, { id: "repeat:change", title: "Come\xE7ar outro" }]);
+      await repo.logOutbound(c, "system", `${body2}
+[bot\xF5es: Finalizar pedido | Come\xE7ar outro]`, r.wamid);
+      return "replied";
+    } catch (err) {
+      console.error("[wa-agent] unsent order", err instanceof Error ? err.message : "erro");
+    }
+  }
+  const justSent = c.orderSent === false && history.some((m) => m.author === "system" && /\[botão: Enviar para a equipe/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 30 * 6e4));
   let turn;
   const tAi = Date.now();
   try {
-    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s)) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se \xE9 a primeira compra)" : "indispon\xEDvel, este n\xFAmero j\xE1 fez pedido por aqui"}]` : "")) });
+    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s), justSent) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se \xE9 a primeira compra)" : "indispon\xEDvel, este n\xFAmero j\xE1 fez pedido por aqui"}]` : "")) });
     turn = r.data;
     console.info("[wa-agent] timing", JSON.stringify({ before_ai_ms: tAi - t0, ai_ms: Date.now() - tAi, model: attendantModel() }));
     await repo.recordUsage(ws, attendantModel(), r.usage.input, r.usage.output).catch(() => void 0);
@@ -2649,7 +2665,18 @@ ${orderSummary(order)}` : text2;
       console.error("[wa-agent] ask", err instanceof Error ? err.message : "erro");
     }
   }
-  if (turn.offer_repeat && c.lastOrder?.lines?.length && !order.lines.length && sender.sendButtons && text2.length <= 1024 && repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s))) {
+  const asksRepeat = !!turn.offer_repeat || /\bo de sempre\b|\brepetir (o|seu) (último |mesmo )?pedido\b|\b(finalizar|continuar) (esse|este|o|seu) pedido ou come[cç]ar (um )?(outro|novo)\b/i.test(text2);
+  if (asksRepeat && order.lines.length && !justSent && /come[cç]ar (um )?(outro|novo)/i.test(text2) && sender.sendButtons && text2.length <= 1024) {
+    try {
+      const r = await sender.sendButtons(e.from, text2, [{ id: "cart:keep", title: "Continuar pedido" }, { id: "repeat:change", title: "Come\xE7ar outro" }]);
+      await repo.logOutbound(c, "agent", `${text2}
+[bot\xF5es: Continuar pedido | Come\xE7ar outro]`, r.wamid);
+      return "replied";
+    } catch (err) {
+      console.error("[wa-agent] cart buttons", err instanceof Error ? err.message : "erro");
+    }
+  }
+  if (asksRepeat && !justSent && c.lastOrder?.lines?.length && !order.lines.length && sender.sendButtons && text2.length <= 1024 && repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s))) {
     try {
       const titles = c.orderSent === false ? ["Finalizar pedido", "Come\xE7ar outro"] : ["O de sempre", "Quero variar"];
       const r = await sender.sendButtons(e.from, text2, [{ id: "repeat:yes", title: titles[0] }, { id: "repeat:change", title: titles[1] }]);

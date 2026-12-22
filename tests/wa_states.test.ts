@@ -1,0 +1,166 @@
+// Tabela de estados do atendente: cada estado em que uma conversa pode estar x cada tipo de mensagem do cliente x
+// "voltou logo" ou "voltou horas depois". A IA aqui é a de pior caso (não marca nenhum campo, mantém o carrinho que
+// recebeu): o que este teste afirma é o que o SISTEMA garante sozinho, sem depender de o modelo acertar.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { handleCustomerMessages, type Brain, type Conversation, type ConvPatch, type HistoryMsg, type WaRepo, type WaSettings } from "../src/server/wa-agent";
+import type { MenuItem, OrderData } from "../src/domain/wa-order";
+import type { WebhookEvent } from "../src/server/whatsapp/webhook";
+
+const NOW = new Date("2026-12-22T16:00:00Z"); // terça, 13h em Brasília: dentro do horário
+const MENU: MenuItem[] = [{ name: "Sopa Detox de legumes", price: 32, category: "cremes_sopas", tags: [], code: "S4" }, { name: "Carne com abobrinha", price: 32, category: "carnes", tags: [], code: "C77" }];
+const line = (id: string, name: string, qty: number) => ({ id, name, qty, unit: 32, total: 32 * qty });
+const CART: OrderData = { lines: [line("S4", MENU[0].name, 2)], subtotal: 64, freeDelivery: false, name: "Ana", address: "Rua A, 1, Tijuca", payment: "pix" };
+const LAST: OrderData = { lines: [line("C77", MENU[1].name, 3)], subtotal: 96, freeDelivery: false, name: "Ana", address: "Rua A, 1, Tijuca", payment: "pix" };
+
+type State = "sem pedido" | "carrinho em montagem" | "confirmado e não enviado" | "enviado" | "deixado de lado" | "acabou de fechar" | "carrinho + não enviado" | "carrinho + enviado";
+const STATES: Record<State, Partial<Conversation>> = {
+  "sem pedido": {},
+  "carrinho em montagem": { orderData: CART, orderStatus: "building" },
+  "confirmado e não enviado": { lastOrder: LAST, orderSent: false },
+  "enviado": { lastOrder: LAST, orderSent: true },
+  "deixado de lado": { lastOrder: LAST, orderSent: false, orderDropped: true },
+  "acabou de fechar": { orderData: LAST, orderStatus: "handed_off", lastOrder: LAST, orderSent: false, handoffAt: NOW.toISOString() },
+  "carrinho + não enviado": { orderData: CART, orderStatus: "building", lastOrder: LAST, orderSent: false },
+  "carrinho + enviado": { orderData: CART, orderStatus: "building", lastOrder: LAST, orderSent: true },
+};
+type Ev = "oi" | "pergunta" | "novo item" | "começar outro" | "finalizar" | "pedido do cardápio" | "não agora";
+const EVENTS: Record<Ev, string> = { "oi": "oi", "pergunta": "tem prato vegano?", "novo item": "quero 1 do C77", "começar outro": "começar outro", "finalizar": "pode finalizar",
+  "pedido do cardápio": "Olá! Quero fazer este pedido pelo cardápio (pratos congelados):\n1x C77 Carne com abobrinha", "não agora": "não vou fazer pedido agora" };
+
+async function run(state: State, ev: Ev, idle: "logo" | "horas depois") {
+  let conv = { id: "c1", workspaceId: "ws", waId: "5521999990000", contactName: "Ana", status: "bot", orderData: null, orderStatus: null, handoffAt: null, ...STATES[state] } as Conversation;
+  const old = new Date(NOW.getTime() - (idle === "logo" ? 5 * 60_000 : 3 * 3600_000)).toISOString();
+  const history: HistoryMsg[] = [{ author: "customer", body: "mensagem antiga", at: old }, { author: "agent", body: "resposta antiga", at: old },
+    ...(state === "acabou de fechar" ? [{ author: "system" as const, body: "Falta só um passo…\n[botão: Enviar para a equipe → WhatsApp principal]", at: old }] : [])];
+  const buttons: { body: string; titles: string[] }[] = [], ctas: string[] = [], texts: string[] = [], patches: ConvPatch[] = [];
+  const repo = {
+    workspaceForPhoneNumber: async () => "ws",
+    settings: async () => ({ workspaceId: "ws", mode: "live", testNumbers: [], catalogClient: "leveamesa", teamNote: null, teamPhone: "5521968757990" } as unknown as WaSettings),
+    copilotOwnerPhone: async () => null, conversation: async () => conv,
+    logInbound: async (_c: Conversation, _w: string, body: string) => { history.push({ author: "customer", body, at: NOW.toISOString() }); return true; },
+    history: async () => history.slice(-20),
+    logOutbound: async (_c: Conversation, author: HistoryMsg["author"], body: string) => { history.push({ author, body, at: NOW.toISOString() }); },
+    update: async (_id: string, p: ConvPatch) => { patches.push(p); conv = { ...conv, ...("order_data" in p ? { orderData: p.order_data ?? null } : {}), ...("order_status" in p ? { orderStatus: p.order_status ?? null } : {}), ...("order_dropped_at" in p ? { orderDropped: !!p.order_dropped_at } : {}), ...(p.last_order ? { lastOrder: p.last_order } : {}), ...("order_sent_at" in p && p.last_order ? { orderSent: !!p.order_sent_at } : {}) }; },
+    menu: async () => MENU,
+    sender: async () => ({ sendText: async (_t: string, b: string) => { texts.push(b); return { wamid: "t" }; }, sendButtons: async (_t: string, b: string, bs: { title: string }[]) => { buttons.push({ body: b, titles: bs.map((x) => x.title) }); return { wamid: "b" }; },
+      sendCta: async (_t: string, _b: string, label: string) => { ctas.push(label); return { wamid: "u" }; } }),
+    budgetOk: async () => true, recordUsage: async () => undefined, notifyTeam: async () => undefined,
+  } as unknown as WaRepo;
+  let seen = "";
+  const brain = (async (req: { messages: { content: unknown }[] }) => {
+    seen = String(req.messages.at(-1)?.content);
+    const cur = /carrinho: ([^;]*);/.exec(seen)?.[1] ?? "vazio";
+    const kept = cur === "vazio" ? [] : [...cur.matchAll(/(\w+) x(\d+)/g)].map((m) => ({ id: m[1], qty: Number(m[2]) }));
+    const cart = ev === "pedido do cardápio" ? [{ id: "C77", qty: 1 }] : [...kept, ...(ev === "novo item" ? [{ id: "C77", qty: 1 }] : [])];
+    return { data: { reply: "RESPOSTA DA IA", cart, stage: "montando", handoff: false, photos: [] }, usage: { input: 1, output: 1 } };
+  }) as unknown as Brain;
+  const e: WebhookEvent = { type: "message", phoneNumberId: "PN1", from: "5521999990000", wamid: "m1", at: NOW.toISOString(), text: EVENTS[ev], kind: "text", contactName: "Ana" };
+  const [outcome] = await handleCustomerMessages([e], repo, brain, NOW);
+  return { outcome, seen, buttons, ctas, texts, cart: conv.orderData?.lines?.map((l) => `${l.id}x${l.qty}`).join(",") || "vazio", dropped: !!conv.orderDropped, patches, ai: !!seen };
+}
+
+const ALL_STATES = Object.keys(STATES) as State[], ALL_EVENTS = Object.keys(EVENTS) as Ev[];
+
+test("estados: toda combinação responde ao cliente (nenhuma fica muda ou dá erro)", async () => {
+  for (const s of ALL_STATES) for (const idle of ["logo", "horas depois"] as const) for (const ev of ALL_EVENTS) {
+    const r = await run(s, ev, idle);
+    assert.ok(r.outcome === "replied" || r.outcome === "order", `${s} / ${idle} / ${ev}: ${r.outcome}`);
+    assert.ok(r.texts.length + r.buttons.length + r.ctas.length > 0, `${s} / ${idle} / ${ev}: nada foi enviado`);
+  }
+});
+
+test("estados: 'começar outro' e 'não vou fazer pedido agora' sempre deixam o carrinho vazio e o pedido pendente de lado", async () => {
+  for (const s of ALL_STATES) for (const idle of ["logo", "horas depois"] as const) for (const ev of ["começar outro", "não agora"] as const) {
+    const r = await run(s, ev, idle);
+    assert.equal(r.cart, "vazio", `${s} / ${idle} / ${ev}`);
+    assert.match(r.seen, /carrinho: vazio/, `${s} / ${idle} / ${ev}: a IA não recebe o carrinho antigo`);
+    assert.doesNotMatch(r.seen, /PEDIDO NÃO FINALIZADO/, `${s} / ${idle} / ${ev}: a IA não recebe o pedido pendente`);
+    if (STATES[s].orderSent === false) assert.ok(r.dropped, `${s} / ${idle} / ${ev}: o pedido não enviado fica marcado como deixado de lado`);
+  }
+});
+
+test("estados: quem volta horas depois com carrinho montado recebe a pergunta do sistema, com botões, sem passar pela IA", async () => {
+  for (const s of ["carrinho em montagem", "carrinho + não enviado", "carrinho + enviado"] as const) for (const ev of ["oi", "pergunta", "novo item"] as const) {
+    const r = await run(s, ev, "horas depois");
+    assert.equal(r.ai, false, `${s} / ${ev}`);
+    assert.deepEqual(r.buttons[0]?.titles, ["Continuar pedido", "Começar outro"], `${s} / ${ev}`);
+    assert.match(r.buttons[0].body, /^Oi, Ana! Você deixou um pedido montado por aqui: 2 Sopa Detox de legumes\. Quer continuar esse pedido ou começar outro\?$/);
+    assert.equal(r.cart, "S4x2", "o carrinho fica como estava até o cliente decidir");
+    // quem continua no mesmo embalo não é interrompido
+    const soon = await run(s, ev, "logo");
+    assert.equal(soon.ai, true, `${s} / ${ev} / logo`);
+    assert.equal(soon.buttons.length, 0);
+  }
+});
+
+test("estados: quem volta horas depois com pedido confirmado e não enviado é lembrado pelo sistema, com botões", async () => {
+  for (const ev of ["oi", "pergunta", "novo item"] as const) {
+    const r = await run("confirmado e não enviado", ev, "horas depois");
+    assert.equal(r.ai, false, ev);
+    assert.deepEqual(r.buttons[0]?.titles, ["Finalizar pedido", "Começar outro"], ev);
+    assert.equal(r.buttons[0].body, "Oi, Ana! Seu pedido de 3 Carne com abobrinha ficou pronto por aqui, mas ainda não foi enviado para a nossa equipe. Quer finalizar esse pedido ou começar outro?");
+  }
+  // pedido já enviado, ou deixado de lado: ninguém é cobrado
+  for (const s of ["enviado", "deixado de lado", "sem pedido"] as const) for (const ev of ["oi", "pergunta"] as const) {
+    const r = await run(s, ev, "horas depois");
+    assert.equal(r.buttons.length, 0, `${s} / ${ev}`);
+    assert.doesNotMatch(r.seen, /PEDIDO NÃO FINALIZADO/, `${s} / ${ev}`);
+  }
+});
+
+test("estados: 'pode finalizar' escrito fecha o pedido pendente; logo depois de fechar, a IA não cobra o envio de novo", async () => {
+  for (const idle of ["logo", "horas depois"] as const) {
+    const r = await run("confirmado e não enviado", "finalizar", idle);
+    assert.equal(r.outcome, "order", idle);
+    assert.ok(r.ctas.includes("Enviar para a equipe"), `${idle}: o botão de enviar vai de novo`);
+    assert.equal(r.ai, false);
+  }
+  // sem pedido pendente, "pode finalizar" é conversa normal
+  assert.equal((await run("sem pedido", "finalizar", "logo")).outcome, "replied");
+  assert.equal((await run("enviado", "finalizar", "logo")).ctas.length, 0, "pedido já enviado não é reenviado por engano");
+  // acabou de receber o botão de enviar e diz "oi" ou pergunta algo: a IA é avisada para não insistir
+  for (const ev of ["oi", "pergunta"] as const) {
+    const r = await run("acabou de fechar", ev, "logo");
+    assert.match(r.seen, /PEDIDO CONFIRMADO HÁ POUCO, AGUARDANDO ENVIO/, ev);
+    assert.doesNotMatch(r.seen, /PEDIDO NÃO FINALIZADO/, ev);
+    assert.equal(r.buttons.length, 0, ev);
+  }
+});
+
+test("estados: pedido vindo do cardápio substitui o carrinho em qualquer estado, sem pergunta no meio", async () => {
+  for (const s of ALL_STATES) for (const idle of ["logo", "horas depois"] as const) {
+    const r = await run(s, "pedido do cardápio", idle);
+    assert.equal(r.ai, true, `${s} / ${idle}`);
+    assert.equal(r.cart, "C77x1", `${s} / ${idle}`);
+  }
+});
+
+test("estados: os botões acompanham a pergunta mesmo quando a IA esquece de marcar o campo", async () => {
+  const mk = (conv: Partial<Conversation>, reply: string) => {
+    let c = { id: "c1", workspaceId: "ws", waId: "5521999990000", contactName: "Ana", status: "bot", orderData: null, orderStatus: null, handoffAt: null, ...conv } as Conversation;
+    const buttons: string[][] = [];
+    const repo = { workspaceForPhoneNumber: async () => "ws", settings: async () => ({ workspaceId: "ws", mode: "live", testNumbers: [], catalogClient: "leveamesa", teamNote: null } as unknown as WaSettings), copilotOwnerPhone: async () => null, conversation: async () => c,
+      logInbound: async () => true, history: async () => [], logOutbound: async () => undefined, update: async (_i: string, p: ConvPatch) => { c = { ...c, ...("order_data" in p ? { orderData: p.order_data ?? null } : {}) }; }, menu: async () => MENU,
+      sender: async () => ({ sendText: async () => ({ wamid: "t" }), sendButtons: async (_t: string, _b: string, bs: { title: string }[]) => { buttons.push(bs.map((x) => x.title)); return { wamid: "b" }; } }), budgetOk: async () => true, recordUsage: async () => undefined, notifyTeam: async () => undefined } as unknown as WaRepo;
+    const brain = (async (req: { messages: { content: unknown }[] }) => { const cur = /carrinho: ([^;]*);/.exec(String(req.messages.at(-1)?.content))?.[1] ?? "vazio"; return { data: { reply, cart: cur === "vazio" ? [] : [...cur.matchAll(/(\w+) x(\d+)/g)].map((m) => ({ id: m[1], qty: Number(m[2]) })), stage: "conversa", handoff: false, photos: [] }, usage: { input: 1, output: 1 } }; }) as unknown as Brain;
+    return { repo, brain, buttons };
+  };
+  const e: WebhookEvent = { type: "message", phoneNumberId: "PN1", from: "5521999990000", wamid: "m1", at: NOW.toISOString(), text: "oi", kind: "text", contactName: "Ana" };
+  // a mensagem do Vinicius de 22/12, 13h15: pergunta escrita pela IA, sem o campo dos botões
+  const a = mk({ orderData: CART, orderStatus: "building" }, "Oi, Ana! Vi que seu pedido ficou montado com a Sopa Detox. Quer finalizar esse pedido ou começar outro?");
+  await handleCustomerMessages([e], a.repo, a.brain, NOW);
+  assert.deepEqual(a.buttons, [["Continuar pedido", "Começar outro"]]);
+  const b = mk({ lastOrder: LAST, orderSent: true }, "Oi, Ana! Vai o de sempre, 3 Carne com abobrinha, no mesmo endereço?");
+  await handleCustomerMessages([e], b.repo, b.brain, NOW);
+  assert.deepEqual(b.buttons, [["O de sempre", "Quero variar"]]);
+  const c = mk({ lastOrder: LAST, orderSent: false }, "Oi, Ana! Você montou um pedido que não foi enviado. Quer finalizar esse pedido ou começar outro?");
+  await handleCustomerMessages([e], c.repo, c.brain, NOW);
+  assert.deepEqual(c.buttons, [["Finalizar pedido", "Começar outro"]]);
+});
+
+test("estados: 'não quero finalizar' e perguntas sobre finalizar não reenviam o pedido", async () => {
+  const { FINISH_TYPED } = await import("../src/server/wa-agent");
+  for (const t of ["pode finalizar", "Finalizar", "sim, pode fechar", "quero finalizar o pedido", "finaliza aí", "pode enviar o pedido"]) assert.ok(FINISH_TYPED(t), t);
+  for (const t of ["não quero finalizar esse pedido", "como faço pra finalizar o pedido?", "vou desistir de fechar o pedido", "quero cancelar, não enviar o pedido", "oi", "quero fechar a conta do mês"]) assert.ok(!FINISH_TYPED(t), t);
+});
