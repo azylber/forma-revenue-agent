@@ -111,7 +111,7 @@ test("pedido confirmado e completo vai para a equipe, com aviso", async () => {
   assert.equal(st.conv.status, "human");
   assert.equal(st.conv.orderStatus, "handed_off");
   assert.match(st.sent[0], /Subtotal: \*R\$\s?160,00\*/);
-  assert.match(st.sent[0], /Entrega: a taxa depende do endereço; a equipe confirma \(grátis a partir de R\$\s?200,00\)/, "R$ 160 fica abaixo do frete grátis de R$ 200");
+  assert.match(st.sent[0], /Entrega: a taxa depende do endereço; a nossa equipe confirma \(grátis a partir de R\$\s?200,00\)/, "R$ 160 fica abaixo do frete grátis de R$ 200");
   assert.match(st.notices[0], /Pedido de Ana/);
   assert.match(st.notices[0], /Pagamento: Pix/);
 });
@@ -329,7 +329,7 @@ test("atendimento humano pelo WhatsApp principal: pedido de pessoa leva o assunt
   const a = mk();
   const b = brainOf({ reply: "Claro, vou te passar o contato da equipe 😊", handoff: true, handoff_reason: "quer trocar um prato do pedido de ontem" });
   assert.deepEqual(await handleCustomerMessages([msg("quero falar com alguém")], a.repo, b.brain, NOW), ["handoff"]);
-  assert.deepEqual(a.st.sent, ["Claro, vou te passar o contato da equipe 😊"]);
+  assert.deepEqual(a.st.sent, ["Claro, vou te passar o contato da nossa equipe 😊"]);
   assert.equal(a.ctas[0].label, "Falar com a equipe");
   assert.equal(new URL(a.ctas[0].url).searchParams.get("text"), "🤖 *Encaminhado pelo atendente virtual da Leve à Mesa*\nOlá! Vim do atendimento automático e preciso falar com alguém da equipe (#C1). Assunto: quer trocar um prato do pedido de ontem. Nome: Ana.");
   assert.equal(a.st.conv.status, "bot");
@@ -1022,7 +1022,7 @@ test("horário de entrega: janelas numa lista para tocar; a escolha chega clara 
   const lists: { body: string; button: string; rows: { id: string; title: string; description?: string }[] }[] = [];
   repo.sender = async () => ({ sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; }, sendList: async (_to, body, button, rows) => { lists.push({ body, button, rows }); return { wamid: "l" }; } });
   const b = brainOf({ reply: "Vou verificar essa possibilidade para você! Nossas entregas são por janela, e às 10h seria na primeira. Essa faixa atende ou você tem alguma restrição?", ask: "window" }, { reply: "Perfeito, deixei a preferência pela janela das 9h às 12h.", notes: "janela de entrega: 9h às 12h" });
-  await handleCustomerMessages([msg("Podemos marcar a entrega para amanhã 10h?", "j1")], repo, b.brain, NOW);
+  await handleCustomerMessages([msg("Podemos marcar a entrega para terça às 10h?", "j1")], repo, b.brain, NOW);
   assert.equal(lists.length, 1);
   assert.equal(lists[0].button, "Escolher horário");
   assert.deepEqual(lists[0].rows, [{ id: "win:9-12", title: "9h às 12h" }, { id: "win:12-16", title: "12h às 16h" }, { id: "win:16-18", title: "16h às 18h" }, { id: "win:18-22", title: "18h às 22h", description: "Depende da localização: a equipe confirma" }]);
@@ -1071,4 +1071,40 @@ test("cupom só quando o cliente pergunta; 'qual o valor?' recebe a conta discri
   await handleCustomerMessages([msg("quero 15 do P1", "o1")], other.repo, b2.brain, NOW);
   await handleCustomerMessages([msg("quanto custa a sopa?", "o2")], other.repo, b2.brain, NOW);
   assert.equal(other.st.sent.at(-1), "A sopa sai por R$ 20,00.");
+});
+
+test("horário pedido fora do horário do dia; janelas do dia; conta com a soma antes do desconto; 'nossa equipe' (Vinicius, 21/12)", async () => {
+  const { scheduleNote, dayIn, hourIn, windowsForDay, LEVE_WINDOWS, LEVE_HOURS, ourTeam } = await import("../src/server/wa-agent");
+  const { orderSummary, orderBill } = await import("../src/domain/wa-order");
+  assert.equal(scheduleNote(6, 18, LEVE_HOURS), "Aos sábados as entregas vão das 11h às 17h, então às 18h não conseguimos entregar. Posso ver um horário dentro dessa faixa ou outro dia: o que fica melhor para você?");
+  assert.equal(scheduleNote(6, 16, LEVE_HOURS), null);
+  assert.ok(scheduleNote(0, 10, LEVE_HOURS)?.startsWith("Aos domingos as entregas vão das 11h às 17h, então às 10h"));
+  assert.ok(scheduleNote(5, 18, LEVE_HOURS)?.startsWith("Às sextas as entregas vão das 9h às 17h, então às 18h"));
+  assert.equal(scheduleNote(2, 18, LEVE_HOURS), null, "terça às 18h existe");
+  assert.equal(dayIn("Sabado 18h"), 6); assert.equal(hourIn("Sabado 18h"), 18); assert.equal(hourIn("Preciso que seja 18h"), 18); assert.equal(hourIn("às 18"), 18); assert.equal(hourIn("quero 18 pratos"), null);
+  assert.equal(dayIn("amanhã 10h", new Date("2026-12-22T01:00:00Z")), 2, "segunda à noite em Brasília: amanhã é terça");
+  assert.deepEqual(windowsForDay(LEVE_WINDOWS, LEVE_HOURS[6]).map((w) => w.title), ["11h às 12h", "12h às 16h", "16h às 17h"]);
+  assert.deepEqual(windowsForDay(LEVE_WINDOWS, LEVE_HOURS[5]).map((w) => w.title), ["9h às 12h", "12h às 16h", "16h às 17h"]);
+  assert.equal(windowsForDay(LEVE_WINDOWS, LEVE_HOURS[2]).length, 4);
+  assert.equal(ourTeam("A equipe confirma. Vou enviar o pedido à equipe, com o contato da equipe. A nossa equipe já sabe."), "A nossa equipe confirma. Vou enviar o pedido à nossa equipe, com o contato da nossa equipe. A nossa equipe já sabe.");
+  // a conversa da Monique: "Sabado 18h" e depois "Preciso que seja 18h"
+  const { st, repo } = fakeRepo();
+  const lists: { body: string; rows: { id: string; title: string }[] }[] = [];
+  repo.sender = async () => ({ sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; }, sendList: async (_to, body, _b, rows) => { lists.push({ body, rows }); return { wamid: "l" }; } });
+  const b = brainOf({ reply: "Anotei sábado, 18h. Vou verificar com a equipe: a janela das 16h às 18h cai nesse horário.", ask: "window" }, { reply: "Vou anotar que você precisa de 18h, sábado, e a equipe verifica.", notes: "entrega sábado 18h" }, { reply: "Claro! Vou verificar essa possibilidade. Qual faixa prefere?", ask: "window" });
+  await handleCustomerMessages([msg("Sabado 18h", "s1")], repo, b.brain, NOW);
+  assert.match(lists[0].body, /^Aos sábados as entregas vão das 11h às 17h, então às 18h não conseguimos entregar\./);
+  assert.deepEqual(lists[0].rows.map((r) => r.title), ["11h às 12h", "12h às 16h", "16h às 17h"]);
+  await handleCustomerMessages([msg("Preciso que seja 18h", "s2")], repo, b.brain, NOW);
+  assert.match(lists[1].body, /^Aos sábados as entregas vão das 11h às 17h/, "o dia vem da mensagem anterior");
+  assert.doesNotMatch(lists[1].body, /anotar que você precisa de 18h/);
+  await handleCustomerMessages([msg("e na terça de manhã?", "s3")], repo, b.brain, NOW);
+  assert.equal(lists[2].rows.length, 4, "terça tem as quatro janelas");
+  await handleCustomerMessages([msg("12h às 16h", "s4", { kind: "interactive", payload: "win:12-16" })], repo, brainOf({ reply: "Combinado." }).brain, NOW);
+  // resumo e conta: soma dos itens, desconto e resultado
+  const o: OrderData = { lines: [{ id: "PC2", name: "Pacote Leve Clássicos (10 pratos)", qty: 1, unit: 324, total: 324 }, { id: "PC4", name: "Pacote Leve Fit (10 pratos)", qty: 1, unit: 342, total: 342 }], subtotal: 566.1, freeDelivery: true, discount: { pct: 15, dishes: 20, amount: 99.9, full: 666 } };
+  for (const t of [orderSummary(o), orderBill(o)]) assert.match(t.replace(/\u00a0/g, " "), /Soma dos itens: R\$ 666,00\nDesconto de 15% \(20 pratos\): −R\$ 99,90\nSubtotal: \*?R\$ 566,10/);
+  // troca de prato em pacote: anota e a nossa equipe confirma
+  const p = systemPrompt(MENU, st.settings);
+  for (const re of [/Troca de prato em pacote/, /Não diga que não consegue nem mande o cliente procurar a equipe/, /sábado e domingo, das 11h às 17h \(não há entrega antes das 11h nem depois das 17h\)/, /diga "nossa equipe"/]) assert.match(p, re);
 });

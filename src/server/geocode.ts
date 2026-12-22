@@ -24,8 +24,11 @@ export function cleanAddress(raw: string): string {
 export function queriesFor(raw: string): string[] {
   const a = cleanAddress(raw); if (a.length < 5) return [];
   const city = /rio de janeiro|niter[oó]i|\brj\b/i.test(a) ? "" : ", Rio de Janeiro, RJ";
-  const street = /^(.*?\d+[a-z]?)(?=\s*(?:,|$))/i.exec(a)?.[1];
-  return [...new Set([`${a}${city}`, street && street !== a ? `${street}, Rio de Janeiro, RJ` : ""].filter(Boolean) as string[])];
+  // Rua e número, mesmo quando depois do número vem texto solto ("211 laranja", bairro digitado pela metade).
+  const street = /^(.*?\d+[a-z]?)(?=[\s,]|$)/i.exec(a)?.[1];
+  // Só a rua: o mapa gratuito muitas vezes não tem o número da casa, e a rua já basta para a distância.
+  const road = street?.replace(/[\s,]*\d+[a-z]?$/i, "").trim();
+  return [...new Set([`${a}${city}`, street && street !== a ? `${street}, Rio de Janeiro, RJ` : "", road && road.length >= 5 ? `${road}, Rio de Janeiro, RJ` : ""].filter(Boolean) as string[])];
 }
 
 interface Hit { lat: string; lon: string; display_name?: string; address?: { road?: string; pedestrian?: string; house_number?: string } }

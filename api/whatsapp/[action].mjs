@@ -1090,7 +1090,7 @@ function priceOrder(menu, picked, freeFrom = FREE_DELIVERY_FROM, rule = null) {
   }
   return { lines, subtotal, freeDelivery: freeFrom != null && subtotal >= freeFrom, dropped, discount };
 }
-var discountRow = (o) => o.discount ? [`Desconto de ${o.discount.pct}% (${o.discount.dishes} pratos): \u2212${brl2(o.discount.amount)}`] : [];
+var discountRow = (o) => o.discount ? [`Soma dos itens: ${brl2(o.discount.full)}`, `Desconto de ${o.discount.pct}% (${o.discount.dishes} pratos): \u2212${brl2(o.discount.amount)}`] : [];
 var PAYMENT_LABEL = { pix: "Pix", cartao_entrega: "Cart\xE3o na entrega (maquininha)", outro: "Outra forma (ver observa\xE7\xF5es)" };
 var kmTxt = (km) => `${km.toFixed(1).replace(".", ",")} km`;
 function deliveryOf(o) {
@@ -1098,16 +1098,16 @@ function deliveryOf(o) {
   const q = o.delivery;
   if (!q) {
     if (o.freeDelivery && free != null) return { fee: 0, line: `Entrega: gr\xE1tis (pedido a partir de ${brl2(free)})`, short: "entrega gr\xE1tis" };
-    return { fee: null, line: free != null ? `Entrega: a taxa depende do endere\xE7o; a equipe confirma (gr\xE1tis a partir de ${brl2(free)})` : "Entrega: a equipe confirma a taxa", short: "taxa de entrega a confirmar" };
+    return { fee: null, line: free != null ? `Entrega: a taxa depende do endere\xE7o; a nossa equipe confirma (gr\xE1tis a partir de ${brl2(free)})` : "Entrega: a nossa equipe confirma a taxa", short: "taxa de entrega a confirmar" };
   }
   if (q.kind === "fee") {
     if (q.beyond && !q.fee) return { fee: 0, line: `Entrega: sem taxa (${kmTxt(q.km)} em linha reta; para essa dist\xE2ncia o pedido m\xEDnimo \xE9 de ${brl2(q.minOrder ?? 0)})`, short: `entrega sem taxa (${kmTxt(q.km)}, pedido m\xEDnimo ${brl2(q.minOrder ?? 0)})` };
     if (o.freeDelivery && free != null) return { fee: 0, line: `Entrega: gr\xE1tis (pedido a partir de ${brl2(free)})`, short: "entrega gr\xE1tis" };
     return { fee: q.fee, line: `Entrega: ${brl2(q.fee)} (${kmTxt(q.km)} em linha reta)`, short: `entrega ${brl2(q.fee)} (${kmTxt(q.km)})` };
   }
-  if (q.reason === "far") return { fee: null, line: `Entrega: o endere\xE7o fica a ${kmTxt(q.km ?? 0)} em linha reta; para essa dist\xE2ncia a equipe confirma a entrega e o valor`, short: `entrega a confirmar pela equipe (${kmTxt(q.km ?? 0)})` };
-  if (q.reason === "area") return { fee: null, line: "Entrega: para esta regi\xE3o a equipe confirma pedido m\xEDnimo, prazo e taxa", short: "entrega a confirmar pela equipe (regi\xE3o com regra pr\xF3pria)" };
-  return { fee: null, line: "Entrega: n\xE3o consegui calcular a dist\xE2ncia deste endere\xE7o; a equipe confirma a taxa", short: "taxa de entrega a confirmar (dist\xE2ncia n\xE3o calculada)" };
+  if (q.reason === "far") return { fee: null, line: `Entrega: o endere\xE7o fica a ${kmTxt(q.km ?? 0)} em linha reta; para essa dist\xE2ncia a nossa equipe confirma a entrega e o valor`, short: `entrega a confirmar pela equipe (${kmTxt(q.km ?? 0)})` };
+  if (q.reason === "area") return { fee: null, line: "Entrega: para esta regi\xE3o a nossa equipe confirma pedido m\xEDnimo, prazo e taxa", short: "entrega a confirmar pela equipe (regi\xE3o com regra pr\xF3pria)" };
+  return { fee: null, line: "Entrega: n\xE3o consegui calcular a dist\xE2ncia deste endere\xE7o; a nossa equipe confirma a taxa", short: "taxa de entrega a confirmar (dist\xE2ncia n\xE3o calculada)" };
 }
 var orderTotal = (o) => {
   const d = deliveryOf(o);
@@ -1326,8 +1326,9 @@ function queriesFor(raw) {
   const a = cleanAddress(raw);
   if (a.length < 5) return [];
   const city = /rio de janeiro|niter[oó]i|\brj\b/i.test(a) ? "" : ", Rio de Janeiro, RJ";
-  const street = /^(.*?\d+[a-z]?)(?=\s*(?:,|$))/i.exec(a)?.[1];
-  return [...new Set([`${a}${city}`, street && street !== a ? `${street}, Rio de Janeiro, RJ` : ""].filter(Boolean))];
+  const street = /^(.*?\d+[a-z]?)(?=[\s,]|$)/i.exec(a)?.[1];
+  const road = street?.replace(/[\s,]*\d+[a-z]?$/i, "").trim();
+  return [...new Set([`${a}${city}`, street && street !== a ? `${street}, Rio de Janeiro, RJ` : "", road && road.length >= 5 ? `${road}, Rio de Janeiro, RJ` : ""].filter(Boolean))];
 }
 async function search(q, f) {
   const u = new URL("https://nominatim.openstreetmap.org/search");
@@ -1660,7 +1661,7 @@ var FIXED = {
   optout: "Combinado, n\xE3o vou mais te mandar mensagens por aqui. Se quiser fazer um pedido depois, \xE9 s\xF3 escrever. \u{1F642}",
   media: "Por enquanto eu s\xF3 consigo ler mensagens de texto \u{1F642} Pode me escrever o que voc\xEA precisa?",
   file: "Recebi seu arquivo, mas por aqui eu n\xE3o consigo abrir anexos \u{1F642} Toque no bot\xE3o abaixo e envie o arquivo direto pra nossa equipe, que responde por l\xE1.",
-  fallback: "Vou chamar algu\xE9m da equipe para te responder por aqui, s\xF3 um instante. \u{1F64F}",
+  fallback: "Vou chamar algu\xE9m da nossa equipe para te responder por aqui, s\xF3 um instante. \u{1F64F}",
   fallbackLink: "Tive um probleminha aqui e n\xE3o consegui te responder \u{1F615} Pra n\xE3o te deixar esperando, toque no bot\xE3o e fale com a nossa equipe no WhatsApp principal.",
   orderLink: "Falta s\xF3 um passo: toque no bot\xE3o abaixo e envie a mensagem que j\xE1 est\xE1 pronta. \xC9 assim que o pedido chega \xE0 nossa equipe, que confirma o dia da entrega com voc\xEA.",
   personLink: "Toque no bot\xE3o pra falar com a nossa equipe no WhatsApp principal. A mensagem j\xE1 vai com o resumo da conversa."
@@ -1773,6 +1774,35 @@ var LEVE_WINDOWS = [
   { id: "18-22", title: "18h \xE0s 22h", note: "Depende da localiza\xE7\xE3o: a equipe confirma" }
 ];
 var windowsOf = (s) => !s.flow && s.catalogClient === "leveamesa" ? LEVE_WINDOWS : null;
+function windowsForDay(all, range) {
+  if (!range) return all;
+  return all.flatMap((w) => {
+    const [a, b] = w.id.split("-").map(Number);
+    const from = Math.max(a, range[0]), to = Math.min(b, range[1]);
+    return to > from ? [{ ...w, id: `${from}-${to}`, title: `${from}h \xE0s ${to}h` }] : [];
+  });
+}
+var WEEKDAY = [[/\bdomingo\b/i, 0], [/\bsegunda\b/i, 1], [/\bter[cç]a\b/i, 2], [/\bquarta\b/i, 3], [/\bquinta\b/i, 4], [/\bsexta\b/i, 5], [/\bs[aá]bado\b/i, 6]];
+var DAY_PHRASE = ["aos domingos", "\xE0s segundas", "\xE0s ter\xE7as", "\xE0s quartas", "\xE0s quintas", "\xE0s sextas", "aos s\xE1bados"];
+function dayIn(text2, now = /* @__PURE__ */ new Date()) {
+  for (const [re, d] of WEEKDAY) if (re.test(text2)) return d;
+  const today = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", weekday: "short" }).format(now));
+  if (/\bdepois de amanh[aã](?![a-zà-ÿ])/i.test(text2)) return (today + 2) % 7;
+  if (/\bamanh[aã](?![a-zà-ÿ])/i.test(text2)) return (today + 1) % 7;
+  if (/\bhoje\b/i.test(text2)) return today;
+  return null;
+}
+function hourIn(text2) {
+  const m = /\b([01]?\d|2[0-3])\s*(?:h(?:s|rs|oras?)?\b|:[0-5]\d\b)/i.exec(text2) ?? /(?:^|\s)[àa]s\s+([01]?\d|2[0-3])(?!\d)(?!\s*(?:pratos?|unidades?|refei))/i.exec(text2);
+  return m ? Number(m[1]) : null;
+}
+function scheduleNote(day, hour, hours) {
+  if (day == null || hour == null) return null;
+  const [from, to] = hours[day] ?? [0, 0];
+  if (hour >= from && hour < to) return null;
+  return `${DAY_PHRASE[day].replace(/^./, (c) => c.toUpperCase())} as entregas v\xE3o das ${from}h \xE0s ${to}h, ent\xE3o \xE0s ${hour}h n\xE3o conseguimos entregar. Posso ver um hor\xE1rio dentro dessa faixa ou outro dia: o que fica melhor para voc\xEA?`;
+}
+var ourTeam = (text2) => text2.replace(/(^|[\s(*_])(a|à|A|À|da|Da|na|pela|com a|para a|pra)\s+equipe\b/g, "$1$2 nossa equipe");
 function askButtons(ask, order, last, s) {
   if (ask === "payment" && order.lines.length) {
     if (!s.flow?.params) return [{ id: "pay:pix", title: "Pix" }, { id: "pay:link", title: "Link de pagamento" }, { id: "pay:cartao_entrega", title: "Na entrega" }];
@@ -1939,10 +1969,11 @@ var LEVE_FACTS = [
   { "topic": "Vales", "body": "Aceitamos TODOS os vales-refei\xE7\xE3o e vales-alimenta\xE7\xE3o, de qualquer bandeira (Alelo, Sodexo/Pluxee, VR, Ticket, Green Card, Ben, ValeCard e os demais), sempre na entrega. Se perguntarem por uma bandeira, a resposta \xE9 sim: n\xE3o diga que a equipe confirma.", "source": "Vinicius, 19/12/2026" },
   { "topic": "Troco", "body": 'Levamos troco, sim. Sugira receber o troco por Pix, que \xE9 mais pr\xE1tico; se preferir em dinheiro, anote em notes "dinheiro, troco para R$ X".', "source": "Vinicius, 19/12/2026" },
   { "topic": "Hor\xE1rio das entregas", "body": "De segunda a quinta, das 9h \xE0s 22h; sexta, das 9h \xE0s 17h; s\xE1bado e domingo, das 11h \xE0s 17h. Quando perguntarem o hor\xE1rio de entrega sem dizer o dia, responda com a semana inteira (os tr\xEAs hor\xE1rios), nunca s\xF3 o do dia de hoje. Aos s\xE1bados e domingos a \xE1rea de entrega \xE9 reduzida.", "source": "Vinicius, 19/12/2026" },
-  { "topic": "Janelas de entrega", "body": 'As entregas dos congelados s\xE3o a partir das 9h, em quatro janelas: 9h \xE0s 12h; 12h \xE0s 16h; 16h \xE0s 18h; 18h \xE0s 22h (esta \xFAltima depende da localiza\xE7\xE3o: a equipe confirma). Quando o cliente pedir um dia ou um hor\xE1rio (ex.: "podemos marcar para amanh\xE3 10h?") ou na hora de fechar o pedido, N\xC3O diga que est\xE1 marcado, anotado ou confirmado: diga que vai verificar essa possibilidade, explique em uma frase que as entregas s\xE3o por janela, diga em qual janela o hor\xE1rio pedido cai e pergunte se essa faixa atende ou se ele tem alguma restri\xE7\xE3o; preencha ask="window" para o sistema mostrar as janelas para ele tocar. Se ele tiver restri\xE7\xE3o de hor\xE1rio (precisa de um hor\xE1rio mais apertado que uma janela), diga que voc\xEA v\xEA com a equipe a melhor maneira de atender e anote em notes. Quando ele escolher, escreva em notes "janela de entrega: 9h \xE0s 12h" (e o dia preferido, se ele disser). O dia \xE9 confirmado pela equipe, dentro de at\xE9 2 dias \xFAteis. Ao responder sobre hor\xE1rio, fale s\xF3 disso: n\xE3o puxe pedido antigo nem ofere\xE7a retomar pedido.', "source": "Vinicius, 21/12/2026" },
+  { "topic": "Janelas de entrega", "body": 'As entregas dos congelados s\xE3o a partir das 9h, em quatro janelas: 9h \xE0s 12h; 12h \xE0s 16h; 16h \xE0s 18h; 18h \xE0s 22h (esta \xFAltima depende da localiza\xE7\xE3o: a equipe confirma). Quando o cliente pedir um dia ou um hor\xE1rio (ex.: "podemos marcar para amanh\xE3 10h?") ou na hora de fechar o pedido, N\xC3O diga que est\xE1 marcado, anotado ou confirmado: diga que vai verificar essa possibilidade, explique em uma frase que as entregas s\xE3o por janela, diga em qual janela o hor\xE1rio pedido cai e pergunte se essa faixa atende ou se ele tem alguma restri\xE7\xE3o; preencha ask="window" para o sistema mostrar as janelas para ele tocar. Se ele tiver restri\xE7\xE3o de hor\xE1rio (precisa de um hor\xE1rio mais apertado que uma janela), diga que voc\xEA v\xEA com a equipe a melhor maneira de atender e anote em notes. Quando ele escolher, escreva em notes "janela de entrega: 9h \xE0s 12h" (e o dia preferido, se ele disser). As janelas valem dentro do hor\xE1rio de entrega de cada dia: de segunda a quinta, das 9h \xE0s 22h (todas as janelas); sexta, das 9h \xE0s 17h (n\xE3o h\xE1 entrega depois das 17h); s\xE1bado e domingo, das 11h \xE0s 17h (n\xE3o h\xE1 entrega antes das 11h nem depois das 17h). Quando o cliente disser o dia, ofere\xE7a s\xF3 o que existe naquele dia; se ele pedir um hor\xE1rio fora do hor\xE1rio daquele dia (ex.: s\xE1bado \xE0s 18h), diga claramente que nesse dia as entregas v\xE3o s\xF3 at\xE9 aquele hor\xE1rio e ofere\xE7a um hor\xE1rio dentro da faixa ou outro dia. Nunca anote um hor\xE1rio em que n\xE3o h\xE1 entrega. O dia \xE9 confirmado pela nossa equipe, dentro de at\xE9 2 dias \xFAteis. Ao responder sobre hor\xE1rio, fale s\xF3 disso: n\xE3o puxe pedido antigo nem ofere\xE7a retomar pedido.', "source": "Vinicius, 21/12/2026" },
   { "topic": "Gl\xFAten e lactose", "body": "Indique os pratos com essas etiquetas e, sempre que o assunto for gl\xFAten ou lactose, avise em uma frase que a cozinha tamb\xE9m trabalha com ingredientes que cont\xEAm gl\xFAten e lactose, ent\xE3o pode haver contamina\xE7\xE3o cruzada; para a maioria das pessoas isso n\xE3o \xE9 problema, mas quem tem restri\xE7\xE3o severa (como doen\xE7a cel\xEDaca ou alergia) precisa levar em conta.", "source": "Vinicius, 19/12/2026" },
   { "topic": "Fim de semana", "body": "Aos s\xE1bados e domingos a \xE1rea de entrega \xE9 reduzida. Diga s\xF3 isso, sem citar dist\xE2ncia em km. Se o cliente quiser saber se o endere\xE7o dele entra no fim de semana, pe\xE7a o bairro ou o CEP e preencha check_place: o sistema responde.", "source": "Vinicius, 19/12/2026" },
   { "topic": "Pratos prontos", "body": 'Prato pronto para consumo imediato (quente, para comer na hora, almo\xE7o ou jantar de hoje): por aqui voc\xEA vende s\xF3 os congelados, com entrega em at\xE9 2 dias \xFAteis. Se o cliente quiser prato pronto para agora, explique isso em uma frase e ofere\xE7a passar o contato da equipe, que v\xEA o que tem dispon\xEDvel no dia; n\xE3o monte pedido de prato pronto. Isso vale DENTRO do hor\xE1rio de atendimento (veja "agora", no estado informado pelo sistema). FORA do hor\xE1rio: diga que agora estamos fechados (o hor\xE1rio de hoje e quando reabre) e n\xE3o ofere\xE7a o contato da equipe; ele pode pedir prato pronto quando reabrir ou deixar um pedido de congelados feito. N\xE3o prometa disponibilidade nem entrega imediata. Pergunta sobre entregar hoje ou agora segue a regra "Entrega para hoje".', "source": "Vinicius, 21/12/2026" },
+  { "topic": "Troca de prato em pacote", "body": 'O cliente pode pedir para trocar um prato de um pacote. N\xE3o diga que n\xE3o consegue nem mande o cliente procurar a equipe: pergunte qual prato do pacote ele quer tirar e qual quer colocar no lugar, escreva em notes "trocar <prato que sai> por <prato que entra> no <pacote>" e diga que a nossa equipe confirma a troca junto com o pedido. O pacote continua no pedido como est\xE1; n\xE3o mude o pre\xE7o por conta pr\xF3pria.', "source": "Vinicius, 21/12/2026" },
   { "topic": "Entrega para hoje", "body": 'Quando o cliente perguntar se voc\xEAs entregam hoje ou agora ("entregam agora?", "chega hoje?", "tem como receber hoje?"), olhe em "agora", no estado informado pelo sistema, se est\xE1 DENTRO ou FORA do hor\xE1rio de atendimento. FORA do hor\xE1rio: responda que hoje n\xE3o entregamos mais, porque j\xE1 estamos fora do hor\xE1rio de atendimento (diga o hor\xE1rio de hoje e quando reabre); n\xE3o ofere\xE7a verificar entrega para hoje nem passar contato; diga que ele pode deixar o pedido feito e, para isso, pe\xE7a o CEP com o endere\xE7o completo. DENTRO do hor\xE1rio: n\xE3o confirme nem negue; pe\xE7a primeiro o CEP com o endere\xE7o completo e diga que, sendo na \xE1rea de atendimento, voc\xEA verifica com a equipe a possibilidade de entregar ainda hoje. Quando ele mandar o CEP ou o endere\xE7o, preencha check_place: se o sistema disser que entregamos l\xE1, marque handoff=true com handoff_reason "cliente quer entrega hoje; endere\xE7o: \u2026" e avise que a equipe confirma; se disser que n\xE3o entregamos, n\xE3o passe para a equipe. Nunca prometa entrega no mesmo dia.', "source": "Vinicius, 21/12/2026" }
 ];
 function systemRules(s) {
@@ -2015,6 +2046,7 @@ CLIENTE QUE J\xC1 PEDIU ANTES
 ${lam ? `COMO VENDER (vale para sugest\xF5es, pacotes, descontos e fechamento)
 - Voc\xEA \xE9 como uma \xF3tima vendedora da loja: conhece o card\xE1pio, entende o que a pessoa quer e facilita a decis\xE3o. Tom brasileiro, natural e consultivo, sem frases de propaganda.
 - Uma inten\xE7\xE3o principal por mensagem, f\xE1cil de ler no celular: blocos curtos, nada de par\xE1grafo longo. Emojis com modera\xE7\xE3o.
+- Ao falar das pessoas da loja, diga "nossa equipe" (n\xE3o "a equipe").
 - Responda o que foi perguntado e pare: n\xE3o emende pedido de nome e endere\xE7o nem outra oferta na resposta a uma pergunta. Pergunta sobre desconto: explique o desconto por quantidade (que \xE9 autom\xE1tico) e termine a\xED.
 - N\xE3o ofere\xE7a o cupom PEDIDO1 por conta pr\xF3pria. S\xF3 fale dele quando o cliente perguntar por cupom ou por desconto de primeira compra.
 - Quando perguntarem o valor do pedido, o sistema manda a conta discriminada (itens, desconto, entrega e total): n\xE3o escreva voc\xEA os valores.
@@ -2244,7 +2276,7 @@ async function handleOne2(e, repo, brain, now) {
   const phone = e164Of(e.from);
   if (phone === owner) return "ignored";
   const win = /^win:([0-9-]{3,5})$/.exec(e.payload ?? "")?.[1];
-  const winTitle = win ? windowsOf(s)?.find((w) => w.id === win)?.title : null;
+  const winTitle = win && windowsOf(s) && /^\d{1,2}-\d{1,2}$/.test(win) ? win.replace(/^(\d+)-(\d+)$/, "$1h \xE0s $2h") : null;
   if (winTitle) e = { ...e, text: `Prefiro a entrega na janela das ${winTitle}` };
   const picked = /^add:([A-Za-z0-9]{1,12})$/.exec(e.payload ?? "")?.[1];
   if (picked) e = { ...e, text: `Quero 1 do ${picked.toUpperCase()}` };
@@ -2285,8 +2317,19 @@ async function handleOne2(e, repo, brain, now) {
     await repo.update(c.id, { order_data: null, order_status: null, handoff_reason: null, handoff_at: null });
     c = { ...c, orderData: null, orderStatus: null, handoffAt: null };
   }
-  const sender = await senderP;
-  if (!sender) return "stored";
+  const sender0 = await senderP;
+  if (!sender0) return "stored";
+  const sender = hoursOf(s) ? {
+    ...sender0,
+    afterCarouselMs: sender0.afterCarouselMs,
+    sendText: (to, body2) => sender0.sendText(to, ourTeam(body2)),
+    ...sender0.sendButtons ? { sendButtons: (to, body2, b) => sender0.sendButtons(to, ourTeam(body2), b) } : {},
+    ...sender0.sendList ? { sendList: (to, body2, label, rows) => sender0.sendList(to, ourTeam(body2), label, rows) } : {},
+    ...sender0.sendCta ? { sendCta: (to, body2, label, url) => sender0.sendCta(to, ourTeam(body2), label, url) } : {},
+    ...sender0.sendCarousel ? { sendCarousel: (to, body2, cards) => sender0.sendCarousel(to, ourTeam(body2), cards) } : {},
+    ...sender0.sendImage ? { sendImage: sender0.sendImage.bind(sender0) } : {},
+    ...sender0.markReadTyping ? { markReadTyping: sender0.markReadTyping.bind(sender0) } : {}
+  } : sender0;
   const typing = sender.markReadTyping ? sender.markReadTyping(e.wamid).catch(() => void 0) : Promise.resolve();
   if (!e.payload && TEXT_KINDS.has(e.kind) && repo.settleMs && repo.laterInbound) {
     await new Promise((done) => setTimeout(done, repo.settleMs));
@@ -2485,10 +2528,15 @@ ${orderSummary(order2)}` : body2);
   await repo.update(c.id, { order_data: order.lines.length || prev ? order : null, order_status: order.lines.length ? orderComplete(order) ? "ready" : "building" : null });
   void changed;
   const bill = lam && order.lines.length && turn.ask !== "confirm" && VALUE_ASK.test(e.text) && !VALUE_OTHER.test(e.text) ? orderBill(order) : "";
-  const text2 = bill ? `${c.contactName || order.name ? `${(order.name || c.contactName || "").split(" ")[0]}, segue` : "Segue"} a conta do seu pedido:
+  const dayHours = hoursOf(s);
+  const recentAsk = [...history.filter((m) => m.author === "customer").slice(-4).map((m) => m.body), e.text];
+  const askedDay = dayHours ? recentAsk.map((t) => dayIn(t, now)).filter((d) => d != null).at(-1) ?? null : null;
+  const offHours = dayHours && askedDay != null && hourIn(e.text) != null && /entreg|marcar|agend|hor[aá]rio|precis|receb|\bàs?\b|\bh\b|\d\s*h/i.test(e.text) ? scheduleNote(askedDay, hourIn(e.text), dayHours) : null;
+  const text2 = offHours ? offHours : bill ? `${c.contactName || order.name ? `${(order.name || c.contactName || "").split(" ")[0]}, segue` : "Segue"} a conta do seu pedido:
 
 ${bill}` : reply;
-  const windows = turn.ask === "window" && sender.sendList && text2.length <= 1024 ? windowsOf(s) : null;
+  const allWindows = (turn.ask === "window" || offHours) && sender.sendList && text2.length <= 1024 ? windowsOf(s) : null;
+  const windows = allWindows ? windowsForDay(allWindows, dayHours && askedDay != null ? dayHours[askedDay] : null) : null;
   if (windows) {
     try {
       const r = await sender.sendList(e.from, text2, "Escolher hor\xE1rio", windows.map((w) => ({ id: `win:${w.id}`, title: w.title, ...w.note ? { description: w.note } : {} })));

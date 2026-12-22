@@ -24,7 +24,9 @@ test("sem localização não há chute; Niterói sempre vai para a equipe", () =
 
 test("endereço limpo: sem CEP nem complemento; consultas da mais completa para a mais simples", () => {
   assert.equal(cleanAddress("Rua Barão de Mesquita, 314, apto 302 bloco 2, Tijuca - CEP 20540-006"), "Rua Barão de Mesquita, 314, Tijuca");
-  assert.deepEqual(queriesFor("Rua Barão de Mesquita, 314, ap 302, Tijuca"), ["Rua Barão de Mesquita, 314, Tijuca, Rio de Janeiro, RJ", "Rua Barão de Mesquita, 314, Rio de Janeiro, RJ"]);
+  assert.deepEqual(queriesFor("Rua Barão de Mesquita, 314, ap 302, Tijuca"), ["Rua Barão de Mesquita, 314, Tijuca, Rio de Janeiro, RJ", "Rua Barão de Mesquita, 314, Rio de Janeiro, RJ", "Rua Barão de Mesquita, Rio de Janeiro, RJ"]);
+  // texto solto depois do número (caso de 21/12: "211 apto 607 laranja") não impede achar a rua
+  assert.deepEqual(queriesFor("Rua General Cristóvão Barcelos, 211 apto 607 laranja"), ["Rua General Cristóvão Barcelos, 211 laranja, Rio de Janeiro, RJ", "Rua General Cristóvão Barcelos, 211, Rio de Janeiro, RJ", "Rua General Cristóvão Barcelos, Rio de Janeiro, RJ"]);
   assert.deepEqual(queriesFor("oi"), []);
 });
 

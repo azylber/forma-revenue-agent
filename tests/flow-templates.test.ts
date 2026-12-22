@@ -51,7 +51,7 @@ test("entrega grátis segue o modelo; sem regra, a equipe confirma", () => {
   const menu = [{ name: "Pão", price: 50, category: "", tags: [] }];
   const none = priceOrder(menu, [{ id: "P1", qty: 4 }], null);
   assert.equal(none.freeDelivery, false);
-  assert.match(orderSummary({ ...none, freeFrom: null }), /Entrega: a equipe confirma a taxa/);
+  assert.match(orderSummary({ ...none, freeFrom: null }), /Entrega: a nossa equipe confirma a taxa/);
   const eighty = priceOrder(menu, [{ id: "P1", qty: 2 }], 80);
   assert.equal(eighty.freeDelivery, true);
   assert.match(orderSummary({ ...eighty, freeFrom: 80 }), /grátis \(pedido a partir de R\$\s?80,00\)/);

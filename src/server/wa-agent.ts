@@ -118,7 +118,7 @@ export const FIXED = {
   optout: "Combinado, não vou mais te mandar mensagens por aqui. Se quiser fazer um pedido depois, é só escrever. 🙂",
   media: "Por enquanto eu só consigo ler mensagens de texto 🙂 Pode me escrever o que você precisa?",
   file: "Recebi seu arquivo, mas por aqui eu não consigo abrir anexos 🙂 Toque no botão abaixo e envie o arquivo direto pra nossa equipe, que responde por lá.",
-  fallback: "Vou chamar alguém da equipe para te responder por aqui, só um instante. 🙏",
+  fallback: "Vou chamar alguém da nossa equipe para te responder por aqui, só um instante. 🙏",
   fallbackLink: "Tive um probleminha aqui e não consegui te responder 😕 Pra não te deixar esperando, toque no botão e fale com a nossa equipe no WhatsApp principal.",
   orderLink: "Falta só um passo: toque no botão abaixo e envie a mensagem que já está pronta. É assim que o pedido chega à nossa equipe, que confirma o dia da entrega com você.",
   personLink: "Toque no botão pra falar com a nossa equipe no WhatsApp principal. A mensagem já vai com o resumo da conversa.",
@@ -252,6 +252,43 @@ export const LEVE_WINDOWS: { id: string; title: string; note?: string }[] = [
   { id: "18-22", title: "18h às 22h", note: "Depende da localização: a equipe confirma" },
 ];
 export const windowsOf = (s: Pick<WaSettings, "catalogClient" | "flow">) => (!s.flow && s.catalogClient === "leveamesa" ? LEVE_WINDOWS : null);
+/** As janelas que cabem no horário de um dia: sábado (11h às 17h) fica com 11h às 12h, 12h às 16h e 16h às 17h. */
+export function windowsForDay(all: typeof LEVE_WINDOWS, range: [number, number] | null): typeof LEVE_WINDOWS {
+  if (!range) return all;
+  return all.flatMap((w) => {
+    const [a, b] = w.id.split("-").map(Number);
+    const from = Math.max(a, range[0]), to = Math.min(b, range[1]);
+    return to > from ? [{ ...w, id: `${from}-${to}`, title: `${from}h às ${to}h` }] : [];
+  });
+}
+const WEEKDAY: [RegExp, number][] = [[/\bdomingo\b/i, 0], [/\bsegunda\b/i, 1], [/\bter[cç]a\b/i, 2], [/\bquarta\b/i, 3], [/\bquinta\b/i, 4], [/\bsexta\b/i, 5], [/\bs[aá]bado\b/i, 6]];
+const DAY_PHRASE = ["aos domingos", "às segundas", "às terças", "às quartas", "às quintas", "às sextas", "aos sábados"];
+/** Dia da semana (0 = domingo) citado na mensagem: nome do dia, "hoje" ou "amanhã". null quando não cita. */
+export function dayIn(text: string, now = new Date()): number | null {
+  for (const [re, d] of WEEKDAY) if (re.test(text)) return d;
+  const today = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", weekday: "short" }).format(now));
+  if (/\bdepois de amanh[aã](?![a-zà-ÿ])/i.test(text)) return (today + 2) % 7;
+  if (/\bamanh[aã](?![a-zà-ÿ])/i.test(text)) return (today + 1) % 7;
+  if (/\bhoje\b/i.test(text)) return today;
+  return null;
+}
+/** Hora pedida ("18h", "18:30", "às 18", "18 horas"); null quando a mensagem não traz uma. */
+export function hourIn(text: string): number | null {
+  const m = /\b([01]?\d|2[0-3])\s*(?:h(?:s|rs|oras?)?\b|:[0-5]\d\b)/i.exec(text) ?? /(?:^|\s)[àa]s\s+([01]?\d|2[0-3])(?!\d)(?!\s*(?:pratos?|unidades?|refei))/i.exec(text);
+  return m ? Number(m[1]) : null;
+}
+/**
+ * O cliente pediu entrega num dia e numa hora em que não há entrega (ex.: sábado às 18h, quando sábado vai até as 17h):
+ * a resposta é do sistema, com o horário certo daquele dia. null quando o pedido cabe no horário ou não dá para saber.
+ */
+export function scheduleNote(day: number | null, hour: number | null, hours: WeekHours): string | null {
+  if (day == null || hour == null) return null;
+  const [from, to] = hours[day] ?? [0, 0];
+  if (hour >= from && hour < to) return null;
+  return `${DAY_PHRASE[day].replace(/^./, (c) => c.toUpperCase())} as entregas vão das ${from}h às ${to}h, então às ${hour}h não conseguimos entregar. Posso ver um horário dentro dessa faixa ou outro dia: o que fica melhor para você?`;
+}
+/** "a equipe" vira "a nossa equipe" no que vai para o cliente (Vinicius, 21/12/2026). */
+export const ourTeam = (text: string) => text.replace(/(^|[\s(*_])(a|à|A|À|da|Da|na|pela|com a|para a|pra)\s+equipe\b/g, "$1$2 nossa equipe");
 /** Botões da pergunta de fechamento; null quando a pergunta não cabe no estado atual. */
 export function askButtons(ask: Turn["ask"], order: OrderData, last: OrderData | null | undefined, s: Pick<WaSettings, "flow">): { id: string; title: string }[] | null {
   if (ask === "payment" && order.lines.length) {
@@ -442,10 +479,11 @@ export const LEVE_FACTS: Fact[] = [
   {"topic": "Vales", "body": "Aceitamos TODOS os vales-refeição e vales-alimentação, de qualquer bandeira (Alelo, Sodexo/Pluxee, VR, Ticket, Green Card, Ben, ValeCard e os demais), sempre na entrega. Se perguntarem por uma bandeira, a resposta é sim: não diga que a equipe confirma.", "source": "Vinicius, 19/12/2026"},
   {"topic": "Troco", "body": "Levamos troco, sim. Sugira receber o troco por Pix, que é mais prático; se preferir em dinheiro, anote em notes \"dinheiro, troco para R$ X\".", "source": "Vinicius, 19/12/2026"},
   {"topic": "Horário das entregas", "body": "De segunda a quinta, das 9h às 22h; sexta, das 9h às 17h; sábado e domingo, das 11h às 17h. Quando perguntarem o horário de entrega sem dizer o dia, responda com a semana inteira (os três horários), nunca só o do dia de hoje. Aos sábados e domingos a área de entrega é reduzida.", "source": "Vinicius, 19/12/2026"},
-  {"topic": "Janelas de entrega", "body": "As entregas dos congelados são a partir das 9h, em quatro janelas: 9h às 12h; 12h às 16h; 16h às 18h; 18h às 22h (esta última depende da localização: a equipe confirma). Quando o cliente pedir um dia ou um horário (ex.: \"podemos marcar para amanhã 10h?\") ou na hora de fechar o pedido, NÃO diga que está marcado, anotado ou confirmado: diga que vai verificar essa possibilidade, explique em uma frase que as entregas são por janela, diga em qual janela o horário pedido cai e pergunte se essa faixa atende ou se ele tem alguma restrição; preencha ask=\"window\" para o sistema mostrar as janelas para ele tocar. Se ele tiver restrição de horário (precisa de um horário mais apertado que uma janela), diga que você vê com a equipe a melhor maneira de atender e anote em notes. Quando ele escolher, escreva em notes \"janela de entrega: 9h às 12h\" (e o dia preferido, se ele disser). O dia é confirmado pela equipe, dentro de até 2 dias úteis. Ao responder sobre horário, fale só disso: não puxe pedido antigo nem ofereça retomar pedido.", "source": "Vinicius, 21/12/2026"},
+  {"topic": "Janelas de entrega", "body": "As entregas dos congelados são a partir das 9h, em quatro janelas: 9h às 12h; 12h às 16h; 16h às 18h; 18h às 22h (esta última depende da localização: a equipe confirma). Quando o cliente pedir um dia ou um horário (ex.: \"podemos marcar para amanhã 10h?\") ou na hora de fechar o pedido, NÃO diga que está marcado, anotado ou confirmado: diga que vai verificar essa possibilidade, explique em uma frase que as entregas são por janela, diga em qual janela o horário pedido cai e pergunte se essa faixa atende ou se ele tem alguma restrição; preencha ask=\"window\" para o sistema mostrar as janelas para ele tocar. Se ele tiver restrição de horário (precisa de um horário mais apertado que uma janela), diga que você vê com a equipe a melhor maneira de atender e anote em notes. Quando ele escolher, escreva em notes \"janela de entrega: 9h às 12h\" (e o dia preferido, se ele disser). As janelas valem dentro do horário de entrega de cada dia: de segunda a quinta, das 9h às 22h (todas as janelas); sexta, das 9h às 17h (não há entrega depois das 17h); sábado e domingo, das 11h às 17h (não há entrega antes das 11h nem depois das 17h). Quando o cliente disser o dia, ofereça só o que existe naquele dia; se ele pedir um horário fora do horário daquele dia (ex.: sábado às 18h), diga claramente que nesse dia as entregas vão só até aquele horário e ofereça um horário dentro da faixa ou outro dia. Nunca anote um horário em que não há entrega. O dia é confirmado pela nossa equipe, dentro de até 2 dias úteis. Ao responder sobre horário, fale só disso: não puxe pedido antigo nem ofereça retomar pedido.", "source": "Vinicius, 21/12/2026"},
   {"topic": "Glúten e lactose", "body": "Indique os pratos com essas etiquetas e, sempre que o assunto for glúten ou lactose, avise em uma frase que a cozinha também trabalha com ingredientes que contêm glúten e lactose, então pode haver contaminação cruzada; para a maioria das pessoas isso não é problema, mas quem tem restrição severa (como doença celíaca ou alergia) precisa levar em conta.", "source": "Vinicius, 19/12/2026"},
   {"topic": "Fim de semana", "body": "Aos sábados e domingos a área de entrega é reduzida. Diga só isso, sem citar distância em km. Se o cliente quiser saber se o endereço dele entra no fim de semana, peça o bairro ou o CEP e preencha check_place: o sistema responde.", "source": "Vinicius, 19/12/2026"},
   {"topic": "Pratos prontos", "body": "Prato pronto para consumo imediato (quente, para comer na hora, almoço ou jantar de hoje): por aqui você vende só os congelados, com entrega em até 2 dias úteis. Se o cliente quiser prato pronto para agora, explique isso em uma frase e ofereça passar o contato da equipe, que vê o que tem disponível no dia; não monte pedido de prato pronto. Isso vale DENTRO do horário de atendimento (veja \"agora\", no estado informado pelo sistema). FORA do horário: diga que agora estamos fechados (o horário de hoje e quando reabre) e não ofereça o contato da equipe; ele pode pedir prato pronto quando reabrir ou deixar um pedido de congelados feito. Não prometa disponibilidade nem entrega imediata. Pergunta sobre entregar hoje ou agora segue a regra \"Entrega para hoje\".", "source": "Vinicius, 21/12/2026"},
+  {"topic": "Troca de prato em pacote", "body": "O cliente pode pedir para trocar um prato de um pacote. Não diga que não consegue nem mande o cliente procurar a equipe: pergunte qual prato do pacote ele quer tirar e qual quer colocar no lugar, escreva em notes \"trocar <prato que sai> por <prato que entra> no <pacote>\" e diga que a nossa equipe confirma a troca junto com o pedido. O pacote continua no pedido como está; não mude o preço por conta própria.", "source": "Vinicius, 21/12/2026"},
   {"topic": "Entrega para hoje", "body": "Quando o cliente perguntar se vocês entregam hoje ou agora (\"entregam agora?\", \"chega hoje?\", \"tem como receber hoje?\"), olhe em \"agora\", no estado informado pelo sistema, se está DENTRO ou FORA do horário de atendimento. FORA do horário: responda que hoje não entregamos mais, porque já estamos fora do horário de atendimento (diga o horário de hoje e quando reabre); não ofereça verificar entrega para hoje nem passar contato; diga que ele pode deixar o pedido feito e, para isso, peça o CEP com o endereço completo. DENTRO do horário: não confirme nem negue; peça primeiro o CEP com o endereço completo e diga que, sendo na área de atendimento, você verifica com a equipe a possibilidade de entregar ainda hoje. Quando ele mandar o CEP ou o endereço, preencha check_place: se o sistema disser que entregamos lá, marque handoff=true com handoff_reason \"cliente quer entrega hoje; endereço: …\" e avise que a equipe confirma; se disser que não entregamos, não passe para a equipe. Nunca prometa entrega no mesmo dia.", "source": "Vinicius, 21/12/2026"},
 ];
 /** As regras que o sistema aplica com conta, escritas a partir da própria configuração (o texto não tem como
@@ -521,6 +559,7 @@ CLIENTE QUE JÁ PEDIU ANTES
 ${lam ? `COMO VENDER (vale para sugestões, pacotes, descontos e fechamento)
 - Você é como uma ótima vendedora da loja: conhece o cardápio, entende o que a pessoa quer e facilita a decisão. Tom brasileiro, natural e consultivo, sem frases de propaganda.
 - Uma intenção principal por mensagem, fácil de ler no celular: blocos curtos, nada de parágrafo longo. Emojis com moderação.
+- Ao falar das pessoas da loja, diga "nossa equipe" (não "a equipe").
 - Responda o que foi perguntado e pare: não emende pedido de nome e endereço nem outra oferta na resposta a uma pergunta. Pergunta sobre desconto: explique o desconto por quantidade (que é automático) e termine aí.
 - Não ofereça o cupom PEDIDO1 por conta própria. Só fale dele quando o cliente perguntar por cupom ou por desconto de primeira compra.
 - Quando perguntarem o valor do pedido, o sistema manda a conta discriminada (itens, desconto, entrega e total): não escreva você os valores.
@@ -755,7 +794,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // Toque em "Quero este" num cartão do carrossel: vira um pedido claro, com o código do prato.
   // Toque numa faixa de horário da lista: chega à IA como uma frase clara, que ela anota nas observações.
   const win = /^win:([0-9-]{3,5})$/.exec(e.payload ?? "")?.[1];
-  const winTitle = win ? windowsOf(s)?.find((w) => w.id === win)?.title : null;
+  const winTitle = win && windowsOf(s) && /^\d{1,2}-\d{1,2}$/.test(win) ? win.replace(/^(\d+)-(\d+)$/, "$1h às $2h") : null;
   if (winTitle) e = { ...e, text: `Prefiro a entrega na janela das ${winTitle}` };
   const picked = /^add:([A-Za-z0-9]{1,12})$/.exec(e.payload ?? "")?.[1];
   if (picked) e = { ...e, text: `Quero 1 do ${picked.toUpperCase()}` };
@@ -793,8 +832,19 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     c = { ...c, orderData: null, orderStatus: null, handoffAt: null };
   }
 
-  const sender = await senderP;
-  if (!sender) return "stored";
+  const sender0 = await senderP;
+  if (!sender0) return "stored";
+  // Leve à Mesa: em tudo o que vai para o cliente, "a equipe" sai como "a nossa equipe" (rótulos de botão ficam como são).
+  const sender: typeof sender0 = hoursOf(s) ? {
+    ...sender0, afterCarouselMs: sender0.afterCarouselMs,
+    sendText: (to, body) => sender0.sendText(to, ourTeam(body)),
+    ...(sender0.sendButtons ? { sendButtons: (to, body, b) => sender0.sendButtons!(to, ourTeam(body), b) } : {}),
+    ...(sender0.sendList ? { sendList: (to, body, label, rows) => sender0.sendList!(to, ourTeam(body), label, rows) } : {}),
+    ...(sender0.sendCta ? { sendCta: (to, body, label, url) => sender0.sendCta!(to, ourTeam(body), label, url) } : {}),
+    ...(sender0.sendCarousel ? { sendCarousel: (to, body, cards) => sender0.sendCarousel!(to, ourTeam(body), cards) } : {}),
+    ...(sender0.sendImage ? { sendImage: sender0.sendImage.bind(sender0) } : {}),
+    ...(sender0.markReadTyping ? { markReadTyping: sender0.markReadTyping.bind(sender0) } : {}),
+  } : sender0;
   // "digitando…" na hora, enquanto o agente pensa (some com a resposta ou em 25 s).
   const typing = sender.markReadTyping ? sender.markReadTyping(e.wamid).catch(() => undefined) : Promise.resolve();
   // Mensagens mandadas em sequência ("Boa noite" / "Tudo bom?" / "Queria fazer um pedido") recebem uma resposta só:
@@ -991,9 +1041,16 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   void changed; // o resumo só aparece na confirmação
   // "Qual o valor?" com pedido em andamento: a conta vai discriminada, montada pelo sistema com os números do pedido.
   const bill = lam && order.lines.length && turn.ask !== "confirm" && VALUE_ASK.test(e.text) && !VALUE_OTHER.test(e.text) ? orderBill(order) : "";
-  const text = bill ? `${c.contactName || order.name ? `${(order.name || c.contactName || "").split(" ")[0]}, segue` : "Segue"} a conta do seu pedido:\n\n${bill}` : reply;
+  // Dia e hora pedidos para a entrega: valem o horário daquele dia (sábado e domingo vão das 11h às 17h; sexta, até as
+  // 17h). O dia pode ter sido dito numa mensagem anterior ("Sábado 18h" … "Preciso que seja 18h").
+  const dayHours = hoursOf(s);
+  const recentAsk = [...history.filter((m) => m.author === "customer").slice(-4).map((m) => m.body), e.text];
+  const askedDay = dayHours ? recentAsk.map((t) => dayIn(t, now)).filter((d): d is number => d != null).at(-1) ?? null : null;
+  const offHours = dayHours && askedDay != null && hourIn(e.text) != null && /entreg|marcar|agend|hor[aá]rio|precis|receb|\bàs?\b|\bh\b|\d\s*h/i.test(e.text) ? scheduleNote(askedDay, hourIn(e.text), dayHours) : null;
+  const text = offHours ? offHours : bill ? `${c.contactName || order.name ? `${(order.name || c.contactName || "").split(" ")[0]}, segue` : "Segue"} a conta do seu pedido:\n\n${bill}` : reply;
   // Faixa de horário: as janelas viram uma lista para tocar (são quatro, e os botões comuns só comportam três).
-  const windows = turn.ask === "window" && sender.sendList && text.length <= 1024 ? windowsOf(s) : null;
+  const allWindows = (turn.ask === "window" || offHours) && sender.sendList && text.length <= 1024 ? windowsOf(s) : null;
+  const windows = allWindows ? windowsForDay(allWindows, dayHours && askedDay != null ? dayHours[askedDay] : null) : null;
   if (windows) {
     try {
       const r = await sender.sendList!(e.from, text, "Escolher horário", windows.map((w) => ({ id: `win:${w.id}`, title: w.title, ...(w.note ? { description: w.note } : {}) })));

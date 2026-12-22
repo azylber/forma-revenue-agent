@@ -105,7 +105,8 @@ export function priceOrder(menu: MenuItem[], picked: Picked[], freeFrom: number 
   return { lines, subtotal, freeDelivery: freeFrom != null && subtotal >= freeFrom, dropped, discount };
 }
 
-const discountRow = (o: OrderData) => (o.discount ? [`Desconto de ${o.discount.pct}% (${o.discount.dishes} pratos): −${brl(o.discount.amount)}`] : []);
+/** Com desconto, a conta aparece inteira: soma dos itens, o desconto e, na linha seguinte, o resultado. */
+const discountRow = (o: OrderData) => (o.discount ? [`Soma dos itens: ${brl(o.discount.full)}`, `Desconto de ${o.discount.pct}% (${o.discount.dishes} pratos): −${brl(o.discount.amount)}`] : []);
 
 export const PAYMENT_LABEL: Record<Payment, string> = { pix: "Pix", cartao_entrega: "Cartão na entrega (maquininha)", outro: "Outra forma (ver observações)" };
 
@@ -117,16 +118,16 @@ export function deliveryOf(o: OrderData): { fee: number | null; line: string; sh
   const q = o.delivery;
   if (!q) {
     if (o.freeDelivery && free != null) return { fee: 0, line: `Entrega: grátis (pedido a partir de ${brl(free)})`, short: "entrega grátis" };
-    return { fee: null, line: free != null ? `Entrega: a taxa depende do endereço; a equipe confirma (grátis a partir de ${brl(free)})` : "Entrega: a equipe confirma a taxa", short: "taxa de entrega a confirmar" };
+    return { fee: null, line: free != null ? `Entrega: a taxa depende do endereço; a nossa equipe confirma (grátis a partir de ${brl(free)})` : "Entrega: a nossa equipe confirma a taxa", short: "taxa de entrega a confirmar" };
   }
   if (q.kind === "fee") {
     if (q.beyond && !q.fee) return { fee: 0, line: `Entrega: sem taxa (${kmTxt(q.km)} em linha reta; para essa distância o pedido mínimo é de ${brl(q.minOrder ?? 0)})`, short: `entrega sem taxa (${kmTxt(q.km)}, pedido mínimo ${brl(q.minOrder ?? 0)})` };
     if (o.freeDelivery && free != null) return { fee: 0, line: `Entrega: grátis (pedido a partir de ${brl(free)})`, short: "entrega grátis" };
     return { fee: q.fee, line: `Entrega: ${brl(q.fee)} (${kmTxt(q.km)} em linha reta)`, short: `entrega ${brl(q.fee)} (${kmTxt(q.km)})` };
   }
-  if (q.reason === "far") return { fee: null, line: `Entrega: o endereço fica a ${kmTxt(q.km ?? 0)} em linha reta; para essa distância a equipe confirma a entrega e o valor`, short: `entrega a confirmar pela equipe (${kmTxt(q.km ?? 0)})` };
-  if (q.reason === "area") return { fee: null, line: "Entrega: para esta região a equipe confirma pedido mínimo, prazo e taxa", short: "entrega a confirmar pela equipe (região com regra própria)" };
-  return { fee: null, line: "Entrega: não consegui calcular a distância deste endereço; a equipe confirma a taxa", short: "taxa de entrega a confirmar (distância não calculada)" };
+  if (q.reason === "far") return { fee: null, line: `Entrega: o endereço fica a ${kmTxt(q.km ?? 0)} em linha reta; para essa distância a nossa equipe confirma a entrega e o valor`, short: `entrega a confirmar pela equipe (${kmTxt(q.km ?? 0)})` };
+  if (q.reason === "area") return { fee: null, line: "Entrega: para esta região a nossa equipe confirma pedido mínimo, prazo e taxa", short: "entrega a confirmar pela equipe (região com regra própria)" };
+  return { fee: null, line: "Entrega: não consegui calcular a distância deste endereço; a nossa equipe confirma a taxa", short: "taxa de entrega a confirmar (distância não calculada)" };
 }
 /** Total a pagar, quando já é final; null enquanto a taxa depende da equipe. */
 export const orderTotal = (o: OrderData): number | null => { const d = deliveryOf(o); return d.fee == null ? null : Math.round((o.subtotal + d.fee) * 100) / 100; };
