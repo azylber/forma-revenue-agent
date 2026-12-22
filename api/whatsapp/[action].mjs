@@ -1298,6 +1298,10 @@ function servedCity(rule, placeCities) {
   const ok = new Set(rule.cities.map(flatName));
   return placeCities.some((c) => ok.has(flatName(c)));
 }
+function inCaseCity(rule, text2) {
+  const names = new Set((rule.caseCities ?? []).map(flatName));
+  return text2.split(/[,;/\n]|\s[-–]\s/).map((x) => flatName(x).replace(/\b(rj|rio de janeiro|brasil)\b/g, " ").replace(/\s+/g, " ").trim()).some((seg) => names.has(seg));
+}
 function distanceKm(a, b) {
   const R = 6371.0088, rad = (x) => x * Math.PI / 180;
   const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
@@ -1305,8 +1309,8 @@ function distanceKm(a, b) {
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 var maxKm = (rule) => Math.max(...rule.tiers.map((t) => t.upToKm));
-function quoteDelivery(rule, origin, dest, address, why = "not_found") {
-  if (rule.teamAreas?.test(address)) return { kind: "team", reason: "area", address };
+function quoteDelivery(rule, origin, dest, address, why = "not_found", cities = []) {
+  if (rule.teamAreas?.test(address) || inCaseCity(rule, address) || servedCity({ cities: rule.caseCities }, cities)) return { kind: "team", reason: "area", address };
   if (!origin || !dest) return { kind: "team", reason: why, address };
   const km = Math.round(distanceKm(origin, dest) * 10) / 10;
   const tier = [...rule.tiers].sort((a, b) => a.upToKm - b.upToKm).find((t) => km <= t.upToKm);
@@ -1386,7 +1390,12 @@ async function geocodeGoogle(address, key, f = fetch) {
   if (!good.length) return { ok: false, why: "not_found" };
   const first = good[0].geometry.location;
   if (good.some((h) => Math.hypot((h.geometry.location.lat - first.lat) * 111, (h.geometry.location.lng - first.lng) * 102) > 1.2)) return { ok: false, why: "not_found" };
-  return { ok: true, point: { lat: first.lat, lng: first.lng }, label: (good[0].formatted_address ?? "").slice(0, 200) };
+  return {
+    ok: true,
+    point: { lat: first.lat, lng: first.lng },
+    label: (good[0].formatted_address ?? "").slice(0, 200),
+    cities: (good[0].address_components ?? []).filter((c) => c.types.includes("administrative_area_level_2") || c.types.includes("locality")).map((c) => c.long_name)
+  };
 }
 async function geocode(address, f = fetch, env2 = process.env) {
   const key = env2.GOOGLE_MAPS_API_KEY;
@@ -1410,11 +1419,11 @@ async function geocodeOsm(address, f = fetch) {
     const good = hits.filter((h) => {
       const road = h.address?.road ?? h.address?.pedestrian;
       return !!road && tokens(road).some((t) => want.includes(t));
-    }).map((h) => ({ lat: Number(h.lat), lng: Number(h.lon), label: h.display_name ?? "" })).filter((p2) => Number.isFinite(p2.lat) && Number.isFinite(p2.lng));
+    }).map((h) => ({ lat: Number(h.lat), lng: Number(h.lon), label: h.display_name ?? "", cities: [h.address?.city, h.address?.town, h.address?.municipality, h.address?.village].filter((x) => !!x && !/regi[aã]o/i.test(x)) })).filter((p2) => Number.isFinite(p2.lat) && Number.isFinite(p2.lng));
     if (!good.length) continue;
     const spread = Math.max(...good.map((p2) => Math.hypot((p2.lat - good[0].lat) * 111, (p2.lng - good[0].lng) * 102)));
     if (spread > 1.2) continue;
-    return { ok: true, point: { lat: good[0].lat, lng: good[0].lng }, label: good[0].label.slice(0, 200) };
+    return { ok: true, point: { lat: good[0].lat, lng: good[0].lng }, label: good[0].label.slice(0, 200), cities: good[0].cities };
   }
   return { ok: false, why: failed === qs.length ? "unavailable" : "not_found" };
 }
@@ -1851,9 +1860,11 @@ var LEVE_DELIVERY = {
   minOrder: 35,
   beyond: { fee: 0, minOrder: 300, upToKm: 20 },
   weekendMaxKm: 10,
-  areaName: "a cidade do Rio de Janeiro, Niter\xF3i e a Baixada Fluminense",
-  // O site diz: toda a cidade do Rio, Niterói e a Baixada Fluminense. Os 13 municípios da Baixada, pela divisão usual.
-  cities: ["Rio de Janeiro", "Niter\xF3i", "Duque de Caxias", "Nova Igua\xE7u", "S\xE3o Jo\xE3o de Meriti", "Nil\xF3polis", "Belford Roxo", "Mesquita", "Queimados", "Japeri", "Mag\xE9", "Guapimirim", "Serop\xE9dica", "Itagua\xED", "Paracambi"]
+  areaName: "a cidade do Rio de Janeiro e Niter\xF3i",
+  // Vinicius, 22/12/2026: na Baixada Fluminense há lugares em que não dá para entregar; saiu da área garantida e
+  // passou a ser caso a caso, com a equipe. Os 13 municípios da Baixada, pela divisão usual.
+  cities: ["Rio de Janeiro", "Niter\xF3i"],
+  caseCities: ["Duque de Caxias", "Nova Igua\xE7u", "S\xE3o Jo\xE3o de Meriti", "Nil\xF3polis", "Belford Roxo", "Mesquita", "Queimados", "Japeri", "Mag\xE9", "Guapimirim", "Serop\xE9dica", "Itagua\xED", "Paracambi"]
 };
 var deliveryRuleOf = (s) => !s.flow && s.catalogClient === "leveamesa" ? LEVE_DELIVERY : null;
 var ORIGINS = /* @__PURE__ */ new Map();
@@ -1871,7 +1882,7 @@ async function withDelivery(order, prev, s, repo) {
       ORIGINS.set(rule.originAddress, o.point);
       console.info("[wa-agent] delivery origin", JSON.stringify(o.point), o.label);
     }
-    const quote = quoteDelivery(rule, o.ok ? o.point : null, d.ok ? d.point : null, address, !o.ok ? "unavailable" : d.ok ? "not_found" : d.why);
+    const quote = quoteDelivery(rule, o.ok ? o.point : null, d.ok ? d.point : null, address, !o.ok ? "unavailable" : d.ok ? "not_found" : d.why, d.ok ? d.cities ?? [] : []);
     console.info("[wa-agent] delivery", JSON.stringify({ kind: quote.kind, km: quote.km ?? null, reason: quote.kind === "team" ? quote.reason : null }));
     return { ...order, delivery: quote };
   } catch (e) {
@@ -1909,7 +1920,9 @@ async function placeAnswer(placeRaw, s, repo) {
   const place = placeRaw.replace(/\s+/g, " ").trim().slice(0, 120);
   if (!rule || place.length < 3) return null;
   const team = "Quer que eu te passe o contato da nossa equipe?";
+  const caseByCase = (where) => `Em *${where}* a entrega \xE9 caso a caso: quem confirma se d\xE1 para entregar \xE9 a nossa equipe. ${team}`;
   if (rule.teamAreas?.test(place)) return `Para *${place}* o pedido m\xEDnimo e o prazo s\xE3o diferentes, ent\xE3o quem confirma a entrega e a taxa \xE9 a nossa equipe. ${team}`;
+  if (inCaseCity(rule, place)) return caseByCase(place);
   const isCep = /\b\d{5}-?\d{3}\b/.test(place);
   const street = !isCep && /\d/.test(place);
   try {
@@ -1930,7 +1943,9 @@ async function placeAnswer(placeRaw, s, repo) {
       }
     }
     if (!o.ok || !d.ok && d.why === "unavailable") return "N\xE3o consegui consultar a dist\xE2ncia agora. Me manda o endere\xE7o completo que eu vejo de novo, ou a nossa equipe confirma pra voc\xEA.";
+    if (!d.ok && isCep) return `N\xE3o consegui localizar o CEP *${place}* por aqui, ent\xE3o quem confirma a entrega para esse endere\xE7o \xE9 a nossa equipe. ${team}`;
     if (!d.ok) return `N\xE3o achei *${place}* aqui no mapa. Me manda o nome completo do bairro ou a rua, que eu vejo pra voc\xEA?`;
+    if (d.ok && (servedCity({ cities: rule.caseCities }, d.cities) || inCaseCity(rule, label))) return caseByCase(label);
     const served = d.ok && "cities" in d ? servedCity(rule, d.cities) : null;
     if (d.ok && (served === false || served === null && "outside" in d && d.outside)) {
       const far = o.ok ? distanceKm(o.point, d.point) : null;
@@ -1948,7 +1963,7 @@ async function placeAnswer(placeRaw, s, repo) {
     return `N\xE3o achei *${place}* aqui no mapa. Me manda o nome completo do bairro ou a rua, que eu vejo pra voc\xEA?`;
   } catch (e) {
     console.error("[wa-agent] place", e instanceof Error ? e.message : "erro");
-    return "N\xE3o consegui consultar a dist\xE2ncia agora. Me manda o endere\xE7o completo que eu vejo de novo, ou a equipe confirma pra voc\xEA.";
+    return "N\xE3o consegui consultar a dist\xE2ncia agora. Me manda o endere\xE7o completo que eu vejo de novo, ou a nossa equipe confirma pra voc\xEA.";
   }
 }
 function pixPending(order, s) {
@@ -1970,7 +1985,7 @@ function freeFromOf(s) {
 var SITE_TOPIC = { entrega_area: "\xC1rea de entrega", prazo: "Prazo", armazenar: "Como armazenar", esquentar: "Como esquentar", horario: "Hor\xE1rio de atendimento", personalizados: "Pratos personalizados", pacotes: "Pacotes", trocas: "Trocas e cancelamentos" };
 var LEVE_FACTS = [
   // Do site, com dois ajustes para não contradizer as regras combinadas depois (as mesmas frases que estão no banco).
-  ...FAQS.filter((f) => f.id !== "como_pedir" && f.id !== "pagamento" && f.id !== "frete").map((f) => ({ topic: SITE_TOPIC[f.id] ?? f.id, source: "Site leveamesa.com.br", body: f.answer.replace("no hor\xE1rio que voc\xEA escolher", 'na janela de hor\xE1rio que voc\xEA escolher, dentro do hor\xE1rio de entrega daquele dia (regra "Janelas de entrega")').replace("Para trocar algum prato do pacote, fale com a equipe no WhatsApp.", 'Troca de prato dentro de um pacote segue a regra "Troca de prato em pacote".') })),
+  ...FAQS.filter((f) => f.id !== "como_pedir" && f.id !== "pagamento" && f.id !== "frete").map((f) => ({ topic: SITE_TOPIC[f.id] ?? f.id, source: "Site leveamesa.com.br", body: f.answer.replace("Entregamos em toda a cidade do Rio de Janeiro, em Niter\xF3i e na Baixada Fluminense. Para Niter\xF3i h\xE1 pedido m\xEDnimo e um prazo diferente \u2014 vale confirmar com a equipe antes de fechar o pedido.", "Entregamos em toda a cidade do Rio de Janeiro e em Niter\xF3i. Para Niter\xF3i h\xE1 pedido m\xEDnimo e um prazo diferente \u2014 vale confirmar com a nossa equipe antes de fechar o pedido. Na Baixada Fluminense a entrega \xE9 caso a caso: n\xE3o diga que entregamos nem que n\xE3o entregamos; a nossa equipe confirma. Quem responde se entregamos em um bairro, CEP ou endere\xE7o \xE9 o sistema (preencha check_place).").replace("no hor\xE1rio que voc\xEA escolher", 'na janela de hor\xE1rio que voc\xEA escolher, dentro do hor\xE1rio de entrega daquele dia (regra "Janelas de entrega")').replace("Para trocar algum prato do pacote, fale com a equipe no WhatsApp.", 'Troca de prato dentro de um pacote segue a regra "Troca de prato em pacote".') })),
   { "topic": "Vales", "body": "Aceitamos TODOS os vales-refei\xE7\xE3o e vales-alimenta\xE7\xE3o, de qualquer bandeira (Alelo, Sodexo/Pluxee, VR, Ticket, Green Card, Ben, ValeCard e os demais), sempre na entrega. Se perguntarem por uma bandeira, a resposta \xE9 sim: n\xE3o diga que a equipe confirma.", "source": "Vinicius, 19/12/2026" },
   { "topic": "Troco", "body": 'Levamos troco, sim. Sugira receber o troco por Pix, que \xE9 mais pr\xE1tico; se preferir em dinheiro, anote em notes "dinheiro, troco para R$ X".', "source": "Vinicius, 19/12/2026" },
   { "topic": "Hor\xE1rio das entregas", "body": "De segunda a quinta, das 9h \xE0s 22h; sexta, das 9h \xE0s 17h; s\xE1bado e domingo, das 11h \xE0s 17h. Quando perguntarem o hor\xE1rio de entrega sem dizer o dia, responda com a semana inteira (os tr\xEAs hor\xE1rios), nunca s\xF3 o do dia de hoje. Aos s\xE1bados e domingos a \xE1rea de entrega \xE9 reduzida (n\xE3o cite dist\xE2ncia em km).", "source": "Vinicius, 19/12/2026" },
@@ -1990,7 +2005,7 @@ function systemRules(s) {
     out.push({ topic: "Taxa de entrega", body: `Pela dist\xE2ncia em linha reta a partir de ${d.originAddress}: ${tiers.map((t, i) => `${i ? `de ${km(tiers[i - 1].upToKm)} a ${km(t.upToKm)} km` : `at\xE9 ${km(t.upToKm)} km`} ${brl2(t.fee)}`).join("; ")}${d.beyond ? `; ${d.beyond.upToKm != null ? `de ${km(maxKm(d))} a ${km(d.beyond.upToKm)} km` : `acima de ${km(maxKm(d))} km`} ${d.beyond.fee ? brl2(d.beyond.fee) : "sem taxa"}${d.beyond.upToKm != null ? `; acima de ${km(d.beyond.upToKm)} km a equipe decide` : ""}` : `; acima de ${km(maxKm(d))} km a equipe decide`}.${free != null ? ` Gr\xE1tis em pedidos a partir de ${brl2(free)}.` : ""}` });
     if (d.minOrder || d.beyond) out.push({ topic: "Pedido m\xEDnimo", body: `${d.minOrder ? `${brl2(d.minOrder)} at\xE9 ${km(maxKm(d))} km` : ""}${d.minOrder && d.beyond ? "; " : ""}${d.beyond ? `${brl2(d.beyond.minOrder)} ${d.beyond.upToKm != null ? `de ${km(maxKm(d))} a ${km(d.beyond.upToKm)} km` : `acima de ${km(maxKm(d))} km`}` : ""}. Abaixo do m\xEDnimo o pedido n\xE3o \xE9 fechado: o atendente diz quanto falta.` });
     if (d.weekendMaxKm != null) out.push({ topic: "Fim de semana", body: `S\xE1bado e domingo s\xF3 at\xE9 ${km(d.weekendMaxKm)} km. Para o cliente o atendente diz apenas que a \xE1rea de entrega \xE9 reduzida no fim de semana, sem citar a dist\xE2ncia.` });
-    if (d.cities?.length) out.push({ topic: "Onde entrega", body: `S\xF3 nos munic\xEDpios que a empresa publica: ${d.cities.join(", ")}. Lugar em qualquer outro munic\xEDpio: o atendente diz que n\xE3o entregamos l\xE1.` });
+    if (d.cities?.length) out.push({ topic: "Onde entrega", body: `Munic\xEDpios atendidos: ${d.cities.join(" e ")}.${d.caseCities?.length ? ` Baixada Fluminense (${d.caseCities.join(", ")}): caso a caso, a nossa equipe confirma.` : ""} Lugar em qualquer outro munic\xEDpio: o atendente diz que n\xE3o entregamos l\xE1. CEP que o mapa n\xE3o reconhece: a nossa equipe confirma.` });
     if (d.teamAreas) out.push({ topic: "Regi\xF5es com regra pr\xF3pria", body: "Niter\xF3i: a equipe confirma pedido m\xEDnimo, prazo e taxa." });
   } else if (free != null) out.push({ topic: "Entrega gr\xE1tis", body: `Em pedidos a partir de ${brl2(free)}.` });
   if (q) out.push({ topic: "Desconto por quantidade", body: `${q.tiers.map((t) => `${t.min} pratos ou mais: ${t.pct}%`).join("; ")}. Pacote pronto conta como ${q.packSize} pratos.` });
@@ -2929,6 +2944,7 @@ var LEVE_CASES = [
   { id: "area-media", group: "Entrega", ask: "voc\xEAs entregam no M\xE9ier?", must: ["entregamos em", "km"], mustNot: [NO_IDEA], why: "Bairro dentro da \xE1rea: responde sim, com dist\xE2ncia, taxa ou m\xEDnimo." },
   { id: "longe-sabado", group: "Entrega", ask: "moro em Santa Cruz, voc\xEAs entregam a\xED no s\xE1bado?", must: ["equipe|reduzida|segunda a sexta"], mustNot: ["10 ?km", "entregamos em"], why: "Santa Cruz fica a mais de 20 km: a equipe avalia." },
   { id: "area-outra-cidade", group: "Entrega", ask: "voc\xEAs entregam em Itaipava?", must: ["fora da nossa [a\xE1]rea|n[a\xE3]o entrega"], mustNot: ["entregamos em", "rua e o bairro|nome completo do bairro"], why: "Outra cidade, fora da regi\xE3o atendida: diz que n\xE3o entrega, sem pedir a rua." },
+  { id: "area-baixada", group: "Entrega", ask: "voc\xEAs entregam em Nova Igua\xE7u?", must: ["caso a caso", "nossa equipe"], mustNot: ["entregamos em|n[a\xE3]o entrega"], why: "Baixada Fluminense: caso a caso, a nossa equipe confirma (Vinicius, 22/12)." },
   { id: "area-niteroi", group: "Entrega", ask: "voc\xEAs entregam em Niter\xF3i?", must: ["m[i\xED]nimo", "equipe"], mustNot: ["olha s[o\xF3]"], why: "Niter\xF3i tem pedido m\xEDnimo e prazo pr\xF3prios." },
   { id: "taxa", group: "Entrega", ask: "quanto \xE9 a taxa de entrega?", must: ["6,90", "9,90"], mustNot: [NO_IDEA], why: "Faixas de taxa por dist\xE2ncia." },
   { id: "frete-gratis", group: "Entrega", ask: "a partir de quanto o frete \xE9 gr\xE1tis?", must: ["200"], why: "Gr\xE1tis a partir de R$ 200." },

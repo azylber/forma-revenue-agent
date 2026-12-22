@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { distanceKm, quoteDelivery, sameAddress, type DeliveryRule } from "../src/domain/delivery";
+import { distanceKm, inCaseCity, quoteDelivery, sameAddress, type DeliveryRule } from "../src/domain/delivery";
 import { cleanAddress, geocode as geocodeAny, geocodeGoogle, geocodeOsm as geocode, queriesFor } from "../src/server/geocode";
 
 const RULE: DeliveryRule = { originAddress: "x", tiers: [{ upToKm: 6, fee: 6.9 }, { upToKm: 10, fee: 9.9 }], teamAreas: /niter[oó]i/i };
@@ -56,7 +56,7 @@ const gfetch = (body: unknown, status = 200) => { const seen: string[] = []; ret
 
 test("Google: aceita ponto em nível de rua, da rua certa e dentro da região; o resto é 'não achei'", async () => {
   const f = gfetch({ status: "OK", results: [g(-22.925, -43.235, "Rua Barão de Mesquita")] });
-  assert.deepEqual(await geocodeGoogle("Rua Barão de Mesquita, 314, apto 302, Tijuca", "K", f), { ok: true, point: { lat: -22.925, lng: -43.235 }, label: "Rua Barão de Mesquita, Rio" });
+  assert.deepEqual(await geocodeGoogle("Rua Barão de Mesquita, 314, apto 302, Tijuca", "K", f), { ok: true, point: { lat: -22.925, lng: -43.235 }, label: "Rua Barão de Mesquita, Rio", cities: [] });
   const url = (f as unknown as { seen: string[] }).seen[0];
   assert.match(url, /maps\.googleapis\.com\/maps\/api\/geocode\/json/); assert.match(url, /components=country%3ABR/); assert.match(url, /key=K/); assert.doesNotMatch(url, /apto|302/);
   const nf = { ok: false, why: "not_found" };
@@ -197,7 +197,7 @@ test("outra cidade: 'Cidade Itaipava' é achada fora da região e a resposta é 
   const again = await geocodeArea("Cidade Itaipava, Petrópolis, RJ", f, {});
   assert.ok(again.ok && again.outside === true);
   const ans = await placeAnswer("Cidade Itaipava", LAM, repoAt(O, { ok: true, point: { lat: -22.3836, lng: -43.1326 }, label: "Itaipava, Petrópolis", kind: "bairro", name: "Itaipava", outside: true }));
-  assert.match(ans!, /^\*Itaipava\* fica a uns 59 km da nossa cozinha, fora da nossa área de entrega, que é a cidade do Rio de Janeiro, Niterói e a Baixada Fluminense\. Infelizmente por lá a gente não entrega\.$/);
+  assert.match(ans!, /^\*Itaipava\* fica a uns 59 km da nossa cozinha, fora da nossa área de entrega, que é a cidade do Rio de Janeiro e Niterói\. Infelizmente por lá a gente não entrega\.$/);
   // dentro da região continua igual
   const tij = await geocodeArea("Tijuca", net({ nominatim: [TIJUCA] }), {});
   assert.ok(tij.ok && !tij.outside);
@@ -208,16 +208,31 @@ test("fora é o que está fora do que o site publica: município decide, não a 
   const { LEVE_DELIVERY } = await import("../src/server/wa-agent");
   assert.equal(servedCity(LEVE_DELIVERY, ["Rio de Janeiro"]), true);
   assert.equal(servedCity(LEVE_DELIVERY, ["niteroi"]), true);
-  assert.equal(servedCity(LEVE_DELIVERY, ["São João de Meriti"]), true);
+  assert.equal(servedCity(LEVE_DELIVERY, ["São João de Meriti"]), false, "Baixada saiu da área garantida");
+  assert.equal(servedCity({ cities: LEVE_DELIVERY.caseCities }, ["São João de Meriti"]), true, "e passou a ser caso a caso");
   assert.equal(servedCity(LEVE_DELIVERY, ["Petrópolis", "Itaipava"]), false);
   assert.equal(servedCity(LEVE_DELIVERY, ["São Gonçalo"]), false);
   assert.equal(servedCity(LEVE_DELIVERY, []), null, "sem município informado não dá para afirmar");
-  // Magé é Baixada: mesmo achado fora da região de busca, é atendido (pela distância, vai para a equipe)
+  // Baixada Fluminense (Vinicius, 22/12): caso a caso, com a equipe; nem "entregamos", nem "não entregamos"
   const mage = await placeAnswer("Magé", LAM, repoAt(O, { ok: true, point: north(30), label: "Magé", kind: "bairro", cities: ["Magé"], outside: true }));
-  assert.match(mage!, /\*Magé\* fica a cerca de 30,0 km da nossa cozinha\. Para essa distância quem vê a entrega é a nossa equipe/);
+  assert.equal(mage, "Em *Magé* a entrega é caso a caso: quem confirma se dá para entregar é a nossa equipe. Quer que eu te passe o contato da nossa equipe?");
+  // bairro da Baixada dito sem o município: vale o município que o mapa informa
+  const jp = await placeAnswer("Jardim Primavera", LAM, repoAt(O, { ok: true, point: north(14), label: "Jardim Primavera", kind: "bairro", cities: ["Duque de Caxias"] }));
+  assert.match(jp!, /^Em \*Jardim Primavera\* a entrega é caso a caso/);
+  // rua do Rio com nome de município da Baixada não é confundida
+  assert.equal(inCaseCity(LEVE_DELIVERY, "Rua Barão de Mesquita, 314, Tijuca"), false);
+  assert.equal(inCaseCity(LEVE_DELIVERY, "Avenida Nova Iguaçu, 10, Bangu, Rio de Janeiro"), false);
+  assert.equal(inCaseCity(LEVE_DELIVERY, "Rua A, 10, Centro, Nova Iguaçu"), true);
+  assert.equal(inCaseCity(LEVE_DELIVERY, "Rua A, 10 - Mesquita - RJ"), true);
+  assert.equal(quoteDelivery(LEVE_DELIVERY, O, north(3), "Rua Barão de Mesquita, 314, Tijuca", "not_found", ["Rio de Janeiro"]).kind, "fee");
+  assert.deepEqual(quoteDelivery(LEVE_DELIVERY, O, north(14), "Rua A, 10, Jardim Primavera", "not_found", ["Duque de Caxias"]), { kind: "team", reason: "area", address: "Rua A, 10, Jardim Primavera" }, "pedido para a Baixada: a equipe confirma, sem taxa automática");
+  assert.equal(quoteDelivery(LEVE_DELIVERY, O, north(14), "Rua A, 10, Centro, Nova Iguaçu").kind, "team");
+  // CEP que o mapa não reconhece vai para a equipe
+  const cep = await placeAnswer("99999-999", LAM, repoAt(O, { ok: false, why: "not_found" }));
+  assert.equal(cep, "Não consegui localizar o CEP *99999-999* por aqui, então quem confirma a entrega para esse endereço é a nossa equipe. Quer que eu te passe o contato da nossa equipe?");
   // São Gonçalo fica perto, mas não está no que o site publica
   const sg = await placeAnswer("São Gonçalo", LAM, repoAt(O, { ok: true, point: north(15), label: "São Gonçalo", kind: "bairro", cities: ["São Gonçalo"] }));
-  assert.match(sg!, /^\*São Gonçalo\* fica a uns 15 km da nossa cozinha, fora da nossa área de entrega, que é a cidade do Rio de Janeiro, Niterói e a Baixada Fluminense\. Infelizmente por lá a gente não entrega\.$/);
+  assert.match(sg!, /^\*São Gonçalo\* fica a uns 15 km da nossa cozinha, fora da nossa área de entrega, que é a cidade do Rio de Janeiro e Niterói\. Infelizmente por lá a gente não entrega\.$/);
   // bairro do Rio continua normal
   assert.match((await placeAnswer("Tijuca", LAM, repoAt(O, { ok: true, point: north(3), label: "Tijuca", kind: "bairro", cities: ["Rio de Janeiro"] })))!, /^Entregamos em \*Tijuca\*, sim!/);
 });

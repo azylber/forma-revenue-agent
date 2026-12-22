@@ -6,7 +6,7 @@
 import type { Point } from "../domain/delivery";
 
 type FetchFn = typeof fetch;
-export type GeoResult = { ok: true; point: Point; label: string } | { ok: false; why: "not_found" | "unavailable" };
+export type GeoResult = { ok: true; point: Point; label: string; /** município do endereço, quando o mapa informa */ cities?: string[] } | { ok: false; why: "not_found" | "unavailable" };
 /** Região metropolitana do Rio (esquerda, cima, direita, baixo). Fora dela, não achou. */
 const RIO_BOX = "-43.80,-22.70,-42.95,-23.10";
 const UA = "FormaAgents/1.0 (https://app.agentsbyforma.com)";
@@ -31,7 +31,7 @@ export function queriesFor(raw: string): string[] {
   return [...new Set([`${a}${city}`, street && street !== a ? `${street}, Rio de Janeiro, RJ` : "", road && road.length >= 5 ? `${road}, Rio de Janeiro, RJ` : ""].filter(Boolean) as string[])];
 }
 
-interface Hit { lat: string; lon: string; display_name?: string; address?: { road?: string; pedestrian?: string; house_number?: string } }
+interface Hit { lat: string; lon: string; display_name?: string; address?: { road?: string; pedestrian?: string; house_number?: string; city?: string; town?: string; municipality?: string; village?: string } }
 async function search(q: string, f: FetchFn): Promise<Hit[] | null> {
   const u = new URL("https://nominatim.openstreetmap.org/search");
   u.searchParams.set("q", q); u.searchParams.set("format", "jsonv2"); u.searchParams.set("addressdetails", "1"); u.searchParams.set("limit", "4");
@@ -69,7 +69,8 @@ export async function geocodeGoogle(address: string, key: string, f: FetchFn = f
   if (!good.length) return { ok: false, why: "not_found" };
   const first = good[0].geometry!.location!;
   if (good.some((h) => Math.hypot((h.geometry!.location!.lat - first.lat) * 111, (h.geometry!.location!.lng - first.lng) * 102) > 1.2)) return { ok: false, why: "not_found" };
-  return { ok: true, point: { lat: first.lat, lng: first.lng }, label: (good[0].formatted_address ?? "").slice(0, 200) };
+  return { ok: true, point: { lat: first.lat, lng: first.lng }, label: (good[0].formatted_address ?? "").slice(0, 200),
+    cities: (good[0].address_components ?? []).filter((c) => c.types.includes("administrative_area_level_2") || c.types.includes("locality")).map((c) => c.long_name) };
 }
 
 /** Localiza um endereço: Google quando há chave; OpenStreetMap sem chave ou quando o Google não respondeu. */
@@ -89,12 +90,12 @@ export async function geocodeOsm(address: string, f: FetchFn = fetch): Promise<G
     if (!hits) { failed++; continue; }
     // Só vale resultado em nível de rua, e da rua que a pessoa escreveu.
     const good = hits.filter((h) => { const road = h.address?.road ?? h.address?.pedestrian; return !!road && tokens(road).some((t) => want.includes(t)); })
-      .map((h) => ({ lat: Number(h.lat), lng: Number(h.lon), label: h.display_name ?? "" })).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+      .map((h) => ({ lat: Number(h.lat), lng: Number(h.lon), label: h.display_name ?? "", cities: [h.address?.city, h.address?.town, h.address?.municipality, h.address?.village].filter((x): x is string => !!x && !/regi[aã]o/i.test(x)) })).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
     if (!good.length) continue;
     // Ruas de mesmo nome em bairros diferentes: se os resultados ficam longe um do outro, não dá para saber qual é.
     const spread = Math.max(...good.map((p) => Math.hypot((p.lat - good[0].lat) * 111, (p.lng - good[0].lng) * 102)));
     if (spread > 1.2) continue;
-    return { ok: true, point: { lat: good[0].lat, lng: good[0].lng }, label: good[0].label.slice(0, 200) };
+    return { ok: true, point: { lat: good[0].lat, lng: good[0].lng }, label: good[0].label.slice(0, 200), cities: good[0].cities };
   }
   return { ok: false, why: failed === qs.length ? "unavailable" : "not_found" };
 }

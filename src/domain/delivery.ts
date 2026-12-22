@@ -16,6 +16,8 @@ export interface DeliveryRule {
   areaName?: string;
   /** Municípios atendidos, como a empresa publica. Lugar em outro município não é atendido, a qualquer distância. */
   cities?: string[];
+  /** Municípios em que a entrega é caso a caso: nem "entregamos" nem "não entregamos"; a equipe confirma. */
+  caseCities?: string[];
   /** Aos sábados e domingos só se entrega até esta distância. */
   weekendMaxKm?: number;
 }
@@ -32,6 +34,14 @@ export function servedCity(rule: Pick<DeliveryRule, "cities">, placeCities: stri
   const ok = new Set(rule.cities.map(flatName));
   return placeCities.some((c) => ok.has(flatName(c)));
 }
+/**
+ * O cliente escreveu um município em que a entrega é caso a caso? Só vale o nome como um trecho inteiro do endereço
+ * ("…, Centro, Nova Iguaçu" ou "Mesquita - RJ"), nunca dentro do nome de uma rua ("Rua Barão de Mesquita" é na Tijuca).
+ */
+export function inCaseCity(rule: Pick<DeliveryRule, "caseCities">, text: string): boolean {
+  const names = new Set((rule.caseCities ?? []).map(flatName));
+  return text.split(/[,;/\n]|\s[-–]\s/).map((x) => flatName(x).replace(/\b(rj|rio de janeiro|brasil)\b/g, " ").replace(/\s+/g, " ").trim()).some((seg) => names.has(seg));
+}
 export function distanceKm(a: Point, b: Point): number {
   const R = 6371.0088, rad = (x: number) => (x * Math.PI) / 180;
   const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
@@ -41,8 +51,8 @@ export function distanceKm(a: Point, b: Point): number {
 export const maxKm = (rule: DeliveryRule) => Math.max(...rule.tiers.map((t) => t.upToKm));
 
 /** Faixa pela distância. A distância guardada tem uma casa decimal, e é ela que decide a faixa (o que o cliente vê é o que vale). */
-export function quoteDelivery(rule: DeliveryRule, origin: Point | null, dest: Point | null, address: string, why: TeamReason = "not_found"): DeliveryQuote {
-  if (rule.teamAreas?.test(address)) return { kind: "team", reason: "area", address };
+export function quoteDelivery(rule: DeliveryRule, origin: Point | null, dest: Point | null, address: string, why: TeamReason = "not_found", /** município do endereço, segundo o mapa */ cities: string[] = []): DeliveryQuote {
+  if (rule.teamAreas?.test(address) || inCaseCity(rule, address) || servedCity({ cities: rule.caseCities }, cities)) return { kind: "team", reason: "area", address };
   if (!origin || !dest) return { kind: "team", reason: why, address };
   const km = Math.round(distanceKm(origin, dest) * 10) / 10;
   const tier = [...rule.tiers].sort((a, b) => a.upToKm - b.upToKm).find((t) => km <= t.upToKm);

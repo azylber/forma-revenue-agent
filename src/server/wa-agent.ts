@@ -16,7 +16,7 @@ import { FREE_DELIVERY_FROM,
   type MenuItem, type OrderData, type Payment, type Picked, type QtyDiscount,
 } from "../domain/wa-order";
 import { BUSINESS, CATEGORY_LABEL, FAQS, PRODUCTS, TAG_LABEL } from "../widget/kb-leveamesa";
-import { distanceKm, maxKm, quoteDelivery, servedCity, sameAddress, type DeliveryQuote, type DeliveryRule, type Point } from "../domain/delivery";
+import { inCaseCity, distanceKm, maxKm, quoteDelivery, servedCity, sameAddress, type DeliveryQuote, type DeliveryRule, type Point } from "../domain/delivery";
 import { geocode, geocodeArea, type AreaResult, type GeoResult } from "./geocode";
 import { belowMinimum, deliveryOf, minOrderOf, orderTotal } from "../domain/wa-order";
 import { parseMenu, PAYMENT_OPTIONS, type Faq, type Params } from "../domain/flow-templates";
@@ -350,9 +350,11 @@ export { LEVE_DISCOUNT } from "../domain/leveamesa";
  *  pedido mínimo de R$ 35; de 10 a 20 km não há taxa e o pedido mínimo passa a R$ 300; acima de 20 km a equipe decide (Adriano, 19/12); no fim de semana, só até 10 km.
  *  Niterói tem regra própria. */
 export const LEVE_DELIVERY: DeliveryRule = { originAddress: "Rua do Matoso, 26, Praça da Bandeira, Rio de Janeiro, RJ", tiers: [{ upToKm: 6, fee: 6.9 }, { upToKm: 10, fee: 9.9 }], teamAreas: /\bniter[oó]i\b/i,
-  minOrder: 35, beyond: { fee: 0, minOrder: 300, upToKm: 20 }, weekendMaxKm: 10, areaName: "a cidade do Rio de Janeiro, Niterói e a Baixada Fluminense",
-  // O site diz: toda a cidade do Rio, Niterói e a Baixada Fluminense. Os 13 municípios da Baixada, pela divisão usual.
-  cities: ["Rio de Janeiro", "Niterói", "Duque de Caxias", "Nova Iguaçu", "São João de Meriti", "Nilópolis", "Belford Roxo", "Mesquita", "Queimados", "Japeri", "Magé", "Guapimirim", "Seropédica", "Itaguaí", "Paracambi"] };
+  minOrder: 35, beyond: { fee: 0, minOrder: 300, upToKm: 20 }, weekendMaxKm: 10, areaName: "a cidade do Rio de Janeiro e Niterói",
+  // Vinicius, 22/12/2026: na Baixada Fluminense há lugares em que não dá para entregar; saiu da área garantida e
+  // passou a ser caso a caso, com a equipe. Os 13 municípios da Baixada, pela divisão usual.
+  cities: ["Rio de Janeiro", "Niterói"],
+  caseCities: ["Duque de Caxias", "Nova Iguaçu", "São João de Meriti", "Nilópolis", "Belford Roxo", "Mesquita", "Queimados", "Japeri", "Magé", "Guapimirim", "Seropédica", "Itaguaí", "Paracambi"] };
 export const deliveryRuleOf = (s: Pick<WaSettings, "catalogClient" | "flow">): DeliveryRule | null => (!s.flow && s.catalogClient === "leveamesa" ? LEVE_DELIVERY : null);
 const ORIGINS = new Map<string, Point>(); // o ponto de saída é localizado uma vez por instância
 /** Põe no pedido a taxa de entrega pela distância. Reaproveita a conta enquanto o endereço for o mesmo; uma falha
@@ -368,7 +370,7 @@ export async function withDelivery(order: OrderData, prev: DeliveryQuote | null 
     const known = rule.origin ?? ORIGINS.get(rule.originAddress);
     const [o, d] = await Promise.all([known ? Promise.resolve<GeoResult>({ ok: true, point: known, label: "" }) : repo.locate(rule.originAddress), rule.teamAreas?.test(address) ? Promise.resolve<GeoResult>({ ok: false, why: "not_found" }) : repo.locate(address)]);
     if (o.ok && !known) { ORIGINS.set(rule.originAddress, o.point); console.info("[wa-agent] delivery origin", JSON.stringify(o.point), o.label); }
-    const quote = quoteDelivery(rule, o.ok ? o.point : null, d.ok ? d.point : null, address, !o.ok ? "unavailable" : d.ok ? "not_found" : d.why);
+    const quote = quoteDelivery(rule, o.ok ? o.point : null, d.ok ? d.point : null, address, !o.ok ? "unavailable" : d.ok ? "not_found" : d.why, d.ok ? d.cities ?? [] : []);
     console.info("[wa-agent] delivery", JSON.stringify({ kind: quote.kind, km: quote.km ?? null, reason: quote.kind === "team" ? quote.reason : null }));
     return { ...order, delivery: quote };
   } catch (e) { console.error("[wa-agent] delivery", e instanceof Error ? e.message : "erro"); return { ...order, delivery: { kind: "team", reason: "unavailable", address } }; }
@@ -418,7 +420,9 @@ export async function placeAnswer(placeRaw: string, s: Pick<WaSettings, "catalog
   const place = placeRaw.replace(/\s+/g, " ").trim().slice(0, 120);
   if (!rule || place.length < 3) return null;
   const team = "Quer que eu te passe o contato da nossa equipe?";
+  const caseByCase = (where: string) => `Em *${where}* a entrega é caso a caso: quem confirma se dá para entregar é a nossa equipe. ${team}`;
   if (rule.teamAreas?.test(place)) return `Para *${place}* o pedido mínimo e o prazo são diferentes, então quem confirma a entrega e a taxa é a nossa equipe. ${team}`;
+  if (inCaseCity(rule, place)) return caseByCase(place);
   const isCep = /\b\d{5}-?\d{3}\b/.test(place);
   const street = !isCep && /\d/.test(place);
   try {
@@ -433,7 +437,11 @@ export async function placeAnswer(placeRaw: string, s: Pick<WaSettings, "catalog
       if (area) { const a = await repo.locateArea(area); d = a; approx = true; if (a.ok && a.kind === "cep" && a.label) label = `${place} (${a.label})`; else if (a.ok && a.name) label = a.name; else if (street) label = area; }
     }
     if (!o.ok || (!d.ok && d.why === "unavailable")) return "Não consegui consultar a distância agora. Me manda o endereço completo que eu vejo de novo, ou a nossa equipe confirma pra você.";
+    // CEP que o mapa não reconhece: vai para a equipe, em vez de ficar pedindo outro dado (Vinicius, 22/12/2026).
+    if (!d.ok && isCep) return `Não consegui localizar o CEP *${place}* por aqui, então quem confirma a entrega para esse endereço é a nossa equipe. ${team}`;
     if (!d.ok) return `Não achei *${place}* aqui no mapa. Me manda o nome completo do bairro ou a rua, que eu vejo pra você?`;
+    // Baixada Fluminense: caso a caso, com a equipe (pelo município que o mapa informa ou pelo nome do lugar).
+    if (d.ok && (servedCity({ cities: rule.caseCities }, d.cities) || inCaseCity(rule, label))) return caseByCase(label);
     // Outra cidade, fora da região atendida: diz que não entrega lá, em vez de pedir a rua.
     // Vale o município que a empresa publica; só quando o mapa não diz o município é que vale a região de busca.
     const served = d.ok && "cities" in d ? servedCity(rule, d.cities) : null;
@@ -451,7 +459,7 @@ export async function placeAnswer(placeRaw: string, s: Pick<WaSettings, "catalog
     if (q.kind === "fee") return `Entregamos em *${label}*, sim! Fica a ${about}${kmAbout(q.km)} da nossa cozinha, então a taxa de entrega é de ${brl(q.fee)}${free != null ? ` (grátis em pedidos a partir de ${brl(free)})` : ""}.${q.minOrder ? ` O pedido mínimo é de ${brl(q.minOrder)}.` : ""}${approx ? " Com o endereço completo eu confirmo o valor certinho." : ""}`;
     if (q.kind === "team" && q.reason === "far") return `*${label}* fica a ${about}${kmAbout(q.km ?? 0)} da nossa cozinha. Para essa distância quem vê a entrega é a nossa equipe, caso a caso. ${team}`;
     return `Não achei *${place}* aqui no mapa. Me manda o nome completo do bairro ou a rua, que eu vejo pra você?`;
-  } catch (e) { console.error("[wa-agent] place", e instanceof Error ? e.message : "erro"); return "Não consegui consultar a distância agora. Me manda o endereço completo que eu vejo de novo, ou a equipe confirma pra você."; }
+  } catch (e) { console.error("[wa-agent] place", e instanceof Error ? e.message : "erro"); return "Não consegui consultar a distância agora. Me manda o endereço completo que eu vejo de novo, ou a nossa equipe confirma pra você."; }
 }
 /** Por que o Pix não foi enviado junto com a confirmação (para o cliente não ficar esperando o código). */
 export function pixPending(order: OrderData, s: Pick<WaSettings, "catalogClient" | "flow">): string | null {
@@ -483,6 +491,7 @@ const SITE_TOPIC: Record<string, string> = { entrega_area: "Área de entrega", p
 export const LEVE_FACTS: Fact[] = [
   // Do site, com dois ajustes para não contradizer as regras combinadas depois (as mesmas frases que estão no banco).
   ...FAQS.filter((f) => f.id !== "como_pedir" && f.id !== "pagamento" && f.id !== "frete").map((f) => ({ topic: SITE_TOPIC[f.id] ?? f.id, source: "Site leveamesa.com.br", body: f.answer
+    .replace("Entregamos em toda a cidade do Rio de Janeiro, em Niterói e na Baixada Fluminense. Para Niterói há pedido mínimo e um prazo diferente — vale confirmar com a equipe antes de fechar o pedido.", "Entregamos em toda a cidade do Rio de Janeiro e em Niterói. Para Niterói há pedido mínimo e um prazo diferente — vale confirmar com a nossa equipe antes de fechar o pedido. Na Baixada Fluminense a entrega é caso a caso: não diga que entregamos nem que não entregamos; a nossa equipe confirma. Quem responde se entregamos em um bairro, CEP ou endereço é o sistema (preencha check_place).")
     .replace("no horário que você escolher", 'na janela de horário que você escolher, dentro do horário de entrega daquele dia (regra "Janelas de entrega")')
     .replace("Para trocar algum prato do pacote, fale com a equipe no WhatsApp.", 'Troca de prato dentro de um pacote segue a regra "Troca de prato em pacote".') })),
   {"topic": "Vales", "body": "Aceitamos TODOS os vales-refeição e vales-alimentação, de qualquer bandeira (Alelo, Sodexo/Pluxee, VR, Ticket, Green Card, Ben, ValeCard e os demais), sempre na entrega. Se perguntarem por uma bandeira, a resposta é sim: não diga que a equipe confirma.", "source": "Vinicius, 19/12/2026"},
@@ -506,7 +515,7 @@ export function systemRules(s: Pick<WaSettings, "catalogClient" | "flow">): Fact
     out.push({ topic: "Taxa de entrega", body: `Pela distância em linha reta a partir de ${d.originAddress}: ${tiers.map((t, i) => `${i ? `de ${km(tiers[i - 1].upToKm)} a ${km(t.upToKm)} km` : `até ${km(t.upToKm)} km`} ${brl(t.fee)}`).join("; ")}${d.beyond ? `; ${d.beyond.upToKm != null ? `de ${km(maxKm(d))} a ${km(d.beyond.upToKm)} km` : `acima de ${km(maxKm(d))} km`} ${d.beyond.fee ? brl(d.beyond.fee) : "sem taxa"}${d.beyond.upToKm != null ? `; acima de ${km(d.beyond.upToKm)} km a equipe decide` : ""}` : `; acima de ${km(maxKm(d))} km a equipe decide`}.${free != null ? ` Grátis em pedidos a partir de ${brl(free)}.` : ""}` });
     if (d.minOrder || d.beyond) out.push({ topic: "Pedido mínimo", body: `${d.minOrder ? `${brl(d.minOrder)} até ${km(maxKm(d))} km` : ""}${d.minOrder && d.beyond ? "; " : ""}${d.beyond ? `${brl(d.beyond.minOrder)} ${d.beyond.upToKm != null ? `de ${km(maxKm(d))} a ${km(d.beyond.upToKm)} km` : `acima de ${km(maxKm(d))} km`}` : ""}. Abaixo do mínimo o pedido não é fechado: o atendente diz quanto falta.` });
     if (d.weekendMaxKm != null) out.push({ topic: "Fim de semana", body: `Sábado e domingo só até ${km(d.weekendMaxKm)} km. Para o cliente o atendente diz apenas que a área de entrega é reduzida no fim de semana, sem citar a distância.` });
-    if (d.cities?.length) out.push({ topic: "Onde entrega", body: `Só nos municípios que a empresa publica: ${d.cities.join(", ")}. Lugar em qualquer outro município: o atendente diz que não entregamos lá.` });
+    if (d.cities?.length) out.push({ topic: "Onde entrega", body: `Municípios atendidos: ${d.cities.join(" e ")}.${d.caseCities?.length ? ` Baixada Fluminense (${d.caseCities.join(", ")}): caso a caso, a nossa equipe confirma.` : ""} Lugar em qualquer outro município: o atendente diz que não entregamos lá. CEP que o mapa não reconhece: a nossa equipe confirma.` });
     if (d.teamAreas) out.push({ topic: "Regiões com regra própria", body: "Niterói: a equipe confirma pedido mínimo, prazo e taxa." });
   } else if (free != null) out.push({ topic: "Entrega grátis", body: `Em pedidos a partir de ${brl(free)}.` });
   if (q) out.push({ topic: "Desconto por quantidade", body: `${q.tiers.map((t) => `${t.min} pratos ou mais: ${t.pct}%`).join("; ")}. Pacote pronto conta como ${q.packSize} pratos.` });

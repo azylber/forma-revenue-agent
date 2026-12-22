@@ -6,7 +6,7 @@ import { LEVE_FACTS, LEVE_HOURS, LEVE_WINDOWS, windowsForDay } from "../src/serv
 // As regras do atendente da Leve à Mesa ficam no banco (wa_facts) e têm uma cópia padrão no código. As duas precisam
 // dizer a mesma coisa: quando uma regra mudar no banco, a cópia e a impressão digital abaixo mudam juntas.
 const IN_DATABASE: Record<string, string> = {
-  "Área de entrega": "31c8c9ee3e332aca5b6df40b31ac619b", "Como armazenar": "542a3133065a052141487528e6179bb0", "Como esquentar": "7b3c73a7a00c4bb56f35dd25bd6fcca7",
+  "Área de entrega": "25fd238e8cbadda25ccab190bcb31c26", "Como armazenar": "542a3133065a052141487528e6179bb0", "Como esquentar": "7b3c73a7a00c4bb56f35dd25bd6fcca7",
   "Entrega para hoje": "e2c94e650390ef6962685877d545648c", "Fim de semana": "837583a349f62a70ef4d5f296922be51", "Glúten e lactose": "38a3a69da3d1ef5c32cee126ed41acb3",
   "Horário das entregas": "2c7d691d4b23532ab580b19fed8484a6", "Horário de atendimento": "bfb659bf1af40da7f07de7d13afd2c18", "Janelas de entrega": "87a9fe0d78c3a4f1ff46c705168225c3",
   "Pacotes": "85d78f83c149321f60eb504c2c4c1b37", "Pratos personalizados": "d902c355f72b55cb6494a614ec09debb", "Pratos prontos": "2d4a2816763696722f80308d0385512a",
