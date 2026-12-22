@@ -1068,6 +1068,8 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     payment: turn.payment === "pix" || turn.payment === "cartao_entrega" || turn.payment === "outro" ? turn.payment : prev?.payment,
     notes: lam && !firstOrderCoupon(c) ? stripCoupon(clip(turn.notes, 300) ?? prev?.notes) : clip(turn.notes, 300) ?? prev?.notes,
   }, prev?.delivery, s, repo);
+  // Carrinho vazio não guarda observação: a janela de entrega ou a troca anotada eram do pedido que saiu de cena.
+  if (!order.lines.length && order.notes) order = { ...order, notes: undefined };
   // Observação nova com dia e hora em que não há entrega (ex.: "sábado, 18h") não entra no pedido, venha de onde vier.
   if (hoursOf(s) && order.notes && order.notes !== prev?.notes && scheduleNote(dayIn(order.notes, now), hourIn(order.notes), hoursOf(s)!)) order = { ...order, notes: prev?.notes };
   // O que o cliente disse nesta vez: quando ele manda várias mensagens seguidas, só a última chega aqui, mas os

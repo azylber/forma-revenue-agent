@@ -2563,6 +2563,7 @@ ${orderSummary(order2)}` : body2);
     payment: turn.payment === "pix" || turn.payment === "cartao_entrega" || turn.payment === "outro" ? turn.payment : prev?.payment,
     notes: lam && !firstOrderCoupon(c) ? stripCoupon(clip(turn.notes, 300) ?? prev?.notes) : clip(turn.notes, 300) ?? prev?.notes
   }, prev?.delivery, s, repo);
+  if (!order.lines.length && order.notes) order = { ...order, notes: void 0 };
   if (hoursOf(s) && order.notes && order.notes !== prev?.notes && scheduleNote(dayIn(order.notes, now), hourIn(order.notes), hoursOf(s))) order = { ...order, notes: prev?.notes };
   const lastOut = history.map((m) => m.author !== "customer").lastIndexOf(true);
   const burst = history.slice(lastOut + 1).filter((m) => m.author === "customer").map((m) => m.body);

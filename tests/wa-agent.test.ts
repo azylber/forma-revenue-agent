@@ -1306,3 +1306,13 @@ test("pedido montado de outra conversa: o sistema pergunta com botões; 'começa
   assert.deepEqual(await handleCustomerMessages([msg("queria pedir pratos low carb", "lt1")], late.repo, brainOf({ reply: "resposta velha" }).brain, NOW), ["merged"]);
   assert.equal(late.st.sent.length, 0);
 });
+
+test("carrinho esvaziado não leva a observação do pedido antigo para o próximo (Vinicius, 22/12)", async () => {
+  const { st, repo } = fakeRepo();
+  const b = brainOf({ reply: "Anotei!", cart: [{ id: "P1", qty: 2 }], notes: "janela de entrega: 9h às 12h" }, { reply: "Vamos começar de novo.", cart: [] }, { reply: "Anotei!", cart: [{ id: "P2", qty: 1 }] });
+  await handleCustomerMessages([msg("2 do P1 de manhã", "e1")], repo, b.brain, NOW);
+  assert.equal(st.conv.orderData?.notes, "janela de entrega: 9h às 12h");
+  await handleCustomerMessages([msg("tira tudo", "e2")], repo, b.brain, NOW);
+  await handleCustomerMessages([msg("quero 1 do P2", "e3")], repo, b.brain, NOW);
+  assert.equal(st.conv.orderData?.notes, undefined);
+});
