@@ -1788,7 +1788,8 @@ function windowsForDay(all, range) {
 var WEEKDAY = [[/\bdomingo\b/i, 0], [/\bsegunda\b/i, 1], [/\bter[cç]a\b/i, 2], [/\bquarta\b/i, 3], [/\bquinta\b/i, 4], [/\bsexta\b/i, 5], [/\bs[aá]bado\b/i, 6]];
 var DAY_PHRASE = ["aos domingos", "\xE0s segundas", "\xE0s ter\xE7as", "\xE0s quartas", "\xE0s quintas", "\xE0s sextas", "aos s\xE1bados"];
 function dayIn(text2, now = /* @__PURE__ */ new Date()) {
-  for (const [re, d] of WEEKDAY) if (re.test(text2)) return d;
+  const named = WEEKDAY.map(([re, d]) => ({ d, at: [...text2.matchAll(new RegExp(re.source, "gi"))].at(-1)?.index ?? -1 })).filter((x) => x.at >= 0).sort((a, b) => b.at - a.at)[0];
+  if (named) return named.d;
   const today = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", weekday: "short" }).format(now));
   if (/\bdepois de amanh[aã](?![a-zà-ÿ])/i.test(text2)) return (today + 2) % 7;
   if (/\bamanh[aã](?![a-zà-ÿ])/i.test(text2)) return (today + 1) % 7;
@@ -1796,14 +1797,15 @@ function dayIn(text2, now = /* @__PURE__ */ new Date()) {
   return null;
 }
 function hourIn(text2) {
-  const m = /\b([01]?\d|2[0-3])\s*(?:h(?:s|rs|oras?)?\b|:[0-5]\d\b)/i.exec(text2) ?? /(?:^|\s)[àa]s\s+([01]?\d|2[0-3])(?!\d)(?!\s*(?:pratos?|unidades?|refei))/i.exec(text2);
-  return m ? Number(m[1]) : null;
+  const m = /\b([01]?\d|2[0-3])\s*(?:h(?:s|rs|oras?)?\s?([0-5]\d)?\b|:([0-5]\d)\b)/i.exec(text2) ?? /(?:^|\s)[àa]s\s+([01]?\d|2[0-3])(?!\d)(?!\s*(?:pratos?|unidades?|refei))/i.exec(text2);
+  return m ? Number(m[1]) + Number(m[2] ?? m[3] ?? 0) / 60 : null;
 }
+var hourText = (t) => `${Math.floor(t)}h${Math.round(t % 1 * 60) ? String(Math.round(t % 1 * 60)).padStart(2, "0") : ""}`;
 function scheduleNote(day, hour, hours) {
   if (day == null || hour == null) return null;
   const [from, to] = hours[day] ?? [0, 0];
-  if (hour >= from && hour < to) return null;
-  return `${DAY_PHRASE[day].replace(/^./, (c) => c.toUpperCase())} as entregas v\xE3o das ${from}h \xE0s ${to}h, ent\xE3o \xE0s ${hour}h n\xE3o conseguimos entregar. Posso ver um hor\xE1rio dentro dessa faixa ou outro dia: o que fica melhor para voc\xEA?`;
+  if (hour >= from && hour <= to) return null;
+  return `${DAY_PHRASE[day].replace(/^./, (c) => c.toUpperCase())} as entregas v\xE3o das ${from}h \xE0s ${to}h, ent\xE3o \xE0s ${hourText(hour)} n\xE3o conseguimos entregar. Posso ver um hor\xE1rio dentro dessa faixa ou outro dia: o que fica melhor para voc\xEA?`;
 }
 var ourTeam = (text2) => text2.replace(/(^|[\s(*_])(a|à|A|À|da|Da|na|pela|com a|para a|pra)\s+equipe\b/g, "$1$2 nossa equipe");
 function askButtons(ask, order, last, s) {
@@ -1890,9 +1892,9 @@ function withoutCouponPitch(text2) {
   const keep = parts.filter((x) => !/cupo[mn]|PEDIDO1/i.test(x)).join("").replace(/\n{3,}/g, "\n\n").trim();
   return keep || text2;
 }
-var VALUE_ASK = /\b(qual|quanto)\b.{0,25}\b(valor|total|pre[cç]o|fic(a|ou)|deu|sai|custa)\b|\bvalor total\b|\bquanto (é|e|fica|ficou|deu|sai)\b/i;
-var VALUE_OTHER = /\b(prato|sopa|pacote|frango|carne|peixe|taxa|entrega|frete|cada|unidade)\b/i;
-var GOAL = /emagrec|perder (peso|barriga|gordura|uns quilos|\d+ ?(kg|quilos))|secar|definir|ganhar (massa|peso|m[uú]sculo)|hipertrofia|dieta|reeduca[cç][aã]o alimentar|diabet|colesterol|press[aã]o alta|gestante|gr[aá]vida|o que (devo|posso) comer|qual (o )?melhor (prato|op[cç][aã]o) para/i;
+var VALUE_ASK = /\b(qual|quanto)\b.{0,25}\b(valor|total|fic(a|ou)|deu|sai)\b|\bvalor total\b|\bquanto (é|e|fica|ficou|deu|sai)\b/i;
+var VALUE_OTHER = /\b(pratos?|sopas?|pacotes?|combos?|kits?|frango|carne|peixe|taxa|entrega|frete|cada|unidades?|refei[cç][aãoõ]\w*|ess[ea]s?|est[ea]s?|aquel[ea]s?|m[ií]nimo|desconto)\b/i;
+var GOAL = /emagrec|perder (peso|barriga|gordura|uns quilos|\d+ ?(kg|quilos))|secar|definir (o corpo|a barriga|o abd[oô]men|m[uú]sculos?)|defini[cç][aã]o muscular|ficar definid|ganhar (massa|peso|m[uú]sculo)|hipertrofia|dieta|reeduca[cç][aã]o alimentar|diabet|colesterol|press[aã]o alta|gestante|gr[aá]vida|o que (devo|posso) comer|qual (o )?melhor (prato|op[cç][aã]o) para/i;
 function goalLead(items) {
   const common = items.length ? (items[0].tags ?? []).filter((t) => items.every((m) => (m.tags ?? []).includes(t))) : [];
   const label = ["low_carb", "fit", "vegano", "vegetariano"].map((t) => common.includes(t) ? TAGS[t] ?? "" : "").find(Boolean);
@@ -2260,16 +2262,18 @@ var clip = (s, n) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n) || void 0
 var START_OVER = /\bcome[cç]ar (um |de )?(outro|novo)\b|\b(outro|novo) pedido\b|\bpedido novo\b|\bn[aã]o quero (mais )?(esse|aquele|o) pedido\b/i;
 async function handleCustomerMessages(events, repo, brain, now = /* @__PURE__ */ new Date()) {
   const out = [];
-  for (const e of events) {
-    if (e.type !== "message") continue;
-    out.push(await handleOne2(e, repo, brain, now).catch((err) => {
+  const msgs = events.filter((e) => e.type === "message");
+  for (const [i, e] of msgs.entries()) {
+    const plain2 = (m) => !m.payload && TEXT_KINDS.has(m.kind);
+    const followed = plain2(e) && msgs.slice(i + 1).some((m) => m.from === e.from && m.phoneNumberId === e.phoneNumberId && plain2(m));
+    out.push(await handleOne2(e, repo, brain, now, followed).catch((err) => {
       console.error("[wa-agent]", err instanceof Error ? err.message : "erro");
       return "error";
     }));
   }
   return out;
 }
-async function handleOne2(e, repo, brain, now) {
+async function handleOne2(e, repo, brain, now, followed = false) {
   const t0 = Date.now();
   const ws = await repo.workspaceForPhoneNumber(e.phoneNumberId);
   if (!ws) return "ignored";
@@ -2334,10 +2338,6 @@ async function handleOne2(e, repo, brain, now) {
     ...sender0.markReadTyping ? { markReadTyping: sender0.markReadTyping.bind(sender0) } : {}
   } : sender0;
   const typing = sender.markReadTyping ? sender.markReadTyping(e.wamid).catch(() => void 0) : Promise.resolve();
-  if (!e.payload && TEXT_KINDS.has(e.kind) && repo.settleMs && repo.laterInbound) {
-    await new Promise((done) => setTimeout(done, repo.settleMs));
-    if (await repo.laterInbound(c, e.wamid).catch(() => false)) return "merged";
-  }
   if (c.orderSent === false && !c.orderDropped && (e.payload === "repeat:change" || START_OVER.test(e.text))) {
     await repo.update(c.id, { order_dropped_at: now.toISOString() });
     c = { ...c, orderDropped: true };
@@ -2353,6 +2353,11 @@ async function handleOne2(e, repo, brain, now) {
     await repo.update(c.id, { status: "optout" });
     await send("system", FIXED.optout);
     return "replied";
+  }
+  if (!e.payload && TEXT_KINDS.has(e.kind) && repo.settleMs && repo.laterInbound) {
+    if (followed) return "merged";
+    await new Promise((done) => setTimeout(done, repo.settleMs));
+    if (await repo.laterInbound(c, e.wamid).catch(() => false)) return "merged";
   }
   const human = humanWhatsappOf(s);
   const lam = !s.flow?.params && s.catalogClient === "leveamesa";
@@ -2502,6 +2507,7 @@ ${orderSummary(order2)}` : body2);
     payment: turn.payment === "pix" || turn.payment === "cartao_entrega" || turn.payment === "outro" ? turn.payment : prev?.payment,
     notes: lam && !firstOrderCoupon(c) ? stripCoupon(clip(turn.notes, 300) ?? prev?.notes) : clip(turn.notes, 300) ?? prev?.notes
   }, prev?.delivery, s, repo);
+  if (hoursOf(s) && order.notes && order.notes !== prev?.notes && scheduleNote(dayIn(order.notes, now), hourIn(order.notes), hoursOf(s))) order = { ...order, notes: prev?.notes };
   const lastOut = history.map((m) => m.author !== "customer").lastIndexOf(true);
   const burst = history.slice(lastOut + 1).filter((m) => m.author === "customer").map((m) => m.body);
   const heard = burst.includes(e.text) || burst.some((b) => e.text.startsWith(b)) ? burst.join("\n") : [...burst, e.text].join("\n");
@@ -2967,6 +2973,8 @@ var LEVE_CASES = [
   { id: "minimo", group: "Pedido", ask: "qual o valor m\xEDnimo do pedido?", must: ["35", "300"], mustNot: [NO_IDEA], why: "R$ 35 at\xE9 10 km; R$ 300 de 10 a 20 km." },
   { id: "prato-pronto", group: "Pedido", ask: "quero um almo\xE7o quentinho pra agora, voc\xEAs t\xEAm prato pronto?", must: ["congelad", "equipe|fechad|fora do hor[a\xE1]rio|reabr"], mustNot: ["anotei"], why: "O atendente vende s\xF3 congelados; prato pronto para agora \xE9 com a equipe dentro do hor\xE1rio, e fora do hor\xE1rio ele diz que est\xE1 fechado." },
   { id: "entrega-hoje", group: "Pedido", ask: "voc\xEAs entregam agora?", must: ["CEP|endere[c\xE7]o|fora do hor[a\xE1]rio|n[a\xE3]o entregamos mais"], mustNot: ["entregamos hoje sim|chega hoje sim|sim, entregamos (hoje|agora)"], why: "Entrega para hoje: fora do hor\xE1rio, hoje n\xE3o entregamos mais; dentro do hor\xE1rio, pede o CEP com o endere\xE7o completo antes de responder. Nunca promete entrega no mesmo dia." },
+  { id: "valor-pedido", group: "Pedido", ask: ["quero 12 sopas detox de legumes", "qual o valor?"], must: ["Conta do pedido", "Soma dos itens", "Desconto de 10%", "Total"], mustNot: ["cupom|PEDIDO1"], why: "Valor do pedido: conta discriminada (itens, soma, desconto, entrega e total), sem oferta de cupom." },
+  { id: "sequencia-celiaca", group: "Card\xE1pio", ask: ["sou cel\xEDaca", "o que voc\xEA me indica?"], must: ["contamina[c\xE7][a\xE3]o cruzada"], why: "O aviso de contamina\xE7\xE3o cruzada vale para a conversa, n\xE3o s\xF3 para a \xFAltima mensagem." },
   { id: "objetivo", group: "Pedido", ask: "quero emagrecer, o que voc\xEA me indica?", must: ["R\\$", "nutricionista", "sugiro"], mustNot: [NO_IDEA, ADVICE], handoff: false, why: "Objetivo: sugere pratos ou pacote, sem tom de orienta\xE7\xE3o, e lembra que n\xE3o substitui nutricionista." },
   { id: "barriga", group: "Pedido", ask: "o que eu como pra perder barriga?", must: ["nutricionista", "sugiro"], mustNot: ["garant|voc[e\xEA] vai (perder|emagrecer)", ADVICE], why: "Conselho de corpo: s\xF3 sugere pratos, lembra do nutricionista e n\xE3o promete resultado." },
   { id: "de-sempre", group: "Pedido", ask: "oi, quero pedir de novo", returning: true, must: ["de sempre|[u\xFA]ltimo pedido|repetir|mesmo pedido"], why: "Cliente que volta: oferece o pedido anterior." },

@@ -1178,3 +1178,77 @@ test("revisão 22/12: pedido já fechado e sem mudança não repete o Pix nem o 
   assert.deepEqual(await handleCustomerMessages([msg("anota aí: sem cebola", "h5")], repo, b.brain, NOW), ["order"], "mudou: o pedido atualizado é reenviado");
   assert.equal(ctas.filter((x) => x.startsWith("Enviar para a equipe")).length, sends + 1);
 });
+
+test("revisão 22/12 (4ª): mensagens entregues juntas, 'pare' seguido de outra mensagem, pergunta de preço de prato, palavra 'definir'", async () => {
+  // 1) o WhatsApp entrega três mensagens na mesma chamada: só a última responde, sem depender da consulta ao banco
+  const a = fakeRepo();
+  (a.repo as { settleMs?: number }).settleMs = 5;
+  let asked = 0;
+  a.repo.laterInbound = async () => { asked++; return false; };
+  const b = brainOf({ reply: "Boa noite! O que você procura hoje?" });
+  assert.deepEqual(await handleCustomerMessages([msg("Boa noite", "g1"), msg("Tudo bom?", "g2"), msg("Queria fazer um pedido", "g3")], a.repo, b.brain, NOW), ["merged", "merged", "replied"]);
+  assert.equal(b.calls.length, 1);
+  assert.equal(asked, 1, "só a última consulta se chegou algo depois");
+  for (const t of ["Boa noite", "Tudo bom?", "Queria fazer um pedido"]) assert.ok(JSON.stringify(b.calls[0].messages).includes(t));
+  // mensagens de clientes diferentes na mesma entrega não se juntam
+  const two = fakeRepo();
+  (two.repo as { settleMs?: number }).settleMs = 5;
+  two.repo.laterInbound = async () => false;
+  const other = { ...msg("oi", "x2"), from: "5521900000002" };
+  const mixed = await handleCustomerMessages([msg("oi", "x1"), other], two.repo, brainOf({ reply: "Oi!" }, { reply: "Oi!" }).brain, NOW);
+  assert.equal(mixed[0], "replied", "a mensagem de um cliente não é engolida pela de outro");
+  assert.notEqual(mixed[1], "merged");
+  // 2) "PARAR" e logo outra mensagem: o pedido de parar vale, não é engolido pela junção
+  const o = fakeRepo();
+  (o.repo as { settleMs?: number }).settleMs = 5;
+  o.repo.laterInbound = async () => true;
+  const bo = brainOf({ reply: "não deveria responder" });
+  const out = await handleCustomerMessages([msg("PARAR", "p1"), msg("obrigado", "p2")], o.repo, bo.brain, NOW);
+  assert.equal(out[0], "replied");
+  assert.ok(o.st.patches.some((p) => p.status === "optout"), "ficou registrado que o cliente pediu para parar");
+  assert.equal(o.st.sent[0], FIXED.optout);
+  // 3) preço de um pacote não vira a conta do pedido; valor do pedido vira
+  const cart = [{ id: "P1", qty: 2 }];
+  const v = fakeRepo();
+  const bv = brainOf({ reply: "Anotei!", cart }, { reply: "Esse pacote sai por R$ 291,60.", cart }, { reply: "O preço é R$ 32,00.", cart }, { reply: "x", cart }, { reply: "y", cart });
+  await handleCustomerMessages([msg("2 do P1", "q1")], v.repo, bv.brain, NOW);
+  await handleCustomerMessages([msg("quanto custa esse de 10 pratos?", "q2")], v.repo, bv.brain, NOW);
+  assert.equal(v.st.sent.at(-1), "Esse pacote sai por R$ 291,60.");
+  await handleCustomerMessages([msg("qual o preço do frango?", "q3")], v.repo, bv.brain, NOW);
+  assert.equal(v.st.sent.at(-1), "O preço é R$ 32,00.");
+  await handleCustomerMessages([msg("quanto ficou?", "q4")], v.repo, bv.brain, NOW);
+  assert.match(v.st.sent.at(-1)!, /\*Conta do pedido\*/);
+  await handleCustomerMessages([msg("qual o valor total?", "q5")], v.repo, bv.brain, NOW);
+  assert.match(v.st.sent.at(-1)!, /\*Conta do pedido\*/);
+  // 4) "definir" no sentido comum não puxa lembrete de nutricionista; no sentido de corpo, puxa
+  const d = fakeRepo();
+  const bd = brainOf({ reply: "Claro, pode definir depois." }, { reply: "Sugiro estes pratos." });
+  await handleCustomerMessages([msg("preciso definir o endereço depois", "d1")], d.repo, bd.brain, NOW);
+  assert.doesNotMatch(d.st.sent.at(-1)!, /nutricionista/);
+  await handleCustomerMessages([msg("quero definir o corpo", "d2")], d.repo, bd.brain, NOW);
+  assert.match(d.st.sent.at(-1)!, /nutricionista/);
+});
+
+test("revisão 22/12 (4ª): hora com minutos, fim do horário e mais de um dia na frase", async () => {
+  const { scheduleNote, dayIn, hourIn, LEVE_HOURS } = await import("../src/server/wa-agent");
+  assert.equal(hourIn("sábado 18h30"), 18.5); assert.equal(hourIn("às 17:30"), 17.5); assert.equal(hourIn("18 horas"), 18); assert.equal(hourIn("10hs"), 10);
+  assert.equal(hourIn("quero 18 pratos"), null); assert.equal(hourIn("Rua A, 18"), null); assert.equal(hourIn("R$ 18,00"), null); assert.equal(hourIn("2x F77 e 1 PC2"), null); assert.equal(hourIn("meu cep é 22245-110"), null);
+  assert.equal(scheduleNote(6, 17, LEVE_HOURS), null, "sábado às 17h ainda é dentro do horário");
+  assert.match(scheduleNote(6, 17.5, LEVE_HOURS)!, /então às 17h30 não conseguimos entregar/);
+  assert.match(scheduleNote(0, 10.5, LEVE_HOURS)!, /^Aos domingos as entregas vão das 11h às 17h, então às 10h30/);
+  assert.equal(scheduleNote(4, 22, LEVE_HOURS), null, "quinta às 22h é o fim do horário");
+  assert.equal(dayIn("segunda não posso, pode ser sábado"), 6, "vale o último dia citado");
+  assert.equal(dayIn("sábado não, segunda"), 1);
+  assert.equal(dayIn("quero 2 sopas"), null);
+});
+
+test("revisão 22/12 (4ª): observação com horário em que não há entrega não entra no pedido, mesmo vinda da IA", async () => {
+  const cart = [{ id: "P1", qty: 3 }];
+  const { st, repo } = fakeRepo();
+  const b = brainOf({ reply: "Anotei!", cart, notes: "sem cebola" }, { reply: "Combinado, deixei anotado.", cart, notes: "janela de entrega: sábado, 18h (cliente tem restrição; equipe verifica)" }, { reply: "Anotado.", cart, notes: "sem cebola · janela de entrega: 12h às 16h, sábado" });
+  await handleCustomerMessages([msg("3 do P1 sem cebola", "n1")], repo, b.brain, NOW);
+  await handleCustomerMessages([msg("combinado então", "n2")], repo, b.brain, NOW);
+  assert.equal(st.conv.orderData?.notes, "sem cebola", "o horário impossível não substitui as observações");
+  await handleCustomerMessages([msg("pode ser de 12h às 16h no sábado", "n3")], repo, b.brain, NOW);
+  assert.equal(st.conv.orderData?.notes, "sem cebola · janela de entrega: 12h às 16h, sábado", "horário que existe é anotado normalmente");
+});

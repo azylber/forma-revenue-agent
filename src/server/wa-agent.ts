@@ -266,18 +266,21 @@ const WEEKDAY: [RegExp, number][] = [[/\bdomingo\b/i, 0], [/\bsegunda\b/i, 1], [
 const DAY_PHRASE = ["aos domingos", "às segundas", "às terças", "às quartas", "às quintas", "às sextas", "aos sábados"];
 /** Dia da semana (0 = domingo) citado na mensagem: nome do dia, "hoje" ou "amanhã". null quando não cita. */
 export function dayIn(text: string, now = new Date()): number | null {
-  for (const [re, d] of WEEKDAY) if (re.test(text)) return d;
+  // Com mais de um dia na frase ("segunda não, pode ser sábado"), vale o último citado.
+  const named = WEEKDAY.map(([re, d]) => ({ d, at: [...text.matchAll(new RegExp(re.source, "gi"))].at(-1)?.index ?? -1 })).filter((x) => x.at >= 0).sort((a, b) => b.at - a.at)[0];
+  if (named) return named.d;
   const today = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", weekday: "short" }).format(now));
   if (/\bdepois de amanh[aã](?![a-zà-ÿ])/i.test(text)) return (today + 2) % 7;
   if (/\bamanh[aã](?![a-zà-ÿ])/i.test(text)) return (today + 1) % 7;
   if (/\bhoje\b/i.test(text)) return today;
   return null;
 }
-/** Hora pedida ("18h", "18:30", "às 18", "18 horas"); null quando a mensagem não traz uma. */
+/** Hora pedida ("18h", "18h30", "18:30", "às 18", "18 horas"), em horas (18h30 = 18,5); null quando a mensagem não traz uma. */
 export function hourIn(text: string): number | null {
-  const m = /\b([01]?\d|2[0-3])\s*(?:h(?:s|rs|oras?)?\b|:[0-5]\d\b)/i.exec(text) ?? /(?:^|\s)[àa]s\s+([01]?\d|2[0-3])(?!\d)(?!\s*(?:pratos?|unidades?|refei))/i.exec(text);
-  return m ? Number(m[1]) : null;
+  const m = /\b([01]?\d|2[0-3])\s*(?:h(?:s|rs|oras?)?\s?([0-5]\d)?\b|:([0-5]\d)\b)/i.exec(text) ?? /(?:^|\s)[àa]s\s+([01]?\d|2[0-3])(?!\d)(?!\s*(?:pratos?|unidades?|refei))/i.exec(text);
+  return m ? Number(m[1]) + Number(m[2] ?? m[3] ?? 0) / 60 : null;
 }
+const hourText = (t: number) => `${Math.floor(t)}h${Math.round((t % 1) * 60) ? String(Math.round((t % 1) * 60)).padStart(2, "0") : ""}`;
 /**
  * O cliente pediu entrega num dia e numa hora em que não há entrega (ex.: sábado às 18h, quando sábado vai até as 17h):
  * a resposta é do sistema, com o horário certo daquele dia. null quando o pedido cabe no horário ou não dá para saber.
@@ -285,8 +288,9 @@ export function hourIn(text: string): number | null {
 export function scheduleNote(day: number | null, hour: number | null, hours: WeekHours): string | null {
   if (day == null || hour == null) return null;
   const [from, to] = hours[day] ?? [0, 0];
-  if (hour >= from && hour < to) return null;
-  return `${DAY_PHRASE[day].replace(/^./, (c) => c.toUpperCase())} as entregas vão das ${from}h às ${to}h, então às ${hour}h não conseguimos entregar. Posso ver um horário dentro dessa faixa ou outro dia: o que fica melhor para você?`;
+  // O fim do horário ainda vale ("sábado às 17h" cabe; "17h30" não).
+  if (hour >= from && hour <= to) return null;
+  return `${DAY_PHRASE[day].replace(/^./, (c) => c.toUpperCase())} as entregas vão das ${from}h às ${to}h, então às ${hourText(hour)} não conseguimos entregar. Posso ver um horário dentro dessa faixa ou outro dia: o que fica melhor para você?`;
 }
 /** "a equipe" vira "a nossa equipe" no que vai para o cliente (Vinicius, 21/12/2026). */
 export const ourTeam = (text: string) => text.replace(/(^|[\s(*_])(a|à|A|À|da|Da|na|pela|com a|para a|pra)\s+equipe\b/g, "$1$2 nossa equipe");
@@ -388,10 +392,11 @@ export function withoutCouponPitch(text: string): string {
   return keep || text;
 }
 /** O cliente pergunta quanto deu o pedido (e não o preço de um prato ou da entrega). */
-const VALUE_ASK = /\b(qual|quanto)\b.{0,25}\b(valor|total|pre[cç]o|fic(a|ou)|deu|sai|custa)\b|\bvalor total\b|\bquanto (é|e|fica|ficou|deu|sai)\b/i;
-const VALUE_OTHER = /\b(prato|sopa|pacote|frango|carne|peixe|taxa|entrega|frete|cada|unidade)\b/i;
+// "Quanto custa…" e "qual o preço…" ficam de fora: quase sempre são sobre um prato ou um pacote, não sobre o pedido.
+const VALUE_ASK = /\b(qual|quanto)\b.{0,25}\b(valor|total|fic(a|ou)|deu|sai)\b|\bvalor total\b|\bquanto (é|e|fica|ficou|deu|sai)\b/i;
+const VALUE_OTHER = /\b(pratos?|sopas?|pacotes?|combos?|kits?|frango|carne|peixe|taxa|entrega|frete|cada|unidades?|refei[cç][aãoõ]\w*|ess[ea]s?|est[ea]s?|aquel[ea]s?|m[ií]nimo|desconto)\b/i;
 /** Pedido de conselho sobre corpo ou saúde: o atendente sugere pratos, mas não substitui nutricionista (Adriano, 20/12/2026). */
-const GOAL = /emagrec|perder (peso|barriga|gordura|uns quilos|\d+ ?(kg|quilos))|secar|definir|ganhar (massa|peso|m[uú]sculo)|hipertrofia|dieta|reeduca[cç][aã]o alimentar|diabet|colesterol|press[aã]o alta|gestante|gr[aá]vida|o que (devo|posso) comer|qual (o )?melhor (prato|op[cç][aã]o) para/i;
+const GOAL = /emagrec|perder (peso|barriga|gordura|uns quilos|\d+ ?(kg|quilos))|secar|definir (o corpo|a barriga|o abd[oô]men|m[uú]sculos?)|defini[cç][aã]o muscular|ficar definid|ganhar (massa|peso|m[uú]sculo)|hipertrofia|dieta|reeduca[cç][aã]o alimentar|diabet|colesterol|press[aã]o alta|gestante|gr[aá]vida|o que (devo|posso) comer|qual (o )?melhor (prato|op[cç][aã]o) para/i;
 /** Abertura neutra dos cartões quando o cliente falou de um objetivo: cita a marca que todos os pratos têm em comum. */
 export function goalLead(items: Pick<MenuItem, "tags">[]): string {
   const common = items.length ? (items[0].tags ?? []).filter((t) => items.every((m) => (m.tags ?? []).includes(t))) : [];
@@ -777,14 +782,18 @@ const START_OVER = /\bcome[cç]ar (um |de )?(outro|novo)\b|\b(outro|novo) pedido
 
 export async function handleCustomerMessages(events: WebhookEvent[], repo: WaRepo, brain: Brain, now = new Date()): Promise<Outcome[]> {
   const out: Outcome[] = [];
-  for (const e of events) {
-    if (e.type !== "message") continue;
-    out.push(await handleOne(e, repo, brain, now).catch((err) => { console.error("[wa-agent]", err instanceof Error ? err.message : "erro"); return "error" as const; }));
+  const msgs = events.filter((e): e is Extract<WebhookEvent, { type: "message" }> => e.type === "message");
+  for (const [i, e] of msgs.entries()) {
+    // O WhatsApp às vezes entrega várias mensagens do cliente de uma vez. Dentro da mesma entrega, só a última de
+    // cada cliente responde; as anteriores ficam registradas e são lidas junto.
+    const plain = (m: typeof e) => !m.payload && TEXT_KINDS.has(m.kind);
+    const followed = plain(e) && msgs.slice(i + 1).some((m) => m.from === e.from && m.phoneNumberId === e.phoneNumberId && plain(m));
+    out.push(await handleOne(e, repo, brain, now, followed).catch((err) => { console.error("[wa-agent]", err instanceof Error ? err.message : "erro"); return "error" as const; }));
   }
   return out;
 }
 
-async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: WaRepo, brain: Brain, now: Date): Promise<Outcome> {
+async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: WaRepo, brain: Brain, now: Date, followed = false): Promise<Outcome> {
   const t0 = Date.now();
   const ws = await repo.workspaceForPhoneNumber(e.phoneNumberId);
   if (!ws) return "ignored";
@@ -853,11 +862,8 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const typing = sender.markReadTyping ? sender.markReadTyping(e.wamid).catch(() => undefined) : Promise.resolve();
   // Mensagens mandadas em sequência ("Boa noite" / "Tudo bom?" / "Queria fazer um pedido") recebem uma resposta só:
   // cada uma espera um instante e, se chegou outra depois, sai de cena; a última responde lendo a conversa inteira.
-  // Toque em botão não espera.
-  if (!e.payload && TEXT_KINDS.has(e.kind) && repo.settleMs && repo.laterInbound) {
-    await new Promise((done) => setTimeout(done, repo.settleMs));
-    if (await repo.laterInbound(c, e.wamid).catch(() => false)) return "merged";
-  }
+  // Toque em botão não espera. (A espera fica mais abaixo, depois do "pare" e do "começar outro": esses pedidos
+  // valem mesmo quando o cliente manda outra mensagem logo em seguida.)
   // "Começar outro" (botão ou escrito) sobre um pedido que não chegou à equipe: fica registrado, e o atendente não
   // volta a perguntar se o cliente quer finalizar aquele pedido.
   if (c.orderSent === false && !c.orderDropped && (e.payload === "repeat:change" || START_OVER.test(e.text))) {
@@ -874,6 +880,12 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     await repo.update(c.id, { status: "optout" });
     await send("system", FIXED.optout);
     return "replied";
+  }
+  if (!e.payload && TEXT_KINDS.has(e.kind) && repo.settleMs && repo.laterInbound) {
+    // Veio outra mensagem do mesmo cliente na mesma entrega do WhatsApp: esta já sai de cena, sem esperar.
+    if (followed) return "merged";
+    await new Promise((done) => setTimeout(done, repo.settleMs));
+    if (await repo.laterInbound(c, e.wamid).catch(() => false)) return "merged";
   }
 
   const human = humanWhatsappOf(s);
@@ -1002,6 +1014,8 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     payment: turn.payment === "pix" || turn.payment === "cartao_entrega" || turn.payment === "outro" ? turn.payment : prev?.payment,
     notes: lam && !firstOrderCoupon(c) ? stripCoupon(clip(turn.notes, 300) ?? prev?.notes) : clip(turn.notes, 300) ?? prev?.notes,
   }, prev?.delivery, s, repo);
+  // Observação nova com dia e hora em que não há entrega (ex.: "sábado, 18h") não entra no pedido, venha de onde vier.
+  if (hoursOf(s) && order.notes && order.notes !== prev?.notes && scheduleNote(dayIn(order.notes, now), hourIn(order.notes), hoursOf(s)!)) order = { ...order, notes: prev?.notes };
   // O que o cliente disse nesta vez: quando ele manda várias mensagens seguidas, só a última chega aqui, mas os
   // avisos e as respostas do sistema (contaminação cruzada, nutricionista, conta, horário) valem para todas.
   const lastOut = history.map((m) => m.author !== "customer").lastIndexOf(true);
