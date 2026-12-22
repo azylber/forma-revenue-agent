@@ -117,7 +117,7 @@ test("resposta de área: dentro da faixa diz a taxa e avisa que é aproximado; l
   const second = await placeAnswer("22041-001", LAM, repoAt(O, { ok: true, point: north(8), label: "Rua Tonelero, Copacabana, Rio de Janeiro", kind: "cep" }));
   assert.match(second!, /Entregamos em \*22041-001 \(Rua Tonelero, Copacabana, Rio de Janeiro\)\*, sim!.*R\$\s?9,90/);
   const far = await placeAnswer("Santa Cruz", LAM, repoAt(O, { ok: true, point: north(48.9), label: "Santa Cruz", kind: "bairro" }));
-  assert.match(far!, /^\*Santa Cruz\* fica a cerca de 48,9 km da nossa cozinha\. Para essa distância quem vê a entrega é a nossa equipe, caso a caso\. Quer que eu te passe o contato da equipe\?$/);
+  assert.match(far!, /^\*Santa Cruz\* fica a cerca de 48,9 km da nossa cozinha\. Para essa distância quem vê a entrega é a nossa equipe, caso a caso\. Quer que eu te passe o contato da nossa equipe\?$/);
   const mid = await placeAnswer("Jacarepaguá", LAM, repoAt(O, { ok: true, point: north(15), label: "Jacarepaguá", kind: "bairro" }));
   assert.match(mid!, /^Entregamos em \*Jacarepaguá\*, sim! Como fica a cerca de 15,0 km da nossa cozinha, o pedido mínimo para lá é de R\$\s?300,00, e a entrega não tem taxa\. Só um detalhe: aos fins de semana a área de entrega é reduzida e não chega até aí, então para lá a entrega é de segunda a sexta\./);
   assert.match(near!, /O pedido mínimo é de R\$\s?35,00\./);

@@ -983,6 +983,9 @@ function copilotRepoFromEnv(env2 = process.env, f = fetch) {
   return new DbCopilotRepo(new Db(url, key, f), url, key, f, env2.CREDENTIALS_ENCRYPTION_KEY);
 }
 
+// src/domain/leveamesa.ts
+var LEVE_DISCOUNT = { tiers: [{ min: 10, pct: 10 }, { min: 15, pct: 15 }], packCategory: "pacotes", packSize: 10 };
+
 // src/server/wa-agent.ts
 import { createHmac as createHmac2 } from "node:crypto";
 
@@ -1839,7 +1842,6 @@ var waLink = (digits, text2) => `https://wa.me/${digits}?text=${encodeURICompone
 function photoRule(menu) {
   return menu.some((m) => m.image) ? `escolha at\xE9 5 pratos que combinam, s\xF3 entre os marcados com "foto", e coloque os c\xF3digos em "photos". O sistema mostra esses pratos em cart\xF5es com foto, nome, pre\xE7o e o bot\xE3o "Quero este". Comece a resposta com UMA frase curta sozinha na primeira linha (at\xE9 60 caracteres, ex.: "Separei op\xE7\xF5es de frango pra voc\xEA \u{1F447}"), sem cumprimento longo e sem falar de bot\xE3o ou card\xE1pio nessa linha. Nas linhas seguintes escreva os mesmos pratos, um por linha, s\xF3 com nome e pre\xE7o, e pergunte qual ele quer (essas linhas s\xF3 aparecem se os cart\xF5es falharem).` : `sugira no m\xE1ximo 5 pratos que combinam, um por linha, s\xF3 com nome e pre\xE7o, e pergunte qual ele quer. Deixe "photos" vazio.`;
 }
-var LEVE_DISCOUNT = { tiers: [{ min: 10, pct: 10 }, { min: 15, pct: 15 }], packCategory: "pacotes", packSize: 10 };
 var LEVE_DELIVERY = {
   originAddress: "Rua do Matoso, 26, Pra\xE7a da Bandeira, Rio de Janeiro, RJ",
   tiers: [{ upToKm: 6, fee: 6.9 }, { upToKm: 10, fee: 9.9 }],
@@ -1904,7 +1906,7 @@ async function placeAnswer(placeRaw, s, repo) {
   const rule = deliveryRuleOf(s);
   const place = placeRaw.replace(/\s+/g, " ").trim().slice(0, 120);
   if (!rule || place.length < 3) return null;
-  const team = "Quer que eu te passe o contato da equipe?";
+  const team = "Quer que eu te passe o contato da nossa equipe?";
   if (rule.teamAreas?.test(place)) return `Para *${place}* o pedido m\xEDnimo e o prazo s\xE3o diferentes, ent\xE3o quem confirma a entrega e a taxa \xE9 a nossa equipe. ${team}`;
   const isCep = /\b\d{5}-?\d{3}\b/.test(place);
   const street = !isCep && /\d/.test(place);
@@ -2535,8 +2537,10 @@ ${orderSummary(order2)}` : body2);
   const goalWanted = goalTopic && !history.filter((m) => m.author !== "customer").slice(-2).some((m) => /nutricionista/i.test(m.body));
   const notesFor = (sent) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
   const reply = [said, notesFor(said)].filter(Boolean).join("\n\n");
-  if (turn.stage === "confirmado" && orderComplete(order)) {
-    await handOff("pedido confirmado", reply, order);
+  const sentLately = history.some((m) => m.author === "system" && /\[botão: Enviar para a equipe/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 2 * 36e5));
+  const alreadySent = sentLately && !!c.lastOrder && sameCart(c.lastOrder.lines, order.lines) && (c.lastOrder.name ?? "") === (order.name ?? "") && (c.lastOrder.address ?? "") === (order.address ?? "") && c.lastOrder.payment === order.payment && (c.lastOrder.notes ?? "") === (order.notes ?? "");
+  if (turn.stage === "confirmado" && orderComplete(order) && !alreadySent) {
+    await handOff(sentLately && c.lastOrder ? "pedido atualizado" : "pedido confirmado", reply, order);
     return "order";
   }
   if (turn.stage === "confirmado" && belowMinimum(order) && order.name?.trim() && order.address?.trim() && order.payment) {
@@ -2769,7 +2773,7 @@ var DbWaRepo = class {
     return !!last && last.wamid !== wamid;
   }
   async history(id, limit) {
-    const rows = await this.db.select(`wa_messages?conversation_id=eq.${id}&select=author,body&order=at.desc,id.desc&limit=${limit}`);
+    const rows = await this.db.select(`wa_messages?conversation_id=eq.${id}&select=author,body,at&order=at.desc,id.desc&limit=${limit}`);
     return rows.reverse();
   }
   async logOutbound(c, author, body2, wamid) {

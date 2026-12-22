@@ -7,6 +7,7 @@
 // - só texto livre dentro da janela de 24h, que sempre está aberta aqui (respondemos a uma mensagem recebida);
 // - a Meta reenvia webhooks: cada mensagem é registrada pelo wamid e processada uma vez;
 // - orçamento mensal de IA por workspace; sem orçamento ou com erro, a conversa vai para a equipe.
+import { LEVE_DISCOUNT } from "../domain/leveamesa";
 import { createHmac } from "node:crypto";
 import { normalizeBrazilPhone } from "../domain/phone";
 import { pixCopiaECola } from "../domain/pix";
@@ -49,7 +50,7 @@ export interface Conversation {
   /** O cliente deixou de lado o pedido que não tinha enviado ("Começar outro"): o atendente não volta a perguntar por ele. */
   orderDropped?: boolean;
 }
-export interface HistoryMsg { author: "customer" | "agent" | "team" | "system"; body: string }
+export interface HistoryMsg { author: "customer" | "agent" | "team" | "system"; body: string; /** quando foi (ISO); usado só para saber se algo é recente */ at?: string }
 export interface ConvPatch {
   status?: ConvStatus; order_data?: OrderData | null; order_status?: Conversation["orderStatus"]; handoff_reason?: string | null; handoff_at?: string | null;
   last_inbound_at?: string; last_message_at?: string; contact_name?: string; last_order?: OrderData; order_sent_at?: string | null; order_dropped_at?: string | null;
@@ -340,7 +341,7 @@ export function photoRule(menu: MenuItem[]): string {
 
 /** Entrega grátis: a do modelo da empresa; sem modelo, a regra da Leve à Mesa (FREE_DELIVERY_FROM). */
 /** Desconto por quantidade da Leve à Mesa: 10 a 14 pratos, 10%; 15 ou mais, 15%. Pacote pronto conta como 10 pratos. */
-export const LEVE_DISCOUNT: QtyDiscount = { tiers: [{ min: 10, pct: 10 }, { min: 15, pct: 15 }], packCategory: "pacotes", packSize: 10 };
+export { LEVE_DISCOUNT } from "../domain/leveamesa";
 /** Leve à Mesa (regras do Vinicius, 19/12/2026): saída da Rua do Matoso; até 6 km R$ 6,90 e de 6 a 10 km R$ 9,90, com
  *  pedido mínimo de R$ 35; de 10 a 20 km não há taxa e o pedido mínimo passa a R$ 300; acima de 20 km a equipe decide (Adriano, 19/12); no fim de semana, só até 10 km.
  *  Niterói tem regra própria. */
@@ -411,7 +412,7 @@ export async function placeAnswer(placeRaw: string, s: Pick<WaSettings, "catalog
   const rule = deliveryRuleOf(s);
   const place = placeRaw.replace(/\s+/g, " ").trim().slice(0, 120);
   if (!rule || place.length < 3) return null;
-  const team = "Quer que eu te passe o contato da equipe?";
+  const team = "Quer que eu te passe o contato da nossa equipe?";
   if (rule.teamAreas?.test(place)) return `Para *${place}* o pedido mínimo e o prazo são diferentes, então quem confirma a entrega e a taxa é a nossa equipe. ${team}`;
   const isCep = /\b\d{5}-?\d{3}\b/.test(place);
   const street = !isCep && /\d/.test(place);
@@ -1050,8 +1051,15 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const notesFor = (sent: string) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
   const reply = [said, notesFor(said)].filter(Boolean).join("\n\n");
 
-  if (turn.stage === "confirmado" && orderComplete(order)) {
-    await handOff("pedido confirmado", reply, order);
+  // Pedido que já foi fechado e não mudou em nada: não manda de novo o Pix nem o botão de enviar à equipe só porque
+  // o cliente escreveu outra coisa depois (ex.: agradeceu ou fez uma pergunta). Se algo mudou, vai o pedido atualizado.
+  // "Já foi" = o botão de enviar este mesmo pedido saiu nas últimas duas horas desta conversa. Depois disso, repetir
+  // o mesmo pedido é um pedido novo e segue o caminho normal.
+  const sentLately = history.some((m) => m.author === "system" && /\[botão: Enviar para a equipe/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 2 * 3600_000));
+  const alreadySent = sentLately && !!c.lastOrder && sameCart(c.lastOrder.lines, order.lines)
+    && (c.lastOrder.name ?? "") === (order.name ?? "") && (c.lastOrder.address ?? "") === (order.address ?? "") && c.lastOrder.payment === order.payment && (c.lastOrder.notes ?? "") === (order.notes ?? "");
+  if (turn.stage === "confirmado" && orderComplete(order) && !alreadySent) {
+    await handOff(sentLately && c.lastOrder ? "pedido atualizado" : "pedido confirmado", reply, order);
     return "order";
   }
   // O atendente deu o pedido por fechado, mas ele está abaixo do mínimo: quem responde é o sistema, com a conta.
@@ -1251,7 +1259,7 @@ export class DbWaRepo implements WaRepo {
     return !!last && last.wamid !== wamid;
   }
   async history(id: string, limit: number) {
-    const rows = await this.db.select<HistoryMsg>(`wa_messages?conversation_id=eq.${id}&select=author,body&order=at.desc,id.desc&limit=${limit}`);
+    const rows = await this.db.select<HistoryMsg>(`wa_messages?conversation_id=eq.${id}&select=author,body,at&order=at.desc,id.desc&limit=${limit}`);
     return rows.reverse();
   }
   async logOutbound(c: Conversation, author: HistoryMsg["author"], body: string, wamid?: string) {

@@ -1158,3 +1158,23 @@ test("revisão 22/12: avisos valem para a sequência toda; horário sem entrega 
   assert.ok(!/18h/.test(z.st.conv.orderData?.notes ?? ""), "o horário impossível não fica nas observações");
   assert.ok(!z.st.patches.some((p) => p.last_order), "o pedido não foi encaminhado");
 });
+
+test("revisão 22/12: pedido já fechado e sem mudança não repete o Pix nem o botão de enviar; pedido que mudou vai atualizado", async () => {
+  const cart = [{ id: "P1", qty: 10 }];
+  const base = { cart, name: "Ana", address: "Rua A, 1, Tijuca", payment: "pix" as const };
+  const { st, repo } = fakeRepo();
+  const ctas: string[] = [];
+  repo.sender = async () => ({ sendText: async (_to, body) => { st.sent.push(body); return { wamid: "t" }; }, sendCta: async (_to, body, label) => { ctas.push(`${label}: ${body.slice(0, 30)}`); return { wamid: "u" }; } });
+  const b = brainOf({ reply: "Anotei!", ...base }, { reply: "Pedido confirmado!", ...base, stage: "confirmado" }, { reply: "Imagina, Ana! Qualquer coisa é só chamar.", ...base, stage: "confirmado" }, { reply: "De nada!", ...base, stage: "confirmado" },
+    { reply: "Atualizei: sem cebola nas observações.", ...base, stage: "confirmado", notes: "sem cebola" });
+  await handleCustomerMessages([msg("10 do P1, Ana, Rua A 1 Tijuca, pix", "h1")], repo, b.brain, NOW);
+  assert.deepEqual(await handleCustomerMessages([msg("pode confirmar", "h2")], repo, b.brain, NOW), ["order"]);
+  const sends = ctas.filter((x) => x.startsWith("Enviar para a equipe")).length;
+  assert.equal(sends, 1);
+  assert.deepEqual(await handleCustomerMessages([msg("obrigada!", "h3")], repo, b.brain, NOW), ["replied"]);
+  assert.deepEqual(await handleCustomerMessages([msg("valeu", "h4")], repo, b.brain, NOW), ["replied"], "nem na segunda vez seguida");
+  assert.equal(ctas.filter((x) => x.startsWith("Enviar para a equipe")).length, sends, "sem botão repetido");
+  assert.equal(st.sent.at(-1), "De nada!");
+  assert.deepEqual(await handleCustomerMessages([msg("anota aí: sem cebola", "h5")], repo, b.brain, NOW), ["order"], "mudou: o pedido atualizado é reenviado");
+  assert.equal(ctas.filter((x) => x.startsWith("Enviar para a equipe")).length, sends + 1);
+});

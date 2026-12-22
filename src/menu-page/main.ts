@@ -1,6 +1,8 @@
 // Página de cardápio da Leve à Mesa (celular, congelados): fotos, filtros e +/−; "Enviar pedido" abre o WhatsApp do atendente com o
 // pedido já escrito (código + nome + quantidade). Os preços daqui são só para o cliente acompanhar: quem calcula o
 // pedido de verdade é o servidor, a partir do cardápio publicado. Nada é guardado fora da memória da página.
+import { menuCodes, priceOrder } from "../domain/wa-order";
+import { LEVE_DISCOUNT } from "../domain/leveamesa";
 import { buildOrderText, freeDeliveryLeft, menuGroups, matches, type PageProduct, initialCart, initialFilter } from "./logic";
 
 const CATS: Record<string, string> = { pacotes: "Pacotes", frango: "Frango", carnes: "Carnes e peixes", vegetarianos: "Vegetarianos e veganos", cremes_sopas: "Cremes e sopas" }; // pacotes primeiro: é o que a loja quer vender antes
@@ -46,7 +48,11 @@ function render() {
 function updateBar() {
   const lines = products.filter((p) => cart.get(p.key)).map((p) => ({ p, qty: cart.get(p.key)! }));
   const count = lines.reduce((n, l) => n + l.qty, 0);
-  const total = lines.reduce((n, l) => n + l.qty * l.p.price, 0);
+  // A mesma conta do atendente: desconto por quantidade (10 pratos 10%, 15 pratos 15%) e entrega grátis pelo valor
+  // já com o desconto. Assim o total daqui é o que aparece depois na conversa.
+  const codes = menuCodes(products);
+  const priced = priceOrder(products, lines.map((l) => ({ id: codes[products.indexOf(l.p)], qty: l.qty })), FREE_FROM, LEVE_DISCOUNT);
+  const total = priced.subtotal;
   const send = $<HTMLAnchorElement>("send");
   if (!count) {
     send.setAttribute("aria-disabled", "true"); send.href = "#";
@@ -59,7 +65,8 @@ function updateBar() {
   $("sendTotal").textContent = brl(total);
   const left = freeDeliveryLeft(total, FREE_FROM);
   $("free").hidden = false;
-  $("freeText").textContent = left > 0 ? `Faltam ${brl(left)} para a entrega grátis` : "Entrega grátis neste pedido 🎉";
+  const off = priced.discount ? ` · ${priced.discount.pct}% de desconto aplicado` : "";
+  $("freeText").textContent = (left > 0 ? `Faltam ${brl(left)} para a entrega grátis` : "Entrega grátis neste pedido 🎉") + off;
   ($("freeFill") as HTMLElement).style.width = `${Math.min(100, (total / FREE_FROM) * 100)}%`;
 }
 
