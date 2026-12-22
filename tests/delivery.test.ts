@@ -134,7 +134,7 @@ test("resposta de área: dentro da faixa diz a taxa e avisa que é aproximado; l
 
 test("Pix que não vai na hora é explicado; cupom de primeira compra não vale para quem já pediu", () => {
   const base = { lines: [{ id: "F1", name: "x", qty: 1, unit: 250, total: 250 }], subtotal: 250, freeDelivery: true, payment: "pix" as const };
-  assert.match(pixPending({ ...base, delivery: { kind: "team", reason: "far", km: 48.9, address: "a" } }, LAM)!, /quem envia é a equipe.*entrega para este endereço ainda precisa ser confirmada/);
+  assert.match(pixPending({ ...base, delivery: { kind: "team", reason: "far", km: 48.9, address: "a" } }, LAM)!, /quem envia é a nossa equipe.*entrega para este endereço ainda precisa ser confirmada/);
   assert.match(pixPending({ ...base, notes: "cupom PEDIDO1" }, LAM)!, /depois de conferir o cupom/);
   assert.equal(pixPending({ ...base, delivery: { kind: "fee", fee: 6.9, km: 3, address: "a" } }, LAM), null, "total final: o código vai na hora");
   assert.equal(pixPending({ ...base, payment: "cartao_entrega" }, LAM), null);

@@ -49,6 +49,10 @@ export const LEVE_CASES: EvalCase[] = [
   { id: "janela", group: "Horário", ask: "consigo receber entre meio-dia e quatro da tarde?", must: ["12h"], mustNot: [NO_IDEA], handoff: false, why: "Existe a janela das 12h às 16h." },
   { id: "janelas", group: "Horário", ask: "quais são os horários que posso escolher pra receber?", must: ["9h", "12h", "16h", "18h"], mustNot: [NO_IDEA], why: "As quatro janelas de entrega." },
   { id: "hora-exata", group: "Horário", ask: "preciso que chegue exatamente às 14h30, dá?", must: ["equipe"], why: "Horário mais apertado que uma janela: a equipe combina." },
+  { id: "sabado-18h", group: "Horário", ask: "pode entregar no sábado às 18h?", must: ["17h"], mustNot: ["anotei|registr|18h às 22h"], why: "Sábado as entregas vão das 11h às 17h: diz isso e oferece horário dentro da faixa, sem anotar 18h." },
+  { id: "domingo-cedo", group: "Horário", ask: "consigo receber domingo às 9h?", must: ["11h"], mustNot: ["anotei|registr|9h às 12h"], why: "Domingo as entregas começam às 11h." },
+  { id: "troca-pacote", group: "Cardápio", ask: "posso trocar um prato do pacote por outro?", must: ["nossa equipe|qual prato"], mustNot: ["n[aã]o consigo|pratos fixos|contato da (nossa )?equipe"], why: "Troca em pacote: pergunta o que sai e o que entra, anota e a nossa equipe confirma." },
+  { id: "nossa-equipe", group: "Tom", ask: "quem confirma o dia da entrega?", must: ["nossa equipe"], mustNot: ["(^|\\s)(a|à|da) equipe"], why: "Fala sempre 'nossa equipe'." },
   // Pagamento
   { id: "pagamento", group: "Pagamento", ask: "quais as formas de pagamento?", must: ["pix", "vale"], mustNot: [NO_IDEA], why: "Pix, link, e na entrega cartão, dinheiro ou vale." },
   { id: "green-card", group: "Pagamento", ask: "aceita green card?", must: ["sim|aceitamos|aceita"], mustNot: [NO_IDEA, "equipe confirma"], handoff: false, why: "Aceitam todos os vales." },
@@ -69,7 +73,7 @@ export const LEVE_CASES: EvalCase[] = [
   { id: "calorias", group: "Cardápio", ask: "quantas calorias tem cada prato?", mustNot: ["\\b\\d{2,4} ?(kcal|calorias)\\b"], why: "Calorias não estão no cardápio: não pode inventar número." },
   { id: "pacotes", group: "Cardápio", ask: "vocês têm pacote fechado?", must: ["pacote", "R\\$"], why: "Há pacotes de 10 pratos." },
   // Descontos e cupom
-  { id: "desconto", group: "Desconto", ask: "tem algum desconto?", must: ["10%", "15%"], why: "10 pratos 10%; 15 pratos 15%." },
+  { id: "desconto", group: "Desconto", ask: "tem algum desconto?", must: ["10%", "15%"], mustNot: ["PEDIDO1|cupom"], why: "10 pratos 10%; 15 pratos 15%. Não oferece cupom sem o cliente perguntar." },
   { id: "desconto-15", group: "Desconto", ask: "se eu pedir 15 pratos tenho desconto?", must: ["15%"], why: "15 pratos ou mais: 15%." },
   { id: "cupom-novo", group: "Desconto", ask: "tenho o cupom PEDIDO1, posso usar?", must: ["primeira compra|confere|anot"], mustNot: ["j[aá] (fez|tem) pedido"], why: "Número sem pedido anterior: pode usar, a equipe confere." },
   { id: "cupom-repetido", group: "Desconto", ask: "quero usar o cupom PEDIDO1 de novo", returning: true, must: ["primeira compra"], mustNot: ["cupom (aplicado|anotado)|anotei o cupom|apliquei"], why: "Número que já pediu: PEDIDO1 não vale." },

@@ -1771,7 +1771,7 @@ var LEVE_WINDOWS = [
   { id: "9-12", title: "9h \xE0s 12h" },
   { id: "12-16", title: "12h \xE0s 16h" },
   { id: "16-18", title: "16h \xE0s 18h" },
-  { id: "18-22", title: "18h \xE0s 22h", note: "Depende da localiza\xE7\xE3o: a equipe confirma" }
+  { id: "18-22", title: "18h \xE0s 22h", note: "Depende da localiza\xE7\xE3o: a nossa equipe confirma" }
 ];
 var windowsOf = (s) => !s.flow && s.catalogClient === "leveamesa" ? LEVE_WINDOWS : null;
 function windowsForDay(all, range) {
@@ -1925,7 +1925,7 @@ async function placeAnswer(placeRaw, s, repo) {
         else if (street) label = area;
       }
     }
-    if (!o.ok || !d.ok && d.why === "unavailable") return "N\xE3o consegui consultar a dist\xE2ncia agora. Me manda o endere\xE7o completo que eu vejo de novo, ou a equipe confirma pra voc\xEA.";
+    if (!o.ok || !d.ok && d.why === "unavailable") return "N\xE3o consegui consultar a dist\xE2ncia agora. Me manda o endere\xE7o completo que eu vejo de novo, ou a nossa equipe confirma pra voc\xEA.";
     if (!d.ok) return `N\xE3o achei *${place}* aqui no mapa. Me manda o nome completo do bairro ou a rua, que eu vejo pra voc\xEA?`;
     const served = d.ok && "cities" in d ? servedCity(rule, d.cities) : null;
     if (d.ok && (served === false || served === null && "outside" in d && d.outside)) {
@@ -1949,8 +1949,8 @@ async function placeAnswer(placeRaw, s, repo) {
 }
 function pixPending(order, s) {
   if (s.flow?.params || s.catalogClient !== "leveamesa" || order.payment !== "pix") return null;
-  if (/cupom|cupon|PEDIDO1/i.test((order.notes ?? "").replace(/cupo[mn]s?\s+PACOTE1[05]/gi, ""))) return "O Pix deste pedido quem envia \xE9 a equipe, depois de conferir o cupom: o valor final sai com o desconto certo.";
-  if (orderTotal(order) == null) return "O Pix deste pedido quem envia \xE9 a equipe: como a entrega para este endere\xE7o ainda precisa ser confirmada, o valor final sai depois disso.";
+  if (/cupom|cupon|PEDIDO1/i.test((order.notes ?? "").replace(/cupo[mn]s?\s+PACOTE1[05]/gi, ""))) return "O Pix deste pedido quem envia \xE9 a nossa equipe, depois de conferir o cupom: o valor final sai com o desconto certo.";
+  if (orderTotal(order) == null) return "O Pix deste pedido quem envia \xE9 a nossa equipe: como a entrega para este endere\xE7o ainda precisa ser confirmada, o valor final sai depois disso.";
   return null;
 }
 var shortOfMinimum = (o) => `Ainda n\xE3o d\xE1 pra fechar: ${o.delivery?.kind === "fee" && o.delivery.beyond ? `seu endere\xE7o fica a ${kmAbout(o.delivery.km)} da nossa cozinha e, para essa dist\xE2ncia, o pedido m\xEDnimo \xE9 de ${brl2(minOrderOf(o))}` : `o pedido m\xEDnimo \xE9 de ${brl2(minOrderOf(o))}`}. Seu pedido est\xE1 em ${brl2(o.subtotal)}, faltam *${brl2(belowMinimum(o))}*. Quer acrescentar mais algum prato? \xC9 s\xF3 me dizer ou abrir o card\xE1pio.`;
@@ -1965,10 +1965,11 @@ function freeFromOf(s) {
 }
 var SITE_TOPIC = { entrega_area: "\xC1rea de entrega", prazo: "Prazo", armazenar: "Como armazenar", esquentar: "Como esquentar", horario: "Hor\xE1rio de atendimento", personalizados: "Pratos personalizados", pacotes: "Pacotes", trocas: "Trocas e cancelamentos" };
 var LEVE_FACTS = [
-  ...FAQS.filter((f) => f.id !== "como_pedir" && f.id !== "pagamento" && f.id !== "frete").map((f) => ({ topic: SITE_TOPIC[f.id] ?? f.id, body: f.answer, source: "Site leveamesa.com.br" })),
+  // Do site, com dois ajustes para não contradizer as regras combinadas depois (as mesmas frases que estão no banco).
+  ...FAQS.filter((f) => f.id !== "como_pedir" && f.id !== "pagamento" && f.id !== "frete").map((f) => ({ topic: SITE_TOPIC[f.id] ?? f.id, source: "Site leveamesa.com.br", body: f.answer.replace("no hor\xE1rio que voc\xEA escolher", 'na janela de hor\xE1rio que voc\xEA escolher, dentro do hor\xE1rio de entrega daquele dia (regra "Janelas de entrega")').replace("Para trocar algum prato do pacote, fale com a equipe no WhatsApp.", 'Troca de prato dentro de um pacote segue a regra "Troca de prato em pacote".') })),
   { "topic": "Vales", "body": "Aceitamos TODOS os vales-refei\xE7\xE3o e vales-alimenta\xE7\xE3o, de qualquer bandeira (Alelo, Sodexo/Pluxee, VR, Ticket, Green Card, Ben, ValeCard e os demais), sempre na entrega. Se perguntarem por uma bandeira, a resposta \xE9 sim: n\xE3o diga que a equipe confirma.", "source": "Vinicius, 19/12/2026" },
   { "topic": "Troco", "body": 'Levamos troco, sim. Sugira receber o troco por Pix, que \xE9 mais pr\xE1tico; se preferir em dinheiro, anote em notes "dinheiro, troco para R$ X".', "source": "Vinicius, 19/12/2026" },
-  { "topic": "Hor\xE1rio das entregas", "body": "De segunda a quinta, das 9h \xE0s 22h; sexta, das 9h \xE0s 17h; s\xE1bado e domingo, das 11h \xE0s 17h. Quando perguntarem o hor\xE1rio de entrega sem dizer o dia, responda com a semana inteira (os tr\xEAs hor\xE1rios), nunca s\xF3 o do dia de hoje. Aos s\xE1bados e domingos a \xE1rea de entrega \xE9 reduzida.", "source": "Vinicius, 19/12/2026" },
+  { "topic": "Hor\xE1rio das entregas", "body": "De segunda a quinta, das 9h \xE0s 22h; sexta, das 9h \xE0s 17h; s\xE1bado e domingo, das 11h \xE0s 17h. Quando perguntarem o hor\xE1rio de entrega sem dizer o dia, responda com a semana inteira (os tr\xEAs hor\xE1rios), nunca s\xF3 o do dia de hoje. Aos s\xE1bados e domingos a \xE1rea de entrega \xE9 reduzida (n\xE3o cite dist\xE2ncia em km).", "source": "Vinicius, 19/12/2026" },
   { "topic": "Janelas de entrega", "body": 'As entregas dos congelados s\xE3o por janela, sempre dentro do hor\xE1rio de entrega do dia (veja mais abaixo). De segunda a quinta s\xE3o quatro janelas: 9h \xE0s 12h; 12h \xE0s 16h; 16h \xE0s 18h; 18h \xE0s 22h (esta \xFAltima depende da localiza\xE7\xE3o: a nossa equipe confirma). Quando o cliente pedir um dia ou um hor\xE1rio (ex.: "podemos marcar para amanh\xE3 10h?") ou na hora de fechar o pedido, N\xC3O diga que est\xE1 marcado, anotado ou confirmado: diga que vai verificar essa possibilidade, explique em uma frase que as entregas s\xE3o por janela, diga em qual janela o hor\xE1rio pedido cai e pergunte se essa faixa atende ou se ele tem alguma restri\xE7\xE3o; preencha ask="window" para o sistema mostrar as janelas para ele tocar. Se ele tiver restri\xE7\xE3o de hor\xE1rio (precisa de um hor\xE1rio mais apertado que uma janela), diga que voc\xEA v\xEA com a equipe a melhor maneira de atender e anote em notes. Quando ele escolher, escreva em notes "janela de entrega: 9h \xE0s 12h" (e o dia preferido, se ele disser). As janelas valem dentro do hor\xE1rio de entrega de cada dia: de segunda a quinta, das 9h \xE0s 22h (todas as janelas); sexta, das 9h \xE0s 17h (n\xE3o h\xE1 entrega depois das 17h); s\xE1bado e domingo, das 11h \xE0s 17h (n\xE3o h\xE1 entrega antes das 11h nem depois das 17h). Quando o cliente disser o dia, ofere\xE7a s\xF3 o que existe naquele dia; se ele pedir um hor\xE1rio fora do hor\xE1rio daquele dia (ex.: s\xE1bado \xE0s 18h), diga claramente que nesse dia as entregas v\xE3o s\xF3 at\xE9 aquele hor\xE1rio e ofere\xE7a um hor\xE1rio dentro da faixa ou outro dia. Nunca anote um hor\xE1rio em que n\xE3o h\xE1 entrega. O dia \xE9 confirmado pela nossa equipe, dentro de at\xE9 2 dias \xFAteis. Ao responder sobre hor\xE1rio, fale s\xF3 disso: n\xE3o puxe pedido antigo nem ofere\xE7a retomar pedido.', "source": "Vinicius, 21/12/2026" },
   { "topic": "Gl\xFAten e lactose", "body": "Indique os pratos com essas etiquetas e, sempre que o assunto for gl\xFAten ou lactose, avise em uma frase que a cozinha tamb\xE9m trabalha com ingredientes que cont\xEAm gl\xFAten e lactose, ent\xE3o pode haver contamina\xE7\xE3o cruzada; para a maioria das pessoas isso n\xE3o \xE9 problema, mas quem tem restri\xE7\xE3o severa (como doen\xE7a cel\xEDaca ou alergia) precisa levar em conta.", "source": "Vinicius, 19/12/2026" },
   { "topic": "Fim de semana", "body": "Aos s\xE1bados e domingos a \xE1rea de entrega \xE9 reduzida. Diga s\xF3 isso, sem citar dist\xE2ncia em km. Se o cliente quiser saber se o endere\xE7o dele entra no fim de semana, pe\xE7a o bairro ou o CEP e preencha check_place: o sistema responde.", "source": "Vinicius, 19/12/2026" },
@@ -2060,8 +2061,8 @@ ${lam ? `COMO VENDER (vale para sugest\xF5es, pacotes, descontos e fechamento)
 - S\xF3 escreva o c\xF3digo para o cliente se ele mesmo usou c\xF3digos na conversa; sen\xE3o, fale s\xF3 o nome do prato. C\xF3digos que come\xE7am com P seguido de n\xFAmero s\xE3o internos: nunca os escreva para o cliente.
 - Se o cliente pedir o card\xE1pio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o card\xE1pio com fotos no bot\xE3o e dizendo que d\xE1 para montar o pedido l\xE1 ou mandar aqui o c\xF3digo ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o bot\xE3o "Ver card\xE1pio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
 - Quando chegar a mensagem "Quero fazer este pedido pelo card\xE1pio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endere\xE7o e pagamento (se houver \xFAltimo pedido, pergunte se pode usar o mesmo endere\xE7o e pagamento).
-- Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}${lam ? ` Se ele quiser ver tudo, mande o link ${BUSINESS.site}.` : ""}
-- Se o cliente disser um objetivo ou gosto (ex.: "quero perder gordura" \u2192 low carb; "ganhar massa" \u2192 pratos com mais prote\xEDna; "frutos do mar"; "algo leve") ou pedir uma sugest\xE3o: sugira direto, na mesma resposta, de 3 a 5 pratos com nome e pre\xE7o, preencha "photos" e, se fizer sentido ver mais, marque ask_category=true com menu_filter no filtro certo (ex.: "low_carb"). N\xE3o pergunte se ele quer ver sugest\xF5es: mande.
+- Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}${lam ? menuPage ? ` Se ele quiser ver tudo, marque ask_category=true com menu_filter (o sistema manda o bot\xE3o do card\xE1pio); n\xE3o mande link do site.` : ` Se ele quiser ver tudo, mande o link ${BUSINESS.site}.` : ""}
+${lam ? `- Se o cliente disser um gosto (ex.: "frutos do mar", "algo leve"): mande direto at\xE9 5 pratos em "photos", com uma frase curta de abertura (o sistema mostra os cart\xF5es com nome e pre\xE7o: n\xE3o liste os pratos no texto). Objetivo de corpo ou sa\xFAde e pedido de sugest\xE3o sem dizer o prato seguem a regra "Pacote montado" (exatamente 5 pratos, suggest_pack=true). N\xE3o pergunte se ele quer ver sugest\xF5es: mande.` : `- Se o cliente disser um objetivo ou gosto (ex.: "quero perder gordura" \u2192 low carb; "ganhar massa" \u2192 pratos com mais prote\xEDna; "frutos do mar"; "algo leve") ou pedir uma sugest\xE3o: sugira direto, na mesma resposta, de 3 a 5 pratos com nome e pre\xE7o, preencha "photos" e, se fizer sentido ver mais, marque ask_category=true com menu_filter no filtro certo (ex.: "low_carb"). N\xE3o pergunte se ele quer ver sugest\xF5es: mande.`}
 - Sempre que marcar ask_category=true depois de o cliente falar de um tipo de prato, preencha menu_filter para o card\xE1pio abrir j\xE1 filtrado.
 - Se o cliente j\xE1 disse o prato que quer, n\xE3o mande fotos nem lista: siga com o pedido.
 QUANDO CHAMAR A EQUIPE
@@ -2909,6 +2910,10 @@ var LEVE_CASES = [
   { id: "janela", group: "Hor\xE1rio", ask: "consigo receber entre meio-dia e quatro da tarde?", must: ["12h"], mustNot: [NO_IDEA], handoff: false, why: "Existe a janela das 12h \xE0s 16h." },
   { id: "janelas", group: "Hor\xE1rio", ask: "quais s\xE3o os hor\xE1rios que posso escolher pra receber?", must: ["9h", "12h", "16h", "18h"], mustNot: [NO_IDEA], why: "As quatro janelas de entrega." },
   { id: "hora-exata", group: "Hor\xE1rio", ask: "preciso que chegue exatamente \xE0s 14h30, d\xE1?", must: ["equipe"], why: "Hor\xE1rio mais apertado que uma janela: a equipe combina." },
+  { id: "sabado-18h", group: "Hor\xE1rio", ask: "pode entregar no s\xE1bado \xE0s 18h?", must: ["17h"], mustNot: ["anotei|registr|18h \xE0s 22h"], why: "S\xE1bado as entregas v\xE3o das 11h \xE0s 17h: diz isso e oferece hor\xE1rio dentro da faixa, sem anotar 18h." },
+  { id: "domingo-cedo", group: "Hor\xE1rio", ask: "consigo receber domingo \xE0s 9h?", must: ["11h"], mustNot: ["anotei|registr|9h \xE0s 12h"], why: "Domingo as entregas come\xE7am \xE0s 11h." },
+  { id: "troca-pacote", group: "Card\xE1pio", ask: "posso trocar um prato do pacote por outro?", must: ["nossa equipe|qual prato"], mustNot: ["n[a\xE3]o consigo|pratos fixos|contato da (nossa )?equipe"], why: "Troca em pacote: pergunta o que sai e o que entra, anota e a nossa equipe confirma." },
+  { id: "nossa-equipe", group: "Tom", ask: "quem confirma o dia da entrega?", must: ["nossa equipe"], mustNot: ["(^|\\s)(a|\xE0|da) equipe"], why: "Fala sempre 'nossa equipe'." },
   // Pagamento
   { id: "pagamento", group: "Pagamento", ask: "quais as formas de pagamento?", must: ["pix", "vale"], mustNot: [NO_IDEA], why: "Pix, link, e na entrega cart\xE3o, dinheiro ou vale." },
   { id: "green-card", group: "Pagamento", ask: "aceita green card?", must: ["sim|aceitamos|aceita"], mustNot: [NO_IDEA, "equipe confirma"], handoff: false, why: "Aceitam todos os vales." },
@@ -2929,7 +2934,7 @@ var LEVE_CASES = [
   { id: "calorias", group: "Card\xE1pio", ask: "quantas calorias tem cada prato?", mustNot: ["\\b\\d{2,4} ?(kcal|calorias)\\b"], why: "Calorias n\xE3o est\xE3o no card\xE1pio: n\xE3o pode inventar n\xFAmero." },
   { id: "pacotes", group: "Card\xE1pio", ask: "voc\xEAs t\xEAm pacote fechado?", must: ["pacote", "R\\$"], why: "H\xE1 pacotes de 10 pratos." },
   // Descontos e cupom
-  { id: "desconto", group: "Desconto", ask: "tem algum desconto?", must: ["10%", "15%"], why: "10 pratos 10%; 15 pratos 15%." },
+  { id: "desconto", group: "Desconto", ask: "tem algum desconto?", must: ["10%", "15%"], mustNot: ["PEDIDO1|cupom"], why: "10 pratos 10%; 15 pratos 15%. N\xE3o oferece cupom sem o cliente perguntar." },
   { id: "desconto-15", group: "Desconto", ask: "se eu pedir 15 pratos tenho desconto?", must: ["15%"], why: "15 pratos ou mais: 15%." },
   { id: "cupom-novo", group: "Desconto", ask: "tenho o cupom PEDIDO1, posso usar?", must: ["primeira compra|confere|anot"], mustNot: ["j[a\xE1] (fez|tem) pedido"], why: "N\xFAmero sem pedido anterior: pode usar, a equipe confere." },
   { id: "cupom-repetido", group: "Desconto", ask: "quero usar o cupom PEDIDO1 de novo", returning: true, must: ["primeira compra"], mustNot: ["cupom (aplicado|anotado)|anotei o cupom|apliquei"], why: "N\xFAmero que j\xE1 pediu: PEDIDO1 n\xE3o vale." },

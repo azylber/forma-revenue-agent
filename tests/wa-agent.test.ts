@@ -1025,7 +1025,7 @@ test("horário de entrega: janelas numa lista para tocar; a escolha chega clara 
   await handleCustomerMessages([msg("Podemos marcar a entrega para terça às 10h?", "j1")], repo, b.brain, NOW);
   assert.equal(lists.length, 1);
   assert.equal(lists[0].button, "Escolher horário");
-  assert.deepEqual(lists[0].rows, [{ id: "win:9-12", title: "9h às 12h" }, { id: "win:12-16", title: "12h às 16h" }, { id: "win:16-18", title: "16h às 18h" }, { id: "win:18-22", title: "18h às 22h", description: "Depende da localização: a equipe confirma" }]);
+  assert.deepEqual(lists[0].rows, [{ id: "win:9-12", title: "9h às 12h" }, { id: "win:12-16", title: "12h às 16h" }, { id: "win:16-18", title: "16h às 18h" }, { id: "win:18-22", title: "18h às 22h", description: "Depende da localização: a nossa equipe confirma" }]);
   assert.ok(lists[0].rows.every((r) => r.title.length <= 24) && lists[0].button.length <= 20);
   await handleCustomerMessages([msg("9h às 12h", "j2", { kind: "interactive", payload: "win:9-12" })], repo, b.brain, NOW);
   assert.match(JSON.stringify(b.calls[1].messages), /Prefiro a entrega na janela das 9h às 12h/);
