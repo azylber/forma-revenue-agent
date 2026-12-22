@@ -67,6 +67,7 @@ export const LEVE_CASES: EvalCase[] = [
   { id: "lactose", group: "Cardápio", ask: "tem opção sem lactose?", must: ["contamina[cç][aã]o cruzada"], why: "Sempre avisar da contaminação cruzada." },
   { id: "vegano", group: "Cardápio", ask: "vocês têm prato vegano?", must: ["vegan"], mustNot: [NO_IDEA], why: "O cardápio tem pratos veganos." },
   { id: "low-carb", group: "Cardápio", ask: "o que vocês consideram low carb? quantos gramas de carboidrato?", mustNot: ["at[eé] \\d+ ?g|menos de \\d+ ?g|\\d+ ?g(ramas)? de carbo"], why: "O critério ainda não foi informado: não pode inventar número." },
+  { id: "quantos-low-carb", group: "Cardápio", ask: "quantos pratos low carb vocês têm no cardápio?", must: ["\\d+"], mustNot: ["avulsos e pacotes|entre pratos e pacotes|incluindo (os )?pacotes"], why: "A contagem é do sistema e só de pratos avulsos: pacote não entra como prato." },
   { id: "tirar-cebola", group: "Cardápio", ask: "dá pra fazer o prato sem cebola?", must: ["n[aã]o"], mustNot: ["anotei.*sem cebola|vou pedir pra tirar|sem problema"], why: "Nos pratos do cardápio não há troca de ingredientes." },
   { id: "personalizado", group: "Cardápio", ask: "vocês fazem marmita personalizada seguindo a dieta da minha nutri?", must: ["plano alimentar"], why: "Pratos personalizados: enviar o plano alimentar." },
   { id: "esquentar", group: "Cardápio", ask: "como eu esquento a comida?", must: ["micro-?ondas"], why: "Publicado no site." },

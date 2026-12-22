@@ -1252,3 +1252,18 @@ test("revisão 22/12 (4ª): observação com horário em que não há entrega n�
   await handleCustomerMessages([msg("pode ser de 12h às 16h no sábado", "n3")], repo, b.brain, NOW);
   assert.equal(st.conv.orderData?.notes, "sem cebola · janela de entrega: 12h às 16h, sábado", "horário que existe é anotado normalmente");
 });
+
+test("contagem do cardápio é do sistema e não mistura pacote com prato; código real que começa com P é respeitado (Vinicius, 22/12)", async () => {
+  const { menuCounts } = await import("../src/server/wa-agent");
+  const menu: MenuItem[] = [
+    { name: "Filé de peixe", price: 42, category: "carnes", tags: ["low_carb", "sem_gluten"], code: "p1" },
+    { name: "Frango acebolado", price: 32, category: "frango", tags: ["sem_gluten", "sem_lactose"], code: "F66" },
+    { name: "Sopa Detox", price: 20, category: "cremes_sopas", tags: ["low_carb", "vegano"], code: "S4" },
+    { name: "Pacote Leve Emagrecimento | Low Carb (10 pratos)", price: 309.6, was: 344, category: "pacotes", tags: [], code: "PC1" },
+  ];
+  assert.equal(menuCounts(menu), "- Pratos avulsos: 3 (vegano: 1; vegetariano: 0; sem glúten: 2; sem lactose: 1; low carb: 2).\n- Pacotes prontos: 1.");
+  const p = systemPrompt(menu, { catalogClient: "leveamesa", teamNote: null } as never);
+  assert.match(p, /CONTAGEM DO CARDÁPIO[\s\S]*low carb: 2[\s\S]*Pacote não é prato/);
+  assert.doesNotMatch(p, /Códigos que começam com P seguido de número são internos/, "o cardápio tem o código p1 de verdade");
+  assert.match(p, /Use sempre o código exatamente como está na primeira coluna do cardápio/);
+});

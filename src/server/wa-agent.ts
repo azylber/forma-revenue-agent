@@ -588,7 +588,7 @@ ${lam ? `COMO VENDER (vale para sugestões, pacotes, descontos e fechamento)
 ` : ""}COMO MOSTRAR O CARDÁPIO
 - Mensagens curtas: no máximo 3 ou 4 linhas. Nunca mande o cardápio inteiro em texto.
 - Cada prato tem um código (a primeira coluna do cardápio, ex.: F77, PC2). Muitos clientes pedem pelo código: entenda "F77", "f77", "2x F77", "2 do F77" e também o nome ou parte do nome do prato. Use sempre esses códigos em "cart" e "photos".
-- Só escreva o código para o cliente se ele mesmo usou códigos na conversa; senão, fale só o nome do prato. Códigos que começam com P seguido de número são internos: nunca os escreva para o cliente.
+- Só escreva o código para o cliente se ele mesmo usou códigos na conversa; senão, fale só o nome do prato.${menu.some((m) => !m.code) ? ` Códigos que começam com P seguido de número são internos: nunca os escreva para o cliente.` : " Use sempre o código exatamente como está na primeira coluna do cardápio."}
 - Se o cliente pedir o cardápio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o cardápio com fotos no botão e dizendo que dá para montar o pedido lá ou mandar aqui o código ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o botão "Ver cardápio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
 - Quando chegar a mensagem "Quero fazer este pedido pelo cardápio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endereço e pagamento (se houver último pedido, pergunte se pode usar o mesmo endereço e pagamento).
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}${lam ? (menuPage ? ` Se ele quiser ver tudo, marque ask_category=true com menu_filter (o sistema manda o botão do cardápio); não mande link do site.` : ` Se ele quiser ver tudo, mande o link ${BUSINESS.site}.`) : ""}
@@ -617,8 +617,15 @@ ${lam ? `- Formas de pagamento no WhatsApp: Pix, link de pagamento no crédito o
 - Pacote montado: quando o cliente disser um objetivo ou pedir que você sugira pratos sem dizer quais (ex.: perder gordura, ganhar massa, comer mais leve, "me sugere uns pratos"), escolha exatamente 5 pratos avulsos diferentes que combinem, coloque os 5 em "photos" e marque suggest_pack=true. O sistema apresenta os pacotes com esses 5 pratos (10 refeições = 2 unidades de cada um dos 5 pratos; 15 refeições = 3 unidades de cada), com valor total, valor por refeição e desconto, e manda os botões "Quero 10 refeições", "Quero 15 refeições" e "Montar meu pedido": não escreva preço, desconto nem instrução de botão na sua resposta. Se ele aceitar o de 10 ("quero o pacote", "quero 10 refeições", "pode ser", "fecha"), coloque no cart 2 unidades de cada um desses 5 pratos; se quiser o de 15 ("quero os 15", "quero 15 refeições"), coloque 3 unidades de cada (os códigos estão na sua mensagem anterior, em [carrossel: …]). Ao falar de um pacote, diga sempre o total de refeições e a composição ("10 refeições: 2 unidades de cada um dos 5 pratos"); nunca escreva só "2 de cada" ou "3 de cada". Se ele pedir um tipo de prato sem objetivo (ex.: "frango"), use suggest_pack=false.
 - Outros cupons de desconto: informe só os que estiverem no RECADO DA EQUIPE; se não houver nenhum lá, diga que a equipe informa os cupons do momento e ofereça falar com a equipe (não diga que não existe cupom).` : ""}
 ${s.teamNote ? `\nRECADO DA EQUIPE (vale como regra)\n${s.teamNote}\n` : ""}
-CARDÁPIO (código | prato | preço | peso | etiquetas | foto)
+${lam && menu.length ? `CONTAGEM DO CARDÁPIO (feita pelo sistema; use estes números quando perguntarem quantos pratos existem; nunca conte você)\n${menuCounts(menu)}\n- Pacote não é prato: nunca some os pacotes à contagem de pratos nem diga "entre pratos avulsos e pacotes". Se o cliente pedir a lista de um tipo, liste só os pratos avulsos daquele tipo.\n\n` : ""}CARDÁPIO (código | prato | preço | peso | etiquetas | foto)
 ${menu.length ? menuText(menu) : "(cardápio indisponível agora: não monte pedidos; diga que a equipe vai ajudar e marque handoff=true)"}`;
+}
+
+/** Quantos pratos avulsos há no cardápio, no total e por etiqueta, e quantos pacotes: a conta é do sistema. */
+export function menuCounts(menu: MenuItem[]): string {
+  const dishes = menu.filter((m) => m.category !== "pacotes"), packs = menu.length - dishes.length;
+  const by = Object.entries(TAGS).map(([tag, label]) => `${label}: ${dishes.filter((m) => (m.tags ?? []).includes(tag)).length}`);
+  return `- Pratos avulsos: ${dishes.length} (${by.join("; ")}).\n- Pacotes prontos: ${packs}.`;
 }
 
 /** Instruções montadas só com os dados que a equipe da Forma preencheu no modelo desta empresa. */

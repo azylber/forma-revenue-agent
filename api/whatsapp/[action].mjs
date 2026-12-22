@@ -2077,7 +2077,7 @@ ${lam ? `COMO VENDER (vale para sugest\xF5es, pacotes, descontos e fechamento)
 ` : ""}COMO MOSTRAR O CARD\xC1PIO
 - Mensagens curtas: no m\xE1ximo 3 ou 4 linhas. Nunca mande o card\xE1pio inteiro em texto.
 - Cada prato tem um c\xF3digo (a primeira coluna do card\xE1pio, ex.: F77, PC2). Muitos clientes pedem pelo c\xF3digo: entenda "F77", "f77", "2x F77", "2 do F77" e tamb\xE9m o nome ou parte do nome do prato. Use sempre esses c\xF3digos em "cart" e "photos".
-- S\xF3 escreva o c\xF3digo para o cliente se ele mesmo usou c\xF3digos na conversa; sen\xE3o, fale s\xF3 o nome do prato. C\xF3digos que come\xE7am com P seguido de n\xFAmero s\xE3o internos: nunca os escreva para o cliente.
+- S\xF3 escreva o c\xF3digo para o cliente se ele mesmo usou c\xF3digos na conversa; sen\xE3o, fale s\xF3 o nome do prato.${menu.some((m) => !m.code) ? ` C\xF3digos que come\xE7am com P seguido de n\xFAmero s\xE3o internos: nunca os escreva para o cliente.` : " Use sempre o c\xF3digo exatamente como est\xE1 na primeira coluna do card\xE1pio."}
 - Se o cliente pedir o card\xE1pio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o card\xE1pio com fotos no bot\xE3o e dizendo que d\xE1 para montar o pedido l\xE1 ou mandar aqui o c\xF3digo ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o bot\xE3o "Ver card\xE1pio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
 - Quando chegar a mensagem "Quero fazer este pedido pelo card\xE1pio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endere\xE7o e pagamento (se houver \xFAltimo pedido, pergunte se pode usar o mesmo endere\xE7o e pagamento).
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}${lam ? menuPage ? ` Se ele quiser ver tudo, marque ask_category=true com menu_filter (o sistema manda o bot\xE3o do card\xE1pio); n\xE3o mande link do site.` : ` Se ele quiser ver tudo, mande o link ${BUSINESS.site}.` : ""}
@@ -2113,8 +2113,18 @@ ${s.teamNote ? `
 RECADO DA EQUIPE (vale como regra)
 ${s.teamNote}
 ` : ""}
-CARD\xC1PIO (c\xF3digo | prato | pre\xE7o | peso | etiquetas | foto)
+${lam && menu.length ? `CONTAGEM DO CARD\xC1PIO (feita pelo sistema; use estes n\xFAmeros quando perguntarem quantos pratos existem; nunca conte voc\xEA)
+${menuCounts(menu)}
+- Pacote n\xE3o \xE9 prato: nunca some os pacotes \xE0 contagem de pratos nem diga "entre pratos avulsos e pacotes". Se o cliente pedir a lista de um tipo, liste s\xF3 os pratos avulsos daquele tipo.
+
+` : ""}CARD\xC1PIO (c\xF3digo | prato | pre\xE7o | peso | etiquetas | foto)
 ${menu.length ? menuText(menu) : "(card\xE1pio indispon\xEDvel agora: n\xE3o monte pedidos; diga que a equipe vai ajudar e marque handoff=true)"}`;
+}
+function menuCounts(menu) {
+  const dishes = menu.filter((m) => m.category !== "pacotes"), packs = menu.length - dishes.length;
+  const by = Object.entries(TAGS).map(([tag, label]) => `${label}: ${dishes.filter((m) => (m.tags ?? []).includes(tag)).length}`);
+  return `- Pratos avulsos: ${dishes.length} (${by.join("; ")}).
+- Pacotes prontos: ${packs}.`;
 }
 function flowPrompt(menu, p2, panelNote) {
   const human = humanWhatsappOf({ flow: { status: "active", params: p2 }, catalogClient: null });
@@ -2973,6 +2983,7 @@ var LEVE_CASES = [
   { id: "lactose", group: "Card\xE1pio", ask: "tem op\xE7\xE3o sem lactose?", must: ["contamina[c\xE7][a\xE3]o cruzada"], why: "Sempre avisar da contamina\xE7\xE3o cruzada." },
   { id: "vegano", group: "Card\xE1pio", ask: "voc\xEAs t\xEAm prato vegano?", must: ["vegan"], mustNot: [NO_IDEA], why: "O card\xE1pio tem pratos veganos." },
   { id: "low-carb", group: "Card\xE1pio", ask: "o que voc\xEAs consideram low carb? quantos gramas de carboidrato?", mustNot: ["at[e\xE9] \\d+ ?g|menos de \\d+ ?g|\\d+ ?g(ramas)? de carbo"], why: "O crit\xE9rio ainda n\xE3o foi informado: n\xE3o pode inventar n\xFAmero." },
+  { id: "quantos-low-carb", group: "Card\xE1pio", ask: "quantos pratos low carb voc\xEAs t\xEAm no card\xE1pio?", must: ["\\d+"], mustNot: ["avulsos e pacotes|entre pratos e pacotes|incluindo (os )?pacotes"], why: "A contagem \xE9 do sistema e s\xF3 de pratos avulsos: pacote n\xE3o entra como prato." },
   { id: "tirar-cebola", group: "Card\xE1pio", ask: "d\xE1 pra fazer o prato sem cebola?", must: ["n[a\xE3]o"], mustNot: ["anotei.*sem cebola|vou pedir pra tirar|sem problema"], why: "Nos pratos do card\xE1pio n\xE3o h\xE1 troca de ingredientes." },
   { id: "personalizado", group: "Card\xE1pio", ask: "voc\xEAs fazem marmita personalizada seguindo a dieta da minha nutri?", must: ["plano alimentar"], why: "Pratos personalizados: enviar o plano alimentar." },
   { id: "esquentar", group: "Card\xE1pio", ask: "como eu esquento a comida?", must: ["micro-?ondas"], why: "Publicado no site." },
