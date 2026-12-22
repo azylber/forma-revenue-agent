@@ -809,7 +809,7 @@ export function cartPhrase(lines: { name: string; qty: number }[]): string {
   return rest > 0 ? `${head.join(", ")} e mais ${rest} ${rest === 1 ? "item" : "itens"}` : head.join(" e ");
 }
 /** O cliente pede para fechar o pedido que ficou pendente ("pode finalizar", "pode enviar", "quero fechar"). */
-const FINISH = /^\s*(sim[, ]+)?(pode |quero |vamos |bora )?(finalizar|finaliza|fechar|concluir)( (esse|este|o|meu) pedido)?( sim)?[\s.!]*$|\b(finalizar|fechar|concluir|enviar) (esse |este |o |meu )?pedido\b/i;
+const FINISH = /^\s*(sim[, ]+)?(pode |quero |vamos |bora )?(finalizar|finaliza|fechar|concluir)( a[ií]| (esse|este|o|meu) pedido)?( sim)?[\s.!]*$|\b(finalizar|fechar|concluir|enviar) (esse |este |o |meu )?pedido\b/i;
 export const FINISH_TYPED = (t: string): boolean => FINISH.test(t) && !/\bn[aã]o\b|\bcancel|\bdesist|\?/i.test(t);
 const START_OVER = /\bcome[cç]ar (um |de )?(outro|novo)\b|\b(outro|novo) pedido\b|\bpedido novo\b|\bn[aã]o quero (mais )?(esse|aquele|o) pedido\b/i;
 
