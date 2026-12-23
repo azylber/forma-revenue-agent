@@ -525,7 +525,7 @@ export function systemRules(s: Pick<WaSettings, "catalogClient" | "flow">): Fact
     out.push({ topic: "Pix", body: "O código é enviado na hora quando o total já é final; com cupom a conferir ou entrega a confirmar, quem envia é a equipe." });
     out.push({ topic: "Pedido enviado à equipe", body: "O pedido só chega à equipe quando o cliente toca em \"Enviar para a equipe\". Pedido confirmado e não enviado é oferecido para finalizar na conversa seguinte; não vira \"o de sempre\" nem conta como primeira compra." });
     out.push({ topic: "\"Vocês entregam em…?\"", body: "Quem responde é o sistema, com a distância, a taxa e o pedido mínimo, a partir do bairro, CEP ou endereço. Apelidos de bairro (Barra, Recreio, Copa) são reconhecidos." });
-    out.push({ topic: "Pedido montado e não fechado", body: "Cliente que volta mais de 2 horas depois com um pedido ainda montado recebe do sistema a pergunta \"continuar esse pedido ou começar outro?\", com botões. \"Começar outro\" ou \"não vou fazer pedido agora\" esvazia o carrinho na hora e deixa de lado o pedido que não chegou à equipe. Quem confirmou o pedido e não tocou no botão de enviar, ao voltar mais de 2 horas depois, recebe do sistema a pergunta \"finalizar esse pedido ou começar outro?\", com botões; se escrever \"pode finalizar\", o botão de enviar para a equipe vai de novo. Nos 30 minutos depois de o botão de enviar sair, o atendente não cobra o envio de novo." });
+    out.push({ topic: "Pedido montado e não fechado", body: "Cliente que volta mais de 2 horas depois só cumprimentando (\"oi\", \"boa tarde\"), com um pedido ainda montado, recebe do sistema a pergunta \"continuar esse pedido ou começar outro?\", com botões. Quem já volta pedindo um prato ou perguntando algo recebe a resposta do que pediu, sem essa pergunta na frente. \"Começar outro\" ou \"não vou fazer pedido agora\" esvazia o carrinho na hora e deixa de lado o pedido que não chegou à equipe. Quem confirmou o pedido e não tocou no botão de enviar, ao voltar mais de 2 horas depois só cumprimentando, recebe do sistema a pergunta \"finalizar esse pedido ou começar outro?\", com botões; se escrever \"pode finalizar\", o botão de enviar para a equipe vai de novo. Nos 30 minutos depois de o botão de enviar sair, o atendente não cobra o envio de novo." });
     out.push({ topic: "Mensagens em sequência", body: "Quando o cliente manda várias mensagens seguidas, só a última é respondida, lendo todas. Se chegar mensagem nova enquanto a resposta é preparada, essa resposta é descartada e a mais nova responde." });
     out.push({ topic: "Sugestões e pacotes", body: "A mensagem das sugestões é montada pelo sistema: abertura, pacotes (total de refeições, composição com os pratos sugeridos, valor por refeição e desconto, tudo calculado pelas regras de desconto) e os botões \"Quero 10 refeições\", \"Quero 15 refeições\" e \"Montar meu pedido\". O botão do pacote põe no pedido exatamente os pratos mostrados." });
     out.push({ topic: "Congelados", body: "Congelados são o padrão. O sistema avisa \"Pratos congelados · Entrega em até 2 dias úteis\" uma vez, na primeira recomendação da conversa. Prato quente só entra quando o cliente pede (regra \"Pratos prontos\")." });
@@ -811,6 +811,10 @@ export function cartPhrase(lines: { name: string; qty: number }[]): string {
 /** O cliente pede para fechar o pedido que ficou pendente ("pode finalizar", "pode enviar", "quero fechar"). */
 const FINISH = /^\s*(sim[, ]+)?(pode |quero |vamos |bora )?(finalizar|finaliza|fechar|concluir)( a[ií]| (esse|este|o|meu) pedido)?( sim)?[\s.!]*$|\b(finalizar|fechar|concluir|enviar) (esse |este |o |meu )?pedido\b/i;
 export const FINISH_TYPED = (t: string): boolean => FINISH.test(t) && !/\bn[aã]o\b|\bcancel|\bdesist|\?/i.test(t);
+/** Só um cumprimento, sem pedido nem pergunta ("oi", "boa tarde, tudo bem?", "olá!!", "voltei"). */
+export const JUST_HELLO = (t: string): boolean => t.toLowerCase()
+  .replace(/(?<![a-zà-ú])(oi+e?|ol[aá]+|opa|e a[ií]|bom dia|boa tarde|boa noite|tudo (bem|bom|certo|joia)|como vai|al[oô]+|hey|hello|hi|voltei|estou de volta|t[oô] de volta|pessoal|gente)(?![a-zà-ú])/g, "")
+  .replace(/[^a-zà-ú0-9]/g, "").length <= 2;
 const START_OVER = /\bcome[cç]ar (um |de )?(outro|novo)\b|\b(outro|novo) pedido\b|\bpedido novo\b|\bn[aã]o quero (mais )?(esse|aquele|o) pedido\b/i;
 
 export async function handleCustomerMessages(events: WebhookEvent[], repo: WaRepo, brain: Brain, now = new Date()): Promise<Outcome[]> {
@@ -1035,7 +1039,10 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // qualquer outra coisa. Sem isso a IA tratava o carrinho antigo como o assunto da conversa nova.
   const before = history.slice(0, history.map((m) => m.author !== "customer").lastIndexOf(true) + 1).at(-1);
   const idleMs = before?.at ? now.getTime() - Date.parse(before.at) : 0;
-  if (c.orderData?.lines?.length && c.orderStatus !== "handed_off" && idleMs > STALE_CART_MS && !e.payload && !/pelo card[aá]pio|continuar|finalizar|fechar o pedido|confirm/i.test(e.text) && sender.sendButtons) {
+  // As duas perguntas do sistema sobre pedido antigo só valem para quem chega cumprimentando. Quem já chega pedindo
+  // um prato ou perguntando algo recebe a resposta do que pediu: a pergunta do sistema nunca engole um pedido.
+  const justHello = JUST_HELLO(e.text);
+  if (justHello && c.orderData?.lines?.length && c.orderStatus !== "handed_off" && idleMs > STALE_CART_MS && !e.payload && sender.sendButtons) {
     const who = (c.orderData.name || c.contactName || "").split(" ")[0];
     const body = `Oi${who ? `, ${who}` : ""}! Você deixou um pedido montado por aqui: ${cartPhrase(c.orderData.lines)}. Quer continuar esse pedido ou começar outro?`;
     try {
@@ -1047,7 +1054,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
 
   // O mesmo para o pedido confirmado que não chegou à equipe (o cliente não tocou no botão de enviar): horas depois,
   // quem lembra é o sistema, com os botões, em vez de depender de a IA perguntar e marcar os botões.
-  if (!c.orderData?.lines?.length && c.orderSent === false && c.lastOrder?.lines?.length && idleMs > STALE_CART_MS && !e.payload && !/pelo card[aá]pio/i.test(e.text) && sender.sendButtons
+  if (justHello && !c.orderData?.lines?.length && c.orderSent === false && c.lastOrder?.lines?.length && idleMs > STALE_CART_MS && !e.payload && sender.sendButtons
     && repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s))) {
     const who = (c.lastOrder.name || c.contactName || "").split(" ")[0];
     const body = `Oi${who ? `, ${who}` : ""}! Seu pedido de ${cartPhrase(c.lastOrder.lines)} ficou pronto por aqui, mas ainda não foi enviado para a nossa equipe. Quer finalizar esse pedido ou começar outro?`;
@@ -1098,6 +1105,8 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const heard = burst.includes(e.text) || burst.some((b) => e.text.startsWith(b)) ? burst.join("\n") : [...burst, e.text].join("\n");
   // Dia e hora pedidos para a entrega: valem o horário daquele dia (sábado e domingo vão das 11h às 17h; sexta, até as
   // 17h). O dia pode ter sido dito numa mensagem anterior ("Sábado 18h" … "Preciso que seja 18h"). Vem antes de
+  // O cliente começou um pedido novo tendo um antigo que nunca chegou à equipe: o antigo fica de lado e não é mais cobrado.
+  if (order.lines.length && !c.orderData?.lines?.length && c.orderSent === false && c.lastOrder?.lines?.length) await repo.update(c.id, { order_dropped_at: now.toISOString() });
   // confirmar o pedido ou passar para a equipe: um horário em que não há entrega não é anotado nem encaminhado.
   const dayHours = hoursOf(s);
   const recentAsk = [...history.filter((m) => m.author === "customer").slice(-4).map((m) => m.body), heard];

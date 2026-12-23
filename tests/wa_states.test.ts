@@ -80,33 +80,46 @@ test("estados: 'começar outro' e 'não vou fazer pedido agora' sempre deixam o 
   }
 });
 
-test("estados: quem volta horas depois com carrinho montado recebe a pergunta do sistema, com botões, sem passar pela IA", async () => {
-  for (const s of ["carrinho em montagem", "carrinho + não enviado", "carrinho + enviado"] as const) for (const ev of ["oi", "pergunta", "novo item"] as const) {
-    const r = await run(s, ev, "horas depois");
-    assert.equal(r.ai, false, `${s} / ${ev}`);
-    assert.deepEqual(r.buttons[0]?.titles, ["Continuar pedido", "Começar outro"], `${s} / ${ev}`);
+test("estados: quem volta horas depois só cumprimentando, com carrinho montado, recebe a pergunta do sistema com botões", async () => {
+  for (const s of ["carrinho em montagem", "carrinho + não enviado", "carrinho + enviado"] as const) {
+    const r = await run(s, "oi", "horas depois");
+    assert.equal(r.ai, false, s);
+    assert.deepEqual(r.buttons[0]?.titles, ["Continuar pedido", "Começar outro"], s);
     assert.match(r.buttons[0].body, /^Oi, Ana! Você deixou um pedido montado por aqui: 2 Sopa Detox de legumes\. Quer continuar esse pedido ou começar outro\?$/);
     assert.equal(r.cart, "S4x2", "o carrinho fica como estava até o cliente decidir");
-    // quem continua no mesmo embalo não é interrompido
-    const soon = await run(s, ev, "logo");
-    assert.equal(soon.ai, true, `${s} / ${ev} / logo`);
+    const soon = await run(s, "oi", "logo");
+    assert.equal(soon.ai, true, `${s} / logo`);
     assert.equal(soon.buttons.length, 0);
   }
 });
 
-test("estados: quem volta horas depois com pedido confirmado e não enviado é lembrado pelo sistema, com botões", async () => {
-  for (const ev of ["oi", "pergunta", "novo item"] as const) {
-    const r = await run("confirmado e não enviado", ev, "horas depois");
-    assert.equal(r.ai, false, ev);
-    assert.deepEqual(r.buttons[0]?.titles, ["Finalizar pedido", "Começar outro"], ev);
-    assert.equal(r.buttons[0].body, "Oi, Ana! Seu pedido de 3 Carne com abobrinha ficou pronto por aqui, mas ainda não foi enviado para a nossa equipe. Quer finalizar esse pedido ou começar outro?");
-  }
-  // pedido já enviado, ou deixado de lado: ninguém é cobrado
+test("estados: quem volta horas depois só cumprimentando, com pedido confirmado e não enviado, é lembrado pelo sistema", async () => {
+  const r = await run("confirmado e não enviado", "oi", "horas depois");
+  assert.equal(r.ai, false);
+  assert.deepEqual(r.buttons[0]?.titles, ["Finalizar pedido", "Começar outro"]);
+  assert.equal(r.buttons[0].body, "Oi, Ana! Seu pedido de 3 Carne com abobrinha ficou pronto por aqui, mas ainda não foi enviado para a nossa equipe. Quer finalizar esse pedido ou começar outro?");
   for (const s of ["enviado", "deixado de lado", "sem pedido"] as const) for (const ev of ["oi", "pergunta"] as const) {
-    const r = await run(s, ev, "horas depois");
-    assert.equal(r.buttons.length, 0, `${s} / ${ev}`);
-    assert.doesNotMatch(r.seen, /PEDIDO NÃO FINALIZADO/, `${s} / ${ev}`);
+    const q = await run(s, ev, "horas depois");
+    assert.equal(q.buttons.length, 0, `${s} / ${ev}`);
+    assert.doesNotMatch(q.seen, /PEDIDO NÃO FINALIZADO/, `${s} / ${ev}`);
   }
+});
+
+// O caso do Adriano em 23/12, 16h59: "Quero dois do c7" foi respondido com a pergunta sobre o pedido antigo.
+test("estados: quem chega pedindo um prato ou perguntando algo nunca recebe a pergunta do pedido antigo na frente", async () => {
+  for (const s of ALL_STATES) for (const idle of ["logo", "horas depois"] as const) for (const ev of ["pergunta", "novo item"] as const) {
+    const r = await run(s, ev, idle);
+    assert.equal(r.ai, true, `${s} / ${idle} / ${ev}: o pedido do cliente chega à IA`);
+    assert.ok(!r.buttons.some((b) => /ficou pronto por aqui|deixou um pedido montado/.test(b.body)), `${s} / ${idle} / ${ev}`);
+    if (ev === "novo item") assert.match(r.cart, /C77x/, `${s} / ${idle}: o prato pedido entra no carrinho`);
+  }
+  // pedido novo com um antigo não enviado: o antigo fica de lado e não é mais cobrado
+  const r = await run("confirmado e não enviado", "novo item", "horas depois");
+  assert.equal(r.cart, "C77x1");
+  assert.ok(r.dropped);
+  const { JUST_HELLO } = await import("../src/server/wa-agent");
+  for (const t of ["oi", "Olá!!", "boa tarde, tudo bem?", "Oi 😊", "opa", "voltei"]) assert.ok(JUST_HELLO(t), t);
+  for (const t of ["Quero dois do c7", "oi, tem prato vegano?", "oi quero 2 do F9", "qual o valor?", "entregam na Barra", "cardápio"]) assert.ok(!JUST_HELLO(t), t);
 });
 
 test("estados: 'pode finalizar' escrito fecha o pedido pendente; logo depois de fechar, a IA não cobra o envio de novo", async () => {

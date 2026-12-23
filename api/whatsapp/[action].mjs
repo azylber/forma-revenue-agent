@@ -2015,7 +2015,7 @@ function systemRules(s) {
     out.push({ topic: "Pix", body: "O c\xF3digo \xE9 enviado na hora quando o total j\xE1 \xE9 final; com cupom a conferir ou entrega a confirmar, quem envia \xE9 a equipe." });
     out.push({ topic: "Pedido enviado \xE0 equipe", body: 'O pedido s\xF3 chega \xE0 equipe quando o cliente toca em "Enviar para a equipe". Pedido confirmado e n\xE3o enviado \xE9 oferecido para finalizar na conversa seguinte; n\xE3o vira "o de sempre" nem conta como primeira compra.' });
     out.push({ topic: '"Voc\xEAs entregam em\u2026?"', body: "Quem responde \xE9 o sistema, com a dist\xE2ncia, a taxa e o pedido m\xEDnimo, a partir do bairro, CEP ou endere\xE7o. Apelidos de bairro (Barra, Recreio, Copa) s\xE3o reconhecidos." });
-    out.push({ topic: "Pedido montado e n\xE3o fechado", body: 'Cliente que volta mais de 2 horas depois com um pedido ainda montado recebe do sistema a pergunta "continuar esse pedido ou come\xE7ar outro?", com bot\xF5es. "Come\xE7ar outro" ou "n\xE3o vou fazer pedido agora" esvazia o carrinho na hora e deixa de lado o pedido que n\xE3o chegou \xE0 equipe. Quem confirmou o pedido e n\xE3o tocou no bot\xE3o de enviar, ao voltar mais de 2 horas depois, recebe do sistema a pergunta "finalizar esse pedido ou come\xE7ar outro?", com bot\xF5es; se escrever "pode finalizar", o bot\xE3o de enviar para a equipe vai de novo. Nos 30 minutos depois de o bot\xE3o de enviar sair, o atendente n\xE3o cobra o envio de novo.' });
+    out.push({ topic: "Pedido montado e n\xE3o fechado", body: 'Cliente que volta mais de 2 horas depois s\xF3 cumprimentando ("oi", "boa tarde"), com um pedido ainda montado, recebe do sistema a pergunta "continuar esse pedido ou come\xE7ar outro?", com bot\xF5es. Quem j\xE1 volta pedindo um prato ou perguntando algo recebe a resposta do que pediu, sem essa pergunta na frente. "Come\xE7ar outro" ou "n\xE3o vou fazer pedido agora" esvazia o carrinho na hora e deixa de lado o pedido que n\xE3o chegou \xE0 equipe. Quem confirmou o pedido e n\xE3o tocou no bot\xE3o de enviar, ao voltar mais de 2 horas depois s\xF3 cumprimentando, recebe do sistema a pergunta "finalizar esse pedido ou come\xE7ar outro?", com bot\xF5es; se escrever "pode finalizar", o bot\xE3o de enviar para a equipe vai de novo. Nos 30 minutos depois de o bot\xE3o de enviar sair, o atendente n\xE3o cobra o envio de novo.' });
     out.push({ topic: "Mensagens em sequ\xEAncia", body: "Quando o cliente manda v\xE1rias mensagens seguidas, s\xF3 a \xFAltima \xE9 respondida, lendo todas. Se chegar mensagem nova enquanto a resposta \xE9 preparada, essa resposta \xE9 descartada e a mais nova responde." });
     out.push({ topic: "Sugest\xF5es e pacotes", body: 'A mensagem das sugest\xF5es \xE9 montada pelo sistema: abertura, pacotes (total de refei\xE7\xF5es, composi\xE7\xE3o com os pratos sugeridos, valor por refei\xE7\xE3o e desconto, tudo calculado pelas regras de desconto) e os bot\xF5es "Quero 10 refei\xE7\xF5es", "Quero 15 refei\xE7\xF5es" e "Montar meu pedido". O bot\xE3o do pacote p\xF5e no pedido exatamente os pratos mostrados.' });
     out.push({ topic: "Congelados", body: 'Congelados s\xE3o o padr\xE3o. O sistema avisa "Pratos congelados \xB7 Entrega em at\xE9 2 dias \xFAteis" uma vez, na primeira recomenda\xE7\xE3o da conversa. Prato quente s\xF3 entra quando o cliente pede (regra "Pratos prontos").' });
@@ -2297,6 +2297,7 @@ function cartPhrase(lines) {
 }
 var FINISH = /^\s*(sim[, ]+)?(pode |quero |vamos |bora )?(finalizar|finaliza|fechar|concluir)( a[ií]| (esse|este|o|meu) pedido)?( sim)?[\s.!]*$|\b(finalizar|fechar|concluir|enviar) (esse |este |o |meu )?pedido\b/i;
 var FINISH_TYPED = (t) => FINISH.test(t) && !/\bn[aã]o\b|\bcancel|\bdesist|\?/i.test(t);
+var JUST_HELLO = (t) => t.toLowerCase().replace(/(?<![a-zà-ú])(oi+e?|ol[aá]+|opa|e a[ií]|bom dia|boa tarde|boa noite|tudo (bem|bom|certo|joia)|como vai|al[oô]+|hey|hello|hi|voltei|estou de volta|t[oô] de volta|pessoal|gente)(?![a-zà-ú])/g, "").replace(/[^a-zà-ú0-9]/g, "").length <= 2;
 var START_OVER = /\bcome[cç]ar (um |de )?(outro|novo)\b|\b(outro|novo) pedido\b|\bpedido novo\b|\bn[aã]o quero (mais )?(esse|aquele|o) pedido\b/i;
 async function handleCustomerMessages(events, repo, brain, now = /* @__PURE__ */ new Date()) {
   const out = [];
@@ -2525,7 +2526,8 @@ ${orderSummary(order2)}` : body2);
   }
   const before = history.slice(0, history.map((m) => m.author !== "customer").lastIndexOf(true) + 1).at(-1);
   const idleMs = before?.at ? now.getTime() - Date.parse(before.at) : 0;
-  if (c.orderData?.lines?.length && c.orderStatus !== "handed_off" && idleMs > STALE_CART_MS && !e.payload && !/pelo card[aá]pio|continuar|finalizar|fechar o pedido|confirm/i.test(e.text) && sender.sendButtons) {
+  const justHello = JUST_HELLO(e.text);
+  if (justHello && c.orderData?.lines?.length && c.orderStatus !== "handed_off" && idleMs > STALE_CART_MS && !e.payload && sender.sendButtons) {
     const who = (c.orderData.name || c.contactName || "").split(" ")[0];
     const body2 = `Oi${who ? `, ${who}` : ""}! Voc\xEA deixou um pedido montado por aqui: ${cartPhrase(c.orderData.lines)}. Quer continuar esse pedido ou come\xE7ar outro?`;
     try {
@@ -2537,7 +2539,7 @@ ${orderSummary(order2)}` : body2);
       console.error("[wa-agent] stale cart", err instanceof Error ? err.message : "erro");
     }
   }
-  if (!c.orderData?.lines?.length && c.orderSent === false && c.lastOrder?.lines?.length && idleMs > STALE_CART_MS && !e.payload && !/pelo card[aá]pio/i.test(e.text) && sender.sendButtons && repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s))) {
+  if (justHello && !c.orderData?.lines?.length && c.orderSent === false && c.lastOrder?.lines?.length && idleMs > STALE_CART_MS && !e.payload && sender.sendButtons && repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s))) {
     const who = (c.lastOrder.name || c.contactName || "").split(" ")[0];
     const body2 = `Oi${who ? `, ${who}` : ""}! Seu pedido de ${cartPhrase(c.lastOrder.lines)} ficou pronto por aqui, mas ainda n\xE3o foi enviado para a nossa equipe. Quer finalizar esse pedido ou come\xE7ar outro?`;
     try {
@@ -2584,6 +2586,7 @@ ${orderSummary(order2)}` : body2);
   const lastOut = history.map((m) => m.author !== "customer").lastIndexOf(true);
   const burst = history.slice(lastOut + 1).filter((m) => m.author === "customer").map((m) => m.body);
   const heard = burst.includes(e.text) || burst.some((b) => e.text.startsWith(b)) ? burst.join("\n") : [...burst, e.text].join("\n");
+  if (order.lines.length && !c.orderData?.lines?.length && c.orderSent === false && c.lastOrder?.lines?.length) await repo.update(c.id, { order_dropped_at: now.toISOString() });
   const dayHours = hoursOf(s);
   const recentAsk = [...history.filter((m) => m.author === "customer").slice(-4).map((m) => m.body), heard];
   const askedDay = dayHours ? recentAsk.map((t) => dayIn(t, now)).filter((d) => d != null).at(-1) ?? null : null;
