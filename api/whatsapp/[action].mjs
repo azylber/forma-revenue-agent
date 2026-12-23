@@ -2552,10 +2552,13 @@ ${orderSummary(order2)}` : body2);
     }
   }
   const justSent = c.orderSent === false && history.some((m) => m.author === "system" && /\[botão: Enviar para a equipe/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 30 * 6e4));
+  const pendingUnsent = !c.orderData?.lines?.length && c.orderSent === false && !!c.lastOrder?.lines?.length;
+  const movedOn = pendingUnsent && !justHello && !justSent && !e.payload && !/finaliz|conclu|envi|continu|(aquele|esse|este|meu|o|do|outro) pedido|pedido (de|que|anterior|antigo|pendente)/i.test(e.text);
+  if (movedOn) c = { ...c, lastOrder: null, orderSent: void 0 };
   let turn;
   const tAi = Date.now();
   try {
-    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s), justSent) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se \xE9 a primeira compra)" : "indispon\xEDvel, este n\xFAmero j\xE1 fez pedido por aqui"}]` : "")) });
+    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s), justSent) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se \xE9 a primeira compra)" : "indispon\xEDvel, este n\xFAmero j\xE1 fez pedido por aqui"}]` : "") + (movedOn ? " [o cliente n\xE3o quis tratar do pedido antigo e pediu outra coisa: atenda o que ele pediu AGORA. N\xE3o pergunte sobre pedido anterior, nem se quer finalizar ou come\xE7ar outro.]" : "")) });
     turn = r.data;
     console.info("[wa-agent] timing", JSON.stringify({ before_ai_ms: tAi - t0, ai_ms: Date.now() - tAi, model: attendantModel() }));
     await repo.recordUsage(ws, attendantModel(), r.usage.input, r.usage.output).catch(() => void 0);
@@ -2586,7 +2589,7 @@ ${orderSummary(order2)}` : body2);
   const lastOut = history.map((m) => m.author !== "customer").lastIndexOf(true);
   const burst = history.slice(lastOut + 1).filter((m) => m.author === "customer").map((m) => m.body);
   const heard = burst.includes(e.text) || burst.some((b) => e.text.startsWith(b)) ? burst.join("\n") : [...burst, e.text].join("\n");
-  if (order.lines.length && !c.orderData?.lines?.length && c.orderSent === false && c.lastOrder?.lines?.length) await repo.update(c.id, { order_dropped_at: now.toISOString() });
+  if (order.lines.length && pendingUnsent) await repo.update(c.id, { order_dropped_at: now.toISOString() });
   const dayHours = hoursOf(s);
   const recentAsk = [...history.filter((m) => m.author === "customer").slice(-4).map((m) => m.body), heard];
   const askedDay = dayHours ? recentAsk.map((t) => dayIn(t, now)).filter((d) => d != null).at(-1) ?? null : null;

@@ -113,6 +113,12 @@ test("estados: quem chega pedindo um prato ou perguntando algo nunca recebe a pe
     assert.ok(!r.buttons.some((b) => /ficou pronto por aqui|deixou um pedido montado/.test(b.body)), `${s} / ${idle} / ${ev}`);
     if (ev === "novo item") assert.match(r.cart, /C77x/, `${s} / ${idle}: o prato pedido entra no carrinho`);
   }
+  // com pedido antigo não enviado, a IA nem recebe a informação do pedido antigo: não tem como repetir a pergunta
+  for (const idle of ["logo", "horas depois"] as const) for (const ev of ["pergunta", "novo item"] as const) {
+    const u = await run("confirmado e não enviado", ev, idle);
+    assert.doesNotMatch(u.seen, /PEDIDO NÃO FINALIZADO|Carne com abobrinha x3|C77 x3/, `${idle} / ${ev}`);
+    assert.match(u.seen, /atenda o que ele pediu AGORA/, `${idle} / ${ev}`);
+  }
   // pedido novo com um antigo não enviado: o antigo fica de lado e não é mais cobrado
   const r = await run("confirmado e não enviado", "novo item", "horas depois");
   assert.equal(r.cart, "C77x1");

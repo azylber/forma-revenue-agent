@@ -1067,10 +1067,17 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // O botão de enviar à equipe acabou de sair (última meia hora): a IA não deve cobrar o envio de novo.
   const justSent = c.orderSent === false && history.some((m) => m.author === "system" && /\[botão: Enviar para a equipe/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 30 * 60_000));
 
+  // Pedido antigo não enviado e o cliente chega pedindo ou perguntando outra coisa (sem falar desse pedido): a IA nem fica
+  // sabendo do pedido antigo nesta resposta. Em 23/12 ela mesma repetiu "quer finalizar ou começar outro?" no lugar de
+  // atender "Quero dois do c7"; sem a informação, não tem como repetir.
+  const pendingUnsent = !c.orderData?.lines?.length && c.orderSent === false && !!c.lastOrder?.lines?.length;
+  const movedOn = pendingUnsent && !justHello && !justSent && !e.payload && !/finaliz|conclu|envi|continu|(aquele|esse|este|meu|o|do|outro) pedido|pedido (de|que|anterior|antigo|pendente)/i.test(e.text);
+  if (movedOn) c = { ...c, lastOrder: null, orderSent: undefined };
+
   let turn: Turn;
   const tAi = Date.now();
   try {
-    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s), justSent) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se é a primeira compra)" : "indisponível, este número já fez pedido por aqui"}]` : "")) });
+    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s), justSent) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se é a primeira compra)" : "indisponível, este número já fez pedido por aqui"}]` : "") + (movedOn ? " [o cliente não quis tratar do pedido antigo e pediu outra coisa: atenda o que ele pediu AGORA. Não pergunte sobre pedido anterior, nem se quer finalizar ou começar outro.]" : "")) });
     turn = r.data;
     console.info("[wa-agent] timing", JSON.stringify({ before_ai_ms: tAi - t0, ai_ms: Date.now() - tAi, model: attendantModel() }));
     await repo.recordUsage(ws, attendantModel(), r.usage.input, r.usage.output).catch(() => undefined);
@@ -1106,7 +1113,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // Dia e hora pedidos para a entrega: valem o horário daquele dia (sábado e domingo vão das 11h às 17h; sexta, até as
   // 17h). O dia pode ter sido dito numa mensagem anterior ("Sábado 18h" … "Preciso que seja 18h"). Vem antes de
   // O cliente começou um pedido novo tendo um antigo que nunca chegou à equipe: o antigo fica de lado e não é mais cobrado.
-  if (order.lines.length && !c.orderData?.lines?.length && c.orderSent === false && c.lastOrder?.lines?.length) await repo.update(c.id, { order_dropped_at: now.toISOString() });
+  if (order.lines.length && pendingUnsent) await repo.update(c.id, { order_dropped_at: now.toISOString() });
   // confirmar o pedido ou passar para a equipe: um horário em que não há entrega não é anotado nem encaminhado.
   const dayHours = hoursOf(s);
   const recentAsk = [...history.filter((m) => m.author === "customer").slice(-4).map((m) => m.body), heard];
