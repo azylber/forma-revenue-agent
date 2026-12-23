@@ -590,7 +590,7 @@ ${lam ? `COMO VENDER (vale para sugestões, pacotes, descontos e fechamento)
 
 ` : ""}COMO MOSTRAR O CARDÁPIO
 - Mensagens curtas: no máximo 3 ou 4 linhas. Nunca mande o cardápio inteiro em texto.
-- Cada prato tem um código (a primeira coluna do cardápio, ex.: F77, PC2). Muitos clientes pedem pelo código: entenda "F77", "f77", "2x F77", "2 do F77" e também o nome ou parte do nome do prato. Use sempre esses códigos em "cart" e "photos".
+- Cada prato tem um código (a primeira coluna do cardápio, ex.: F9, PC2). Muitos clientes pedem pelo código: entenda "F9", "f9", "2x F9", "2 do F9" e também o nome ou parte do nome do prato. Use sempre esses códigos em "cart" e "photos".
 - Só escreva o código para o cliente se ele mesmo usou códigos na conversa; senão, fale só o nome do prato.${menu.some((m) => !m.code) ? ` Códigos que começam com P seguido de número são internos: nunca os escreva para o cliente.` : " Use sempre o código exatamente como está na primeira coluna do cardápio."}
 - Se o cliente pedir o cardápio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o cardápio com fotos no botão e dizendo que dá para montar o pedido lá ou mandar aqui o código ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o botão "Ver cardápio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
 - Quando chegar a mensagem "Quero fazer este pedido pelo cardápio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endereço e pagamento (se houver último pedido, pergunte se pode usar o mesmo endereço e pagamento).
@@ -667,7 +667,7 @@ CLIENTE QUE JÁ PEDIU ANTES
 
 COMO MOSTRAR O CARDÁPIO
 - Mensagens curtas: no máximo 3 ou 4 linhas. Nunca mande o cardápio inteiro em texto.
-- Cada prato tem um código (a primeira coluna do cardápio, ex.: F77, PC2). Muitos clientes pedem pelo código: entenda "F77", "f77", "2x F77", "2 do F77" e também o nome ou parte do nome do prato. Use sempre esses códigos em "cart" e "photos".
+- Cada prato tem um código (a primeira coluna do cardápio, ex.: F9, PC2). Muitos clientes pedem pelo código: entenda "F9", "f9", "2x F9", "2 do F9" e também o nome ou parte do nome do prato. Use sempre esses códigos em "cart" e "photos".
 - Só escreva o código para o cliente se ele mesmo usou códigos na conversa; senão, fale só o nome do prato. Códigos que começam com P seguido de número são internos: nunca os escreva para o cliente.
 - Se o cliente pedir o cardápio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o cardápio com fotos no botão e dizendo que dá para montar o pedido lá ou mandar aqui o código ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o botão "Ver cardápio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
 - Quando chegar a mensagem "Quero fazer este pedido pelo cardápio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endereço e pagamento (se houver último pedido, pergunte se pode usar o mesmo endereço e pagamento).
@@ -705,7 +705,7 @@ export const TOOL = {
     type: "object",
     properties: {
       reply: { type: "string", description: "Mensagem para o cliente (sem total do pedido)." },
-      cart: { type: "array", description: "Carrinho completo e atual. Vazio se não houver pedido.", items: { type: "object", properties: { id: { type: "string", description: "Código do cardápio, ex.: F77" }, qty: { type: "integer", minimum: 1 } }, required: ["id", "qty"] } },
+      cart: { type: "array", description: "Carrinho completo e atual. Vazio se não houver pedido.", items: { type: "object", properties: { id: { type: "string", description: "Código do cardápio, ex.: F9" }, qty: { type: "integer", minimum: 1 } }, required: ["id", "qty"] } },
       name: { type: ["string", "null"], description: "Nome do cliente, se já informado." },
       address: { type: ["string", "null"], description: "Endereço de entrega completo, se já informado." },
       payment: { type: ["string", "null"], enum: ["pix", "cartao_entrega", "outro", null] },
@@ -713,7 +713,7 @@ export const TOOL = {
       stage: { type: "string", enum: ["conversa", "montando", "confirmado"] },
       handoff: { type: "boolean", description: "true quando uma pessoa da equipe precisa assumir." },
       handoff_reason: { type: ["string", "null"] },
-      photos: { type: "array", description: "Até 5 códigos do cardápio (ex.: F77) para mandar como foto com nome e preço. Vazio se não for mostrar pratos.", items: { type: "string" } },
+      photos: { type: "array", description: "Até 5 códigos do cardápio (ex.: F9) para mandar como foto com nome e preço. Vazio se não for mostrar pratos.", items: { type: "string" } },
       ask_category: { type: "boolean", description: "true para o sistema mostrar a lista de categorias do cardápio." },
       menu_filter: { type: ["string", "null"], description: "Quando o botão Ver cardápio deve abrir já filtrado, um destes valores: vegano, vegetariano, sem_gluten, sem_lactose, low_carb, carnes, frango, cremes_sopas, vegetarianos, pacotes. null para abrir completo." },
       health_goal: { type: "boolean", description: "true só quando o pedido do cliente fala de corpo, saúde ou dieta (emagrecer, perder barriga, ganhar massa, diabetes, colesterol, gravidez, dieta). false para gosto, humor ou ocasião (ex.: \"algo gostoso\", \"pra ser feliz\", \"pra semana\", \"frango\")." },

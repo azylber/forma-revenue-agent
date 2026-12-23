@@ -2079,7 +2079,7 @@ ${lam ? `COMO VENDER (vale para sugest\xF5es, pacotes, descontos e fechamento)
 
 ` : ""}COMO MOSTRAR O CARD\xC1PIO
 - Mensagens curtas: no m\xE1ximo 3 ou 4 linhas. Nunca mande o card\xE1pio inteiro em texto.
-- Cada prato tem um c\xF3digo (a primeira coluna do card\xE1pio, ex.: F77, PC2). Muitos clientes pedem pelo c\xF3digo: entenda "F77", "f77", "2x F77", "2 do F77" e tamb\xE9m o nome ou parte do nome do prato. Use sempre esses c\xF3digos em "cart" e "photos".
+- Cada prato tem um c\xF3digo (a primeira coluna do card\xE1pio, ex.: F9, PC2). Muitos clientes pedem pelo c\xF3digo: entenda "F9", "f9", "2x F9", "2 do F9" e tamb\xE9m o nome ou parte do nome do prato. Use sempre esses c\xF3digos em "cart" e "photos".
 - S\xF3 escreva o c\xF3digo para o cliente se ele mesmo usou c\xF3digos na conversa; sen\xE3o, fale s\xF3 o nome do prato.${menu.some((m) => !m.code) ? ` C\xF3digos que come\xE7am com P seguido de n\xFAmero s\xE3o internos: nunca os escreva para o cliente.` : " Use sempre o c\xF3digo exatamente como est\xE1 na primeira coluna do card\xE1pio."}
 - Se o cliente pedir o card\xE1pio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o card\xE1pio com fotos no bot\xE3o e dizendo que d\xE1 para montar o pedido l\xE1 ou mandar aqui o c\xF3digo ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o bot\xE3o "Ver card\xE1pio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
 - Quando chegar a mensagem "Quero fazer este pedido pelo card\xE1pio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endere\xE7o e pagamento (se houver \xFAltimo pedido, pergunte se pode usar o mesmo endere\xE7o e pagamento).
@@ -2165,7 +2165,7 @@ CLIENTE QUE J\xC1 PEDIU ANTES
 
 COMO MOSTRAR O CARD\xC1PIO
 - Mensagens curtas: no m\xE1ximo 3 ou 4 linhas. Nunca mande o card\xE1pio inteiro em texto.
-- Cada prato tem um c\xF3digo (a primeira coluna do card\xE1pio, ex.: F77, PC2). Muitos clientes pedem pelo c\xF3digo: entenda "F77", "f77", "2x F77", "2 do F77" e tamb\xE9m o nome ou parte do nome do prato. Use sempre esses c\xF3digos em "cart" e "photos".
+- Cada prato tem um c\xF3digo (a primeira coluna do card\xE1pio, ex.: F9, PC2). Muitos clientes pedem pelo c\xF3digo: entenda "F9", "f9", "2x F9", "2 do F9" e tamb\xE9m o nome ou parte do nome do prato. Use sempre esses c\xF3digos em "cart" e "photos".
 - S\xF3 escreva o c\xF3digo para o cliente se ele mesmo usou c\xF3digos na conversa; sen\xE3o, fale s\xF3 o nome do prato. C\xF3digos que come\xE7am com P seguido de n\xFAmero s\xE3o internos: nunca os escreva para o cliente.
 - Se o cliente pedir o card\xE1pio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o card\xE1pio com fotos no bot\xE3o e dizendo que d\xE1 para montar o pedido l\xE1 ou mandar aqui o c\xF3digo ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o bot\xE3o "Ver card\xE1pio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
 - Quando chegar a mensagem "Quero fazer este pedido pelo card\xE1pio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endere\xE7o e pagamento (se houver \xFAltimo pedido, pergunte se pode usar o mesmo endere\xE7o e pagamento).
@@ -2209,7 +2209,7 @@ var TOOL = {
     type: "object",
     properties: {
       reply: { type: "string", description: "Mensagem para o cliente (sem total do pedido)." },
-      cart: { type: "array", description: "Carrinho completo e atual. Vazio se n\xE3o houver pedido.", items: { type: "object", properties: { id: { type: "string", description: "C\xF3digo do card\xE1pio, ex.: F77" }, qty: { type: "integer", minimum: 1 } }, required: ["id", "qty"] } },
+      cart: { type: "array", description: "Carrinho completo e atual. Vazio se n\xE3o houver pedido.", items: { type: "object", properties: { id: { type: "string", description: "C\xF3digo do card\xE1pio, ex.: F9" }, qty: { type: "integer", minimum: 1 } }, required: ["id", "qty"] } },
       name: { type: ["string", "null"], description: "Nome do cliente, se j\xE1 informado." },
       address: { type: ["string", "null"], description: "Endere\xE7o de entrega completo, se j\xE1 informado." },
       payment: { type: ["string", "null"], enum: ["pix", "cartao_entrega", "outro", null] },
@@ -2217,7 +2217,7 @@ var TOOL = {
       stage: { type: "string", enum: ["conversa", "montando", "confirmado"] },
       handoff: { type: "boolean", description: "true quando uma pessoa da equipe precisa assumir." },
       handoff_reason: { type: ["string", "null"] },
-      photos: { type: "array", description: "At\xE9 5 c\xF3digos do card\xE1pio (ex.: F77) para mandar como foto com nome e pre\xE7o. Vazio se n\xE3o for mostrar pratos.", items: { type: "string" } },
+      photos: { type: "array", description: "At\xE9 5 c\xF3digos do card\xE1pio (ex.: F9) para mandar como foto com nome e pre\xE7o. Vazio se n\xE3o for mostrar pratos.", items: { type: "string" } },
       ask_category: { type: "boolean", description: "true para o sistema mostrar a lista de categorias do card\xE1pio." },
       menu_filter: { type: ["string", "null"], description: "Quando o bot\xE3o Ver card\xE1pio deve abrir j\xE1 filtrado, um destes valores: vegano, vegetariano, sem_gluten, sem_lactose, low_carb, carnes, frango, cremes_sopas, vegetarianos, pacotes. null para abrir completo." },
       health_goal: { type: "boolean", description: 'true s\xF3 quando o pedido do cliente fala de corpo, sa\xFAde ou dieta (emagrecer, perder barriga, ganhar massa, diabetes, colesterol, gravidez, dieta). false para gosto, humor ou ocasi\xE3o (ex.: "algo gostoso", "pra ser feliz", "pra semana", "frango").' },
