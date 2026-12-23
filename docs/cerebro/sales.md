@@ -74,8 +74,8 @@ Regras que valem para qualquer cliente do sales. O que é só da Leve à Mesa es
 - Teste: `'Quero este' abre o cardápio com o prato marcado: link, página e formato do cartão`
 
 ### S13 — Modelo de IA do atendente
-- Regra: o padrão no código é o Claude Haiku 5.5, trocável pela variável `WA_CLAUDE_MODEL` sem publicar código. O registro de 22/12/2026 diz que em produção ela aponta para o Claude Sonnet 5.5 (não conferido de novo em 23/12). Resposta com até 3.000 tokens; "digitando…" aparece assim que a mensagem chega.
-- Origem: código, publicado em 15/12/2026.
+- Regra: o atendente roda no Claude Haiku 5.5, o modelo mais rápido e mais barato, escolhido em 15/12/2026 para a resposta sair depressa. Troca-se pela variável `WA_CLAUDE_MODEL` na Vercel, sem mudar código; ela não está configurada, então vale o padrão. Conferido em 23/12/2026 na Vercel e no registro de uso do banco (o registro de 22/12 que dizia Sonnet 5.5 estava errado). Resposta com até 3.000 tokens; "digitando…" aparece assim que a mensagem chega. Trocar de modelo muda custo e velocidade: decisão do Adriano.
+- Origem: código, publicado em 15/12/2026; conferido em 23/12/2026.
 - Onde: `src/server/wa-agent.ts`
 
 ### S14 — Resposta da equipe pelo painel só na janela de 24 horas
@@ -156,3 +156,4 @@ Regras que valem para qualquer cliente do sales. O que é só da Leve à Mesa es
 - Assistente do site ainda usa os textos próprios do site ("no horário que você escolher", Baixada, troca em pacote), diferentes das regras novas do atendente.
 - Modelo "Pedido de avaliação no Google": em construção (sem brinde e sem filtrar quem recebe, pelas regras do Google).
 - Rascunho curto do pedido vindo do cardápio: aguardando o Adriano (23/12/2026).
+- Trocar o modelo do atendente de Haiku 5.5 para Sonnet 5.5 (segue melhor as instruções; mais caro e mais lento): aguardando o Adriano (23/12/2026).
