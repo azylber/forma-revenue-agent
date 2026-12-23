@@ -525,6 +525,7 @@ export function systemRules(s: Pick<WaSettings, "catalogClient" | "flow">): Fact
     out.push({ topic: "Pix", body: "O código é enviado na hora quando o total já é final; com cupom a conferir ou entrega a confirmar, quem envia é a equipe." });
     out.push({ topic: "Pedido enviado à equipe", body: "O pedido só chega à equipe quando o cliente toca em \"Enviar para a equipe\". Pedido confirmado e não enviado é oferecido para finalizar na conversa seguinte; não vira \"o de sempre\" nem conta como primeira compra." });
     out.push({ topic: "\"Vocês entregam em…?\"", body: "Quem responde é o sistema, com a distância, a taxa e o pedido mínimo, a partir do bairro, CEP ou endereço. Apelidos de bairro (Barra, Recreio, Copa) são reconhecidos." });
+    out.push({ topic: "Mudar algo no pedido", body: "Quando o cliente toca em \"Mudar algo\", o sistema pergunta o que ele quer mudar, com os botões Pratos, Endereço e Forma de pagamento. Pratos abre o cardápio com o pedido já marcado; Endereço pede o novo endereço; Forma de pagamento mostra as opções de pagamento. Vale também logo depois de confirmar, enquanto o pedido não foi enviado para a equipe. O lembrete de nutricionista só acompanha respostas em que o cliente fala de um objetivo de saúde ou em que o atendente sugere pratos para esse objetivo." });
     out.push({ topic: "Pedido montado e não fechado", body: "Cliente que volta mais de 2 horas depois só cumprimentando (\"oi\", \"boa tarde\"), com um pedido ainda montado, recebe do sistema a pergunta \"continuar esse pedido ou começar outro?\", com botões. Quem já volta pedindo um prato ou perguntando algo recebe a resposta do que pediu, sem essa pergunta na frente. \"Começar outro\" ou \"não vou fazer pedido agora\" esvazia o carrinho na hora e deixa de lado o pedido que não chegou à equipe. Quem confirmou o pedido e não tocou no botão de enviar, ao voltar mais de 2 horas depois só cumprimentando, recebe do sistema a pergunta \"finalizar esse pedido ou começar outro?\", com botões; se escrever \"pode finalizar\", o botão de enviar para a equipe vai de novo. Nos 30 minutos depois de o botão de enviar sair, o atendente não cobra o envio de novo." });
     out.push({ topic: "Mensagens em sequência", body: "Quando o cliente manda várias mensagens seguidas, só a última é respondida, lendo todas. Se chegar mensagem nova enquanto a resposta é preparada, essa resposta é descartada e a mais nova responde." });
     out.push({ topic: "Sugestões e pacotes", body: "A mensagem das sugestões é montada pelo sistema: abertura, pacotes (total de refeições, composição com os pratos sugeridos, valor por refeição e desconto, tudo calculado pelas regras de desconto) e os botões \"Quero 10 refeições\", \"Quero 15 refeições\" e \"Montar meu pedido\". O botão do pacote põe no pedido exatamente os pratos mostrados." });
@@ -847,6 +848,10 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const winTitle = win && windowsOf(s) && /^\d{1,2}-\d{1,2}$/.test(win) ? win.replace(/^(\d+)-(\d+)$/, "$1h às $2h") : null;
   if (winTitle) e = { ...e, text: `Prefiro a entrega na janela das ${winTitle}` };
   if (e.payload === "cart:keep") e = { ...e, text: "Quero continuar esse pedido" };
+  if (e.payload === "confirm:change") e = { ...e, text: "Quero mudar algo no pedido" };
+  if (e.payload === "change:items") e = { ...e, text: "Quero mudar os pratos do pedido" };
+  if (e.payload === "change:address") e = { ...e, text: "Quero mudar o endereço de entrega" };
+  if (e.payload === "change:payment") e = { ...e, text: "Quero mudar a forma de pagamento" };
   const finishTyped = !e.payload && FINISH_TYPED(e.text);
   const picked = /^add:([A-Za-z0-9]{1,12})$/.exec(e.payload ?? "")?.[1];
   if (picked) e = { ...e, text: `Quero 1 do ${picked.toUpperCase()}` };
@@ -879,7 +884,11 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   }
   if (c.status === "optout") return "stored";
   // Pedido anterior já foi passado para a equipe: uma conversa nova começa com o carrinho vazio.
-  if (c.orderStatus === "handed_off") {
+  if (c.orderStatus === "handed_off" && c.orderSent === false && c.orderData?.lines?.length && /^(confirm:change|change:(items|address|payment))$/.test(e.payload ?? "")) {
+    // Tocou em "Mudar algo" depois de confirmar e antes de enviar à equipe: o pedido volta a ficar aberto, com tudo o que tinha.
+    await repo.update(c.id, { order_status: "building", handoff_reason: null, handoff_at: null });
+    c = { ...c, orderStatus: "building", handoffAt: null };
+  } else if (c.orderStatus === "handed_off") {
     await repo.update(c.id, { order_data: null, order_status: null, handoff_reason: null, handoff_at: null });
     c = { ...c, orderData: null, orderStatus: null, handoffAt: null };
   }
@@ -1000,10 +1009,37 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     if (order) { await handOff(c.orderSent === false ? "pedido retomado" : "pedido repetido", c.orderSent === false ? "Pronto, retomei seu pedido 😊" : "Fechado! Repeti seu último pedido 😊", order); return "order"; }
   }
   // "Montar meu pedido": abre o cardápio (com o que já estiver no pedido marcado), sem passar pela IA.
-  const buildPage = e.payload === "build" ? menuPageOf(s) : null;
+  // "Mudar algo": o sistema pergunta o que mudar (pratos, endereço ou pagamento) e trata cada escolha, sem depender da IA.
+  if (c.orderData?.lines?.length && sender.sendButtons) {
+    try {
+      if (e.payload === "confirm:change") {
+        const body = "Sem problema! O que você quer mudar?";
+        const r = await sender.sendButtons(e.from, body, [{ id: "change:items", title: "Pratos" }, { id: "change:address", title: "Endereço" }, { id: "change:payment", title: "Forma de pagamento" }]);
+        await repo.logOutbound(c, "system", `${body}\n[botões: Pratos | Endereço | Forma de pagamento]`, r.wamid);
+        return "replied";
+      }
+      if (e.payload === "change:payment") {
+        const opts = askButtons("payment", c.orderData, c.lastOrder, s);
+        if (opts) {
+          const body = "Como você prefere pagar?";
+          const r = await sender.sendButtons(e.from, body, opts);
+          await repo.logOutbound(c, "system", `${body}\n[botões: ${opts.map((o) => o.title).join(" | ")}]`, r.wamid);
+          return "replied";
+        }
+      }
+      if (e.payload === "change:address") {
+        const body = "Qual é o novo endereço de entrega? Me manda rua, número, complemento e bairro, ou o CEP com o número.";
+        const r = await sender.sendText(e.from, body);
+        await repo.logOutbound(c, "system", body, r.wamid);
+        return "replied";
+      }
+    } catch (err) { console.error("[wa-agent] change", err instanceof Error ? err.message : "erro"); }
+  }
+  const changeItems = e.payload === "change:items" && !!c.orderData?.lines?.length;
+  const buildPage = e.payload === "build" || changeItems ? menuPageOf(s) : null;
   if (buildPage && sender.sendCta) {
     try {
-      const body = "Perfeito! É só escolher seus pratos no cardápio 👇";
+      const body = changeItems ? "É só ajustar seus pratos no cardápio 👇 Os que você já escolheu vêm marcados. Se preferir, me escreve aqui o que quer trocar." : "Perfeito! É só escolher seus pratos no cardápio 👇";
       const r = await sender.sendCta(e.from, body, "Ver cardápio", menuLinkWith(buildPage, null, (c.orderData?.lines ?? []).map((l) => ({ id: l.id, qty: l.qty }))));
       await repo.logOutbound(c, "system", `${body}\n[botão: Ver cardápio → página de cardápio]`, r.wamid);
       return "replied";
@@ -1149,7 +1185,9 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const hasCross = (t: string) => /contamina[cç][aã]o cruzada/i.test(t);
   // Objetivo de corpo ou saúde (pela mensagem do cliente ou marcado pela IA): abertura neutra e lembrete de nutricionista.
   // Pedir sugestão por gosto ou humor ("pra ser feliz") não é isso, mesmo quando vem com pacote.
-  const goalTopic = lam && (GOAL.test(heard) || turn.health_goal === true);
+  // A marcação da IA sozinha não basta: ela carrega o assunto de mensagens antigas (em 23/12 o lembrete saiu na resposta
+  // a um toque em "Mudar algo"). Vale quando o cliente fala do objetivo nesta mensagem ou quando a resposta sugere pratos.
+  const goalTopic = lam && !e.payload && (GOAL.test(heard) || (turn.health_goal === true && (turn.photos?.length ?? 0) > 0));
   // O lembrete acompanha toda resposta a um pedido desse tipo; só não se repete quando acabou de ser dito (nas duas
   // últimas mensagens do atendente), para não sair em respostas seguidas.
   const goalWanted = goalTopic && !history.filter((m) => m.author !== "customer").slice(-2).some((m) => /nutricionista/i.test(m.body));

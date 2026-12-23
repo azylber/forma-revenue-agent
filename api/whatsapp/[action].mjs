@@ -2015,6 +2015,7 @@ function systemRules(s) {
     out.push({ topic: "Pix", body: "O c\xF3digo \xE9 enviado na hora quando o total j\xE1 \xE9 final; com cupom a conferir ou entrega a confirmar, quem envia \xE9 a equipe." });
     out.push({ topic: "Pedido enviado \xE0 equipe", body: 'O pedido s\xF3 chega \xE0 equipe quando o cliente toca em "Enviar para a equipe". Pedido confirmado e n\xE3o enviado \xE9 oferecido para finalizar na conversa seguinte; n\xE3o vira "o de sempre" nem conta como primeira compra.' });
     out.push({ topic: '"Voc\xEAs entregam em\u2026?"', body: "Quem responde \xE9 o sistema, com a dist\xE2ncia, a taxa e o pedido m\xEDnimo, a partir do bairro, CEP ou endere\xE7o. Apelidos de bairro (Barra, Recreio, Copa) s\xE3o reconhecidos." });
+    out.push({ topic: "Mudar algo no pedido", body: 'Quando o cliente toca em "Mudar algo", o sistema pergunta o que ele quer mudar, com os bot\xF5es Pratos, Endere\xE7o e Forma de pagamento. Pratos abre o card\xE1pio com o pedido j\xE1 marcado; Endere\xE7o pede o novo endere\xE7o; Forma de pagamento mostra as op\xE7\xF5es de pagamento. Vale tamb\xE9m logo depois de confirmar, enquanto o pedido n\xE3o foi enviado para a equipe. O lembrete de nutricionista s\xF3 acompanha respostas em que o cliente fala de um objetivo de sa\xFAde ou em que o atendente sugere pratos para esse objetivo.' });
     out.push({ topic: "Pedido montado e n\xE3o fechado", body: 'Cliente que volta mais de 2 horas depois s\xF3 cumprimentando ("oi", "boa tarde"), com um pedido ainda montado, recebe do sistema a pergunta "continuar esse pedido ou come\xE7ar outro?", com bot\xF5es. Quem j\xE1 volta pedindo um prato ou perguntando algo recebe a resposta do que pediu, sem essa pergunta na frente. "Come\xE7ar outro" ou "n\xE3o vou fazer pedido agora" esvazia o carrinho na hora e deixa de lado o pedido que n\xE3o chegou \xE0 equipe. Quem confirmou o pedido e n\xE3o tocou no bot\xE3o de enviar, ao voltar mais de 2 horas depois s\xF3 cumprimentando, recebe do sistema a pergunta "finalizar esse pedido ou come\xE7ar outro?", com bot\xF5es; se escrever "pode finalizar", o bot\xE3o de enviar para a equipe vai de novo. Nos 30 minutos depois de o bot\xE3o de enviar sair, o atendente n\xE3o cobra o envio de novo.' });
     out.push({ topic: "Mensagens em sequ\xEAncia", body: "Quando o cliente manda v\xE1rias mensagens seguidas, s\xF3 a \xFAltima \xE9 respondida, lendo todas. Se chegar mensagem nova enquanto a resposta \xE9 preparada, essa resposta \xE9 descartada e a mais nova responde." });
     out.push({ topic: "Sugest\xF5es e pacotes", body: 'A mensagem das sugest\xF5es \xE9 montada pelo sistema: abertura, pacotes (total de refei\xE7\xF5es, composi\xE7\xE3o com os pratos sugeridos, valor por refei\xE7\xE3o e desconto, tudo calculado pelas regras de desconto) e os bot\xF5es "Quero 10 refei\xE7\xF5es", "Quero 15 refei\xE7\xF5es" e "Montar meu pedido". O bot\xE3o do pacote p\xF5e no pedido exatamente os pratos mostrados.' });
@@ -2325,6 +2326,10 @@ async function handleOne2(e, repo, brain, now, followed = false) {
   const winTitle = win && windowsOf(s) && /^\d{1,2}-\d{1,2}$/.test(win) ? win.replace(/^(\d+)-(\d+)$/, "$1h \xE0s $2h") : null;
   if (winTitle) e = { ...e, text: `Prefiro a entrega na janela das ${winTitle}` };
   if (e.payload === "cart:keep") e = { ...e, text: "Quero continuar esse pedido" };
+  if (e.payload === "confirm:change") e = { ...e, text: "Quero mudar algo no pedido" };
+  if (e.payload === "change:items") e = { ...e, text: "Quero mudar os pratos do pedido" };
+  if (e.payload === "change:address") e = { ...e, text: "Quero mudar o endere\xE7o de entrega" };
+  if (e.payload === "change:payment") e = { ...e, text: "Quero mudar a forma de pagamento" };
   const finishTyped = !e.payload && FINISH_TYPED(e.text);
   const picked = /^add:([A-Za-z0-9]{1,12})$/.exec(e.payload ?? "")?.[1];
   if (picked) e = { ...e, text: `Quero 1 do ${picked.toUpperCase()}` };
@@ -2361,7 +2366,10 @@ async function handleOne2(e, repo, brain, now, followed = false) {
     c = { ...c, status: "bot", orderData: null, orderStatus: null, handoffAt: null };
   }
   if (c.status === "optout") return "stored";
-  if (c.orderStatus === "handed_off") {
+  if (c.orderStatus === "handed_off" && c.orderSent === false && c.orderData?.lines?.length && /^(confirm:change|change:(items|address|payment))$/.test(e.payload ?? "")) {
+    await repo.update(c.id, { order_status: "building", handoff_reason: null, handoff_at: null });
+    c = { ...c, orderStatus: "building", handoffAt: null };
+  } else if (c.orderStatus === "handed_off") {
     await repo.update(c.id, { order_data: null, order_status: null, handoff_reason: null, handoff_at: null });
     c = { ...c, orderData: null, orderStatus: null, handoffAt: null };
   }
@@ -2484,10 +2492,40 @@ ${orderSummary(order2)}` : body2);
       return "order";
     }
   }
-  const buildPage = e.payload === "build" ? menuPageOf(s) : null;
+  if (c.orderData?.lines?.length && sender.sendButtons) {
+    try {
+      if (e.payload === "confirm:change") {
+        const body2 = "Sem problema! O que voc\xEA quer mudar?";
+        const r = await sender.sendButtons(e.from, body2, [{ id: "change:items", title: "Pratos" }, { id: "change:address", title: "Endere\xE7o" }, { id: "change:payment", title: "Forma de pagamento" }]);
+        await repo.logOutbound(c, "system", `${body2}
+[bot\xF5es: Pratos | Endere\xE7o | Forma de pagamento]`, r.wamid);
+        return "replied";
+      }
+      if (e.payload === "change:payment") {
+        const opts = askButtons("payment", c.orderData, c.lastOrder, s);
+        if (opts) {
+          const body2 = "Como voc\xEA prefere pagar?";
+          const r = await sender.sendButtons(e.from, body2, opts);
+          await repo.logOutbound(c, "system", `${body2}
+[bot\xF5es: ${opts.map((o) => o.title).join(" | ")}]`, r.wamid);
+          return "replied";
+        }
+      }
+      if (e.payload === "change:address") {
+        const body2 = "Qual \xE9 o novo endere\xE7o de entrega? Me manda rua, n\xFAmero, complemento e bairro, ou o CEP com o n\xFAmero.";
+        const r = await sender.sendText(e.from, body2);
+        await repo.logOutbound(c, "system", body2, r.wamid);
+        return "replied";
+      }
+    } catch (err) {
+      console.error("[wa-agent] change", err instanceof Error ? err.message : "erro");
+    }
+  }
+  const changeItems = e.payload === "change:items" && !!c.orderData?.lines?.length;
+  const buildPage = e.payload === "build" || changeItems ? menuPageOf(s) : null;
   if (buildPage && sender.sendCta) {
     try {
-      const body2 = "Perfeito! \xC9 s\xF3 escolher seus pratos no card\xE1pio \u{1F447}";
+      const body2 = changeItems ? "\xC9 s\xF3 ajustar seus pratos no card\xE1pio \u{1F447} Os que voc\xEA j\xE1 escolheu v\xEAm marcados. Se preferir, me escreve aqui o que quer trocar." : "Perfeito! \xC9 s\xF3 escolher seus pratos no card\xE1pio \u{1F447}";
       const r = await sender.sendCta(e.from, body2, "Ver card\xE1pio", menuLinkWith(buildPage, null, (c.orderData?.lines ?? []).map((l) => ({ id: l.id, qty: l.qty }))));
       await repo.logOutbound(c, "system", `${body2}
 [bot\xE3o: Ver card\xE1pio \u2192 p\xE1gina de card\xE1pio]`, r.wamid);
@@ -2618,7 +2656,7 @@ ${orderSummary(order2)}` : body2);
   const said = lam ? neutral(couponContext ? said1 : withoutCouponPitch(said1)) : said1;
   const crossWanted = lam && (ALLERGEN.test(heard) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
   const hasCross = (t) => /contamina[cç][aã]o cruzada/i.test(t);
-  const goalTopic = lam && (GOAL.test(heard) || turn.health_goal === true);
+  const goalTopic = lam && !e.payload && (GOAL.test(heard) || turn.health_goal === true && (turn.photos?.length ?? 0) > 0);
   const goalWanted = goalTopic && !history.filter((m) => m.author !== "customer").slice(-2).some((m) => /nutricionista/i.test(m.body));
   const notesFor = (sent) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
   const reply = [said, notesFor(said)].filter(Boolean).join("\n\n");

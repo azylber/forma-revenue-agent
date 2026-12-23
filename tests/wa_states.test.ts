@@ -28,7 +28,7 @@ type Ev = "oi" | "pergunta" | "novo item" | "começar outro" | "finalizar" | "pe
 const EVENTS: Record<Ev, string> = { "oi": "oi", "pergunta": "tem prato vegano?", "novo item": "quero 1 do C77", "começar outro": "começar outro", "finalizar": "pode finalizar",
   "pedido do cardápio": "Olá! Quero fazer este pedido pelo cardápio (pratos congelados):\n1x C77 Carne com abobrinha", "não agora": "não vou fazer pedido agora" };
 
-async function run(state: State, ev: Ev, idle: "logo" | "horas depois") {
+async function run(state: State, ev: Ev, idle: "logo" | "horas depois", tap?: { payload: string; title: string }) {
   let conv = { id: "c1", workspaceId: "ws", waId: "5521999990000", contactName: "Ana", status: "bot", orderData: null, orderStatus: null, handoffAt: null, ...STATES[state] } as Conversation;
   const old = new Date(NOW.getTime() - (idle === "logo" ? 5 * 60_000 : 3 * 3600_000)).toISOString();
   const history: HistoryMsg[] = [{ author: "customer", body: "mensagem antiga", at: old }, { author: "agent", body: "resposta antiga", at: old },
@@ -53,9 +53,9 @@ async function run(state: State, ev: Ev, idle: "logo" | "horas depois") {
     const cur = /carrinho: ([^;]*);/.exec(seen)?.[1] ?? "vazio";
     const kept = cur === "vazio" ? [] : [...cur.matchAll(/(\w+) x(\d+)/g)].map((m) => ({ id: m[1], qty: Number(m[2]) }));
     const cart = ev === "pedido do cardápio" ? [{ id: "C77", qty: 1 }] : [...kept, ...(ev === "novo item" ? [{ id: "C77", qty: 1 }] : [])];
-    return { data: { reply: "RESPOSTA DA IA", cart, stage: "montando", handoff: false, photos: [] }, usage: { input: 1, output: 1 } };
+    return { data: { reply: "RESPOSTA DA IA", cart, stage: "montando", handoff: false, photos: [], health_goal: true }, usage: { input: 1, output: 1 } };
   }) as unknown as Brain;
-  const e: WebhookEvent = { type: "message", phoneNumberId: "PN1", from: "5521999990000", wamid: "m1", at: NOW.toISOString(), text: EVENTS[ev], kind: "text", contactName: "Ana" };
+  const e: WebhookEvent = { type: "message", phoneNumberId: "PN1", from: "5521999990000", wamid: "m1", at: NOW.toISOString(), text: tap ? tap.title : EVENTS[ev], kind: tap ? "button" : "text", contactName: "Ana", ...(tap ? { payload: tap.payload } : {}) };
   const [outcome] = await handleCustomerMessages([e], repo, brain, NOW);
   return { outcome, seen, buttons, ctas, texts, cart: conv.orderData?.lines?.map((l) => `${l.id}x${l.qty}`).join(",") || "vazio", dropped: !!conv.orderDropped, patches, ai: !!seen };
 }
@@ -67,6 +67,8 @@ test("estados: toda combinação responde ao cliente (nenhuma fica muda ou dá e
     const r = await run(s, ev, idle);
     assert.ok(r.outcome === "replied" || r.outcome === "order", `${s} / ${idle} / ${ev}: ${r.outcome}`);
     assert.ok(r.texts.length + r.buttons.length + r.ctas.length > 0, `${s} / ${idle} / ${ev}: nada foi enviado`);
+    // a IA marca "objetivo de saúde" em tudo (pior caso) e não sugere prato: o lembrete de nutricionista não sai
+    assert.ok(![...r.texts, ...r.buttons.map((b) => b.body)].some((t) => /nutricionista/i.test(t)), `${s} / ${idle} / ${ev}: lembrete de nutricionista sem sugestão`);
   }
 });
 
@@ -182,4 +184,29 @@ test("estados: 'não quero finalizar' e perguntas sobre finalizar não reenviam 
   const { FINISH_TYPED } = await import("../src/server/wa-agent");
   for (const t of ["pode finalizar", "Finalizar", "sim, pode fechar", "quero finalizar o pedido", "finaliza aí", "pode enviar o pedido"]) assert.ok(FINISH_TYPED(t), t);
   for (const t of ["não quero finalizar esse pedido", "como faço pra finalizar o pedido?", "vou desistir de fechar o pedido", "quero cancelar, não enviar o pedido", "oi", "quero fechar a conta do mês"]) assert.ok(!FINISH_TYPED(t), t);
+});
+
+// O caso do Adriano em 23/12, 17h14: tocou em "Mudar algo" e recebeu só "mudar o pedido ou começar nova escolha?",
+// com o lembrete de nutricionista no fim.
+test("estados: 'Mudar algo' pergunta o que mudar (pratos, endereço ou pagamento), inclusive logo depois de confirmar", async () => {
+  const change = { payload: "confirm:change", title: "Mudar algo" };
+  for (const s of ["carrinho em montagem", "acabou de fechar"] as const) {
+    const r = await run(s, "oi", "logo", change);
+    assert.equal(r.ai, false, s);
+    assert.equal(r.buttons[0]?.body, "Sem problema! O que você quer mudar?", s);
+    assert.deepEqual(r.buttons[0]?.titles, ["Pratos", "Endereço", "Forma de pagamento"], s);
+    assert.equal(r.cart, s === "acabou de fechar" ? "C77x3" : "S4x2", `${s}: o pedido continua como estava`);
+    assert.ok(![...r.texts, ...r.buttons.map((b) => b.body)].some((t) => /nutricionista/i.test(t)), s);
+  }
+  const pay = await run("carrinho em montagem", "oi", "logo", { payload: "change:payment", title: "Forma de pagamento" });
+  assert.equal(pay.ai, false);
+  assert.equal(pay.buttons[0]?.body, "Como você prefere pagar?");
+  assert.deepEqual(pay.buttons[0]?.titles, ["Pix", "Link de pagamento", "Na entrega"]);
+  const addr = await run("carrinho em montagem", "oi", "logo", { payload: "change:address", title: "Endereço" });
+  assert.equal(addr.ai, false);
+  assert.match(addr.texts[0], /^Qual é o novo endereço de entrega\?/);
+  assert.equal(addr.cart, "S4x2");
+  const items = await run("carrinho em montagem", "oi", "logo", { payload: "change:items", title: "Pratos" });
+  assert.ok(items.ctas.includes("Ver cardápio") || /Quero mudar os pratos do pedido/.test(items.seen), "abre o cardápio com os pratos marcados, ou a IA recebe o pedido claro");
+  assert.equal(items.cart, "S4x2");
 });
