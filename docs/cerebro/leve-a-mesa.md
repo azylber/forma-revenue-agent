@@ -1,0 +1,195 @@
+# Cérebro do atendente — Leve à Mesa
+
+Este arquivo é a memória do projeto: o que foi combinado com o Adriano e com o Vinicius, os erros que já aconteceram e
+como cada regra é garantida. Vale para quem for mexer no atendente, pessoa ou IA.
+
+**Como usar (obrigatório):**
+
+1. Antes de mudar qualquer coisa no atendente, leia a seção do assunto e confira as outras regras do mesmo assunto.
+2. Todo defeito achado em conversa real vira uma entrada aqui, com a data, um teste e, se a IA participa, um caso na bateria.
+3. Uma regra só vale quando tem dono: **sistema** (código, sempre igual) ou **IA** (depende do modelo). Regra que precisa
+   acontecer sempre não pode ficar com a IA.
+4. `tests/brain.test.ts` confere este arquivo: toda entrada precisa de regra, origem, quem garante e um teste que existe;
+   entrada garantida pela IA precisa de caso na bateria.
+
+Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (trecho do nome do teste), `Bateria` (id do caso).
+
+## Princípios (lições que custaram caro)
+
+### P1 — O que precisa acontecer sempre é feito por código
+- Regra: textos fixos, botões, contas, contagens, horários e avisos obrigatórios saem do sistema. A IA só escreve o que é conversa livre.
+- Origem: Adriano, 16/12 a 23/12/2026. Em 23/12 quatro defeitos seguidos tinham essa mesma causa.
+- Garante: sistema
+- Teste: `estados: os botões acompanham a pergunta mesmo quando a IA esquece de marcar o campo`
+
+### P2 — Exceção inventada por mim não entra em regra do cliente
+- Regra: quando o cliente diz "sempre", é sempre. Não acrescentar "exceto se acabou de ser dito" ou parecido sem perguntar.
+- Origem: 23/12/2026, 17h43. O lembrete de nutricionista sumiu por causa de uma exceção ("não repetir em respostas seguidas") que ninguém pediu.
+- Garante: sistema
+- Teste: `conselho de emagrecer ou perder barriga: o sistema lembra que não substitui nutricionista sempre que o objetivo aparece`
+- Bateria: `objetivo-seguido`
+
+### P3 — Teste com IA simulada não prova o comportamento da IA
+- Regra: os testes automáticos simulam a IA no pior caso; o que depende da IA de verdade só é provado na bateria ou em conversa real. Nunca dizer "pronto" sem dizer o que não foi verificado.
+- Origem: Adriano, 22/12 e 23/12/2026 ("Deu a mesma resposta").
+- Garante: IA
+- Teste: `estados: quem chega pedindo um prato ou perguntando algo nunca recebe a pergunta do pedido antigo na frente`
+- Bateria: `pendente-pedido-novo`
+
+### P4 — Não publicar comportamento que ficou como pergunta em aberto
+- Regra: se perguntei ao Adriano como algo deve funcionar, não publico uma das opções enquanto ele não responder.
+- Origem: 23/12/2026, 16h59. A pergunta sobre o pedido antigo foi publicada na frente de qualquer mensagem sem a resposta dele.
+- Garante: sistema
+- Teste: `estados: quem chega pedindo um prato ou perguntando algo nunca recebe a pergunta do pedido antigo na frente`
+
+### P5 — Antes de mudar uma regra, conferir as outras do mesmo assunto
+- Regra: regra reescrita não pode perder condição da versão anterior nem contradizer outra regra.
+- Origem: Adriano, 21/12/2026 (sábado às 18h aceito depois de eu reescrever as janelas e perder "dentro do horário do dia").
+- Garante: sistema
+- Teste: `regras do atendente não se contradizem: horários por dia, janelas e troca em pacote`
+
+### P6 — Um conjunto de fatos, em um lugar só
+- Regra: fatos e regras do cliente ficam em `wa_facts` (banco) com cópia idêntica no código; o cardápio vem do site e é a referência de pratos, códigos, preços e selos.
+- Origem: Adriano, 19/12/2026 (pedido de "second brain"); Vinicius, 23/12/2026 ("os selos que estão no site estão valendo").
+- Garante: sistema
+- Teste: `regras do atendente: a cópia no código é igual ao que está no banco`
+
+## Pedido e fechamento
+
+### F1 — Pedido antigo só é lembrado para quem chega cumprimentando
+- Regra: quem volta mais de 2 horas depois só com "oi" e tem carrinho montado ou pedido confirmado não enviado recebe a pergunta do sistema, com botões. Quem chega pedindo um prato ou perguntando algo é atendido no que pediu, e a IA nem recebe a informação do pedido antigo.
+- Origem: Vinicius, 22/12/2026 (pergunta sem botão); Adriano, 23/12/2026, 16h59 e 17h05 ("Quero dois do c7").
+- Garante: sistema
+- Teste: `estados: quem chega pedindo um prato ou perguntando algo nunca recebe a pergunta do pedido antigo na frente`
+- Bateria: `pendente-pedido-novo`
+
+### F2 — "Começar outro" e "não vou fazer pedido agora" zeram tudo
+- Regra: esvaziam o carrinho na hora e deixam de lado o pedido que não chegou à equipe; observação do pedido antigo não passa para o próximo.
+- Origem: Vinicius, 22/12/2026.
+- Garante: sistema
+- Teste: `estados: 'começar outro' e 'não vou fazer pedido agora' sempre deixam o carrinho vazio e o pedido pendente de lado`
+
+### F3 — "Mudar algo" pergunta o que mudar
+- Regra: o sistema responde "O que você quer mudar?" com os botões Pratos, Endereço e Forma de pagamento. Vale também depois de confirmar, enquanto o pedido não foi enviado à equipe (o pedido é reaberto, não zerado).
+- Origem: Adriano, 23/12/2026, 17h14.
+- Garante: sistema
+- Teste: `estados: 'Mudar algo' pergunta o que mudar (pratos, endereço ou pagamento), inclusive logo depois de confirmar`
+- Bateria: `mudar-algo`
+
+### F4 — Prato sempre com nome, nunca só o código
+- Regra: todo prato que entra no pedido, muda de quantidade ou é citado pelo código sai com o nome e o código.
+- Origem: Adriano, 23/12/2026, 17h25 ("anotei 2 do C7 de novo").
+- Garante: sistema
+- Teste: `pedido por código: a resposta sempre traz o nome do prato`
+- Bateria: `codigo-nome`
+
+### F5 — Depois de um toque em botão, o próximo passo é do sistema
+- Regra: após Mesmo endereço, Outro endereço ou uma forma de pagamento, o sistema pede o que falta ou mostra o resumo com Confirmar pedido / Mudar algo. A pergunta "mesmo endereço?" mostra o endereço.
+- Origem: Adriano, 23/12/2026.
+- Garante: sistema
+- Teste: `fechamento por botões: depois de um toque em pagamento ou endereço, o próximo passo é do sistema`
+- Bateria: `fechamento-botoes`
+
+### F6 — Pedido fechado não repete Pix nem botão de enviar
+- Regra: pedido igual ao já fechado não gera novo Pix nem novo botão; pedido que mudou vai como "atualizado". Nos 30 minutos depois do botão de enviar, o atendente não cobra o envio.
+- Origem: revisão de 22/12/2026.
+- Garante: sistema
+- Teste: `revisão 22/12: pedido já fechado e sem mudança não repete o Pix nem o botão de enviar; pedido que mudou vai atualizado`
+
+### F7 — Falar com a equipe é uma mensagem só
+- Regra: quando o cliente pede uma pessoa, sai só a mensagem com o botão "Falar com a equipe". Frase da IA que só anuncia o contato não vai separada.
+- Origem: Adriano, 23/12/2026, 17h35.
+- Garante: sistema
+- Teste: `falar com a equipe: uma mensagem só, a do botão`
+- Bateria: `humano-uma-mensagem`
+
+### F8 — Valor do pedido: conta discriminada, sem cupom
+- Regra: "qual o valor?" recebe a conta do sistema (itens, soma antes do desconto, desconto, entrega, total). O cupom PEDIDO1 não é oferecido sem o cliente pedir.
+- Origem: Vinicius, 21/12/2026.
+- Garante: sistema
+- Teste: `horário pedido fora do horário do dia; janelas do dia; conta com a soma antes do desconto; 'nossa equipe' (Vinicius, 21/12)`
+- Bateria: `valor-pedido`
+
+### F9 — Mensagens em sequência viram uma resposta
+- Regra: mensagens mandadas em rajada são respondidas juntas; "pare" nunca é engolido pela junção.
+- Origem: Vinicius, 21/12/2026; revisão de 22/12/2026.
+- Garante: sistema
+- Teste: `revisão 22/12 (4ª): mensagens entregues juntas, 'pare' seguido de outra mensagem, pergunta de preço de prato, palavra 'definir'`
+
+## Cardápio, pratos e sugestões
+
+### C1 — O site é a referência do cardápio
+- Regra: pratos, códigos, preços e selos vêm do site, lidos uma vez por dia às 6h (ou na hora, por `/api/widget/refresh`). Em 23/12/2026 o Vinicius igualou os códigos do site aos do PDF (C2 a C13, P2 a P7, F4 a F13, V2 a V8, S1 a S6). Prato do PDF que não está no site não é vendido.
+- Origem: Vinicius, 22 e 23/12/2026.
+- Garante: sistema
+- Teste: `contagem do cardápio é do sistema e não mistura pacote com prato; código real que começa com P é respeitado (Vinicius, 22/12)`
+- Bateria: `quantos-low-carb`
+
+### C2 — Lembrete de nutricionista em toda sugestão para objetivo
+- Regra: toda resposta que sugere pratos para um objetivo de corpo ou saúde leva o lembrete, sem exceção, mesmo em respostas seguidas. Resposta que não sugere prato (anotar item, toque em botão) não leva. A abertura é neutra ("Para esse objetivo, sugiro estes pratos"), sem orientar.
+- Origem: Adriano, 20/12/2026 e 23/12/2026 (17h14: lembrete sem sugestão; 17h43: sugestão sem lembrete).
+- Garante: sistema
+- Teste: `conselho de emagrecer ou perder barriga: o sistema lembra que não substitui nutricionista sempre que o objetivo aparece`
+- Bateria: `objetivo-seguido`
+
+### C3 — Congelado é o padrão; prato quente é com a equipe
+- Regra: o atendente vende só congelados, com entrega em até 2 dias úteis. Prato pronto para hoje: explica em uma frase e passa o contato da equipe, dentro do horário; fora do horário, diz que está fechado.
+- Origem: Adriano e Vinicius, 20 e 21/12/2026.
+- Garante: IA
+- Teste: `instruções da Leve à Mesa: horários e janelas, todos os vales, troco, contaminação cruzada, área e cupom`
+- Bateria: `prato-pronto`
+
+### C4 — Pacotes: 10 refeições são 2 de cada um dos 5 pratos
+- Regra: sugestão em blocos, com total de refeições primeiro, composição explícita, preço por refeição e desconto; botões Quero 10 / Quero 15 / Montar meu pedido, enviados depois do carrossel.
+- Origem: Adriano, brief de 20/12/2026.
+- Garante: sistema
+- Teste: `pacote montado oferece também 15 pratos; a fala da marca não usa gênero`
+- Bateria: `pacotes`
+
+### C5 — Contaminação cruzada vale para a conversa toda
+- Regra: quem diz que é celíaco ou pergunta por sem glúten/lactose recebe o aviso de contaminação cruzada, inclusive quando o pedido de sugestão vem na mensagem seguinte.
+- Origem: revisão de 22/12/2026.
+- Garante: sistema
+- Teste: `revisão 22/12: avisos valem para a sequência toda; horário sem entrega não é confirmado nem anotado`
+- Bateria: `sequencia-celiaca`
+
+## Entrega
+
+### E1 — Horário de cada dia manda nas janelas
+- Regra: segunda a quinta 9h às 22h; sexta 9h às 17h; sábado e domingo 11h às 17h. As janelas oferecidas são cortadas pelo horário do dia; horário fora não é confirmado nem anotado.
+- Origem: Vinicius, 21/12/2026 (sábado às 18h foi aceito por engano).
+- Garante: sistema
+- Teste: `revisão 22/12 (4ª): hora com minutos, fim do horário e mais de um dia na frase`
+- Bateria: `sabado-18h`
+
+### E2 — Área: Rio e Niterói; Baixada caso a caso; CEP desconhecido vai para a equipe
+- Regra: entrega na cidade do Rio e em Niterói (Niterói com a equipe). Baixada Fluminense: não diz que entrega nem que não entrega, a equipe confirma. CEP não localizado: a equipe confirma.
+- Origem: Vinicius, 22/12/2026.
+- Garante: sistema
+- Teste: `fora é o que está fora do que o site publica: município decide, não a distância nem um retângulo no mapa`
+- Bateria: `area-baixada`
+
+### E3 — Taxa e mínimo por distância
+- Regra: até 6 km R$ 6,90; de 6 a 10 km R$ 9,90; de 10 a 20 km sem taxa e pedido mínimo de R$ 300; acima de 20 km a equipe decide.
+- Origem: Vinicius, 19 e 20/12/2026.
+- Garante: sistema
+- Teste: `de 10 a 20 km: sem taxa e pedido mínimo de R$ 300; acima de 20 km a equipe decide`
+- Bateria: `taxa`
+
+## Tom
+
+### T1 — "Nossa equipe", sem gênero, uma intenção por mensagem
+- Regra: sempre "a nossa equipe"; fala sem gênero ("obrigado/a" não); responde o que foi perguntado e para.
+- Origem: Vinicius, 21/12/2026; Adriano, 19/12/2026.
+- Garante: sistema
+- Teste: `revisão 22/12: remetente real do WhatsApp passa pelo ajuste de texto sem perder nenhum envio`
+- Bateria: `nossa-equipe`
+
+## Em aberto (não é regra ainda)
+
+- Rascunho curto no pedido vindo do cardápio (só códigos) e resposta só com o resumo: aguardando o Adriano (23/12/2026).
+- Porções, lanches, sobremesas e bebidas: o Vinicius quer vender, mas vai reformular a lista antes (23/12/2026).
+- Filé mignon suíno com couve-flor (C8): o Vinicius disse que sai do cardápio; ainda está no site (23/12/2026).
+- Cardápio personalizado (mínimo de 20 refeições, 5 dias úteis), taxa de 5% em link de pagamento e boleto só pelo site: estão no PDF e não nas regras; falta confirmar com o Vinicius.
+- Composição dos pacotes para recalcular troca de prato; base de clientes para o cupom PEDIDO1; número definitivo do atendente.
+- Integração com o Consumer: fora da V1 (Adriano, 22/12/2026).

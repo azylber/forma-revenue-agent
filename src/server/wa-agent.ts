@@ -398,7 +398,7 @@ export function withoutCouponPitch(text: string): string {
 const VALUE_ASK = /\b(qual|quanto)\b.{0,25}\b(valor|total|fic(a|ou)|deu|sai)\b|\bvalor total\b|\bquanto (é|e|fica|ficou|deu|sai)\b/i;
 const VALUE_OTHER = /\b(pratos?|sopas?|pacotes?|combos?|kits?|frango|carne|peixe|taxa|entrega|frete|cada|unidades?|refei[cç][aãoõ]\w*|ess[ea]s?|est[ea]s?|aquel[ea]s?|m[ií]nimo|desconto)\b/i;
 /** Pedido de conselho sobre corpo ou saúde: o atendente sugere pratos, mas não substitui nutricionista (Adriano, 20/12/2026). */
-const GOAL = /emagrec|perder (peso|barriga|gordura|uns quilos|\d+ ?(kg|quilos))|secar|definir (o corpo|a barriga|o abd[oô]men|m[uú]sculos?)|defini[cç][aã]o muscular|ficar definid|ganhar (massa|peso|m[uú]sculo)|hipertrofia|dieta|reeduca[cç][aã]o alimentar|diabet|colesterol|press[aã]o alta|gestante|gr[aá]vida|o que (devo|posso) comer|qual (o )?melhor (prato|op[cç][aã]o) para/i;
+const GOAL = /emagrec|perder (peso|barriga|gordura|uns quilos|\d+ ?(kg|quilos))|secar|definir (o corpo|a barriga|o abd[oô]men|m[uú]sculos?)|defini[cç][aã]o muscular|ficar definid|ficar (mais )?(fort|sarad|magr|em forma)|ganhar (massa|peso|m[uú]sculo)|hipertrofia|dieta|reeduca[cç][aã]o alimentar|diabet|colesterol|press[aã]o alta|gestante|gr[aá]vida|o que (devo|posso) comer|qual (o )?melhor (prato|op[cç][aã]o) para/i;
 /** Abertura neutra dos cartões quando o cliente falou de um objetivo: cita a marca que todos os pratos têm em comum. */
 export function goalLead(items: Pick<MenuItem, "tags">[]): string {
   const common = items.length ? (items[0].tags ?? []).filter((t) => items.every((m) => (m.tags ?? []).includes(t))) : [];
@@ -532,7 +532,7 @@ export function systemRules(s: Pick<WaSettings, "catalogClient" | "flow">): Fact
     out.push({ topic: "Sugestões e pacotes", body: "A mensagem das sugestões é montada pelo sistema: abertura, pacotes (total de refeições, composição com os pratos sugeridos, valor por refeição e desconto, tudo calculado pelas regras de desconto) e os botões \"Quero 10 refeições\", \"Quero 15 refeições\" e \"Montar meu pedido\". O botão do pacote põe no pedido exatamente os pratos mostrados." });
     out.push({ topic: "Congelados", body: "Congelados são o padrão. O sistema avisa \"Pratos congelados · Entrega em até 2 dias úteis\" uma vez, na primeira recomendação da conversa. Prato quente só entra quando o cliente pede (regra \"Pratos prontos\")." });
     out.push({ topic: "Glúten e lactose", body: "O aviso de contaminação cruzada é incluído pelo sistema sempre que o cliente falar em glúten, lactose, celíaco, intolerância ou alergia." });
-    out.push({ topic: "Conselho de saúde ou dieta", body: "Quando o cliente pede sugestão para um objetivo (emagrecer, perder barriga, ganhar massa, dieta), o atendente só sugere pratos (\"Para esse objetivo, sugiro estes pratos low carb\"), sem dizer o que é ideal ou o que funciona para o corpo, e o sistema inclui o lembrete de que as sugestões não substituem a orientação de nutricionista sempre que o cliente fala de um objetivo desses (só não repete em respostas seguidas)." });
+    out.push({ topic: "Conselho de saúde ou dieta", body: "Quando o cliente pede sugestão para um objetivo (emagrecer, perder barriga, ganhar massa, dieta), o atendente só sugere pratos (\"Para esse objetivo, sugiro estes pratos low carb\"), sem dizer o que é ideal ou o que funciona para o corpo, e o sistema inclui o lembrete de que as sugestões não substituem a orientação de nutricionista sempre que o cliente fala de um objetivo desses (em toda resposta que sugere pratos para o objetivo, sem exceção, mesmo em respostas seguidas)." });
     out.push({ topic: "Forma de falar", body: "Sem gênero (não usa \"obrigado/obrigada\" nem \"bem-vindo/bem-vinda\") e sem frases de ligação soltas como \"Olha só\"." });
   }
   return out;
@@ -1232,9 +1232,9 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // A marcação da IA sozinha não basta: ela carrega o assunto de mensagens antigas (em 23/12 o lembrete saiu na resposta
   // a um toque em "Mudar algo"). Vale quando o cliente fala do objetivo nesta mensagem ou quando a resposta sugere pratos.
   const goalTopic = lam && !e.payload && (GOAL.test(heard) || (turn.health_goal === true && (turn.photos?.length ?? 0) > 0));
-  // O lembrete acompanha toda resposta a um pedido desse tipo; só não se repete quando acabou de ser dito (nas duas
-  // últimas mensagens do atendente), para não sair em respostas seguidas.
-  const goalWanted = goalTopic && !history.filter((m) => m.author !== "customer").slice(-2).some((m) => /nutricionista/i.test(m.body));
+  // O lembrete acompanha TODA resposta que sugere pratos para um objetivo, sem exceção. A regra antiga ("não repetir se
+  // foi dito nas duas últimas mensagens") fez o lembrete sumir em 23/12, 17h43, numa sugestão feita minutos depois de outra.
+  const goalWanted = goalTopic;
   const notesFor = (sent: string) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
   // Prato que entrou no pedido (ou mudou de quantidade) nesta resposta sai sempre com o nome, não só com o código.
   const touched = order.lines.filter((l) => prev?.lines?.find((x) => x.id === l.id)?.qty !== l.qty);

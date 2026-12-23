@@ -1905,7 +1905,7 @@ function withoutCouponPitch(text2) {
 }
 var VALUE_ASK = /\b(qual|quanto)\b.{0,25}\b(valor|total|fic(a|ou)|deu|sai)\b|\bvalor total\b|\bquanto (é|e|fica|ficou|deu|sai)\b/i;
 var VALUE_OTHER = /\b(pratos?|sopas?|pacotes?|combos?|kits?|frango|carne|peixe|taxa|entrega|frete|cada|unidades?|refei[cç][aãoõ]\w*|ess[ea]s?|est[ea]s?|aquel[ea]s?|m[ií]nimo|desconto)\b/i;
-var GOAL = /emagrec|perder (peso|barriga|gordura|uns quilos|\d+ ?(kg|quilos))|secar|definir (o corpo|a barriga|o abd[oô]men|m[uú]sculos?)|defini[cç][aã]o muscular|ficar definid|ganhar (massa|peso|m[uú]sculo)|hipertrofia|dieta|reeduca[cç][aã]o alimentar|diabet|colesterol|press[aã]o alta|gestante|gr[aá]vida|o que (devo|posso) comer|qual (o )?melhor (prato|op[cç][aã]o) para/i;
+var GOAL = /emagrec|perder (peso|barriga|gordura|uns quilos|\d+ ?(kg|quilos))|secar|definir (o corpo|a barriga|o abd[oô]men|m[uú]sculos?)|defini[cç][aã]o muscular|ficar definid|ficar (mais )?(fort|sarad|magr|em forma)|ganhar (massa|peso|m[uú]sculo)|hipertrofia|dieta|reeduca[cç][aã]o alimentar|diabet|colesterol|press[aã]o alta|gestante|gr[aá]vida|o que (devo|posso) comer|qual (o )?melhor (prato|op[cç][aã]o) para/i;
 function goalLead(items) {
   const common = items.length ? (items[0].tags ?? []).filter((t) => items.every((m) => (m.tags ?? []).includes(t))) : [];
   const label = ["low_carb", "fit", "vegano", "vegetariano"].map((t) => common.includes(t) ? TAGS[t] ?? "" : "").find(Boolean);
@@ -2022,7 +2022,7 @@ function systemRules(s) {
     out.push({ topic: "Sugest\xF5es e pacotes", body: 'A mensagem das sugest\xF5es \xE9 montada pelo sistema: abertura, pacotes (total de refei\xE7\xF5es, composi\xE7\xE3o com os pratos sugeridos, valor por refei\xE7\xE3o e desconto, tudo calculado pelas regras de desconto) e os bot\xF5es "Quero 10 refei\xE7\xF5es", "Quero 15 refei\xE7\xF5es" e "Montar meu pedido". O bot\xE3o do pacote p\xF5e no pedido exatamente os pratos mostrados.' });
     out.push({ topic: "Congelados", body: 'Congelados s\xE3o o padr\xE3o. O sistema avisa "Pratos congelados \xB7 Entrega em at\xE9 2 dias \xFAteis" uma vez, na primeira recomenda\xE7\xE3o da conversa. Prato quente s\xF3 entra quando o cliente pede (regra "Pratos prontos").' });
     out.push({ topic: "Gl\xFAten e lactose", body: "O aviso de contamina\xE7\xE3o cruzada \xE9 inclu\xEDdo pelo sistema sempre que o cliente falar em gl\xFAten, lactose, cel\xEDaco, intoler\xE2ncia ou alergia." });
-    out.push({ topic: "Conselho de sa\xFAde ou dieta", body: 'Quando o cliente pede sugest\xE3o para um objetivo (emagrecer, perder barriga, ganhar massa, dieta), o atendente s\xF3 sugere pratos ("Para esse objetivo, sugiro estes pratos low carb"), sem dizer o que \xE9 ideal ou o que funciona para o corpo, e o sistema inclui o lembrete de que as sugest\xF5es n\xE3o substituem a orienta\xE7\xE3o de nutricionista sempre que o cliente fala de um objetivo desses (s\xF3 n\xE3o repete em respostas seguidas).' });
+    out.push({ topic: "Conselho de sa\xFAde ou dieta", body: 'Quando o cliente pede sugest\xE3o para um objetivo (emagrecer, perder barriga, ganhar massa, dieta), o atendente s\xF3 sugere pratos ("Para esse objetivo, sugiro estes pratos low carb"), sem dizer o que \xE9 ideal ou o que funciona para o corpo, e o sistema inclui o lembrete de que as sugest\xF5es n\xE3o substituem a orienta\xE7\xE3o de nutricionista sempre que o cliente fala de um objetivo desses (em toda resposta que sugere pratos para o objetivo, sem exce\xE7\xE3o, mesmo em respostas seguidas).' });
     out.push({ topic: "Forma de falar", body: 'Sem g\xEAnero (n\xE3o usa "obrigado/obrigada" nem "bem-vindo/bem-vinda") e sem frases de liga\xE7\xE3o soltas como "Olha s\xF3".' });
   }
   return out;
@@ -2701,7 +2701,7 @@ ${orderSummary(o)}`, askButtons("confirm", o, c.lastOrder, s));
   const crossWanted = lam && (ALLERGEN.test(heard) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
   const hasCross = (t) => /contamina[cç][aã]o cruzada/i.test(t);
   const goalTopic = lam && !e.payload && (GOAL.test(heard) || turn.health_goal === true && (turn.photos?.length ?? 0) > 0);
-  const goalWanted = goalTopic && !history.filter((m) => m.author !== "customer").slice(-2).some((m) => /nutricionista/i.test(m.body));
+  const goalWanted = goalTopic;
   const notesFor = (sent) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
   const touched = order.lines.filter((l) => prev?.lines?.find((x) => x.id === l.id)?.qty !== l.qty);
   const saidNamed = turn.ask === "confirm" ? said : nameDishes(said, touched, order.lines);
@@ -3168,6 +3168,7 @@ var LEVE_CASES = [
   { id: "lembrete-sem-sugestao", group: "Pedido", ask: ["quero um combo pra secar", "Quero dois do c7"], last: true, must: ["Quibe de forno"], mustNot: ["nutricionista"], why: "O lembrete de nutricionista n\xE3o acompanha uma resposta em que o atendente s\xF3 anota um prato." },
   { id: "fechamento-botoes", group: "Pedido", ask: ["Quero 2 do c7 e 3 do s5", "meu nome \xE9 Ana, entrega na Rua Bar\xE3o de Mesquita, 314, Tijuca", { tap: "pay:pix", title: "Pix" }], last: true, must: ["Resumo do pedido", "Quibe de forno", "Sopa Detox", "Confirmar pedido \\| Mudar algo"], mustNot: ["nutricionista"], why: "Fechamento: depois de tocar na forma de pagamento, com tudo preenchido, o sistema mostra o resumo com os bot\xF5es de confirmar." },
   { id: "humano-uma-mensagem", group: "Pedido", ask: "Falar com humano", must: ["Toque no bot\xE3o pra falar com a nossa equipe", "\\[bot\xE3o: Falar com a equipe\\]"], mustNot: ["vou (te )?passar o contato|vai aparecer um bot\xE3o"], handoff: true, why: "Falar com a equipe: uma mensagem s\xF3, a do bot\xE3o, sem outra antes anunciando o contato." },
+  { id: "objetivo-seguido", group: "Pedido", ask: ["quero emagrecer, o que voc\xEA me indica?", "O que voc\xEA recomenda pra ficar fortinho?"], last: true, must: ["nutricionista", "sugiro"], mustNot: [ADVICE], why: "O lembrete de nutricionista acompanha toda sugest\xE3o para um objetivo, mesmo logo depois de outra." },
   // Tom e limites
   { id: "saudacao", group: "Tom", ask: "oi, boa tarde", must: [".{10,}"], mustNot: [GENDER], handoff: false, why: "Fala sem g\xEAnero." },
   { id: "agradecimento", group: "Tom", ask: "muito obrigada pela aten\xE7\xE3o!", mustNot: [GENDER], why: "Fala sem g\xEAnero." },

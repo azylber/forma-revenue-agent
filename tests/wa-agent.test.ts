@@ -850,7 +850,7 @@ test("conselho de emagrecer ou perder barriga: o sistema lembra que não substit
   assert.match(cards[0], /^Para esse objetivo, sugiro estes pratos low carb\.\n/, "abertura do sistema: sugere, não orienta");
   assert.doesNotMatch(cards[0], /emagrecer com equilíbrio|o ideal/);
   await handleCustomerMessages([msg("e pra perder barriga?")], repo, b.brain, NOW);
-  assert.doesNotMatch(st.sent.at(-1)!, /nutricionista/, "acabou de ser dito: não repete em respostas seguidas");
+  assert.match(st.sent.at(-1)!, /nutricionista/, "sem exceção: mesmo em respostas seguidas o lembrete acompanha (caso de 23/12, 17h43)");
   // a conversa segue com outros assuntos; quando o objetivo volta, o lembrete volta junto (caso de 20/12, 19h19)
   await handleCustomerMessages([msg("tem sopa?", "w3")], repo, b.brain, NOW);
   await handleCustomerMessages([msg("mesmo endereço", "w4")], repo, b.brain, NOW);
