@@ -329,7 +329,8 @@ test("atendimento humano pelo WhatsApp principal: pedido de pessoa leva o assunt
   const a = mk();
   const b = brainOf({ reply: "Claro, vou te passar o contato da equipe 😊", handoff: true, handoff_reason: "quer trocar um prato do pedido de ontem" });
   assert.deepEqual(await handleCustomerMessages([msg("quero falar com alguém")], a.repo, b.brain, NOW), ["handoff"]);
-  assert.deepEqual(a.st.sent, ["Claro, vou te passar o contato da nossa equipe 😊"]);
+  assert.deepEqual(a.st.sent, [], "uma mensagem só: a do botão (a frase que só anuncia o contato não vai separada)");
+  assert.equal(a.ctas[0].body, FIXED.personLink);
   assert.equal(a.ctas[0].label, "Falar com a equipe");
   assert.equal(new URL(a.ctas[0].url).searchParams.get("text"), "🤖 *Encaminhado pelo atendente virtual da Leve à Mesa*\nOlá! Vim do atendimento automático e preciso falar com alguém da equipe (#C1). Assunto: quer trocar um prato do pedido de ontem. Nome: Ana.");
   assert.equal(a.st.conv.status, "bot");
@@ -548,14 +549,15 @@ test("Leve à Mesa: Confirmar pedido com Pix e entrega grátis envia a chave e o
 
 test("arquivo ou foto (ex.: plano alimentar): leva direto à equipe com botão, sem chamar a IA", async () => {
   const { st, repo } = fakeRepo();
-  const ctas: { label: string; url: string }[] = [];
+  const ctas: { body: string; label: string; url: string }[] = [];
   repo.sender = async () => ({
     sendText: async (_to, body) => { st.sent.push(body); return { wamid: `t${st.sent.length}` }; },
-    sendCta: async (_to, _body, label, url) => { ctas.push({ label, url }); return { wamid: "c" }; },
+    sendCta: async (_to, body, label, url) => { ctas.push({ body, label, url }); return { wamid: "c" }; },
   });
   const b = brainOf({ reply: "x", cart: [], stage: "conversa" });
   assert.deepEqual(await handleCustomerMessages([msg("[document]", undefined, { kind: "document" })], repo, b.brain, NOW), ["handoff"]);
-  assert.equal(st.sent[0], FIXED.file);
+  assert.equal(st.sent.length, 0, "uma mensagem só: a do botão");
+  assert.equal(ctas[0].body, FIXED.file);
   assert.equal(ctas[0].label, "Falar com a equipe");
   assert.match(new URL(ctas[0].url).searchParams.get("text")!, /plano alimentar/);
   assert.equal(b.calls.length, 0);

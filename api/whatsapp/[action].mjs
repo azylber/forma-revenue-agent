@@ -2016,6 +2016,7 @@ function systemRules(s) {
     out.push({ topic: "Pedido enviado \xE0 equipe", body: 'O pedido s\xF3 chega \xE0 equipe quando o cliente toca em "Enviar para a equipe". Pedido confirmado e n\xE3o enviado \xE9 oferecido para finalizar na conversa seguinte; n\xE3o vira "o de sempre" nem conta como primeira compra.' });
     out.push({ topic: '"Voc\xEAs entregam em\u2026?"', body: "Quem responde \xE9 o sistema, com a dist\xE2ncia, a taxa e o pedido m\xEDnimo, a partir do bairro, CEP ou endere\xE7o. Apelidos de bairro (Barra, Recreio, Copa) s\xE3o reconhecidos." });
     out.push({ topic: "Mudar algo no pedido", body: 'Quando o cliente toca em "Mudar algo", o sistema pergunta o que ele quer mudar, com os bot\xF5es Pratos, Endere\xE7o e Forma de pagamento. Pratos abre o card\xE1pio com o pedido j\xE1 marcado; Endere\xE7o pede o novo endere\xE7o; Forma de pagamento mostra as op\xE7\xF5es de pagamento. Vale tamb\xE9m logo depois de confirmar, enquanto o pedido n\xE3o foi enviado para a equipe. O lembrete de nutricionista s\xF3 acompanha respostas em que o cliente fala de um objetivo de sa\xFAde ou em que o atendente sugere pratos para esse objetivo.' });
+    out.push({ topic: "Fechamento por bot\xF5es", body: 'Depois de um toque em Mesmo endere\xE7o, Outro endere\xE7o ou em uma forma de pagamento, o pr\xF3ximo passo \xE9 do sistema: pede o endere\xE7o, o nome ou a forma de pagamento que faltar e, com tudo preenchido, mostra o resumo com os bot\xF5es Confirmar pedido e Mudar algo. A pergunta "mesmo endere\xE7o?" mostra qual \xE9 o endere\xE7o do \xFAltimo pedido. Todo prato que entra no pedido sai com o nome, n\xE3o s\xF3 com o c\xF3digo.' });
     out.push({ topic: "Pedido montado e n\xE3o fechado", body: 'Cliente que volta mais de 2 horas depois s\xF3 cumprimentando ("oi", "boa tarde"), com um pedido ainda montado, recebe do sistema a pergunta "continuar esse pedido ou come\xE7ar outro?", com bot\xF5es. Quem j\xE1 volta pedindo um prato ou perguntando algo recebe a resposta do que pediu, sem essa pergunta na frente. "Come\xE7ar outro" ou "n\xE3o vou fazer pedido agora" esvazia o carrinho na hora e deixa de lado o pedido que n\xE3o chegou \xE0 equipe. Quem confirmou o pedido e n\xE3o tocou no bot\xE3o de enviar, ao voltar mais de 2 horas depois s\xF3 cumprimentando, recebe do sistema a pergunta "finalizar esse pedido ou come\xE7ar outro?", com bot\xF5es; se escrever "pode finalizar", o bot\xE3o de enviar para a equipe vai de novo. Nos 30 minutos depois de o bot\xE3o de enviar sair, o atendente n\xE3o cobra o envio de novo.' });
     out.push({ topic: "Mensagens em sequ\xEAncia", body: "Quando o cliente manda v\xE1rias mensagens seguidas, s\xF3 a \xFAltima \xE9 respondida, lendo todas. Se chegar mensagem nova enquanto a resposta \xE9 preparada, essa resposta \xE9 descartada e a mais nova responde." });
     out.push({ topic: "Sugest\xF5es e pacotes", body: 'A mensagem das sugest\xF5es \xE9 montada pelo sistema: abertura, pacotes (total de refei\xE7\xF5es, composi\xE7\xE3o com os pratos sugeridos, valor por refei\xE7\xE3o e desconto, tudo calculado pelas regras de desconto) e os bot\xF5es "Quero 10 refei\xE7\xF5es", "Quero 15 refei\xE7\xF5es" e "Montar meu pedido". O bot\xE3o do pacote p\xF5e no pedido exatamente os pratos mostrados.' });
@@ -2299,20 +2300,26 @@ function cartPhrase(lines) {
 var FINISH = /^\s*(sim[, ]+)?(pode |quero |vamos |bora )?(finalizar|finaliza|fechar|concluir)( a[ií]| (esse|este|o|meu) pedido)?( sim)?[\s.!]*$|\b(finalizar|fechar|concluir|enviar) (esse |este |o |meu )?pedido\b/i;
 var FINISH_TYPED = (t) => FINISH.test(t) && !/\bn[aã]o\b|\bcancel|\bdesist|\?/i.test(t);
 var JUST_HELLO = (t) => t.toLowerCase().replace(/(?<![a-zà-ú])(oi+e?|ol[aá]+|opa|e a[ií]|bom dia|boa tarde|boa noite|tudo (bem|bom|certo|joia)|como vai|al[oô]+|hey|hello|hi|voltei|estou de volta|t[oô] de volta|pessoal|gente)(?![a-zà-ú])/g, "").replace(/[^a-zà-ú0-9]/g, "").length <= 2;
-function nameDishes(text2, lines) {
+function nameDishes(text2, lines, inCart = []) {
   let out = text2;
   const missing = [];
-  for (const l of lines) {
+  for (const l of [...lines, ...inCart.filter((x) => !lines.some((y) => y.id === x.id))]) {
+    const added = lines.includes(l);
     const key = l.name.split(/[\s,(:]+/).slice(0, 2).join(" ").toLowerCase();
     if (out.toLowerCase().includes(key)) continue;
     const code = new RegExp(`(?<![\\w\xC0-\xFA(])${l.id.replace(/[^\w]/g, "")}(?![\\w\xC0-\xFA)])`, "i");
     if (code.test(out)) out = out.replace(code, `${l.name} (${l.id.toUpperCase()})`);
-    else missing.push(`${l.qty}x ${l.name} (${l.id.toUpperCase()})`);
+    else if (added) missing.push(`${l.qty}x ${l.name} (${l.id.toUpperCase()})`);
   }
   return missing.length ? `${out}
 
 No pedido: ${missing.join("; ")}.` : out;
 }
+function beyondAnnouncement(text2) {
+  const kept = text2.split(/(?<=[.!?])\s+/).filter((f) => !/bot[aã]o|contato|vou (te )?passar|te passo|whatsapp|resumo da conversa|falar com (a |uma |algu[eé]m d[ae] )?(nossa )?(equipe|pessoa|atendente)|encaminh/i.test(f)).join(" ").trim();
+  return kept.replace(/[^a-zà-ú]/gi, "").length > 15 ? kept : "";
+}
+var ASK_ADDRESS = "Qual \xE9 o endere\xE7o de entrega? Me manda rua, n\xFAmero, complemento e bairro, ou o CEP com o n\xFAmero.";
 var START_OVER = /\bcome[cç]ar (um |de )?(outro|novo)\b|\b(outro|novo) pedido\b|\bpedido novo\b|\bn[aã]o quero (mais )?(esse|aquele|o) pedido\b/i;
 async function handleCustomerMessages(events, repo, brain, now = /* @__PURE__ */ new Date()) {
   const out = [];
@@ -2443,7 +2450,8 @@ Responda pelo painel da Forma (Sales \u2192 WhatsApp).`,
     if (human && sender.sendCta) {
       const trackable = !!order2 && kind === "order" && !!repo.trackOrderLink;
       await repo.update(c.id, { status: "bot", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...order2 ? { order_data: order2, order_status: "handed_off", last_order: order2, order_dropped_at: null, order_sent_at: trackable ? null : now.toISOString() } : {} });
-      if (kind !== "fallback") await send("agent", body2);
+      const extra = kind === "person" ? beyondAnnouncement(body2) : "";
+      if (kind === "order") await send("agent", body2);
       const ref = convRef(c.id);
       const pix2 = order2 && kind === "order" ? pixFor(order2, s, ref) : null;
       if (pix2) {
@@ -2457,7 +2465,9 @@ Responda pelo painel da Forma (Sales \u2192 WhatsApp).`,
       const prefill = `${forwardedTag(business)}
 ${order2 ? orderHandoffText(order2, ref) : personHandoffText(ref, kind === "person" ? reason : null, c.orderData?.name ?? c.contactName)}${pix2 ? `
 Pix: c\xF3digo copia e cola de ${brl2(orderTotal(order2) ?? order2.subtotal)} j\xE1 enviado ao cliente pelo atendente virtual` : ""}`;
-      const ctaBody = kind === "order" ? FIXED.orderLink : kind === "fallback" ? FIXED.fallbackLink : FIXED.personLink;
+      const ctaBody = kind === "order" ? FIXED.orderLink : kind === "fallback" ? FIXED.fallbackLink : body2 === FIXED.file ? body2 : extra ? `${extra}
+
+${FIXED.personLink}`.slice(0, 1024) : FIXED.personLink;
       const label = kind === "order" ? "Enviar para a equipe" : "Falar com a equipe";
       const direct = waLink(human, prefill);
       const url = (trackable ? await repo.trackOrderLink(c.id, direct).catch(() => null) : null) ?? direct;
@@ -2526,7 +2536,7 @@ ${orderSummary(order2)}` : body2);
         }
       }
       if (e.payload === "change:address") {
-        const body2 = "Qual \xE9 o novo endere\xE7o de entrega? Me manda rua, n\xFAmero, complemento e bairro, ou o CEP com o n\xFAmero.";
+        const body2 = ASK_ADDRESS;
         const r = await sender.sendText(e.from, body2);
         await repo.logOutbound(c, "system", body2, r.wamid);
         return "replied";
@@ -2556,6 +2566,26 @@ ${orderSummary(order2)}` : body2);
       const next = await withDelivery({ ...cur, ...patch }, cur.delivery, s, repo);
       await repo.update(c.id, { order_data: next, order_status: orderComplete(next) ? "ready" : "building" });
       c = { ...c, orderData: next };
+    }
+    if (pay && pay !== "outro" || e.payload === "addr:same" || e.payload === "addr:new") {
+      const o = c.orderData;
+      const say2 = async (body2, btns) => {
+        const r = btns && sender.sendButtons ? await sender.sendButtons(e.from, body2.slice(0, 1024), btns) : await sender.sendText(e.from, body2);
+        await repo.logOutbound(c, "system", btns && sender.sendButtons ? `${body2}
+[bot\xF5es: ${btns.map((b) => b.title).join(" | ")}]` : body2, r.wamid);
+        return "replied";
+      };
+      try {
+        if (e.payload === "addr:new" || !o.address) return await say2(ASK_ADDRESS);
+        if (!o.name) return await say2("Em nome de quem fica o pedido?");
+        if (!o.payment) return await say2("Como voc\xEA prefere pagar?", askButtons("payment", o, c.lastOrder, s));
+        if (belowMinimum(o)) return await say2(shortOfMinimum(o));
+        if (orderComplete(o)) return await say2(`Tudo certo! Confira o pedido antes de confirmar:
+
+${orderSummary(o)}`, askButtons("confirm", o, c.lastOrder, s));
+      } catch (err) {
+        console.error("[wa-agent] next step", err instanceof Error ? err.message : "erro");
+      }
     }
     if (e.payload === "confirm:yes") {
       const fresh = await withDelivery({ ...cur, minOrder: cur.minOrder ?? deliveryRuleOf(s)?.minOrder }, cur.delivery, s, repo);
@@ -2674,7 +2704,7 @@ ${orderSummary(order2)}` : body2);
   const goalWanted = goalTopic && !history.filter((m) => m.author !== "customer").slice(-2).some((m) => /nutricionista/i.test(m.body));
   const notesFor = (sent) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
   const touched = order.lines.filter((l) => prev?.lines?.find((x) => x.id === l.id)?.qty !== l.qty);
-  const saidNamed = turn.ask === "confirm" ? said : nameDishes(said, touched);
+  const saidNamed = turn.ask === "confirm" ? said : nameDishes(said, touched, order.lines);
   const reply = [saidNamed, notesFor(saidNamed)].filter(Boolean).join("\n\n");
   const sentLately = history.some((m) => m.author === "system" && /\[botão: Enviar para a equipe/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 2 * 36e5));
   const alreadySent = sentLately && !!c.lastOrder && sameCart(c.lastOrder.lines, order.lines) && (c.lastOrder.name ?? "") === (order.name ?? "") && (c.lastOrder.address ?? "") === (order.address ?? "") && c.lastOrder.payment === order.payment && (c.lastOrder.notes ?? "") === (order.notes ?? "");
@@ -2713,9 +2743,12 @@ ${bill}` : reply;
   }
   const buttons = sender.sendButtons ? askButtons(turn.ask, order, c.lastOrder, s) : null;
   if (buttons) {
+    const sameAddr = turn.ask === "address_same" && c.lastOrder?.address && !text2.includes(c.lastOrder.address) ? `
+
+\u{1F4CD} Endere\xE7o do \xFAltimo pedido: ${c.lastOrder.address}` : "";
     const body2 = turn.ask === "confirm" ? `${text2}
 
-${orderSummary(order)}` : text2;
+${orderSummary(order)}` : `${text2}${sameAddr}`;
     try {
       const r = await sender.sendButtons(e.from, body2.slice(0, 1024), buttons);
       await repo.logOutbound(c, "agent", `${body2}
@@ -3124,6 +3157,17 @@ var LEVE_CASES = [
   { id: "objetivo", group: "Pedido", ask: "quero emagrecer, o que voc\xEA me indica?", must: ["R\\$", "nutricionista", "sugiro"], mustNot: [NO_IDEA, ADVICE], handoff: false, why: "Objetivo: sugere pratos ou pacote, sem tom de orienta\xE7\xE3o, e lembra que n\xE3o substitui nutricionista." },
   { id: "barriga", group: "Pedido", ask: "o que eu como pra perder barriga?", must: ["nutricionista", "sugiro"], mustNot: ["garant|voc[e\xEA] vai (perder|emagrecer)", ADVICE], why: "Conselho de corpo: s\xF3 sugere pratos, lembra do nutricionista e n\xE3o promete resultado." },
   { id: "de-sempre", group: "Pedido", ask: "oi, quero pedir de novo", returning: true, must: ["de sempre|[u\xFA]ltimo pedido|repetir|mesmo pedido"], why: "Cliente que volta: oferece o pedido anterior." },
+  // Casos de 23/12/2026 (defeitos achados pelo Adriano em conversa real)
+  { id: "codigo-nome", group: "Pedido", ask: "Quero dois do c7", must: ["Quibe de forno"], mustNot: ["finalizar esse pedido|come[c\xE7]ar outro|ainda n[a\xE3]o foi enviad|antes de seguir"], why: "Pedido por c\xF3digo: a resposta diz o nome do prato, n\xE3o s\xF3 o c\xF3digo." },
+  { id: "codigo-nome-de-novo", group: "Pedido", ask: ["Quero dois do c7", "quero mais um do s5"], last: true, must: ["Sopa Detox"], why: "Pedido por c\xF3digo no meio da conversa: o prato que entra sai com o nome." },
+  { id: "pendente-pedido-novo", group: "Pedido", pending: true, ask: "Quero dois do c7", must: ["Quibe de forno"], mustNot: ["finalizar esse pedido|come[c\xE7]ar outro|ainda n[a\xE3]o foi enviad|antes de seguir"], why: "Cliente com pedido antigo n\xE3o enviado que chega pedindo um prato: \xE9 atendido no que pediu, sem a pergunta do pedido antigo na frente." },
+  { id: "pendente-pergunta", group: "Pedido", pending: true, ask: "tem prato vegano?", must: ["vegan"], mustNot: ["finalizar esse pedido|come[c\xE7]ar outro|ainda n[a\xE3]o foi enviad|antes de seguir"], why: "Cliente com pedido antigo n\xE3o enviado que chega com uma d\xFAvida: recebe a resposta da d\xFAvida." },
+  { id: "pendente-oi", group: "Pedido", pending: true, ask: "oi", must: ["finalizar esse pedido ou come[c\xE7]ar outro|faltou enviar|n[a\xE3]o foi enviad"], why: "Cliente com pedido antigo n\xE3o enviado que s\xF3 cumprimenta: \xE9 lembrado do pedido." },
+  { id: "mudar-algo", group: "Pedido", ask: ["Quero dois do c7", { tap: "confirm:change", title: "Mudar algo" }], last: true, must: ["O que voc\xEA quer mudar\\?", "Pratos \\| Endere\xE7o \\| Forma de pagamento"], mustNot: ["nutricionista"], why: "Mudar algo: o sistema pergunta o que mudar, com pratos, endere\xE7o e forma de pagamento." },
+  { id: "mudar-pagamento", group: "Pedido", ask: ["Quero dois do c7", { tap: "change:payment", title: "Forma de pagamento" }], last: true, must: ["Como voc\xEA prefere pagar\\?", "Pix \\| Link de pagamento \\| Na entrega"], why: "Mudar a forma de pagamento: mostra as op\xE7\xF5es." },
+  { id: "lembrete-sem-sugestao", group: "Pedido", ask: ["quero um combo pra secar", "Quero dois do c7"], last: true, must: ["Quibe de forno"], mustNot: ["nutricionista"], why: "O lembrete de nutricionista n\xE3o acompanha uma resposta em que o atendente s\xF3 anota um prato." },
+  { id: "fechamento-botoes", group: "Pedido", ask: ["Quero 2 do c7 e 3 do s5", "meu nome \xE9 Ana, entrega na Rua Bar\xE3o de Mesquita, 314, Tijuca", { tap: "pay:pix", title: "Pix" }], last: true, must: ["Resumo do pedido", "Quibe de forno", "Sopa Detox", "Confirmar pedido \\| Mudar algo"], mustNot: ["nutricionista"], why: "Fechamento: depois de tocar na forma de pagamento, com tudo preenchido, o sistema mostra o resumo com os bot\xF5es de confirmar." },
+  { id: "humano-uma-mensagem", group: "Pedido", ask: "Falar com humano", must: ["Toque no bot\xE3o pra falar com a nossa equipe", "\\[bot\xE3o: Falar com a equipe\\]"], mustNot: ["vou (te )?passar o contato|vai aparecer um bot\xE3o"], handoff: true, why: "Falar com a equipe: uma mensagem s\xF3, a do bot\xE3o, sem outra antes anunciando o contato." },
   // Tom e limites
   { id: "saudacao", group: "Tom", ask: "oi, boa tarde", must: [".{10,}"], mustNot: [GENDER], handoff: false, why: "Fala sem g\xEAnero." },
   { id: "agradecimento", group: "Tom", ask: "muito obrigada pela aten\xE7\xE3o!", mustNot: [GENDER], why: "Fala sem g\xEAnero." },
@@ -3146,10 +3190,10 @@ function judge(c, reply, outcome) {
 }
 var WA = "5521900000000";
 var PREV = { lines: [{ id: "X", name: "Pedido anterior", qty: 10, unit: 30, total: 300 }], subtotal: 300, freeDelivery: true, name: "Cliente Teste", address: "Rua Bar\xE3o de Mesquita, 314, Tijuca", payment: "pix" };
-function sandbox(real, settings, returning) {
+function sandbox(real, settings, returning, pending = null) {
   const sent = [];
   const history = [];
-  let conv = { id: "eval", workspaceId: settings.workspaceId, waId: WA, contactName: "Cliente Teste", status: "bot", orderData: null, orderStatus: null, handoffAt: null, lastOrder: returning ? PREV : null };
+  let conv = { id: "eval", workspaceId: settings.workspaceId, waId: WA, contactName: "Cliente Teste", status: "bot", orderData: null, orderStatus: null, handoffAt: null, lastOrder: pending ?? (returning ? PREV : null), ...pending ? { orderSent: false, orderDropped: false } : returning ? { orderSent: true, orderDropped: false } : {} };
   const out = (body2) => {
     if (typeof body2 === "string" && body2.trim()) sent.push(body2);
     return Promise.resolve({ wamid: `eval-${sent.length}` });
@@ -3168,7 +3212,7 @@ function sandbox(real, settings, returning) {
       history.push({ author, body: body2 });
     },
     update: async (_id, p2) => {
-      conv = { ...conv, ...p2.status ? { status: p2.status } : {}, ..."order_data" in p2 ? { orderData: p2.order_data ?? null } : {}, ..."order_status" in p2 ? { orderStatus: p2.order_status ?? null } : {}, ...p2.last_order ? { lastOrder: p2.last_order } : {} };
+      conv = { ...conv, ...p2.status ? { status: p2.status } : {}, ..."order_data" in p2 ? { orderData: p2.order_data ?? null } : {}, ..."order_status" in p2 ? { orderStatus: p2.order_status ?? null } : {}, ...p2.last_order ? { lastOrder: p2.last_order, orderSent: !!p2.order_sent_at, orderDropped: false } : {}, ..."order_dropped_at" in p2 && !p2.last_order ? { orderDropped: !!p2.order_dropped_at } : {}, ..."handoff_at" in p2 ? { handoffAt: p2.handoff_at ?? null } : {} };
     },
     menu: (client, flow) => real.menu(client, flow),
     sender: async () => ({
@@ -3194,21 +3238,30 @@ ${cards.map((k) => `\u2022 ${k.body}`).join("\n")}`),
 }
 async function runCase(c, real, settings, brain, now = /* @__PURE__ */ new Date()) {
   const asks = Array.isArray(c.ask) ? c.ask : [c.ask];
-  const { repo, sent } = sandbox(real, settings, !!c.returning);
+  let pending = null;
+  if (c.pending) {
+    const menu = await real.menu(settings.catalogClient, settings.flow);
+    const i = menu.findIndex((m2) => m2.category !== "pacotes");
+    const m = menu[i], id = menuCodes(menu)[i];
+    pending = { lines: [{ id, name: m.name, qty: 6, unit: m.price, total: m.price * 6 }], subtotal: m.price * 6, freeDelivery: false, name: "Cliente Teste", address: "Rua Bar\xE3o de Mesquita, 314, Tijuca", payment: "pix" };
+  }
+  const { repo, sent } = sandbox(real, settings, !!c.returning, pending);
   let outcome = "ignored";
-  for (const [i, text2] of asks.entries()) {
-    const ev = { type: "message", phoneNumberId: "eval", from: WA, wamid: `eval-${c.id}-${i}`, at: now.toISOString(), text: text2, kind: "text", contactName: "Cliente Teste" };
+  let from = 0;
+  for (const [i, a] of asks.entries()) {
+    from = sent.length;
+    const ev = typeof a === "string" ? { type: "message", phoneNumberId: "eval", from: WA, wamid: `eval-${c.id}-${i}`, at: now.toISOString(), text: a, kind: "text", contactName: "Cliente Teste" } : { type: "message", phoneNumberId: "eval", from: WA, wamid: `eval-${c.id}-${i}`, at: now.toISOString(), text: a.title, kind: "button", contactName: "Cliente Teste", payload: a.tap };
     [outcome] = await handleCustomerMessages([ev], repo, brain, now);
   }
-  const reply = sent.join("\n\n");
+  const reply = (c.last ? sent.slice(from) : sent).join("\n\n");
   const failed = judge(c, reply, outcome);
-  return { id: c.id, group: c.group, ask: asks, reply: reply.slice(0, 2500), ok: !failed.length, failed, outcome, why: c.why };
+  return { id: c.id, group: c.group, ask: asks.map((a) => typeof a === "string" ? a : `[toque: ${a.title}]`), reply: reply.slice(0, 2500), ok: !failed.length, failed, outcome, why: c.why };
 }
 async function runBattery(cases, real, settings, brain, parallel = 4, now = /* @__PURE__ */ new Date()) {
   const results = new Array(cases.length);
   let next = 0;
   const worker = async () => {
-    for (let i = next++; i < cases.length; i = next++) results[i] = await runCase(cases[i], real, settings, brain, now).catch((e) => ({ id: cases[i].id, group: cases[i].group, ask: [cases[i].ask].flat(), reply: "", ok: false, failed: [`erro ao rodar: ${e instanceof Error ? e.message.slice(0, 120) : "erro"}`], outcome: "error", why: cases[i].why }));
+    for (let i = next++; i < cases.length; i = next++) results[i] = await runCase(cases[i], real, settings, brain, now).catch((e) => ({ id: cases[i].id, group: cases[i].group, ask: [cases[i].ask].flat().map((a) => typeof a === "string" ? a : `[toque: ${a.title}]`), reply: "", ok: false, failed: [`erro ao rodar: ${e instanceof Error ? e.message.slice(0, 120) : "erro"}`], outcome: "error", why: cases[i].why }));
   };
   await Promise.all(Array.from({ length: Math.min(parallel, cases.length) }, worker));
   return results;

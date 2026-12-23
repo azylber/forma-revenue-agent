@@ -204,7 +204,7 @@ test("estados: 'Mudar algo' pergunta o que mudar (pratos, endereço ou pagamento
   assert.deepEqual(pay.buttons[0]?.titles, ["Pix", "Link de pagamento", "Na entrega"]);
   const addr = await run("carrinho em montagem", "oi", "logo", { payload: "change:address", title: "Endereço" });
   assert.equal(addr.ai, false);
-  assert.match(addr.texts[0], /^Qual é o novo endereço de entrega\?/);
+  assert.match(addr.texts[0], /^Qual é o endereço de entrega\?/);
   assert.equal(addr.cart, "S4x2");
   const items = await run("carrinho em montagem", "oi", "logo", { payload: "change:items", title: "Pratos" });
   assert.ok(items.ctas.includes("Ver cardápio") || /Quero mudar os pratos do pedido/.test(items.seen), "abre o cardápio com os pratos marcados, ou a IA recebe o pedido claro");
@@ -225,4 +225,30 @@ test("pedido por código: a resposta sempre traz o nome do prato", async () => {
   // na conversa inteira: a IA responde sem nome e o cliente recebe o nome
   const r = await run("sem pedido", "novo item", "logo");
   assert.match([...r.texts, ...r.buttons.map((b) => b.body)].join("\n"), /Carne com abobrinha \(C77\)/);
+});
+
+test("fechamento por botões: depois de um toque em pagamento ou endereço, o próximo passo é do sistema", async () => {
+  const pix = await run("carrinho em montagem", "oi", "logo", { payload: "pay:pix", title: "Pix" });
+  assert.equal(pix.ai, false, "com tudo preenchido, o resumo sai sem passar pela IA");
+  assert.match(pix.buttons[0]?.body ?? "", /^Tudo certo! Confira o pedido antes de confirmar:\n\n\*?Resumo do pedido/);
+  assert.match(pix.buttons[0].body, /2x Sopa Detox de legumes/);
+  assert.deepEqual(pix.buttons[0].titles, ["Confirmar pedido", "Mudar algo"]);
+  const other = await run("carrinho em montagem", "oi", "logo", { payload: "addr:new", title: "Outro endereço" });
+  assert.equal(other.ai, false);
+  assert.match(other.texts[0], /^Qual é o endereço de entrega\?/);
+  const same = await run("carrinho + enviado", "oi", "logo", { payload: "addr:same", title: "Mesmo endereço" });
+  assert.equal(same.ai, false);
+  assert.deepEqual(same.buttons[0]?.titles, ["Confirmar pedido", "Mudar algo"]);
+});
+
+// O caso do Adriano em 23/12, 17h35: "Falar com humano" gerou duas mensagens quase iguais.
+test("falar com a equipe: uma mensagem só, a do botão", async () => {
+  const { beyondAnnouncement, nameDishes } = await import("../src/server/wa-agent");
+  assert.equal(beyondAnnouncement("Adriano, vou passar o contato da nossa equipe para você. Logo abaixo vai aparecer um botão para o WhatsApp da nossa equipe, com o resumo da conversa."), "");
+  assert.equal(beyondAnnouncement("Claro! Vou te passar para a equipe."), "");
+  assert.equal(beyondAnnouncement("Em Nova Iguaçu a entrega é caso a caso: quem confirma é a nossa equipe. Vou passar o contato."), "Em Nova Iguaçu a entrega é caso a caso: quem confirma é a nossa equipe.");
+  // prato que já está no pedido e é citado só pelo código também sai com o nome
+  const quibe = { id: "C7", name: "Quibe de forno com cream cheese, quinoa e mix de legumes", qty: 2 };
+  assert.equal(nameDishes("Posso seguir com o seu pedido de 2 do C7. Como prefere?", [], [quibe]), "Posso seguir com o seu pedido de 2 do Quibe de forno com cream cheese, quinoa e mix de legumes (C7). Como prefere?");
+  assert.equal(nameDishes("Como prefere pagar?", [], [quibe]), "Como prefere pagar?", "prato que não mudou e não foi citado não é repetido");
 });

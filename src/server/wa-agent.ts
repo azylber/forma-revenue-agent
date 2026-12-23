@@ -526,6 +526,7 @@ export function systemRules(s: Pick<WaSettings, "catalogClient" | "flow">): Fact
     out.push({ topic: "Pedido enviado à equipe", body: "O pedido só chega à equipe quando o cliente toca em \"Enviar para a equipe\". Pedido confirmado e não enviado é oferecido para finalizar na conversa seguinte; não vira \"o de sempre\" nem conta como primeira compra." });
     out.push({ topic: "\"Vocês entregam em…?\"", body: "Quem responde é o sistema, com a distância, a taxa e o pedido mínimo, a partir do bairro, CEP ou endereço. Apelidos de bairro (Barra, Recreio, Copa) são reconhecidos." });
     out.push({ topic: "Mudar algo no pedido", body: "Quando o cliente toca em \"Mudar algo\", o sistema pergunta o que ele quer mudar, com os botões Pratos, Endereço e Forma de pagamento. Pratos abre o cardápio com o pedido já marcado; Endereço pede o novo endereço; Forma de pagamento mostra as opções de pagamento. Vale também logo depois de confirmar, enquanto o pedido não foi enviado para a equipe. O lembrete de nutricionista só acompanha respostas em que o cliente fala de um objetivo de saúde ou em que o atendente sugere pratos para esse objetivo." });
+    out.push({ topic: "Fechamento por botões", body: "Depois de um toque em Mesmo endereço, Outro endereço ou em uma forma de pagamento, o próximo passo é do sistema: pede o endereço, o nome ou a forma de pagamento que faltar e, com tudo preenchido, mostra o resumo com os botões Confirmar pedido e Mudar algo. A pergunta \"mesmo endereço?\" mostra qual é o endereço do último pedido. Todo prato que entra no pedido sai com o nome, não só com o código." });
     out.push({ topic: "Pedido montado e não fechado", body: "Cliente que volta mais de 2 horas depois só cumprimentando (\"oi\", \"boa tarde\"), com um pedido ainda montado, recebe do sistema a pergunta \"continuar esse pedido ou começar outro?\", com botões. Quem já volta pedindo um prato ou perguntando algo recebe a resposta do que pediu, sem essa pergunta na frente. \"Começar outro\" ou \"não vou fazer pedido agora\" esvazia o carrinho na hora e deixa de lado o pedido que não chegou à equipe. Quem confirmou o pedido e não tocou no botão de enviar, ao voltar mais de 2 horas depois só cumprimentando, recebe do sistema a pergunta \"finalizar esse pedido ou começar outro?\", com botões; se escrever \"pode finalizar\", o botão de enviar para a equipe vai de novo. Nos 30 minutos depois de o botão de enviar sair, o atendente não cobra o envio de novo." });
     out.push({ topic: "Mensagens em sequência", body: "Quando o cliente manda várias mensagens seguidas, só a última é respondida, lendo todas. Se chegar mensagem nova enquanto a resposta é preparada, essa resposta é descartada e a mais nova responde." });
     out.push({ topic: "Sugestões e pacotes", body: "A mensagem das sugestões é montada pelo sistema: abertura, pacotes (total de refeições, composição com os pratos sugeridos, valor por refeição e desconto, tudo calculado pelas regras de desconto) e os botões \"Quero 10 refeições\", \"Quero 15 refeições\" e \"Montar meu pedido\". O botão do pacote põe no pedido exatamente os pratos mostrados." });
@@ -820,18 +821,25 @@ export const JUST_HELLO = (t: string): boolean => t.toLowerCase()
  * Garante o nome do prato na resposta: "anotei 2 do C7" vira "anotei 2 do Quibe de forno… (C7)". Se a resposta não cita
  * nem o código, o prato entra em uma linha no fim. O cliente confere o que pediu sem ter de lembrar o que é cada código.
  */
-export function nameDishes(text: string, lines: { id: string; name: string; qty: number }[]): string {
+export function nameDishes(text: string, lines: { id: string; name: string; qty: number }[], inCart: { id: string; name: string; qty: number }[] = []): string {
   let out = text;
   const missing: string[] = [];
-  for (const l of lines) {
+  for (const l of [...lines, ...inCart.filter((x) => !lines.some((y) => y.id === x.id))]) {
+    const added = lines.includes(l);
     const key = l.name.split(/[\s,(:]+/).slice(0, 2).join(" ").toLowerCase();
     if (out.toLowerCase().includes(key)) continue;
     const code = new RegExp(`(?<![\\wÀ-ú(])${l.id.replace(/[^\w]/g, "")}(?![\\wÀ-ú)])`, "i");
     if (code.test(out)) out = out.replace(code, `${l.name} (${l.id.toUpperCase()})`);
-    else missing.push(`${l.qty}x ${l.name} (${l.id.toUpperCase()})`);
+    else if (added) missing.push(`${l.qty}x ${l.name} (${l.id.toUpperCase()})`);
   }
   return missing.length ? `${out}\n\nNo pedido: ${missing.join("; ")}.` : out;
 }
+/** O que sobra de uma fala depois de tirar as frases que só anunciam o contato da equipe ou o botão; "" se não sobra nada. */
+export function beyondAnnouncement(text: string): string {
+  const kept = text.split(/(?<=[.!?])\s+/).filter((f) => !/bot[aã]o|contato|vou (te )?passar|te passo|whatsapp|resumo da conversa|falar com (a |uma |algu[eé]m d[ae] )?(nossa )?(equipe|pessoa|atendente)|encaminh/i.test(f)).join(" ").trim();
+  return kept.replace(/[^a-zà-ú]/gi, "").length > 15 ? kept : "";
+}
+const ASK_ADDRESS = "Qual é o endereço de entrega? Me manda rua, número, complemento e bairro, ou o CEP com o número.";
 const START_OVER = /\bcome[cç]ar (um |de )?(outro|novo)\b|\b(outro|novo) pedido\b|\bpedido novo\b|\bn[aã]o quero (mais )?(esse|aquele|o) pedido\b/i;
 
 export async function handleCustomerMessages(events: WebhookEvent[], repo: WaRepo, brain: Brain, now = new Date()): Promise<Outcome[]> {
@@ -977,14 +985,17 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       // O pedido só chega à equipe quando o cliente toca no botão e envia a mensagem pronta. Até lá fica "a enviar".
       const trackable = !!order && kind === "order" && !!repo.trackOrderLink;
       await repo.update(c.id, { status: "bot", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...(order ? { order_data: order, order_status: "handed_off", last_order: order, order_dropped_at: null, order_sent_at: trackable ? null : now.toISOString() } : {}) });
-      if (kind !== "fallback") await send("agent", body);
+      // Pedido de falar com a equipe: uma mensagem só, a do botão. O que a IA escreveu só entra (na mesma mensagem) se
+      // disser algo além de anunciar o contato ou o botão.
+      const extra = kind === "person" ? beyondAnnouncement(body) : "";
+      if (kind === "order") await send("agent", body);
       const ref = convRef(c.id);
       const pix = order && kind === "order" ? pixFor(order, s, ref) : null;
       if (pix) { await send("system", pix.text); await send("system", pix.code); }
       else if (order && kind === "order") { const why = pixPending(order, s); if (why) await send("system", why); }
       const business = typeof s.flow?.params?.businessName === "string" && s.flow.params.businessName.trim() ? s.flow.params.businessName.trim() : s.catalogClient === "leveamesa" ? BUSINESS.name : null;
       const prefill = `${forwardedTag(business)}\n${order ? orderHandoffText(order, ref) : personHandoffText(ref, kind === "person" ? reason : null, c.orderData?.name ?? c.contactName)}${pix ? `\nPix: código copia e cola de ${brl(orderTotal(order!) ?? order!.subtotal)} já enviado ao cliente pelo atendente virtual` : ""}`;
-      const ctaBody = kind === "order" ? FIXED.orderLink : kind === "fallback" ? FIXED.fallbackLink : FIXED.personLink;
+      const ctaBody = kind === "order" ? FIXED.orderLink : kind === "fallback" ? FIXED.fallbackLink : body === FIXED.file ? body : extra ? `${extra}\n\n${FIXED.personLink}`.slice(0, 1024) : FIXED.personLink;
       const label = kind === "order" ? "Enviar para a equipe" : "Falar com a equipe";
       const direct = waLink(human, prefill);
       const url = (trackable ? await repo.trackOrderLink!(c.id, direct).catch(() => null) : null) ?? direct;
@@ -1044,7 +1055,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
         }
       }
       if (e.payload === "change:address") {
-        const body = "Qual é o novo endereço de entrega? Me manda rua, número, complemento e bairro, ou o CEP com o número.";
+        const body = ASK_ADDRESS;
         const r = await sender.sendText(e.from, body);
         await repo.logOutbound(c, "system", body, r.wamid);
         return "replied";
@@ -1070,6 +1081,23 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       : e.payload === "addr:same" && c.lastOrder?.address ? { address: c.lastOrder.address, name: cur.name || c.lastOrder.name }
       : null;
     if (patch) { const next = await withDelivery({ ...cur, ...patch }, cur.delivery, s, repo); await repo.update(c.id, { order_data: next, order_status: orderComplete(next) ? "ready" : "building" }); c = { ...c, orderData: next }; }
+    // Depois de um toque em endereço ou pagamento, o próximo passo é do sistema: pede o que falta ou mostra o resumo com
+    // os botões de confirmar. A IA só entra quando o cliente escreve (endereço, nome, dúvida).
+    if ((pay && pay !== "outro") || e.payload === "addr:same" || e.payload === "addr:new") {
+      const o = c.orderData!;
+      const say = async (body: string, btns?: { id: string; title: string }[] | null) => {
+        const r = btns && sender.sendButtons ? await sender.sendButtons(e.from, body.slice(0, 1024), btns) : await sender.sendText(e.from, body);
+        await repo.logOutbound(c, "system", btns && sender.sendButtons ? `${body}\n[botões: ${btns.map((b) => b.title).join(" | ")}]` : body, r.wamid);
+        return "replied" as const;
+      };
+      try {
+        if (e.payload === "addr:new" || !o.address) return await say(ASK_ADDRESS);
+        if (!o.name) return await say("Em nome de quem fica o pedido?");
+        if (!o.payment) return await say("Como você prefere pagar?", askButtons("payment", o, c.lastOrder, s));
+        if (belowMinimum(o)) return await say(shortOfMinimum(o));
+        if (orderComplete(o)) return await say(`Tudo certo! Confira o pedido antes de confirmar:\n\n${orderSummary(o)}`, askButtons("confirm", o, c.lastOrder, s));
+      } catch (err) { console.error("[wa-agent] next step", err instanceof Error ? err.message : "erro"); }
+    }
     // "Confirmar pedido": fecha na hora, com o que já está no pedido.
     if (e.payload === "confirm:yes") {
       // O pedido mínimo depende da distância: confere com a conta da entrega em dia antes de fechar.
@@ -1210,7 +1238,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const notesFor = (sent: string) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
   // Prato que entrou no pedido (ou mudou de quantidade) nesta resposta sai sempre com o nome, não só com o código.
   const touched = order.lines.filter((l) => prev?.lines?.find((x) => x.id === l.id)?.qty !== l.qty);
-  const saidNamed = turn.ask === "confirm" ? said : nameDishes(said, touched);
+  const saidNamed = turn.ask === "confirm" ? said : nameDishes(said, touched, order.lines);
   const reply = [saidNamed, notesFor(saidNamed)].filter(Boolean).join("\n\n");
 
   // Pedido que já foi fechado e não mudou em nada: não manda de novo o Pix nem o botão de enviar à equipe só porque
@@ -1251,7 +1279,8 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   }
   const buttons = sender.sendButtons ? askButtons(turn.ask, order, c.lastOrder, s) : null;
   if (buttons) {
-    const body = turn.ask === "confirm" ? `${text}\n\n${orderSummary(order)}` : text;
+    const sameAddr = turn.ask === "address_same" && c.lastOrder?.address && !text.includes(c.lastOrder.address) ? `\n\n📍 Endereço do último pedido: ${c.lastOrder.address}` : "";
+    const body = turn.ask === "confirm" ? `${text}\n\n${orderSummary(order)}` : `${text}${sameAddr}`;
     try {
       const r = await sender.sendButtons!(e.from, body.slice(0, 1024), buttons);
       await repo.logOutbound(c, "agent", `${body}\n[botões: ${buttons.map((b) => b.title).join(" | ")}]`, r.wamid);
