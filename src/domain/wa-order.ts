@@ -121,11 +121,11 @@ export function deliveryOf(o: OrderData): { fee: number | null; line: string; sh
     return { fee: null, line: free != null ? `Entrega: a taxa depende do endereço; a nossa equipe confirma (grátis a partir de ${brl(free)})` : "Entrega: a nossa equipe confirma a taxa", short: "taxa de entrega a confirmar" };
   }
   if (q.kind === "fee") {
-    if (q.beyond && !q.fee) return { fee: 0, line: `Entrega: sem taxa (${kmTxt(q.km)} em linha reta; para essa distância o pedido mínimo é de ${brl(q.minOrder ?? 0)})`, short: `entrega sem taxa (${kmTxt(q.km)}, pedido mínimo ${brl(q.minOrder ?? 0)})` };
+    if (q.beyond && !q.fee) return { fee: 0, line: `Entrega: sem taxa (para o seu endereço o pedido mínimo é de ${brl(q.minOrder ?? 0)})`, short: `entrega sem taxa (${kmTxt(q.km)}, pedido mínimo ${brl(q.minOrder ?? 0)})` };
     if (o.freeDelivery && free != null) return { fee: 0, line: `Entrega: grátis (pedido a partir de ${brl(free)})`, short: "entrega grátis" };
-    return { fee: q.fee, line: `Entrega: ${brl(q.fee)} (${kmTxt(q.km)} em linha reta)`, short: `entrega ${brl(q.fee)} (${kmTxt(q.km)})` };
+    return { fee: q.fee, line: `Entrega: ${brl(q.fee)}`, short: `entrega ${brl(q.fee)} (${kmTxt(q.km)})` };
   }
-  if (q.reason === "far") return { fee: null, line: `Entrega: o endereço fica a ${kmTxt(q.km ?? 0)} em linha reta; para essa distância a nossa equipe confirma a entrega e o valor`, short: `entrega a confirmar pela equipe (${kmTxt(q.km ?? 0)})` };
+  if (q.reason === "far") return { fee: null, line: "Entrega: para o seu endereço a nossa equipe confirma a entrega e o valor", short: `entrega a confirmar pela equipe (${kmTxt(q.km ?? 0)})` };
   if (q.reason === "area") return { fee: null, line: "Entrega: para esta região a nossa equipe confirma pedido mínimo, prazo e taxa", short: "entrega a confirmar pela equipe (região com regra própria)" };
   return { fee: null, line: "Entrega: não consegui calcular a distância deste endereço; a nossa equipe confirma a taxa", short: "taxa de entrega a confirmar (distância não calculada)" };
 }

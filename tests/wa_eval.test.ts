@@ -34,12 +34,12 @@ test("a bateria roda no atendente real numa conversa de mentira: não envia, nã
   const area = LEVE_CASES.find((c) => c.id === "area-tijuca")!;
   const r = await runCase(area, repo, S, brainSaying({ reply: "Olha só 😊", check_place: "Tijuca" }, seen));
   assert.equal(r.ok, true, r.failed.join("; "));
-  assert.match(r.reply, /^Entregamos em \*Tijuca\*, sim!.*R\$\s?6,90/s);
+  assert.match(r.reply, /^Entregamos sim em \*Tijuca\*!.*R\$\s?6,90/s);
   assert.deepEqual(touched, ["recordUsage"], "só o gasto do modelo é registrado de verdade");
   // resposta que empurra para a equipe: reprova, com o motivo
   const bad = await runCase(area, repo, S, brainSaying({ reply: "Sobre entrega na Tijuca, não tenho essa informação aqui, então a equipe confirma." }));
   assert.equal(bad.ok, false);
-  assert.ok(bad.failed.some((f) => /faltou: entregamos em/.test(f)) && bad.failed.some((f) => /não podia dizer/.test(f)));
+  assert.ok(bad.failed.some((f) => /faltou: entregamos sim em/.test(f)) && bad.failed.some((f) => /não podia dizer/.test(f)));
   // cliente que volta: o estado diz que o cupom não vale
   const back: string[] = [];
   await runCase(LEVE_CASES.find((c) => c.id === "cupom-repetido")!, repo, S, brainSaying({ reply: "O PEDIDO1 vale só para a primeira compra." }, back));

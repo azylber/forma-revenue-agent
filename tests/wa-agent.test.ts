@@ -669,7 +669,7 @@ test("desconto por quantidade da Leve: 10% de 10 a 14 pratos, 15% a partir de 15
   assert.match(orderSummary(o), /Desconto de 15% \(15 pratos\): −R\$\s?72,60\nSubtotal: \*R\$\s?411,40\*/);
   assert.match(stateLine({ lines: ten.lines, subtotal: ten.subtotal, freeDelivery: true, discount: ten.discount }, menu, null, R), /subtotal: R\$\s?297,00 \(já com 10% de desconto por quantidade, 10 pratos\); faltam 5 pratos para 15% de desconto/);
   assert.equal(carouselIntro("Separei opções low carb 👇", { layout: true, count: 5, packs: [{ meals: 10, each: 2, total: 297, pct: 10 }] }).replace(/\u00a0/g, " "),
-    "Separei opções low carb.\n\nSão *5 pratos diferentes*. Você pode escolher individualmente ou aproveitar o desconto do pacote:\n\n📦 *10 refeições — R$ 297,00*\n2 unidades de cada um dos 5 pratos sugeridos.\nR$ 29,70 por refeição · *10% OFF*\n\n👇 Confira os 5 pratos que selecionei para você!");
+    "Separei opções low carb.\n\nSão *5 pratos diferentes*:\n\n📦 *10 refeições — R$ 297,00*\n2 unidades de cada um dos 5 pratos sugeridos.\nR$ 29,70 por refeição · *10% OFF*\n\n👇 Confira os 5 pratos que selecionei para você!");
 });
 
 test("pacote montado: 5 sugestões com suggest_pack viram oferta de 2 de cada com o valor já com 10%", async () => {
@@ -719,7 +719,7 @@ test("entrega a 8 km: R$ 9,90; a 12 km o pedido mínimo é R$ 300 e abaixo disso
   const b = fakeRepo({}, { orderData: small }); withGeo(b.repo, () => at(12));
   await handleCustomerMessages([confirm()], b.repo, brainOf({ reply: "x" }).brain, NOW);
   assert.doesNotMatch(b.st.sent.join("\n"), /Pagamento por Pix|Pedido confirmado/);
-  assert.match(b.st.sent.join("\n"), /seu endereço fica a 12,0 km da nossa cozinha e, para essa distância, o pedido mínimo é de R\$\s?300,00\. Seu pedido está em R\$\s?64,00, faltam \*R\$\s?236,00\*/);
+  assert.match(b.st.sent.join("\n"), /para o seu endereço o pedido mínimo é de R\$\s?300,00\. Seu pedido está em R\$\s?64,00, faltam \*R\$\s?236,00\*/);
   assert.equal(b.st.notices.length, 0);
 });
 test("acima de 10 km: pedido de R$ 300 ou mais fecha sem taxa e o Pix sai com o total; endereço não localizado não vira chute", async () => {
@@ -750,7 +750,7 @@ test("o endereço é localizado uma vez; o resumo de confirmação mostra taxa e
   await handleCustomerMessages([msg("2 carnes, Ana, Rua Barão de Mesquita 314 Tijuca")], repo, b.brain, NOW);
   await handleCustomerMessages([msg("pix")], repo, b.brain, NOW);
   assert.equal(asked.filter((x) => /Mesquita/.test(x)).length, 1, "mesmo endereço não é localizado de novo");
-  assert.match(st.sent[st.sent.length - 1], /Entrega: R\$\s?6,90 \(3,0 km em linha reta\)\nTotal: \*R\$\s?70,90\*/);
+  assert.match(st.sent[st.sent.length - 1], /Entrega: R\$\s?6,90\nTotal: \*R\$\s?70,90\*/);
   assert.match(JSON.stringify(b.calls[1].messages), /taxa de entrega: entrega R\$\s?6,90 \(3,0 km\); total com entrega: R\$\s?70,90/);
   assert.match(b.calls[0].system, /até 6 km R\$ 6,90; de 6 a 10 km R\$ 9,90/);
 });
@@ -775,7 +775,7 @@ test("'na Tijuca vocês entregam?': o sistema responde com distância e taxa, co
   repo.locateArea = async () => ({ ok: true, point: { lat: -22.913 + 3.2 / 111.195, lng: -43.213 }, label: "Tijuca", kind: "bairro" });
   const b = brainOf({ reply: "Obrigado pelo contato! Olha só 😊", check_place: "Tijuca" });
   assert.deepEqual(await handleCustomerMessages([msg("na tijuca vocês entregam?")], repo, b.brain, NOW), ["replied"]);
-  assert.match(st.sent[0], /^Agradeço pelo contato!\n\nEntregamos em \*Tijuca\*, sim! Fica a cerca de 3,2 km .*R\$\s?6,90/);
+  assert.match(st.sent[0], /^Agradeço pelo contato!\n\nEntregamos sim em \*Tijuca\*! A taxa de entrega é de R\$\s?6,90/);
   assert.match(b.calls[0].messages.at(-1)!.content, /cupom PEDIDO1: pode ser usado/);
 });
 
@@ -925,7 +925,7 @@ test("pacotes da Leve à Mesa: botões abaixo dos cartões; o toque leva a compo
     { reply: "Separei mais 5 😋", photos: ["F1", "F2", "F3", "F4", "F5"], suggest_pack: true });
   await handleCustomerMessages([msg("quero emagrecer")], repo, b.brain, NOW);
   // valores vêm da conta do pedido: 10 x 31 = 310 − 10% = 279; 15 x 31 = 465 − 15% = 395,25
-  assert.match(carousels[0], /São \*5 pratos diferentes\*\. Você pode escolher individualmente ou aproveitar os descontos dos pacotes:\n\n📦 \*10 refeições — R\$\s?279,00\*\n2 unidades de cada um dos 5 pratos sugeridos\.\nR\$\s?27,90 por refeição · \*10% OFF\*\n\n📦 \*15 refeições — R\$\s?395,25\*\n3 unidades de cada um dos 5 pratos sugeridos\.\nR\$\s?26,35 por refeição · \*15% OFF\*\n\n❄️ Pratos congelados · Entrega em até 2 dias úteis\.\n\n👇 Confira os 5 pratos que selecionei para você!/);
+  assert.match(carousels[0], /São \*5 pratos diferentes\*:\n\n📦 \*10 refeições — R\$\s?279,00\*\n2 unidades de cada um dos 5 pratos sugeridos\.\nR\$\s?27,90 por refeição · \*10% OFF\*\n\n📦 \*15 refeições — R\$\s?395,25\*\n3 unidades de cada um dos 5 pratos sugeridos\.\nR\$\s?26,35 por refeição · \*15% OFF\*\n\n❄️ Pratos congelados · Entrega em até 2 dias úteis\.\n\n👇 Confira os 5 pratos que selecionei para você!/);
   assert.match(carousels[0], /nutricionista/, "o lembrete de nutricionista continua");
   assert.deepEqual(buttons[0], { body: "Prefere o pacote de 10, de 15 ou quer montar o seu?", buttons: [{ id: "pack:2:F1,F2,F3,F4,F5", title: "Quero 10 refeições" }, { id: "pack:3:F1,F2,F3,F4,F5", title: "Quero 15 refeições" }, { id: "build", title: "Montar meu pedido" }] });
   assert.ok(buttons[0].buttons.every((x) => x.title.length <= 20 && x.id.length <= 256));

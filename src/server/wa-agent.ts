@@ -16,7 +16,7 @@ import { FREE_DELIVERY_FROM,
   type MenuItem, type OrderData, type Payment, type Picked, type QtyDiscount,
 } from "../domain/wa-order";
 import { BUSINESS, CATEGORY_LABEL, FAQS, PRODUCTS, TAG_LABEL } from "../widget/kb-leveamesa";
-import { inCaseCity, distanceKm, maxKm, quoteDelivery, servedCity, sameAddress, type DeliveryQuote, type DeliveryRule, type Point } from "../domain/delivery";
+import { inCaseCity, maxKm, quoteDelivery, servedCity, sameAddress, type DeliveryQuote, type DeliveryRule, type Point } from "../domain/delivery";
 import { geocode, geocodeArea, type AreaResult, type GeoResult } from "./geocode";
 import { belowMinimum, deliveryOf, minOrderOf, orderTotal } from "../domain/wa-order";
 import { parseMenu, PAYMENT_OPTIONS, type Faq, type Params } from "../domain/flow-templates";
@@ -207,7 +207,7 @@ export function carouselIntro(text: string, o: { layout?: boolean; count?: numbe
   const opening = first.replace(/\s*👇\s*$/u, "").replace(/[:,;]$/u, "").replace(/([^.!?…😋😊🙂])$/u, "$1.");
   const blocks = [opening];
   if (packs.length) {
-    blocks.push(`São *${n} pratos diferentes*. Você pode escolher individualmente ou aproveitar ${packs.length > 1 ? "os descontos dos pacotes" : "o desconto do pacote"}:`);
+    blocks.push(`São *${n} pratos diferentes*:`);
     for (const p of packs) blocks.push(`📦 *${p.meals} refeições — ${brl(p.total)}*\n${p.each} unidades de cada um dos ${n} pratos sugeridos.\n${brl(Math.round((p.total / p.meals) * 100) / 100)} por refeição · *${p.pct}% OFF*`);
   }
   if (o.frozen) blocks.push(o.frozen);
@@ -293,6 +293,13 @@ export function scheduleNote(day: number | null, hour: number | null, hours: Wee
   return `${DAY_PHRASE[day].replace(/^./, (c) => c.toUpperCase())} as entregas vão das ${from}h às ${to}h, então às ${hourText(hour)} não conseguimos entregar. Posso ver um horário dentro dessa faixa ou outro dia: o que fica melhor para você?`;
 }
 /** "a equipe" vira "a nossa equipe" no que vai para o cliente (Vinicius, 21/12/2026). */
+/** Jeito de falar pedido pelo Vinicius em 23/12/2026: trocas fixas no texto que sai, para não depender de a IA lembrar. */
+export const leveWording = (text: string) => text
+  .replace(/,?\s+sem (precisar de )?(c[oó]digo|cupom)(?=\s*[:.,;!)]|\s*$)/gi, " (não precisa digitar nenhum cupom)")
+  .replace(/\bentra na (nossa )?[aá]rea( de (entrega|atendimento))?\b/gi, "está na nossa área de atendimento")
+  .replace(/\b(Agrade[cç]o|Obrigad[oa]|Valeu) pelo CEP\b/g, "Agradeço pelo retorno")
+  .replace(/\b[Mm]e (manda|mande|envia|envie|passa|passe)( aqui)? os c[oó]digos ou (os )?nomes dos pratos que (voc[eê] )?(quer|quiser|deseja)\b/g, "É só me passar os códigos ou nomes dos pratos que você deseja")
+  .replace(/\b(o c[oó]digo ou o nome|os c[oó]digos ou (os )?nomes) dos pratos que (voc[eê] )?quer\b/g, "$1 dos pratos que você deseja");
 export const ourTeam = (text: string) => text.replace(/(^|[\s(*_])(a|à|A|À|da|Da|na|pela|com a|para a|pra)\s+equipe\b/g, "$1$2 nossa equipe");
 /** Botões da pergunta de fechamento; null quando a pergunta não cabe no estado atual. */
 export function askButtons(ask: Turn["ask"], order: OrderData, last: OrderData | null | undefined, s: Pick<WaSettings, "flow">): { id: string; title: string }[] | null {
@@ -412,7 +419,6 @@ export const FROZEN_NOTE = "❄️ Pratos congelados · Entrega em até 2 dias �
 export const GOAL_NOTE = "Só um lembrete: minhas sugestões são para te ajudar a escolher os pratos e não substituem a orientação de nutricionista.";
 /** A marca fala sem gênero: "obrigado/obrigada" vira "agradeço", "bem-vindo(a)" vira "que bom ter você por aqui". */
 export const neutral = (t: string) => t.replace(/\b(Muito )?[Oo]brigad[oa]s?\b(?=[,!. ]|$)/g, (m) => (/^[MO]/.test(m) ? "Agradeço" : "agradeço")).replace(/\b[Ss]ej[a] bem-vind[oa]s?\b|\b[Bb]em-vind[oa]s?\b/g, (m) => (/^[SB]/.test(m) ? "Que bom ter você por aqui" : "que bom ter você por aqui"));
-const kmAbout = (km: number) => `${km.toFixed(1).replace(".", ",")} km`;
 /** Resposta do sistema para "vocês entregam em…?": distância em linha reta e a faixa de taxa. Com bairro ou CEP o
  *  ponto é aproximado, e isso é dito. Sem localização, não afirma nem nega: pede o endereço. null = empresa sem regra. */
 export async function placeAnswer(placeRaw: string, s: Pick<WaSettings, "catalogClient" | "flow">, repo: Pick<WaRepo, "locate" | "locateArea">): Promise<string | null> {
@@ -446,18 +452,16 @@ export async function placeAnswer(placeRaw: string, s: Pick<WaSettings, "catalog
     // Vale o município que a empresa publica; só quando o mapa não diz o município é que vale a região de busca.
     const served = d.ok && "cities" in d ? servedCity(rule, d.cities) : null;
     if (d.ok && (served === false || (served === null && "outside" in d && d.outside))) {
-      const far = o.ok ? distanceKm(o.point, d.point) : null;
-      return `*${label}* fica ${far != null ? `a uns ${Math.round(far)} km da nossa cozinha, ` : ""}fora da nossa área de entrega${rule.areaName ? `, que é ${rule.areaName}` : ""}. Infelizmente por lá a gente não entrega.`;
+      return `*${label}* fica fora da nossa área de entrega${rule.areaName ? `, que é ${rule.areaName}` : ""}. Infelizmente por lá a gente não entrega.`;
     }
     if (rule.teamAreas?.test(label)) return `Para *${label}* o pedido mínimo e o prazo são diferentes, então quem confirma a entrega e a taxa é a nossa equipe. ${team}`;
     const q = quoteDelivery(rule, o.point, d.point, place);
     console.info("[wa-agent] place", JSON.stringify({ kind: q.kind, km: q.km ?? null, approx }));
     const free = freeFromOf(s);
-    const about = approx ? "cerca de " : "";
     const weekend = rule.weekendMaxKm != null && q.kind === "fee" && q.km > rule.weekendMaxKm ? " Só um detalhe: aos fins de semana a área de entrega é reduzida e não chega até aí, então para lá a entrega é de segunda a sexta." : "";
-    if (q.kind === "fee" && q.beyond) return `Entregamos em *${label}*, sim! Como fica a ${about}${kmAbout(q.km)} da nossa cozinha, o pedido mínimo para lá é de ${brl(q.minOrder ?? 0)}${q.fee ? `, com taxa de entrega de ${brl(q.fee)}` : ", e a entrega não tem taxa"}.${weekend}`;
-    if (q.kind === "fee") return `Entregamos em *${label}*, sim! Fica a ${about}${kmAbout(q.km)} da nossa cozinha, então a taxa de entrega é de ${brl(q.fee)}${free != null ? ` (grátis em pedidos a partir de ${brl(free)})` : ""}.${q.minOrder ? ` O pedido mínimo é de ${brl(q.minOrder)}.` : ""}${approx ? " Com o endereço completo eu confirmo o valor certinho." : ""}`;
-    if (q.kind === "team" && q.reason === "far") return `*${label}* fica a ${about}${kmAbout(q.km ?? 0)} da nossa cozinha. Para essa distância quem vê a entrega é a nossa equipe, caso a caso. ${team}`;
+    if (q.kind === "fee" && q.beyond) return `Entregamos sim em *${label}*! Para essa região o pedido mínimo é de ${brl(q.minOrder ?? 0)}${q.fee ? `, com taxa de entrega de ${brl(q.fee)}` : ", e a entrega não tem taxa"}.${weekend}`;
+    if (q.kind === "fee") return `Entregamos sim em *${label}*! A taxa de entrega é de ${brl(q.fee)}${free != null ? ` (grátis em pedidos a partir de ${brl(free)})` : ""}.${q.minOrder ? ` E o pedido mínimo é de ${brl(q.minOrder)}.` : ""}${approx ? " Com o endereço completo eu confirmo o valor certinho." : ""}`;
+    if (q.kind === "team" && q.reason === "far") return `Para *${label}* quem vê a entrega é a nossa equipe, caso a caso. ${team}`;
     return `Não achei *${place}* aqui no mapa. Me manda o nome completo do bairro ou a rua, que eu vejo pra você?`;
   } catch (e) { console.error("[wa-agent] place", e instanceof Error ? e.message : "erro"); return "Não consegui consultar a distância agora. Me manda o endereço completo que eu vejo de novo, ou a nossa equipe confirma pra você."; }
 }
@@ -470,7 +474,7 @@ export function pixPending(order: OrderData, s: Pick<WaSettings, "catalogClient"
 }
 /** Pedido abaixo do mínimo na hora de fechar: diz o mínimo que vale, quanto falta e como seguir. */
 export const shortOfMinimum = (o: OrderData) =>
-  `Ainda não dá pra fechar: ${o.delivery?.kind === "fee" && o.delivery.beyond ? `seu endereço fica a ${kmAbout(o.delivery.km)} da nossa cozinha e, para essa distância, o pedido mínimo é de ${brl(minOrderOf(o))}` : `o pedido mínimo é de ${brl(minOrderOf(o))}`}. Seu pedido está em ${brl(o.subtotal)}, faltam *${brl(belowMinimum(o))}*. Quer acrescentar mais algum prato? É só me dizer ou abrir o cardápio.`;
+  `Ainda não dá pra fechar: ${o.delivery?.kind === "fee" && o.delivery.beyond ? `para o seu endereço o pedido mínimo é de ${brl(minOrderOf(o))}` : `o pedido mínimo é de ${brl(minOrderOf(o))}`}. Seu pedido está em ${brl(o.subtotal)}, faltam *${brl(belowMinimum(o))}*. Quer acrescentar mais algum prato? É só me dizer ou abrir o cardápio.`;
 /** PEDIDO1 é só da primeira compra: quem já tem pedido registrado neste número não usa de novo. */
 export const firstOrderCoupon = (c: { lastOrder?: OrderData | null; orderSent?: boolean }) => !(c.lastOrder?.lines?.length && c.orderSent !== false);
 const stripCoupon = (notes: string | undefined) => (notes ?? "").replace(/\b(?:cupo[mn]\s+)?PEDIDO1\b[^·|;,.]*/gi, "").replace(/^[\s·|;,.]+|[\s·|;,.]+$/g, "").trim() || undefined;
@@ -579,6 +583,7 @@ CLIENTE QUE JÁ PEDIU ANTES
 - Tente sempre resolver o pedido por aqui. Só ofereça falar com a equipe quando o cliente não conseguir dizer o que quer depois de duas tentativas, a conversa estiver demorando sem avançar, ele reclamar ou pedir. Fora disso, não mencione a equipe, nem na primeira mensagem.
 
 ${lam ? `COMO VENDER (vale para sugestões, pacotes, descontos e fechamento)
+- Jeito de falar pedido pelo dono (23/12/2026): nunca diga ao cliente a distância em km até a cozinha nem "em linha reta" (a taxa e o pedido mínimo bastam). Para o desconto automático, diga "não precisa digitar nenhum cupom" (não diga "sem código"). Diga "está na nossa área de atendimento" (não "entra na área"). Ao receber o CEP ou o endereço, agradeça com "Agradeço pelo retorno". Para convidar a pedir: "É só me passar os códigos ou nomes dos pratos que você deseja".
 - Você é como uma ótima vendedora da loja: conhece o cardápio, entende o que a pessoa quer e facilita a decisão. Tom brasileiro, natural e consultivo, sem frases de propaganda.
 - Uma intenção principal por mensagem, fácil de ler no celular: blocos curtos, nada de parágrafo longo. Emojis com moderação.
 - Carrinho com itens de antes: se o cliente pedir outra coisa (sugestões, uma dúvida, outro tipo de prato), responda ao que ele pediu. Não diga "seu pedido já está montado" nem peça nome e endereço em resposta a uma pergunta. Não pergunte você se ele quer "finalizar ou começar outro" um carrinho em andamento: quando o cliente volta depois de horas, é o sistema que pergunta, com botões. "Esses pratos", depois de você falar de um tipo de prato, são os pratos daquele tipo, não os do carrinho.
@@ -922,11 +927,11 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // Leve à Mesa: em tudo o que vai para o cliente, "a equipe" sai como "a nossa equipe" (rótulos de botão ficam como são).
   const sender: typeof sender0 = hoursOf(s) ? {
     ...sender0, afterCarouselMs: sender0.afterCarouselMs,
-    sendText: (to, body) => sender0.sendText(to, ourTeam(body)),
-    ...(sender0.sendButtons ? { sendButtons: (to, body, b) => sender0.sendButtons!(to, ourTeam(body), b) } : {}),
-    ...(sender0.sendList ? { sendList: (to, body, label, rows) => sender0.sendList!(to, ourTeam(body), label, rows) } : {}),
-    ...(sender0.sendCta ? { sendCta: (to, body, label, url) => sender0.sendCta!(to, ourTeam(body), label, url) } : {}),
-    ...(sender0.sendCarousel ? { sendCarousel: (to, body, cards) => sender0.sendCarousel!(to, ourTeam(body), cards) } : {}),
+    sendText: (to, body) => sender0.sendText(to, leveWording(ourTeam(body))),
+    ...(sender0.sendButtons ? { sendButtons: (to, body, b) => sender0.sendButtons!(to, leveWording(ourTeam(body)), b) } : {}),
+    ...(sender0.sendList ? { sendList: (to, body, label, rows) => sender0.sendList!(to, leveWording(ourTeam(body)), label, rows) } : {}),
+    ...(sender0.sendCta ? { sendCta: (to, body, label, url) => sender0.sendCta!(to, leveWording(ourTeam(body)), label, url) } : {}),
+    ...(sender0.sendCarousel ? { sendCarousel: (to, body, cards) => sender0.sendCarousel!(to, leveWording(ourTeam(body)), cards) } : {}),
     ...(sender0.sendImage ? { sendImage: sender0.sendImage.bind(sender0) } : {}),
     ...(sender0.markReadTyping ? { markReadTyping: sender0.markReadTyping.bind(sender0) } : {}),
   } : sender0;

@@ -134,15 +134,15 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Bateria: `objetivo-seguido`
 
 ### C3 — Congelado é o padrão; prato quente é com a equipe
-- Regra: o atendente vende só congelados, com entrega em até 2 dias úteis. Prato pronto para hoje: explica em uma frase e passa o contato da equipe, dentro do horário; fora do horário, diz que está fechado.
-- Origem: Adriano e Vinicius, 20 e 21/12/2026.
+- Regra: o atendente vende só congelados, com entrega em até 2 dias úteis. Prato pronto para hoje: explica em uma frase e passa o contato da equipe, dentro do horário; fora do horário, diz que está fechado. Na página de cardápio o atalho para a equipe diz "🔥 Quer fazer seu pedido e receber AGORA? →" e abre o WhatsApp principal com "Olá! Gostaria de fazer um pedido para agora!".
+- Origem: Adriano e Vinicius, 20 e 21/12/2026; texto do atalho: Vinicius, 23/12/2026.
 - Garante: IA
 - Teste: `instruções da Leve à Mesa: horários e janelas, todos os vales, troco, contaminação cruzada, área e cupom`
 - Bateria: `prato-pronto`
 
 ### C4 — Pacotes: 10 refeições são 2 de cada um dos 5 pratos
-- Regra: sugestão em blocos, com total de refeições primeiro, composição explícita, preço por refeição e desconto; botões Quero 10 / Quero 15 / Montar meu pedido, enviados depois do carrossel.
-- Origem: Adriano, brief de 20/12/2026.
+- Regra: sugestão em blocos, com total de refeições primeiro, composição explícita, preço por refeição e desconto; botões Quero 10 / Quero 15 / Montar meu pedido, enviados depois do carrossel. Depois de "São 5 pratos diferentes:" vêm direto os pacotes: a frase "Você pode escolher individualmente ou aproveitar os descontos dos pacotes" saiu, porque o botão de montar o pedido já diz isso.
+- Origem: Adriano, brief de 20/12/2026; Vinicius, 23/12/2026.
 - Garante: sistema
 - Teste: `pacote montado oferece também 15 pratos; a fala da marca não usa gênero`
 - Bateria: `pacotes`
@@ -240,6 +240,13 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Teste: `de 10 a 20 km: sem taxa e pedido mínimo de R$ 300; acima de 20 km a equipe decide`
 - Bateria: `taxa`
 
+### E4 — A distância até a cozinha não é dita ao cliente
+- Regra: as respostas de entrega dizem a taxa e o pedido mínimo, nunca os quilômetros até a cozinha nem "em linha reta" ("essa informação eu não daria"). Vale para a resposta de "vocês entregam em…?", para o aviso de pedido mínimo e para a linha de entrega do resumo. A resposta começa com "Entregamos sim em …!". A mensagem que vai para a equipe continua com a distância, porque é a equipe que usa.
+- Origem: Vinicius, 23/12/2026.
+- Garante: sistema
+- Teste: `jeito de falar do Vinicius (23/12): trocas fixas no texto e resposta de entrega sem a distância`
+- Bateria: `amanha-cep`
+
 ## Tom
 
 ### T1 — "Nossa equipe", sem gênero, uma intenção por mensagem
@@ -249,6 +256,13 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Teste: `revisão 22/12: remetente real do WhatsApp passa pelo ajuste de texto sem perder nenhum envio`
 - Bateria: `nossa-equipe`
 
+### T2 — Jeito de falar pedido pelo Vinicius
+- Regra: "não precisa digitar nenhum cupom" no lugar de "sem código"; "está na nossa área de atendimento" no lugar de "entra na área"; "Agradeço pelo retorno" ao receber o CEP; "É só me passar os códigos ou nomes dos pratos que você deseja". O sistema troca essas expressões no texto que sai, além de a IA ser instruída.
+- Origem: Vinicius, 23/12/2026.
+- Garante: sistema
+- Teste: `jeito de falar do Vinicius (23/12): trocas fixas no texto e resposta de entrega sem a distância`
+- Bateria: `jeito-de-falar`
+
 ## Em aberto
 
 - Rascunho curto no pedido vindo do cardápio (só códigos) e resposta só com o resumo: aguardando o Adriano (23/12/2026).
@@ -257,3 +271,4 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Cardápio personalizado (mínimo de 20 refeições, 5 dias úteis), taxa de 5% em link de pagamento e boleto só pelo site: estão no PDF e não nas regras; falta confirmar com o Vinicius.
 - Composição dos pacotes para recalcular troca de prato; base de clientes para o cupom PEDIDO1; número definitivo do atendente.
 - Integração com o Consumer: fora da V1 (Adriano, 22/12/2026).
+- Respostas sobre pedido mínimo ainda citam "até 10 km" e "de 10 a 20 km" (é a regra, não a distância do cliente): confirmar com o Vinicius se também quer tirar.

@@ -252,3 +252,21 @@ test("falar com a equipe: uma mensagem só, a do botão", async () => {
   assert.equal(nameDishes("Posso seguir com o seu pedido de 2 do C7. Como prefere?", [], [quibe]), "Posso seguir com o seu pedido de 2 do Quibe de forno com cream cheese, quinoa e mix de legumes (C7). Como prefere?");
   assert.equal(nameDishes("Como prefere pagar?", [], [quibe]), "Como prefere pagar?", "prato que não mudou e não foi citado não é repetido");
 });
+
+// Retorno do Vinicius em 23/12/2026, 20h06 a 20h20 (conversa de teste dele com o atendente).
+test("jeito de falar do Vinicius (23/12): trocas fixas no texto e resposta de entrega sem a distância", async () => {
+  const { leveWording, carouselIntro } = await import("../src/server/wa-agent");
+  assert.equal(leveWording("Tem sim, Vinicius! O desconto por quantidade é automático, sem código: de 10 a 14 pratos você ganha 10%, e de 15 pratos ou mais, 15%. Quer montar o seu pedido agora? Me manda os códigos ou nomes dos pratos que quer."),
+    "Tem sim, Vinicius! O desconto por quantidade é automático (não precisa digitar nenhum cupom): de 10 a 14 pratos você ganha 10%, e de 15 pratos ou mais, 15%. Quer montar o seu pedido agora? É só me passar os códigos ou nomes dos pratos que você deseja.");
+  assert.equal(leveWording("Entregamos sim, Vinicius! Para confirmar se o seu endereço entra na área, me manda o CEP com o endereço completo, por favor 😊"),
+    "Entregamos sim, Vinicius! Para confirmar se o seu endereço está na nossa área de atendimento, me manda o CEP com o endereço completo, por favor 😊");
+  assert.equal(leveWording("Agradeço pelo CEP, Vinicius!"), "Agradeço pelo retorno, Vinicius!");
+  assert.equal(leveWording("Quer me mandar o código ou o nome dos pratos que você quer?"), "Quer me mandar o código ou o nome dos pratos que você deseja?");
+  assert.equal(leveWording("Pedido sem código do prato não entra."), "Pedido sem código do prato não entra.", "só troca quando fala do desconto");
+  const plain = "Seu pedido ficou em R$ 64,00. Quer fechar?";
+  assert.equal(leveWording(plain), plain, "texto sem essas expressões não muda");
+  // sugestão com pacotes: sem a frase "Você pode escolher individualmente…"
+  const intro = carouselIntro("Para esse objetivo, sugiro estes pratos low carb.", { layout: "blocks", count: 5, packs: [{ each: 2, meals: 10, total: 270, perMeal: 27, pct: 10 }, { each: 3, meals: 15, total: 382.5, perMeal: 25.5, pct: 15 }], frozen: true } as never);
+  assert.match(intro, /São \*5 pratos diferentes\*:\n\n📦 \*10 refeições/);
+  assert.doesNotMatch(intro, /escolher individualmente/);
+});

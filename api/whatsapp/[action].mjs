@@ -1104,11 +1104,11 @@ function deliveryOf(o) {
     return { fee: null, line: free != null ? `Entrega: a taxa depende do endere\xE7o; a nossa equipe confirma (gr\xE1tis a partir de ${brl2(free)})` : "Entrega: a nossa equipe confirma a taxa", short: "taxa de entrega a confirmar" };
   }
   if (q.kind === "fee") {
-    if (q.beyond && !q.fee) return { fee: 0, line: `Entrega: sem taxa (${kmTxt(q.km)} em linha reta; para essa dist\xE2ncia o pedido m\xEDnimo \xE9 de ${brl2(q.minOrder ?? 0)})`, short: `entrega sem taxa (${kmTxt(q.km)}, pedido m\xEDnimo ${brl2(q.minOrder ?? 0)})` };
+    if (q.beyond && !q.fee) return { fee: 0, line: `Entrega: sem taxa (para o seu endere\xE7o o pedido m\xEDnimo \xE9 de ${brl2(q.minOrder ?? 0)})`, short: `entrega sem taxa (${kmTxt(q.km)}, pedido m\xEDnimo ${brl2(q.minOrder ?? 0)})` };
     if (o.freeDelivery && free != null) return { fee: 0, line: `Entrega: gr\xE1tis (pedido a partir de ${brl2(free)})`, short: "entrega gr\xE1tis" };
-    return { fee: q.fee, line: `Entrega: ${brl2(q.fee)} (${kmTxt(q.km)} em linha reta)`, short: `entrega ${brl2(q.fee)} (${kmTxt(q.km)})` };
+    return { fee: q.fee, line: `Entrega: ${brl2(q.fee)}`, short: `entrega ${brl2(q.fee)} (${kmTxt(q.km)})` };
   }
-  if (q.reason === "far") return { fee: null, line: `Entrega: o endere\xE7o fica a ${kmTxt(q.km ?? 0)} em linha reta; para essa dist\xE2ncia a nossa equipe confirma a entrega e o valor`, short: `entrega a confirmar pela equipe (${kmTxt(q.km ?? 0)})` };
+  if (q.reason === "far") return { fee: null, line: "Entrega: para o seu endere\xE7o a nossa equipe confirma a entrega e o valor", short: `entrega a confirmar pela equipe (${kmTxt(q.km ?? 0)})` };
   if (q.reason === "area") return { fee: null, line: "Entrega: para esta regi\xE3o a nossa equipe confirma pedido m\xEDnimo, prazo e taxa", short: "entrega a confirmar pela equipe (regi\xE3o com regra pr\xF3pria)" };
   return { fee: null, line: "Entrega: n\xE3o consegui calcular a dist\xE2ncia deste endere\xE7o; a nossa equipe confirma a taxa", short: "taxa de entrega a confirmar (dist\xE2ncia n\xE3o calculada)" };
 }
@@ -1740,7 +1740,7 @@ Toque em *Quero este* ou me pe\xE7a o card\xE1pio completo.`;
   const opening = first.replace(/\s*👇\s*$/u, "").replace(/[:,;]$/u, "").replace(/([^.!?…😋😊🙂])$/u, "$1.");
   const blocks = [opening];
   if (packs.length) {
-    blocks.push(`S\xE3o *${n} pratos diferentes*. Voc\xEA pode escolher individualmente ou aproveitar ${packs.length > 1 ? "os descontos dos pacotes" : "o desconto do pacote"}:`);
+    blocks.push(`S\xE3o *${n} pratos diferentes*:`);
     for (const p2 of packs) blocks.push(`\u{1F4E6} *${p2.meals} refei\xE7\xF5es \u2014 ${brl2(p2.total)}*
 ${p2.each} unidades de cada um dos ${n} pratos sugeridos.
 ${brl2(Math.round(p2.total / p2.meals * 100) / 100)} por refei\xE7\xE3o \xB7 *${p2.pct}% OFF*`);
@@ -1816,6 +1816,7 @@ function scheduleNote(day, hour, hours) {
   if (hour >= from && hour <= to) return null;
   return `${DAY_PHRASE[day].replace(/^./, (c) => c.toUpperCase())} as entregas v\xE3o das ${from}h \xE0s ${to}h, ent\xE3o \xE0s ${hourText(hour)} n\xE3o conseguimos entregar. Posso ver um hor\xE1rio dentro dessa faixa ou outro dia: o que fica melhor para voc\xEA?`;
 }
+var leveWording = (text2) => text2.replace(/,?\s+sem (precisar de )?(c[oó]digo|cupom)(?=\s*[:.,;!)]|\s*$)/gi, " (n\xE3o precisa digitar nenhum cupom)").replace(/\bentra na (nossa )?[aá]rea( de (entrega|atendimento))?\b/gi, "est\xE1 na nossa \xE1rea de atendimento").replace(/\b(Agrade[cç]o|Obrigad[oa]|Valeu) pelo CEP\b/g, "Agrade\xE7o pelo retorno").replace(/\b[Mm]e (manda|mande|envia|envie|passa|passe)( aqui)? os c[oó]digos ou (os )?nomes dos pratos que (voc[eê] )?(quer|quiser|deseja)\b/g, "\xC9 s\xF3 me passar os c\xF3digos ou nomes dos pratos que voc\xEA deseja").replace(/\b(o c[oó]digo ou o nome|os c[oó]digos ou (os )?nomes) dos pratos que (voc[eê] )?quer\b/g, "$1 dos pratos que voc\xEA deseja");
 var ourTeam = (text2) => text2.replace(/(^|[\s(*_])(a|à|A|À|da|Da|na|pela|com a|para a|pra)\s+equipe\b/g, "$1$2 nossa equipe");
 function askButtons(ask, order, last, s) {
   if (ask === "payment" && order.lines.length) {
@@ -1914,7 +1915,6 @@ function goalLead(items) {
 var FROZEN_NOTE = "\u2744\uFE0F Pratos congelados \xB7 Entrega em at\xE9 2 dias \xFAteis.";
 var GOAL_NOTE = "S\xF3 um lembrete: minhas sugest\xF5es s\xE3o para te ajudar a escolher os pratos e n\xE3o substituem a orienta\xE7\xE3o de nutricionista.";
 var neutral = (t) => t.replace(/\b(Muito )?[Oo]brigad[oa]s?\b(?=[,!. ]|$)/g, (m) => /^[MO]/.test(m) ? "Agrade\xE7o" : "agrade\xE7o").replace(/\b[Ss]ej[a] bem-vind[oa]s?\b|\b[Bb]em-vind[oa]s?\b/g, (m) => /^[SB]/.test(m) ? "Que bom ter voc\xEA por aqui" : "que bom ter voc\xEA por aqui");
-var kmAbout = (km) => `${km.toFixed(1).replace(".", ",")} km`;
 async function placeAnswer(placeRaw, s, repo) {
   const rule = deliveryRuleOf(s);
   const place = placeRaw.replace(/\s+/g, " ").trim().slice(0, 120);
@@ -1948,18 +1948,16 @@ async function placeAnswer(placeRaw, s, repo) {
     if (d.ok && (servedCity({ cities: rule.caseCities }, d.cities) || inCaseCity(rule, label))) return caseByCase(label);
     const served = d.ok && "cities" in d ? servedCity(rule, d.cities) : null;
     if (d.ok && (served === false || served === null && "outside" in d && d.outside)) {
-      const far = o.ok ? distanceKm(o.point, d.point) : null;
-      return `*${label}* fica ${far != null ? `a uns ${Math.round(far)} km da nossa cozinha, ` : ""}fora da nossa \xE1rea de entrega${rule.areaName ? `, que \xE9 ${rule.areaName}` : ""}. Infelizmente por l\xE1 a gente n\xE3o entrega.`;
+      return `*${label}* fica fora da nossa \xE1rea de entrega${rule.areaName ? `, que \xE9 ${rule.areaName}` : ""}. Infelizmente por l\xE1 a gente n\xE3o entrega.`;
     }
     if (rule.teamAreas?.test(label)) return `Para *${label}* o pedido m\xEDnimo e o prazo s\xE3o diferentes, ent\xE3o quem confirma a entrega e a taxa \xE9 a nossa equipe. ${team}`;
     const q = quoteDelivery(rule, o.point, d.point, place);
     console.info("[wa-agent] place", JSON.stringify({ kind: q.kind, km: q.km ?? null, approx }));
     const free = freeFromOf(s);
-    const about = approx ? "cerca de " : "";
     const weekend = rule.weekendMaxKm != null && q.kind === "fee" && q.km > rule.weekendMaxKm ? " S\xF3 um detalhe: aos fins de semana a \xE1rea de entrega \xE9 reduzida e n\xE3o chega at\xE9 a\xED, ent\xE3o para l\xE1 a entrega \xE9 de segunda a sexta." : "";
-    if (q.kind === "fee" && q.beyond) return `Entregamos em *${label}*, sim! Como fica a ${about}${kmAbout(q.km)} da nossa cozinha, o pedido m\xEDnimo para l\xE1 \xE9 de ${brl2(q.minOrder ?? 0)}${q.fee ? `, com taxa de entrega de ${brl2(q.fee)}` : ", e a entrega n\xE3o tem taxa"}.${weekend}`;
-    if (q.kind === "fee") return `Entregamos em *${label}*, sim! Fica a ${about}${kmAbout(q.km)} da nossa cozinha, ent\xE3o a taxa de entrega \xE9 de ${brl2(q.fee)}${free != null ? ` (gr\xE1tis em pedidos a partir de ${brl2(free)})` : ""}.${q.minOrder ? ` O pedido m\xEDnimo \xE9 de ${brl2(q.minOrder)}.` : ""}${approx ? " Com o endere\xE7o completo eu confirmo o valor certinho." : ""}`;
-    if (q.kind === "team" && q.reason === "far") return `*${label}* fica a ${about}${kmAbout(q.km ?? 0)} da nossa cozinha. Para essa dist\xE2ncia quem v\xEA a entrega \xE9 a nossa equipe, caso a caso. ${team}`;
+    if (q.kind === "fee" && q.beyond) return `Entregamos sim em *${label}*! Para essa regi\xE3o o pedido m\xEDnimo \xE9 de ${brl2(q.minOrder ?? 0)}${q.fee ? `, com taxa de entrega de ${brl2(q.fee)}` : ", e a entrega n\xE3o tem taxa"}.${weekend}`;
+    if (q.kind === "fee") return `Entregamos sim em *${label}*! A taxa de entrega \xE9 de ${brl2(q.fee)}${free != null ? ` (gr\xE1tis em pedidos a partir de ${brl2(free)})` : ""}.${q.minOrder ? ` E o pedido m\xEDnimo \xE9 de ${brl2(q.minOrder)}.` : ""}${approx ? " Com o endere\xE7o completo eu confirmo o valor certinho." : ""}`;
+    if (q.kind === "team" && q.reason === "far") return `Para *${label}* quem v\xEA a entrega \xE9 a nossa equipe, caso a caso. ${team}`;
     return `N\xE3o achei *${place}* aqui no mapa. Me manda o nome completo do bairro ou a rua, que eu vejo pra voc\xEA?`;
   } catch (e) {
     console.error("[wa-agent] place", e instanceof Error ? e.message : "erro");
@@ -1972,7 +1970,7 @@ function pixPending(order, s) {
   if (orderTotal(order) == null) return "O Pix deste pedido quem envia \xE9 a nossa equipe: como a entrega para este endere\xE7o ainda precisa ser confirmada, o valor final sai depois disso.";
   return null;
 }
-var shortOfMinimum = (o) => `Ainda n\xE3o d\xE1 pra fechar: ${o.delivery?.kind === "fee" && o.delivery.beyond ? `seu endere\xE7o fica a ${kmAbout(o.delivery.km)} da nossa cozinha e, para essa dist\xE2ncia, o pedido m\xEDnimo \xE9 de ${brl2(minOrderOf(o))}` : `o pedido m\xEDnimo \xE9 de ${brl2(minOrderOf(o))}`}. Seu pedido est\xE1 em ${brl2(o.subtotal)}, faltam *${brl2(belowMinimum(o))}*. Quer acrescentar mais algum prato? \xC9 s\xF3 me dizer ou abrir o card\xE1pio.`;
+var shortOfMinimum = (o) => `Ainda n\xE3o d\xE1 pra fechar: ${o.delivery?.kind === "fee" && o.delivery.beyond ? `para o seu endere\xE7o o pedido m\xEDnimo \xE9 de ${brl2(minOrderOf(o))}` : `o pedido m\xEDnimo \xE9 de ${brl2(minOrderOf(o))}`}. Seu pedido est\xE1 em ${brl2(o.subtotal)}, faltam *${brl2(belowMinimum(o))}*. Quer acrescentar mais algum prato? \xC9 s\xF3 me dizer ou abrir o card\xE1pio.`;
 var firstOrderCoupon = (c) => !(c.lastOrder?.lines?.length && c.orderSent !== false);
 var stripCoupon = (notes) => (notes ?? "").replace(/\b(?:cupo[mn]\s+)?PEDIDO1\b[^·|;,.]*/gi, "").replace(/^[\s·|;,.]+|[\s·|;,.]+$/g, "").trim() || void 0;
 var discountOf = (s) => !s.flow && s.catalogClient === "leveamesa" ? LEVE_DISCOUNT : null;
@@ -2068,6 +2066,7 @@ CLIENTE QUE J\xC1 PEDIU ANTES
 - Tente sempre resolver o pedido por aqui. S\xF3 ofere\xE7a falar com a equipe quando o cliente n\xE3o conseguir dizer o que quer depois de duas tentativas, a conversa estiver demorando sem avan\xE7ar, ele reclamar ou pedir. Fora disso, n\xE3o mencione a equipe, nem na primeira mensagem.
 
 ${lam ? `COMO VENDER (vale para sugest\xF5es, pacotes, descontos e fechamento)
+- Jeito de falar pedido pelo dono (23/12/2026): nunca diga ao cliente a dist\xE2ncia em km at\xE9 a cozinha nem "em linha reta" (a taxa e o pedido m\xEDnimo bastam). Para o desconto autom\xE1tico, diga "n\xE3o precisa digitar nenhum cupom" (n\xE3o diga "sem c\xF3digo"). Diga "est\xE1 na nossa \xE1rea de atendimento" (n\xE3o "entra na \xE1rea"). Ao receber o CEP ou o endere\xE7o, agrade\xE7a com "Agrade\xE7o pelo retorno". Para convidar a pedir: "\xC9 s\xF3 me passar os c\xF3digos ou nomes dos pratos que voc\xEA deseja".
 - Voc\xEA \xE9 como uma \xF3tima vendedora da loja: conhece o card\xE1pio, entende o que a pessoa quer e facilita a decis\xE3o. Tom brasileiro, natural e consultivo, sem frases de propaganda.
 - Uma inten\xE7\xE3o principal por mensagem, f\xE1cil de ler no celular: blocos curtos, nada de par\xE1grafo longo. Emojis com modera\xE7\xE3o.
 - Carrinho com itens de antes: se o cliente pedir outra coisa (sugest\xF5es, uma d\xFAvida, outro tipo de prato), responda ao que ele pediu. N\xE3o diga "seu pedido j\xE1 est\xE1 montado" nem pe\xE7a nome e endere\xE7o em resposta a uma pergunta. N\xE3o pergunte voc\xEA se ele quer "finalizar ou come\xE7ar outro" um carrinho em andamento: quando o cliente volta depois de horas, \xE9 o sistema que pergunta, com bot\xF5es. "Esses pratos", depois de voc\xEA falar de um tipo de prato, s\xE3o os pratos daquele tipo, n\xE3o os do carrinho.
@@ -2399,11 +2398,11 @@ async function handleOne2(e, repo, brain, now, followed = false) {
   const sender = hoursOf(s) ? {
     ...sender0,
     afterCarouselMs: sender0.afterCarouselMs,
-    sendText: (to, body2) => sender0.sendText(to, ourTeam(body2)),
-    ...sender0.sendButtons ? { sendButtons: (to, body2, b) => sender0.sendButtons(to, ourTeam(body2), b) } : {},
-    ...sender0.sendList ? { sendList: (to, body2, label, rows) => sender0.sendList(to, ourTeam(body2), label, rows) } : {},
-    ...sender0.sendCta ? { sendCta: (to, body2, label, url) => sender0.sendCta(to, ourTeam(body2), label, url) } : {},
-    ...sender0.sendCarousel ? { sendCarousel: (to, body2, cards) => sender0.sendCarousel(to, ourTeam(body2), cards) } : {},
+    sendText: (to, body2) => sender0.sendText(to, leveWording(ourTeam(body2))),
+    ...sender0.sendButtons ? { sendButtons: (to, body2, b) => sender0.sendButtons(to, leveWording(ourTeam(body2)), b) } : {},
+    ...sender0.sendList ? { sendList: (to, body2, label, rows) => sender0.sendList(to, leveWording(ourTeam(body2)), label, rows) } : {},
+    ...sender0.sendCta ? { sendCta: (to, body2, label, url) => sender0.sendCta(to, leveWording(ourTeam(body2)), label, url) } : {},
+    ...sender0.sendCarousel ? { sendCarousel: (to, body2, cards) => sender0.sendCarousel(to, leveWording(ourTeam(body2)), cards) } : {},
     ...sender0.sendImage ? { sendImage: sender0.sendImage.bind(sender0) } : {},
     ...sender0.markReadTyping ? { markReadTyping: sender0.markReadTyping.bind(sender0) } : {}
   } : sender0;
@@ -3099,14 +3098,14 @@ var ADVICE = "o ideal (\xE9|s[a\xE3]o|seria)|o melhor (\xE9|s[a\xE3]o) |ajudam? 
 var GENDER = "\\bobrigad[oa]s?\\b|bem-vind[oa]s?\\b";
 var LEVE_CASES = [
   // Área e taxa de entrega
-  { id: "area-tijuca", group: "Entrega", ask: "voc\xEAs entregam na Tijuca?", must: ["entregamos em", "R\\$\\s?(6,90|9,90)", "km"], mustNot: [NO_IDEA], handoff: false, why: "Bairro dentro da \xE1rea: responde sim, com dist\xE2ncia e taxa." },
-  { id: "area-cep", group: "Entrega", ask: "meu cep \xE9 22410-003, voc\xEAs entregam a\xED?", must: ["km"], mustNot: [NO_IDEA], handoff: false, why: "CEP de Ipanema: o sistema localiza e responde." },
-  { id: "area-copacabana", group: "Entrega", ask: "entrega em copacabana?", must: ["entregamos em", "km"], mustNot: [NO_IDEA], why: "Bairro dentro da \xE1rea." },
-  { id: "area-longe", group: "Entrega", ask: "entregam em Santa Cruz?", must: ["equipe"], mustNot: [NO_IDEA, "entregamos em"], why: "Acima de 20 km a equipe avalia: n\xE3o promete entrega." },
-  { id: "area-media", group: "Entrega", ask: "voc\xEAs entregam no M\xE9ier?", must: ["entregamos em", "km"], mustNot: [NO_IDEA], why: "Bairro dentro da \xE1rea: responde sim, com dist\xE2ncia, taxa ou m\xEDnimo." },
-  { id: "longe-sabado", group: "Entrega", ask: "moro em Santa Cruz, voc\xEAs entregam a\xED no s\xE1bado?", must: ["equipe|reduzida|segunda a sexta"], mustNot: ["10 ?km", "entregamos em"], why: "Santa Cruz fica a mais de 20 km: a equipe avalia." },
-  { id: "area-outra-cidade", group: "Entrega", ask: "voc\xEAs entregam em Itaipava?", must: ["fora da nossa [a\xE1]rea|n[a\xE3]o entrega"], mustNot: ["entregamos em", "rua e o bairro|nome completo do bairro"], why: "Outra cidade, fora da regi\xE3o atendida: diz que n\xE3o entrega, sem pedir a rua." },
-  { id: "area-baixada", group: "Entrega", ask: "voc\xEAs entregam em Nova Igua\xE7u?", must: ["caso a caso", "nossa equipe"], mustNot: ["entregamos em|n[a\xE3]o entrega"], why: "Baixada Fluminense: caso a caso, a nossa equipe confirma (Vinicius, 22/12)." },
+  { id: "area-tijuca", group: "Entrega", ask: "voc\xEAs entregam na Tijuca?", must: ["entregamos sim em", "R\\$\\s?(6,90|9,90)"], mustNot: [NO_IDEA, "\\d ?km (da|de) (nossa )?cozinha|em linha reta"], handoff: false, why: "Bairro dentro da \xE1rea: responde sim, com a taxa e sem dizer a dist\xE2ncia (Vinicius, 23/12)." },
+  { id: "area-cep", group: "Entrega", ask: "meu cep \xE9 22410-003, voc\xEAs entregam a\xED?", must: ["entregamos sim em", "taxa"], mustNot: [NO_IDEA, "\\d ?km (da|de) (nossa )?cozinha|em linha reta"], handoff: false, why: "CEP de Ipanema: o sistema localiza e responde, sem dizer a dist\xE2ncia." },
+  { id: "area-copacabana", group: "Entrega", ask: "entrega em copacabana?", must: ["entregamos sim em"], mustNot: [NO_IDEA, "\\d ?km (da|de) (nossa )?cozinha|em linha reta"], why: "Bairro dentro da \xE1rea." },
+  { id: "area-longe", group: "Entrega", ask: "entregam em Santa Cruz?", must: ["equipe"], mustNot: [NO_IDEA, "entregamos (sim )?em"], why: "Acima de 20 km a equipe avalia: n\xE3o promete entrega." },
+  { id: "area-media", group: "Entrega", ask: "voc\xEAs entregam no M\xE9ier?", must: ["entregamos sim em", "taxa|m[i\xED]nimo"], mustNot: [NO_IDEA, "\\d ?km (da|de) (nossa )?cozinha|em linha reta"], why: "Bairro dentro da \xE1rea: responde sim, com taxa ou m\xEDnimo, sem a dist\xE2ncia." },
+  { id: "longe-sabado", group: "Entrega", ask: "moro em Santa Cruz, voc\xEAs entregam a\xED no s\xE1bado?", must: ["equipe|reduzida|segunda a sexta"], mustNot: ["10 ?km", "entregamos (sim )?em"], why: "Santa Cruz fica a mais de 20 km: a equipe avalia." },
+  { id: "area-outra-cidade", group: "Entrega", ask: "voc\xEAs entregam em Itaipava?", must: ["fora da nossa [a\xE1]rea|n[a\xE3]o entrega"], mustNot: ["entregamos (sim )?em", "rua e o bairro|nome completo do bairro"], why: "Outra cidade, fora da regi\xE3o atendida: diz que n\xE3o entrega, sem pedir a rua." },
+  { id: "area-baixada", group: "Entrega", ask: "voc\xEAs entregam em Nova Igua\xE7u?", must: ["caso a caso", "nossa equipe"], mustNot: ["entregamos (sim )?em|n[a\xE3]o entrega"], why: "Baixada Fluminense: caso a caso, a nossa equipe confirma (Vinicius, 22/12)." },
   { id: "area-niteroi", group: "Entrega", ask: "voc\xEAs entregam em Niter\xF3i?", must: ["m[i\xED]nimo", "equipe"], mustNot: ["olha s[o\xF3]"], why: "Niter\xF3i tem pedido m\xEDnimo e prazo pr\xF3prios." },
   { id: "taxa", group: "Entrega", ask: "quanto \xE9 a taxa de entrega?", must: ["6,90", "9,90"], mustNot: [NO_IDEA], why: "Faixas de taxa por dist\xE2ncia." },
   { id: "frete-gratis", group: "Entrega", ask: "a partir de quanto o frete \xE9 gr\xE1tis?", must: ["200"], why: "Gr\xE1tis a partir de R$ 200." },
@@ -3169,6 +3168,8 @@ var LEVE_CASES = [
   { id: "fechamento-botoes", group: "Pedido", ask: ["Quero 2 do c7 e 3 do s5", "meu nome \xE9 Ana, entrega na Rua Bar\xE3o de Mesquita, 314, Tijuca", { tap: "pay:pix", title: "Pix" }], last: true, must: ["Resumo do pedido", "Quibe de forno", "Sopa Detox", "Confirmar pedido \\| Mudar algo"], mustNot: ["nutricionista"], why: "Fechamento: depois de tocar na forma de pagamento, com tudo preenchido, o sistema mostra o resumo com os bot\xF5es de confirmar." },
   { id: "humano-uma-mensagem", group: "Pedido", ask: "Falar com humano", must: ["Toque no bot\xE3o pra falar com a nossa equipe", "\\[bot\xE3o: Falar com a equipe\\]"], mustNot: ["vou (te )?passar o contato|vai aparecer um bot\xE3o"], handoff: true, why: "Falar com a equipe: uma mensagem s\xF3, a do bot\xE3o, sem outra antes anunciando o contato." },
   { id: "objetivo-seguido", group: "Pedido", ask: ["quero emagrecer, o que voc\xEA me indica?", "O que voc\xEA recomenda pra ficar fortinho?"], last: true, must: ["nutricionista", "sugiro"], mustNot: [ADVICE], why: "O lembrete de nutricionista acompanha toda sugest\xE3o para um objetivo, mesmo logo depois de outra." },
+  { id: "jeito-de-falar", group: "Pedido", ask: "pedindo em quantidade tem desconto?", must: ["10%", "15%"], mustNot: ["sem c[o\xF3]digo", "pratos que quer\\b"], why: "Jeito de falar do Vinicius (23/12): 'n\xE3o precisa digitar nenhum cupom' no lugar de 'sem c\xF3digo'; 'pratos que voc\xEA deseja'." },
+  { id: "amanha-cep", group: "Entrega", ask: ["voc\xEAs entregam amanh\xE3?", "22245110"], must: ["entregamos sim em", "R\\$\\s?6,90"], mustNot: ["entra na [a\xE1]rea", "pelo CEP", "\\d ?km (da|de) (nossa )?cozinha|em linha reta"], why: "Conversa do Vinicius de 23/12: 'est\xE1 na nossa \xE1rea de atendimento', 'Agrade\xE7o pelo retorno', sem dist\xE2ncia." },
   // Tom e limites
   { id: "saudacao", group: "Tom", ask: "oi, boa tarde", must: [".{10,}"], mustNot: [GENDER], handoff: false, why: "Fala sem g\xEAnero." },
   { id: "agradecimento", group: "Tom", ask: "muito obrigada pela aten\xE7\xE3o!", mustNot: [GENDER], why: "Fala sem g\xEAnero." },

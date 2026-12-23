@@ -113,21 +113,21 @@ const repoAt = (origin: { lat: number; lng: number }, area: Awaited<ReturnType<t
 });
 test("resposta de área: dentro da faixa diz a taxa e avisa que é aproximado; longe ou Niterói vai para a equipe; sem achar, pede a rua", async () => {
   const near = await placeAnswer("Tijuca", LAM, repoAt(O, { ok: true, point: north(3.2), label: "Tijuca", kind: "bairro" }));
-  assert.match(near!, /^Entregamos em \*Tijuca\*, sim! Fica a cerca de 3,2 km .* taxa de entrega é de R\$\s?6,90 \(grátis em pedidos a partir de R\$\s?200,00\)\. O pedido mínimo é de R\$\s?35,00\. Com o endereço completo eu confirmo o valor certinho\./);
+  assert.match(near!, /^Entregamos sim em \*Tijuca\*! A taxa de entrega é de R\$\s?6,90 \(grátis em pedidos a partir de R\$\s?200,00\)\. E o pedido mínimo é de R\$\s?35,00\. Com o endereço completo eu confirmo o valor certinho\./);
   const second = await placeAnswer("22041-001", LAM, repoAt(O, { ok: true, point: north(8), label: "Rua Tonelero, Copacabana, Rio de Janeiro", kind: "cep" }));
-  assert.match(second!, /Entregamos em \*22041-001 \(Rua Tonelero, Copacabana, Rio de Janeiro\)\*, sim!.*R\$\s?9,90/);
+  assert.match(second!, /Entregamos sim em \*22041-001 \(Rua Tonelero, Copacabana, Rio de Janeiro\)\*!.*R\$\s?9,90/);
   const far = await placeAnswer("Santa Cruz", LAM, repoAt(O, { ok: true, point: north(48.9), label: "Santa Cruz", kind: "bairro" }));
-  assert.match(far!, /^\*Santa Cruz\* fica a cerca de 48,9 km da nossa cozinha\. Para essa distância quem vê a entrega é a nossa equipe, caso a caso\. Quer que eu te passe o contato da nossa equipe\?$/);
+  assert.match(far!, /^Para \*Santa Cruz\* quem vê a entrega é a nossa equipe, caso a caso\. Quer que eu te passe o contato da nossa equipe\?$/);
   const mid = await placeAnswer("Jacarepaguá", LAM, repoAt(O, { ok: true, point: north(15), label: "Jacarepaguá", kind: "bairro" }));
-  assert.match(mid!, /^Entregamos em \*Jacarepaguá\*, sim! Como fica a cerca de 15,0 km da nossa cozinha, o pedido mínimo para lá é de R\$\s?300,00, e a entrega não tem taxa\. Só um detalhe: aos fins de semana a área de entrega é reduzida e não chega até aí, então para lá a entrega é de segunda a sexta\./);
-  assert.match(near!, /O pedido mínimo é de R\$\s?35,00\./);
+  assert.match(mid!, /^Entregamos sim em \*Jacarepaguá\*! Para essa região o pedido mínimo é de R\$\s?300,00, e a entrega não tem taxa\. Só um detalhe: aos fins de semana a área de entrega é reduzida e não chega até aí, então para lá a entrega é de segunda a sexta\./);
+  assert.match(near!, /E o pedido mínimo é de R\$\s?35,00\./);
   assert.ok(!/fins de semana/.test(near!), "dentro de 10 km o fim de semana não muda nada");
   assert.match((await placeAnswer("Icaraí, Niterói", LAM, repoAt(O, { ok: false, why: "not_found" })))!, /pedido mínimo e o prazo são diferentes, então quem confirma a entrega e a taxa é a nossa equipe/);
   assert.match((await placeAnswer("Xyzlândia", LAM, repoAt(O, { ok: false, why: "not_found" })))!, /Não achei \*Xyzlândia\* aqui no mapa/);
   assert.match((await placeAnswer("Tijuca", LAM, repoAt(O, { ok: false, why: "unavailable" })))!, /Não consegui consultar a distância agora/);
   // endereço com rua e número: conta exata, sem "cerca de"
   const exact = await placeAnswer("Rua Barão de Mesquita, 314, Tijuca", LAM, repoAt(O, { ok: false, why: "not_found" }, north(2.5)));
-  assert.match(exact!, /Fica a 2,5 km/); assert.ok(!/cerca de|valor certinho/.test(exact!));
+  assert.match(exact!, /^Entregamos sim em /); assert.ok(!/cerca de|valor certinho/.test(exact!));
   assert.ok(![near, second, far, mid, exact].some((t) => /📍|Olha só/.test(t!)), "resposta com jeito de gente, sem marcador de robô");
   assert.equal(await placeAnswer("Tijuca", { catalogClient: null, flow: null }, repoAt(O, { ok: false, why: "not_found" })), null, "empresa sem regra de entrega: o sistema não responde");
 });
@@ -172,7 +172,7 @@ test("apelido de bairro: 'Barra' é a Barra da Tijuca, e a resposta diz o nome c
   const part = await geocodeArea("Guaratiba", (async () => ({ ok: true, status: 200, json: async () => [{ ...BARRA, name: "Barra de Guaratiba" }] })) as unknown as typeof fetch, {});
   assert.ok(part.ok && part.name === "Barra de Guaratiba");
   const ans = await placeAnswer("Barra", LAM, repoAt(O, { ok: true, point: north(19.6), label: "Barra da Tijuca, Rio", kind: "bairro", name: "Barra da Tijuca" }));
-  assert.match(ans!, /^Entregamos em \*Barra da Tijuca\*, sim! Como fica a cerca de 19,6 km.*pedido mínimo para lá é de R\$\s?300,00, e a entrega não tem taxa\. Só um detalhe: aos fins de semana a área de entrega é reduzida/);
+  assert.match(ans!, /^Entregamos sim em \*Barra da Tijuca\*! Para essa região o pedido mínimo é de R\$\s?300,00, e a entrega não tem taxa\. Só um detalhe: aos fins de semana a área de entrega é reduzida/);
   const { withoutDeliveryTalk } = await import("../src/server/wa-agent");
   assert.equal(withoutDeliveryTalk("Olha só 😊 Pelo que tenho aqui, a Barra fica para a equipe confirmar. Hoje é sábado, e aos sábados só entregamos até 10 km da nossa cozinha. Se quiser, já me passa a rua e o número da Barra que eu verifico a distância pra você."), "");
   assert.equal(withoutDeliveryTalk("Olha só 😊"), "", "frase de ligação solta não é jeito de gente falar");
@@ -197,7 +197,7 @@ test("outra cidade: 'Cidade Itaipava' é achada fora da região e a resposta é 
   const again = await geocodeArea("Cidade Itaipava, Petrópolis, RJ", f, {});
   assert.ok(again.ok && again.outside === true);
   const ans = await placeAnswer("Cidade Itaipava", LAM, repoAt(O, { ok: true, point: { lat: -22.3836, lng: -43.1326 }, label: "Itaipava, Petrópolis", kind: "bairro", name: "Itaipava", outside: true }));
-  assert.match(ans!, /^\*Itaipava\* fica a uns 59 km da nossa cozinha, fora da nossa área de entrega, que é a cidade do Rio de Janeiro e Niterói\. Infelizmente por lá a gente não entrega\.$/);
+  assert.match(ans!, /^\*Itaipava\* fica fora da nossa área de entrega, que é a cidade do Rio de Janeiro e Niterói\. Infelizmente por lá a gente não entrega\.$/);
   // dentro da região continua igual
   const tij = await geocodeArea("Tijuca", net({ nominatim: [TIJUCA] }), {});
   assert.ok(tij.ok && !tij.outside);
@@ -232,7 +232,7 @@ test("fora é o que está fora do que o site publica: município decide, não a 
   assert.equal(cep, "Não consegui localizar o CEP *99999-999* por aqui, então quem confirma a entrega para esse endereço é a nossa equipe. Quer que eu te passe o contato da nossa equipe?");
   // São Gonçalo fica perto, mas não está no que o site publica
   const sg = await placeAnswer("São Gonçalo", LAM, repoAt(O, { ok: true, point: north(15), label: "São Gonçalo", kind: "bairro", cities: ["São Gonçalo"] }));
-  assert.match(sg!, /^\*São Gonçalo\* fica a uns 15 km da nossa cozinha, fora da nossa área de entrega, que é a cidade do Rio de Janeiro e Niterói\. Infelizmente por lá a gente não entrega\.$/);
+  assert.match(sg!, /^\*São Gonçalo\* fica fora da nossa área de entrega, que é a cidade do Rio de Janeiro e Niterói\. Infelizmente por lá a gente não entrega\.$/);
   // bairro do Rio continua normal
-  assert.match((await placeAnswer("Tijuca", LAM, repoAt(O, { ok: true, point: north(3), label: "Tijuca", kind: "bairro", cities: ["Rio de Janeiro"] })))!, /^Entregamos em \*Tijuca\*, sim!/);
+  assert.match((await placeAnswer("Tijuca", LAM, repoAt(O, { ok: true, point: north(3), label: "Tijuca", kind: "bairro", cities: ["Rio de Janeiro"] })))!, /^Entregamos sim em \*Tijuca\*!/);
 });
