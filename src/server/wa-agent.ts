@@ -816,6 +816,22 @@ export const FINISH_TYPED = (t: string): boolean => FINISH.test(t) && !/\bn[aã]
 export const JUST_HELLO = (t: string): boolean => t.toLowerCase()
   .replace(/(?<![a-zà-ú])(oi+e?|ol[aá]+|opa|e a[ií]|bom dia|boa tarde|boa noite|tudo (bem|bom|certo|joia)|como vai|al[oô]+|hey|hello|hi|voltei|estou de volta|t[oô] de volta|pessoal|gente)(?![a-zà-ú])/g, "")
   .replace(/[^a-zà-ú0-9]/g, "").length <= 2;
+/**
+ * Garante o nome do prato na resposta: "anotei 2 do C7" vira "anotei 2 do Quibe de forno… (C7)". Se a resposta não cita
+ * nem o código, o prato entra em uma linha no fim. O cliente confere o que pediu sem ter de lembrar o que é cada código.
+ */
+export function nameDishes(text: string, lines: { id: string; name: string; qty: number }[]): string {
+  let out = text;
+  const missing: string[] = [];
+  for (const l of lines) {
+    const key = l.name.split(/[\s,(:]+/).slice(0, 2).join(" ").toLowerCase();
+    if (out.toLowerCase().includes(key)) continue;
+    const code = new RegExp(`(?<![\\wÀ-ú(])${l.id.replace(/[^\w]/g, "")}(?![\\wÀ-ú)])`, "i");
+    if (code.test(out)) out = out.replace(code, `${l.name} (${l.id.toUpperCase()})`);
+    else missing.push(`${l.qty}x ${l.name} (${l.id.toUpperCase()})`);
+  }
+  return missing.length ? `${out}\n\nNo pedido: ${missing.join("; ")}.` : out;
+}
 const START_OVER = /\bcome[cç]ar (um |de )?(outro|novo)\b|\b(outro|novo) pedido\b|\bpedido novo\b|\bn[aã]o quero (mais )?(esse|aquele|o) pedido\b/i;
 
 export async function handleCustomerMessages(events: WebhookEvent[], repo: WaRepo, brain: Brain, now = new Date()): Promise<Outcome[]> {
@@ -1192,7 +1208,10 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // últimas mensagens do atendente), para não sair em respostas seguidas.
   const goalWanted = goalTopic && !history.filter((m) => m.author !== "customer").slice(-2).some((m) => /nutricionista/i.test(m.body));
   const notesFor = (sent: string) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
-  const reply = [said, notesFor(said)].filter(Boolean).join("\n\n");
+  // Prato que entrou no pedido (ou mudou de quantidade) nesta resposta sai sempre com o nome, não só com o código.
+  const touched = order.lines.filter((l) => prev?.lines?.find((x) => x.id === l.id)?.qty !== l.qty);
+  const saidNamed = turn.ask === "confirm" ? said : nameDishes(said, touched);
+  const reply = [saidNamed, notesFor(saidNamed)].filter(Boolean).join("\n\n");
 
   // Pedido que já foi fechado e não mudou em nada: não manda de novo o Pix nem o botão de enviar à equipe só porque
   // o cliente escreveu outra coisa depois (ex.: agradeceu ou fez uma pergunta). Se algo mudou, vai o pedido atualizado.

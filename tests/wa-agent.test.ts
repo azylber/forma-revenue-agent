@@ -95,7 +95,7 @@ test("carrinho: preços calculados aqui, e o resumo não é repetido a cada mens
   const { st, repo } = fakeRepo();
   const b = brainOf({ reply: "Ótima escolha!", cart: [{ id: "P1", qty: 2 }], stage: "montando" }, { reply: "Qual o endereço?", cart: [{ id: "P1", qty: 2 }], name: "Ana", stage: "montando" });
   await handleCustomerMessages([msg("quero 2 sopas detox")], repo, b.brain, NOW);
-  assert.equal(st.sent[0], "Ótima escolha!", "sem resumo no meio da conversa");
+  assert.equal(st.sent[0], "Ótima escolha!\n\nNo pedido: 2x Sopa Detox de legumes (P1).", "sem resumo com preços no meio da conversa; o prato que entrou sai com o nome");
   assert.equal(st.conv.orderStatus, "building");
   assert.equal(st.conv.orderData?.subtotal, 40);
   await handleCustomerMessages([msg("sou a Ana")], repo, b.brain, NOW);

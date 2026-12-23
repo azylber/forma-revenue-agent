@@ -210,3 +210,19 @@ test("estados: 'Mudar algo' pergunta o que mudar (pratos, endereço ou pagamento
   assert.ok(items.ctas.includes("Ver cardápio") || /Quero mudar os pratos do pedido/.test(items.seen), "abre o cardápio com os pratos marcados, ou a IA recebe o pedido claro");
   assert.equal(items.cart, "S4x2");
 });
+
+// O caso do Adriano em 23/12, 17h25: "Adriano, anotei 2 do C7 de novo", sem dizer que prato é o C7.
+test("pedido por código: a resposta sempre traz o nome do prato", async () => {
+  const { nameDishes } = await import("../src/server/wa-agent");
+  const quibe = { id: "C7", name: "Quibe de forno com cream cheese, quinoa e mix de legumes", qty: 2 };
+  assert.equal(nameDishes("Adriano, anotei 2 do C7 de novo. Quer que eu use o mesmo endereço?", [quibe]),
+    "Adriano, anotei 2 do Quibe de forno com cream cheese, quinoa e mix de legumes (C7) de novo. Quer que eu use o mesmo endereço?");
+  assert.equal(nameDishes("Anotado! Quer o mesmo endereço?", [quibe]), "Anotado! Quer o mesmo endereço?\n\nNo pedido: 2x Quibe de forno com cream cheese, quinoa e mix de legumes (C7).");
+  const ok = "Anotado! 2 Quibe de forno com cream cheese, quinoa e mix de legumes (C7).";
+  assert.equal(nameDishes(ok, [quibe]), ok, "quando o nome já está, nada muda");
+  assert.equal(nameDishes("Anotei o c7 e o S5.", [quibe, { id: "S5", name: "Sopa Detox de legumes", qty: 1 }]), "Anotei o Quibe de forno com cream cheese, quinoa e mix de legumes (C7) e o Sopa Detox de legumes (S5).");
+  assert.equal(nameDishes("Tudo certo.", []), "Tudo certo.");
+  // na conversa inteira: a IA responde sem nome e o cliente recebe o nome
+  const r = await run("sem pedido", "novo item", "logo");
+  assert.match([...r.texts, ...r.buttons.map((b) => b.body)].join("\n"), /Carne com abobrinha \(C77\)/);
+});

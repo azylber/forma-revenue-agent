@@ -2299,6 +2299,20 @@ function cartPhrase(lines) {
 var FINISH = /^\s*(sim[, ]+)?(pode |quero |vamos |bora )?(finalizar|finaliza|fechar|concluir)( a[ií]| (esse|este|o|meu) pedido)?( sim)?[\s.!]*$|\b(finalizar|fechar|concluir|enviar) (esse |este |o |meu )?pedido\b/i;
 var FINISH_TYPED = (t) => FINISH.test(t) && !/\bn[aã]o\b|\bcancel|\bdesist|\?/i.test(t);
 var JUST_HELLO = (t) => t.toLowerCase().replace(/(?<![a-zà-ú])(oi+e?|ol[aá]+|opa|e a[ií]|bom dia|boa tarde|boa noite|tudo (bem|bom|certo|joia)|como vai|al[oô]+|hey|hello|hi|voltei|estou de volta|t[oô] de volta|pessoal|gente)(?![a-zà-ú])/g, "").replace(/[^a-zà-ú0-9]/g, "").length <= 2;
+function nameDishes(text2, lines) {
+  let out = text2;
+  const missing = [];
+  for (const l of lines) {
+    const key = l.name.split(/[\s,(:]+/).slice(0, 2).join(" ").toLowerCase();
+    if (out.toLowerCase().includes(key)) continue;
+    const code = new RegExp(`(?<![\\w\xC0-\xFA(])${l.id.replace(/[^\w]/g, "")}(?![\\w\xC0-\xFA)])`, "i");
+    if (code.test(out)) out = out.replace(code, `${l.name} (${l.id.toUpperCase()})`);
+    else missing.push(`${l.qty}x ${l.name} (${l.id.toUpperCase()})`);
+  }
+  return missing.length ? `${out}
+
+No pedido: ${missing.join("; ")}.` : out;
+}
 var START_OVER = /\bcome[cç]ar (um |de )?(outro|novo)\b|\b(outro|novo) pedido\b|\bpedido novo\b|\bn[aã]o quero (mais )?(esse|aquele|o) pedido\b/i;
 async function handleCustomerMessages(events, repo, brain, now = /* @__PURE__ */ new Date()) {
   const out = [];
@@ -2659,7 +2673,9 @@ ${orderSummary(order2)}` : body2);
   const goalTopic = lam && !e.payload && (GOAL.test(heard) || turn.health_goal === true && (turn.photos?.length ?? 0) > 0);
   const goalWanted = goalTopic && !history.filter((m) => m.author !== "customer").slice(-2).some((m) => /nutricionista/i.test(m.body));
   const notesFor = (sent) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
-  const reply = [said, notesFor(said)].filter(Boolean).join("\n\n");
+  const touched = order.lines.filter((l) => prev?.lines?.find((x) => x.id === l.id)?.qty !== l.qty);
+  const saidNamed = turn.ask === "confirm" ? said : nameDishes(said, touched);
+  const reply = [saidNamed, notesFor(saidNamed)].filter(Boolean).join("\n\n");
   const sentLately = history.some((m) => m.author === "system" && /\[botão: Enviar para a equipe/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 2 * 36e5));
   const alreadySent = sentLately && !!c.lastOrder && sameCart(c.lastOrder.lines, order.lines) && (c.lastOrder.name ?? "") === (order.name ?? "") && (c.lastOrder.address ?? "") === (order.address ?? "") && c.lastOrder.payment === order.payment && (c.lastOrder.notes ?? "") === (order.notes ?? "");
   if (turn.stage === "confirmado" && orderComplete(order) && !alreadySent) {
