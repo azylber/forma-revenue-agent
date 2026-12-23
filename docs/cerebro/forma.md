@@ -1,0 +1,155 @@
+# Forma — a empresa e a plataforma
+
+## Como trabalhamos com o Adriano
+
+### W1 — Publicar em produção
+- Regra: a regra de origem é pedir aprovação antes de publicar. Desde 16/12/2026 o Adriano autorizou publicar direto correções e trabalhos que ele pediu ("pode autorizar automaticamente, não precisa me pedir"). Continua exigindo o ok dele: serviço pago novo, recurso externo novo, migração destrutiva, mudança que ele deixou como pergunta em aberto.
+- Origem: Adriano, briefs de 26/11/2026 e autorização de 16/12/2026.
+- Onde: `docs/manual-da-forma.md`
+
+### W2 — Nada de gasto novo sem aprovação
+- Regra: não contratar serviço, não introduzir dependência ou provedor pago e não comprar nada sem aprovação explícita. Provedor pago fica desligado até a chave ser configurada por ele.
+- Origem: Adriano, briefs de 26/11 a 20/12/2026.
+- Onde: `src/server/agents/providers.ts`
+
+### W3 — Não destruir
+- Regra: migrações só aditivas; não apagar dados existentes; não remover funcionalidade que funciona; não mexer em outros projetos, repositórios, configurações globais ou outras publicações da Vercel dele.
+- Origem: Adriano, briefs de 26/11 a 20/12/2026.
+- Onde: `supabase/migrations`
+
+### W4 — Nada inventado
+- Regra: nunca inserir resultado falso em conta real de cliente; não inventar funcionalidade, métrica, integração, preço, desconto, produto ou disponibilidade; dado indisponível aparece como "não disponível", nunca como zero; busca que falhou nunca aparece como "zero resultados"; não dizer que algo está operacional se usa simulação.
+- Origem: Adriano, briefs de 26/11 a 20/12/2026.
+- Onde: `src/agents/rights-weekly.ts`
+- Teste: `semana sem varredura é dita como tal, não como 'zero infrações'`
+
+### W5 — Nada sai sozinho para fora
+- Regra: nenhuma denúncia, notificação ou pedido de remoção é enviado automaticamente; campanhas do Revenue só saem com aprovação humana; não contatar clientes finais automaticamente; não criar contas externas nem publicar configurações externas sem autorização.
+- Origem: Adriano, briefs de 26/11 a 20/12/2026.
+- Onde: `src/server/rights/draft.ts`
+
+### W6 — Segredos e dados de clientes
+- Regra: credenciais nunca aparecem no navegador, em logs, em respostas de API, no GitHub ou no chat; chaves ficam criptografadas no servidor; dado de um cliente nunca aparece para outro; arquivo com dados de clientes vai em privado, nunca no grupo. O Adriano faz os logins; eu nunca digito senha.
+- Origem: Adriano, briefs de 26/11 a 20/12/2026.
+- Onde: `src/server/crypto.ts`
+- Teste: `secrets: AES-GCM round trip, tenant binding and tamper detection`
+
+### W7 — Dados de cliente não viram exemplo público
+- Regra: não usar informações da Enseg nem de qualquer cliente em exemplos públicos sem autorização. Demos usam dados fictícios.
+- Origem: Adriano, briefs de 26/11 a 20/12/2026.
+- Onde: `src/portal/demo.ts`
+
+### W8 — "Pronto" só com o que foi verificado
+- Regra: antes de dizer que algo está feito, conferir no código e em produção; ao avisar, dizer o que foi verificado e o que não foi. Antes de publicar mudança de regra, conferir tudo o que já foi combinado sobre o assunto.
+- Origem: Adriano, 21/12/2026 e 22/12/2026.
+- Onde: `CLAUDE.md`
+
+### W9 — Jeito de responder a ele e aos clientes dele
+- Regra: português, direto, curto e em linguagem simples. Instrução que ele vai repassar a um cliente é conferida antes (caminho certo, sem chute), para ele não parecer leigo.
+- Origem: Adriano, 19/12/2026.
+- Onde: `CLAUDE.md`
+
+### W10 — Bateria de perguntas
+- Regra: custa cerca de US$ 1 por rodada; roda só depois de mudanças, nunca todo dia; quem dispara é o Adriano no painel. A chave da bateria não é lida para dentro de uma conversa sem autorização explícita dele.
+- Origem: Adriano, 19/12/2026.
+- Onde: `src/server/wa-eval.ts`
+- Teste: `disparo por chave: sem chave, chave errada ou revogada não roda nada`
+
+## Plataforma
+
+### PL1 — Onde tudo vive
+- Regra: código em `azylber/forma-revenue-agent`; a branch `main` publica sozinha o app em app.agentsbyforma.com (Vercel, projeto forma-revenue-agent). O site agentsbyforma.com é outro projeto na Vercel e não publica sozinho. Banco no Supabase (projeto `fhpldqsybyvmlvrxdaxg`).
+- Origem: código, publicado em 10/12/2026.
+- Onde: `docs/manual-da-forma.md`
+
+### PL2 — Arquivos gerados entram no commit
+- Regra: as funções em `api/*.mjs` são geradas por `npm run build` e ficam versionadas; todo commit que muda o servidor leva o build junto.
+- Origem: código, publicado em 27/11/2026.
+- Onde: `vercel.json`
+
+### PL3 — Limite de funções do plano
+- Regra: o plano Hobby da Vercel aceita 12 funções; por isso WhatsApp, Rights e o assistente do site atendem várias ações em uma função cada. O plano guarda só 1 hora de logs.
+- Origem: código, publicado em 28/11/2026.
+- Onde: `src/api/whatsapp/[action].ts`
+
+### PL4 — Sete agentes, contratados à parte
+- Regra: revenue. (Vera), sales. (Leo), rights. (Ivo), contracts. (Clara) no ar; support. (Nina), knowledge. (Ella) e operations. (Adrian) "em breve" e não podem ser ativados. O antigo agente site. virou a primeira capacidade do sales. Cada cliente só abre os agentes contratados; os outros aparecem trancados.
+- Origem: código, publicado em 29/11/2026.
+- Onde: `src/portal/catalog.ts`
+- Teste: `coming-soon agents can't be activated, and new registry agents start not operational`
+
+### PL5 — Isolamento entre empresas é no banco
+- Regra: toda tabela de cliente tem RLS; agente suspenso ou nunca contratado não devolve dado nem por chamada direta; a equipe da Forma vê só metadados no Control, e toda ação de administrador vai para o log de auditoria.
+- Origem: código, publicado em 28/11/2026.
+- Onde: `src/portal/live.ts`
+- Teste: `a customer only ever sees their own organization`
+
+### PL6 — Workspace e Control
+- Regra: `#/workspace` é a área do cliente; `#/admin` é o Forma Control, só para a equipe da Forma. A equipe tem atalho para o Control em todas as telas e "Abrir workspace" em cada cliente (com acesso de admin). O login cai no Workspace, não no Revenue.
+- Origem: Adriano, 18/12/2026 e 19/12/2026.
+- Onde: `src/portal/live.ts`
+
+### PL7 — Convite para quem já tem conta
+- Regra: quem já tem conta recebe link de entrada, nunca e-mail de "redefinir senha".
+- Origem: Adriano, 18/12/2026.
+- Onde: `src/api/admin/invite.ts`, `supabase/migrations/20261201000001_auth_invites.sql`
+- Teste: `convite para quem já tem conta manda link de entrada, nunca 'redefinir senha'`
+
+### PL8 — Modelos (receitas prontas por empresa)
+- Regra: o catálogo de modelos fica no código, com versão; aplicar um modelo a uma empresa guarda só os dados daquela empresa. Só a equipe da Forma aplica, no Control, com revisão antes de salvar. Modelo pausado ou removido: o agente para de responder naquela empresa.
+- Origem: código, publicado em 10/12/2026.
+- Onde: `src/domain/flow-templates.ts`
+- Teste: `modelo pausado ou removido: o atendente não responde nessa empresa`
+
+### PL9 — IA: saída estruturada e limite mensal
+- Regra: a IA só preenche um formato fechado (saída estruturada da Anthropic, sem escolha de ferramenta forçada, que o Claude Sonnet 5.5 recusa). Cada agente tem limite mensal de gasto por empresa (sales.: US$ 40; Rights e Contracts: US$ 25 de IA); sem orçamento ou com erro, a conversa vai para a equipe.
+- Origem: código, publicado em 15/12/2026.
+- Onde: `src/agent/strict-schema.ts`, `src/server/agents/http.ts`
+- Teste: `structuredTurn: pede output_config.format, sem tool_choice, e lê o JSON do bloco de texto`
+
+### PL10 — Aba aberta pega a versão nova sozinha
+- Regra: quem está com o app aberto passa a carregar a versão publicada sem precisar limpar o navegador.
+- Origem: Adriano, 19/12/2026.
+- Onde: `scripts/build.mjs`
+
+### PL11 — Cobrança é manual
+- Regra: taxas de implantação, mensalidades e pagamentos são registrados à mão no Control; não há provedor de pagamento. Custos medidos (IA, WhatsApp) ficam separados dos estimados e dos pagos pelo cliente.
+- Origem: código, publicado em 28/11/2026.
+- Onde: `docs/portal.md`
+- Teste: `MRR is kept per currency and costs separate measured / estimated / customer-paid`
+
+## Clientes (estado em 23/12/2026)
+
+### CL1 — Leve à Mesa
+- Regra: primeiro cliente. Agentes revenue. e sales. ativos. Dono: Vinicius. Atendente do WhatsApp no número +55 21 99764-5409, em modo teste (só quatro números de teste recebem resposta); o WhatsApp principal da equipe é 21 96875-7990. A V1 é o que existe hoje, sem integração com o Consumer. Detalhes em `leve-a-mesa.md`.
+- Origem: Adriano, 22/12/2026.
+- Onde: `docs/cerebro/leve-a-mesa.md`
+
+### CL2 — Enseg
+- Regra: agentes contracts. e rights. ativos. Informações da Enseg não entram em exemplos públicos.
+- Origem: banco, conferido em 23/12/2026.
+- Onde: `docs/cerebro/contracts.md`
+
+### CL3 — Osklen
+- Regra: agente rights. ativo; varredura semanal de 20 imagens, limite de US$ 30 por mês, rigor "só cópias" e semelhança mínima de 60%.
+- Origem: banco, conferido em 23/12/2026.
+- Onde: `docs/cerebro/rights.md`
+
+### CL4 — Nike (teste)
+- Regra: workspace de teste do rights.; rigor "também as parecidas" e semelhança mínima de 93%. Não é cliente.
+- Origem: banco, conferido em 23/12/2026.
+- Onde: `docs/cerebro/rights.md`
+
+### CL5 — Forma (testes internos)
+- Regra: workspace da própria Forma para testar contracts. e rights.
+- Origem: banco, conferido em 23/12/2026.
+- Onde: `docs/cerebro/README.md`
+
+## Em aberto
+
+- `GOOGLE_MAPS_API_KEY`: falta o Adriano criar e colocar na Vercel (sem ela a localização usa o OpenStreetMap).
+- Token da Meta que apareceu em conversa (começa com EAAX) deve ser revogado por ele.
+- Webhook do WhatsApp responde depois de processar; a Meta recomenda confirmar primeiro. Mudar isso precisa do ok do Adriano.
+- Atualização do cardápio mais frequente ou botão "Atualizar cardápio" no painel: perguntado, sem resposta.
+- Brief 2 (SEO/GEO) e itens da Enseg: não iniciados.
+- Relatórios mensais ao vivo e conectores além de arquivo CSV/Consumer: não construídos.

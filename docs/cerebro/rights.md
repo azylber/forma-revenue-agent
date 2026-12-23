@@ -1,0 +1,121 @@
+# Ivo (rights.) — proteção de marca
+
+## Princípios
+
+### R1 — O Ivo sugere; uma pessoa decide
+- Regra: nada é enviado, denunciado ou submetido pelo sistema. As notificações são rascunhos que uma pessoa edita e aprova; um rascunho precisa ser aprovado antes de poder ser marcado como enviado. Semelhança visual não é infração.
+- Origem: Adriano, briefs de 28/11/2026 e do Rights V2 (16/12/2026).
+- Onde: `src/server/rights/draft.ts`
+
+### R2 — Três coisas separadas: semelhança, risco e confirmação
+- Regra: a correspondência visual (o que a comparação de imagens diz), a pontuação de risco (prioridade, de 0 a 100) e a confirmação (decisão de uma pessoa) nunca se misturam. A pontuação ordena a fila; não é probabilidade e não confirma infração. A distância do PDQ não é apresentada como confiança estatística.
+- Origem: Adriano, brief do Rights V2 (16/12/2026).
+- Onde: `src/rights/risk.ts`
+- Teste: `pontuação: idêntica 50, perceptual 35, nunca as duas; contexto só soma com correspondência visual`
+
+### R3 — Nada estimado, nada fictício
+- Regra: relatórios e painéis usam só os registros da própria empresa: sem receita perdida ou recuperada estimada, sem projeções. Busca que falhou é erro, nunca "zero infrações". Semana sem varredura é dita como tal.
+- Origem: Adriano, brief do Rights V2 (16/12/2026).
+- Onde: `src/agents/rights-weekly.ts`
+- Teste: `semana sem varredura é dita como tal, não como 'zero infrações'`
+
+### R4 — Só fontes autorizadas
+- Regra: descoberta por APIs oficiais (Google Cloud Vision, API do Mercado Livre) e, opcionalmente, Apify e busca na web; cada provedor fica desligado até a credencial existir. Leitura de páginas públicas sem navegador: sem login, sem burlar CAPTCHA, respeitando o robots.txt, só https e nunca endereços privados.
+- Origem: código, publicado em 30/11/2026.
+- Onde: `src/server/rights/web.ts`, `src/server/agents/providers.ts`
+
+## Detecção
+
+### R5 — Catálogo vem do site oficial da marca
+- Regra: o catálogo é importado da loja pública da marca (Shopify, WooCommerce, mapa do site ou a própria página). A página "Minha marca" é a entrada única: site, referências em lote, logotipos, acervo e varredura; mostra quantos produtos vieram do site, permite importar o que falta e avisa, com o motivo, quando o site não entrega nenhum produto.
+- Origem: Adriano, 18/12/2026.
+- Onde: `src/server/rights/catalog.ts`
+
+### R6 — Impressão digital da imagem (PDQ)
+- Regra: a comparação usa o PDQ, calculado no navegador; distância até 31 é correspondência; as imagens do acervo guardam as 8 variações espelhadas e giradas. Imagem mais próxima do catálogo só vale como "original" quando a impressão digital bate.
+- Origem: código, publicado em 28/11/2026 e 17/12/2026.
+- Onde: `src/rights/pdq.ts`
+- Teste: `near-copies stay within the match threshold (≤ 31)`
+
+### R7 — Semelhança mínima em porcentagem, por marca
+- Regra: o corte de semelhança vai de 60% a 100%, definido por marca e ajustável na fila e nos resultados de Descobrir. Imagem só parecida e sem medida some quando o corte sobe acima do mínimo; correspondência parcial do buscador segue o mesmo corte.
+- Origem: Adriano, 18/12/2026.
+- Onde: `src/ui/agents/rights-review.tsx`, `supabase/migrations/20261218000004_rights_min_similarity.sql`
+
+### R8 — Rigor por marca e por busca
+- Regra: cada marca escolhe "só cópias" ou "também as parecidas"; a tela mostra a contagem do que ficou de fora.
+- Origem: Adriano, 18/12/2026.
+- Onde: `src/server/rights/scan.ts`, `supabase/migrations/20261218000003_rights_match_scope.sql`
+
+### R9 — Site clonado exige dois sinais independentes
+- Regra: uma página só é chamada de possível clone com pelo menos dois sinais independentes. Domínio parecido sozinho, ou loja feita no mesmo modelo sozinha, nunca basta. O site da própria marca nunca é clone; revendedor que só cita a marca também não.
+- Origem: código, publicado em 16/12/2026.
+- Onde: `src/rights/clone.ts`
+- Teste: `mesmo template ou domínio parecido, sozinhos, não são clone`
+
+### R10 — Autorizados com escopo estreito
+- Regra: autorizar um vendedor em um marketplace não libera o marketplace inteiro. Achado em domínio ou vendedor autorizado é marcado como autorizado, com o motivo, e pode ser reaberto por uma pessoa.
+- Origem: código, publicado em 16/12/2026.
+- Onde: `src/rights/allow.ts`
+- Teste: `autorizados: um vendedor no marketplace não libera o marketplace inteiro`
+
+### R11 — Tipo de violação é sugestão
+- Regra: o sistema sugere o tipo (imagem copiada, suspeita de falsificação, cópia de produto, uso indevido da marca, vendedor possivelmente não autorizado ou "não está claro") a partir de sinais observáveis. O domínio da própria marca nunca é sinalizado. Uma pessoa confirma o tipo.
+- Origem: código, publicado em 30/11/2026.
+- Onde: `src/rights/classify.ts`
+- Teste: `classify: the brand's own domain is never flagged`
+
+## Fila de revisão e evidências
+
+### R12 — Fila agrupada e ordenada
+- Regra: o mesmo arquivo de imagem em várias páginas é um grupo só; a ordem é nível, força do sinal, repetições e depois o mais novo. Uma correspondência exata nunca é recomendada para confirmação sem as duas imagens. A decisão cobre o grupo inteiro só quando é um único site.
+- Origem: código, publicado em 16/12/2026.
+- Onde: `src/agents/rights-queue.ts`
+- Teste: `an exact match is never recommended for confirmation without both images`
+
+### R13 — Análise simplificada
+- Regra: a tela de análise tem três decisões, cabeçalho com o nível de correspondência, o que o Ivo encontrou, a recomendação, detalhes técnicos recolhidos e desfazer. Aviso de "site não verificado" ao lado do link.
+- Origem: Adriano, 16/12/2026 e 18/12/2026.
+- Onde: `src/ui/agents/rights-review.tsx`
+
+### R14 — Evidência incompleta é dita como incompleta
+- Regra: ocorrência sem a imagem original aparece como evidência incompleta; nada é inventado. A imagem achada é preservada em cópia privada, com SHA-256 e hora da captura; a evidência não pode ser editada depois.
+- Origem: código, publicado em 16/12/2026.
+- Onde: `src/agents/rights-evidence.ts`, `src/server/rights/preserve.ts`
+- Teste: `ocorrência sem imagem original: evidência incompleta, nada é inventado`
+
+### R15 — Miniaturas
+- Regra: post sem imagem ganha miniatura pelo oEmbed oficial do YouTube e do TikTok ou pela imagem de prévia da página (respeitando o robots.txt), com cópia privada porque os links expiram. Instagram e Facebook ficam "sem prévia". "Abrir página" e "Abrir imagem" são links separados; a capa do post é marcada como capa e nunca tratada como a imagem copiada.
+- Origem: Adriano, 16/12/2026.
+- Onde: `src/server/rights/thumb.ts`
+- Teste: `thumb: Instagram and Facebook have no public preview and are not fetched`
+
+## Custo e rotina
+
+### R16 — Limite de gasto por empresa
+- Regra: orçamento mensal por empresa (padrão US$ 30), conferido antes de cada chamada paga; resultados em cache por 7 dias para não pagar duas vezes pela mesma imagem; cada rodada registra o custo e se foi medido ou estimado.
+- Origem: código, publicado em 30/11/2026.
+- Onde: `src/server/rights/scan.ts`
+
+### R17 — Varredura semanal
+- Regra: a rotina roda todo dia às 7h UTC e cada empresa varre no seu dia da semana (padrão 20 imagens), continuando nos dias seguintes se o tempo cortar. Prioridade: produtos de prioridade alta, depois os ligados a reincidentes, depois os menos varridos.
+- Origem: código, publicado em 30/11/2026.
+- Onde: `src/server/rights/cron.ts`
+
+### R18 — Relatório semanal e painel da agência
+- Regra: relatório semanal no painel, com gráficos de detecção; no Control há o painel da agência e a troca rápida de cliente dentro do Ivo.
+- Origem: Adriano, 17/12/2026 e 18/12/2026.
+- Onde: `src/agents/rights-weekly.ts`
+- Teste: `relatório semanal: só o que está nos registros, na janela de sete dias`
+
+### R19 — Tema claro por padrão
+- Regra: Ivo e Clara abrem no tema claro; o escuro é opcional e lembrado no aparelho. Quem já usa vê a Home operacional; apresentação e primeiros passos só no primeiro acesso.
+- Origem: Adriano, 16/12/2026.
+- Onde: `src/ui/styles.css`
+
+## Em aberto
+
+- Automação acima de 98% de semelhança; botão "Anexar print"; CLIP; busca no Mercado Livre (faltam `ML_CLIENT_ID` e `ML_CLIENT_SECRET`); contador na barra lateral; rótulos; catálogos em PDF; texto do modelo de e-mail.
+- Apify (`APIFY_TOKEN`, `APIFY_ACTORS`), busca na web (`BRAVE_SEARCH_API_KEY`) e Voyage (`VOYAGE_API_KEY`): pagos ou com crédito, desligados até o Adriano aprovar e configurar.
+- Captura de tela da página inteira: não existe (a Vercel não traz navegador).
+- PDQ ainda não conferido contra os vetores oficiais da Meta.

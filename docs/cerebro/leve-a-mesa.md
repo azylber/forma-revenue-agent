@@ -1,7 +1,8 @@
 # Cérebro do atendente — Leve à Mesa
 
-Este arquivo é a memória do projeto: o que foi combinado com o Adriano e com o Vinicius, os erros que já aconteceram e
-como cada regra é garantida. Vale para quem for mexer no atendente, pessoa ou IA.
+O que foi combinado com o Adriano e com o Vinicius para a Leve à Mesa, os erros que já aconteceram no atendente dela e
+como cada regra é garantida. As regras do atendente que valem para qualquer cliente estão em [`sales.md`](sales.md); o
+índice do cérebro está em [`README.md`](README.md).
 
 **Como usar (obrigatório):**
 
@@ -153,6 +154,69 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Teste: `revisão 22/12: avisos valem para a sequência toda; horário sem entrega não é confirmado nem anotado`
 - Bateria: `sequencia-celiaca`
 
+## Regras comerciais (o que a Leve à Mesa vende e como cobra)
+
+### N1 — Desconto por quantidade é automático
+- Regra: 10 a 14 pratos, 10%; 15 ou mais, 15%, sem código (é o que os cupons PACOTE10 e PACOTE15 davam). Um pacote pronto conta como 10 pratos. Os descontos não somam: 15% é o máximo.
+- Origem: Adriano, 16/12/2026; conferido com o PDF do cardápio em 22/12/2026.
+- Garante: sistema
+- Teste: `revisão 22/12: a página de cardápio e o atendente usam a mesma regra de desconto e chegam ao mesmo total`
+- Bateria: `desconto`
+
+### N2 — Cupom PEDIDO1 só para primeira compra e só se o cliente pedir
+- Regra: 15% na primeira compra; o atendente não oferece por conta própria. Quando o cliente pede, anota "cupom PEDIDO1" nas observações e a equipe confere e aplica. Número que já fez pedido por aqui não pode usar.
+- Origem: Vinicius, 19/12/2026 e 21/12/2026.
+- Garante: sistema
+- Teste: `Pix que não vai na hora é explicado; cupom de primeira compra não vale para quem já pediu`
+- Bateria: `cupom-repetido`
+
+### N3 — Entrega grátis a partir de R$ 200 e pedido mínimo de R$ 35
+- Regra: entrega grátis a partir de R$ 200 só até 10 km; pedido mínimo de R$ 35. De 10 a 20 km não há taxa, mas o mínimo é R$ 300. Fim de semana: área de entrega reduzida (até 10 km), dito ao cliente sem citar a distância.
+- Origem: Vinicius, 16/12/2026, 18/12/2026 e 19/12/2026.
+- Garante: sistema
+- Teste: `de 10 a 20 km: sem taxa e pedido mínimo de R$ 300; acima de 20 km a equipe decide`
+- Bateria: `minimo`
+
+### N4 — Pix automático só em um caso
+- Regra: o código Pix (chave CNPJ da loja, com o valor) é enviado sozinho só quando o pagamento é Pix, a entrega é grátis e não há cupom. Nos outros casos o atendente explica por que o Pix não vai na hora e a equipe envia.
+- Origem: Vinicius, 16/12/2026.
+- Garante: sistema
+- Teste: `pix automático: só com Pix, entrega grátis, sem cupom e na Leve à Mesa`
+
+### N5 — Formas de pagamento
+- Regra: Pix, link de pagamento (a equipe envia o link) ou na entrega (cartão na maquininha). Todos os vales-refeição e alimentação são aceitos, de qualquer bandeira, na entrega. Leva troco; o atendente sugere receber o troco por Pix.
+- Origem: Vinicius, 19/12/2026.
+- Garante: IA
+- Teste: `instruções da Leve à Mesa: horários e janelas, todos os vales, troco, contaminação cruzada, área e cupom`
+- Bateria: `green-card`
+
+### N6 — Pratos personalizados e sem troca de ingrediente
+- Regra: pratos personalizados existem: o cliente envia o plano alimentar à equipe, que retorna em até 24 horas. Nos pratos do cardápio não há troca de ingrediente.
+- Origem: Vinicius, 16/12/2026.
+- Garante: IA
+- Teste: `arquivo ou foto (ex.: plano alimentar): leva direto à equipe com botão, sem chamar a IA`
+- Bateria: `personalizado`
+
+### N7 — "O de sempre" só para pedido que chegou à equipe
+- Regra: cliente que volta recebe a oferta de repetir o último pedido, com botões. Pedido montado que nunca foi enviado à equipe não é "o de sempre".
+- Origem: Vinicius, 19/12/2026.
+- Garante: sistema
+- Teste: `estados: os botões acompanham a pergunta mesmo quando a IA esquece de marcar o campo`
+- Bateria: `de-sempre`
+
+### N8 — Troca de prato em pacote
+- Regra: dá para trocar prato de um pacote; a diferença de preço entra com os mesmos 10% ("os pacotes são a soma de 10 pratos com 10% de desconto"). O recálculo automático ainda depende de o Vinicius mandar a composição de cada pacote.
+- Origem: Vinicius, 21/12/2026 e 22/12/2026.
+- Garante: IA
+- Teste: `regras do atendente não se contradizem: horários por dia, janelas e troca em pacote`
+- Bateria: `troca-pacote`
+
+### N9 — Modo teste
+- Regra: o atendente está em modo teste: só os números de teste cadastrados recebem resposta. Sai do teste quando o Adriano definir o número definitivo e mandar ligar para todos.
+- Origem: Adriano, 22/12/2026.
+- Garante: sistema
+- Teste: `modo: números de teste válidos e obrigatórios no modo teste`
+
 ## Entrega
 
 ### E1 — Horário de cada dia manda nas janelas
@@ -185,7 +249,7 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Teste: `revisão 22/12: remetente real do WhatsApp passa pelo ajuste de texto sem perder nenhum envio`
 - Bateria: `nossa-equipe`
 
-## Em aberto (não é regra ainda)
+## Em aberto
 
 - Rascunho curto no pedido vindo do cardápio (só códigos) e resposta só com o resumo: aguardando o Adriano (23/12/2026).
 - Porções, lanches, sobremesas e bebidas: o Vinicius quer vender, mas vai reformular a lista antes (23/12/2026).
