@@ -292,6 +292,29 @@ export function scheduleNote(day: number | null, hour: number | null, hours: Wee
   if (hour >= from && hour <= to) return null;
   return `${DAY_PHRASE[day].replace(/^./, (c) => c.toUpperCase())} as entregas vão das ${from}h às ${to}h, então às ${hourText(hour)} não conseguimos entregar. Posso ver um horário dentro dessa faixa ou outro dia: o que fica melhor para você?`;
 }
+/**
+ * O cliente pergunta da entrega em um dia da semana (ou no fim de semana) sem dizer a hora: o horário daquele dia é dito
+ * pelo sistema quando a resposta não o traz. null quando a mensagem não é sobre isso.
+ */
+export function dayHoursNote(heard: string, sent: string, hours: WeekHours): string | null {
+  if (!/entreg|receb|hor[aá]rio|funciona|abre|atende/i.test(heard) || hourIn(heard) != null) return null;
+  const weekend = /\b(fim|final) de semana\b|\bfds\b/i.test(heard);
+  const day = WEEKDAY.find(([re]) => re.test(heard))?.[1] ?? null;
+  if (!weekend && day == null) return null;
+  const [from, to] = hours[weekend ? 6 : day!] ?? [0, 0];
+  if (new RegExp(`\\b${from}h`).test(sent) && new RegExp(`\\b${to}h`).test(sent)) return null;
+  const when = weekend ? "Aos sábados e domingos" : DAY_PHRASE[day!].replace(/^./, (c) => c.toUpperCase());
+  return `${when} as entregas vão das ${from}h às ${to}h${weekend || day === 0 || day === 6 ? ", com área de entrega reduzida" : ""}.`;
+}
+const WINDOW_ASK = /\bjanelas?\b|faixas? de hor[aá]rio|hor[aá]rios? (que )?(eu )?(posso|consigo|d[aá] pra|d[aá] para|tem pra|t[eê]m para|dispon[ií]ve(l|is))( pra| para)? ?(escolher|receber|agendar|marcar)?|quais (s[aã]o )?os hor[aá]rios (de entrega|pra receber|para receber|que posso)/i;
+/** O cliente pergunta que horários pode escolher: as janelas são ditas pelo sistema quando a resposta não as traz. */
+export function windowsNote(heard: string, sent: string, windows: typeof LEVE_WINDOWS | null): string | null {
+  if (!windows || !WINDOW_ASK.test(heard) || WEEKDAY.some(([re]) => re.test(heard)) || /\b12h\b/.test(sent)) return null;
+  const list = windows.map((w) => w.title + (w.note ? ` (${w.note.replace(/^./, (c) => c.toLowerCase())})` : ""));
+  return `De segunda a quinta você escolhe entre estas janelas: ${list.slice(0, -1).join(", ")} ou ${list.at(-1)}. Sexta, sábado e domingo as janelas ficam dentro do horário de entrega do dia.`;
+}
+const PLAN_ASK = /personalizad|plano alimentar|(dieta|card[aá]pio|plano) d[ao] (minha |meu )?nutri/i;
+const PLAN_NOTE = "Para pratos personalizados, é só enviar o seu plano alimentar para a nossa equipe, que retorna em até 24h.";
 /** "a equipe" vira "a nossa equipe" no que vai para o cliente (Vinicius, 21/12/2026). */
 /** Jeito de falar pedido pelo Vinicius em 23/12/2026: trocas fixas no texto que sai, para não depender de a IA lembrar. */
 export const leveWording = (text: string) => text
@@ -397,7 +420,10 @@ const COUPON_TALK = /cupo[mn]|pedido ?1|primeira compra|primeiro pedido|c[oó]di
 /** Tira da resposta as frases que oferecem cupom sem o cliente ter perguntado (Vinicius, 21/12/2026). */
 export function withoutCouponPitch(text: string): string {
   const parts = text.match(/[^.!?\n]+[.!?]*\s*|\n+/g) ?? [text];
-  const keep = parts.filter((x) => !/cupo[mn]|PEDIDO1/i.test(x)).join("").replace(/\n{3,}/g, "\n\n").trim();
+  // Dizer que o desconto por quantidade dispensa cupom não é oferecer cupom: essa frase fica (em 24/12 a bateria mostrou
+  // a resposta do desconto saindo sem os 10% e os 15%, porque a frase inteira era cortada por conter "cupom").
+  const offers = (x: string) => /cupo[mn]|PEDIDO1/i.test(x.replace(/\(?(n[aã]o|sem) (precisa(r)? )?(de |digitar |usar |informar |colocar )?(nenhum |qualquer )?(cupo[mn]|c[oó]digo)\)?/gi, ""));
+  const keep = parts.filter((x) => !offers(x)).join("").replace(/\n{3,}/g, "\n\n").trim();
   return keep || text;
 }
 /** O cliente pergunta quanto deu o pedido (e não o preço de um prato ou da entrega). */
@@ -1236,15 +1262,23 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // Pedir sugestão por gosto ou humor ("pra ser feliz") não é isso, mesmo quando vem com pacote.
   // A marcação da IA sozinha não basta: ela carrega o assunto de mensagens antigas (em 23/12 o lembrete saiu na resposta
   // a um toque em "Mudar algo"). Vale quando o cliente fala do objetivo nesta mensagem ou quando a resposta sugere pratos.
-  const goalTopic = lam && !e.payload && (GOAL.test(heard) || (turn.health_goal === true && (turn.photos?.length ?? 0) > 0));
+  // Pedido de prato personalizado ("seguindo a dieta da minha nutri") vai para a equipe: não é sugestão do atendente.
+  const planTopic = lam && PLAN_ASK.test(heard);
+  const goalTopic = lam && !e.payload && !planTopic && !turn.handoff && (GOAL.test(heard) || (turn.health_goal === true && (turn.photos?.length ?? 0) > 0));
   // O lembrete acompanha TODA resposta que sugere pratos para um objetivo, sem exceção. A regra antiga ("não repetir se
   // foi dito nas duas últimas mensagens") fez o lembrete sumir em 23/12, 17h43, numa sugestão feita minutos depois de outra.
   const goalWanted = goalTopic;
-  const notesFor = (sent: string) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
+  const notesFor = (sent: string) => [placeNote,
+    lam && !placeNote ? dayHoursNote(heard, sent, hoursOf(s) ?? LEVE_HOURS) : null,
+    lam && !placeNote ? windowsNote(heard, sent, windowsOf(s)) : null,
+    planTopic && !/plano alimentar/i.test(sent) ? PLAN_NOTE : null,
+    crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
   // Prato que entrou no pedido (ou mudou de quantidade) nesta resposta sai sempre com o nome, não só com o código.
   const touched = order.lines.filter((l) => prev?.lines?.find((x) => x.id === l.id)?.qty !== l.qty);
   const saidNamed = turn.ask === "confirm" ? said : nameDishes(said, touched, order.lines);
-  const reply = [saidNamed, notesFor(saidNamed)].filter(Boolean).join("\n\n");
+  // A IA devolveu resposta vazia e o sistema tem o que dizer: vai só o aviso do sistema, sem "Pode me contar um pouco mais?".
+  const blank = !(turn.reply ?? "").trim() && !!notesFor("");
+  const reply = blank ? notesFor("") : [saidNamed, notesFor(saidNamed)].filter(Boolean).join("\n\n");
 
   // Pedido que já foi fechado e não mudou em nada: não manda de novo o Pix nem o botão de enviar à equipe só porque
   // o cliente escreveu outra coisa depois (ex.: agradeceu ou fez uma pergunta). Se algo mudou, vai o pedido atualizado.

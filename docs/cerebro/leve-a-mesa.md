@@ -55,6 +55,13 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Garante: sistema
 - Teste: `regras do atendente: a cópia no código é igual ao que está no banco`
 
+### P7 — Texto novo precisa passar pelos filtros de saída antes de publicar
+- Regra: quando uma frase nova entra nas respostas (pedido do cliente ou troca de palavras), conferir se algum filtro de saída a corta. Em 23/12 a frase "não precisa digitar nenhum cupom" passou a ser cortada pelo filtro que tira oferta de cupom, e a resposta do desconto saiu sem os 10% e os 15% por um dia. Quem achou foi a bateria, não os testes: depois de mudar texto, rodar a bateria antes de liberar para clientes.
+- Origem: bateria de 24/12/2026 (65 de 71).
+- Garante: sistema
+- Teste: `bateria de 24/12: desconto não perde os 10% e 15%; sábado, janelas e prato personalizado são ditos pelo sistema`
+- Bateria: `desconto-15`
+
 ## Pedido e fechamento
 
 ### F1 — Pedido antigo só é lembrado para quem chega cumprimentando
@@ -191,10 +198,10 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Bateria: `green-card`
 
 ### N6 — Pratos personalizados e sem troca de ingrediente
-- Regra: pratos personalizados existem: o cliente envia o plano alimentar à equipe, que retorna em até 24 horas. Nos pratos do cardápio não há troca de ingrediente.
-- Origem: Vinicius, 16/12/2026.
-- Garante: IA
-- Teste: `arquivo ou foto (ex.: plano alimentar): leva direto à equipe com botão, sem chamar a IA`
+- Regra: pratos personalizados existem: o cliente envia o plano alimentar à equipe, que retorna em até 24 horas. Nos pratos do cardápio não há troca de ingrediente. Quando o cliente pergunta por prato personalizado ou pela dieta da nutricionista, o sistema garante a frase do plano alimentar e não põe o lembrete de nutricionista (não é sugestão do atendente).
+- Origem: Vinicius, 16/12/2026; bateria de 24/12/2026.
+- Garante: sistema
+- Teste: `bateria de 24/12: desconto não perde os 10% e 15%; sábado, janelas e prato personalizado são ditos pelo sistema`
 - Bateria: `personalizado`
 
 ### N7 — "O de sempre" só para pedido que chegou à equipe
@@ -239,6 +246,20 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Garante: sistema
 - Teste: `de 10 a 20 km: sem taxa e pedido mínimo de R$ 300; acima de 20 km a equipe decide`
 - Bateria: `taxa`
+
+### E5 — Horário do dia e janelas são ditos pelo sistema
+- Regra: pergunta sobre entrega em um dia da semana ou no fim de semana, sem hora, recebe do sistema o horário daquele dia ("Aos sábados as entregas vão das 11h às 17h, com área de entrega reduzida.") quando a resposta da IA não traz. Pergunta sobre que horários dá para escolher recebe as quatro janelas. Se a IA devolver resposta vazia e o sistema tiver o que dizer, vai só o aviso do sistema, sem "Pode me contar um pouco mais?".
+- Origem: bateria de 24/12/2026.
+- Garante: sistema
+- Teste: `bateria de 24/12: desconto não perde os 10% e 15%; sábado, janelas e prato personalizado são ditos pelo sistema`
+- Bateria: `sabado`
+
+### E6 — Rua não é bairro nem cidade
+- Regra: nome de lugar sem a palavra "rua" (ou avenida, travessa, estrada…) nunca é resolvido para uma rua de mesmo nome. "Itaipava" é a cidade, fora da área, não a Rua Itaipava do Rio.
+- Origem: bateria de 24/12/2026.
+- Garante: sistema
+- Teste: `bateria de 24/12: 'Itaipava' é a cidade, não a Rua Itaipava do Rio`
+- Bateria: `area-outra-cidade`
 
 ### E4 — A distância até a cozinha não é dita ao cliente
 - Regra: as respostas de entrega dizem a taxa e o pedido mínimo, nunca os quilômetros até a cozinha nem "em linha reta" ("essa informação eu não daria"). Vale para a resposta de "vocês entregam em…?", para o aviso de pedido mínimo e para a linha de entrega do resumo. A resposta começa com "Entregamos sim em …!". A mensagem que vai para a equipe continua com a distância, porque é a equipe que usa.

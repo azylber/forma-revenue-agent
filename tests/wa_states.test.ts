@@ -28,7 +28,7 @@ type Ev = "oi" | "pergunta" | "novo item" | "começar outro" | "finalizar" | "pe
 const EVENTS: Record<Ev, string> = { "oi": "oi", "pergunta": "tem prato vegano?", "novo item": "quero 1 do C77", "começar outro": "começar outro", "finalizar": "pode finalizar",
   "pedido do cardápio": "Olá! Quero fazer este pedido pelo cardápio (pratos congelados):\n1x C77 Carne com abobrinha", "não agora": "não vou fazer pedido agora" };
 
-async function run(state: State, ev: Ev, idle: "logo" | "horas depois", tap?: { payload: string; title: string }) {
+async function run(state: State, ev: Ev, idle: "logo" | "horas depois", tap?: { payload: string; title: string } | null, say?: string) {
   let conv = { id: "c1", workspaceId: "ws", waId: "5521999990000", contactName: "Ana", status: "bot", orderData: null, orderStatus: null, handoffAt: null, ...STATES[state] } as Conversation;
   const old = new Date(NOW.getTime() - (idle === "logo" ? 5 * 60_000 : 3 * 3600_000)).toISOString();
   const history: HistoryMsg[] = [{ author: "customer", body: "mensagem antiga", at: old }, { author: "agent", body: "resposta antiga", at: old },
@@ -55,7 +55,7 @@ async function run(state: State, ev: Ev, idle: "logo" | "horas depois", tap?: { 
     const cart = ev === "pedido do cardápio" ? [{ id: "C77", qty: 1 }] : [...kept, ...(ev === "novo item" ? [{ id: "C77", qty: 1 }] : [])];
     return { data: { reply: "RESPOSTA DA IA", cart, stage: "montando", handoff: false, photos: [], health_goal: true }, usage: { input: 1, output: 1 } };
   }) as unknown as Brain;
-  const e: WebhookEvent = { type: "message", phoneNumberId: "PN1", from: "5521999990000", wamid: "m1", at: NOW.toISOString(), text: tap ? tap.title : EVENTS[ev], kind: tap ? "button" : "text", contactName: "Ana", ...(tap ? { payload: tap.payload } : {}) };
+  const e: WebhookEvent = { type: "message", phoneNumberId: "PN1", from: "5521999990000", wamid: "m1", at: NOW.toISOString(), text: tap ? tap.title : say ?? EVENTS[ev], kind: tap ? "button" : "text", contactName: "Ana", ...(tap ? { payload: tap.payload } : {}) };
   const [outcome] = await handleCustomerMessages([e], repo, brain, NOW);
   return { outcome, seen, buttons, ctas, texts, cart: conv.orderData?.lines?.map((l) => `${l.id}x${l.qty}`).join(",") || "vazio", dropped: !!conv.orderDropped, patches, ai: !!seen };
 }
@@ -269,4 +269,52 @@ test("jeito de falar do Vinicius (23/12): trocas fixas no texto e resposta de en
   const intro = carouselIntro("Para esse objetivo, sugiro estes pratos low carb.", { layout: "blocks", count: 5, packs: [{ each: 2, meals: 10, total: 270, perMeal: 27, pct: 10 }, { each: 3, meals: 15, total: 382.5, perMeal: 25.5, pct: 15 }], frozen: true } as never);
   assert.match(intro, /São \*5 pratos diferentes\*:\n\n📦 \*10 refeições/);
   assert.doesNotMatch(intro, /escolher individualmente/);
+});
+
+// Bateria de 24/12/2026, 18h51 (65 de 71): as seis respostas erradas, cada uma com o caso exato.
+test("bateria de 24/12: desconto não perde os 10% e 15%; sábado, janelas e prato personalizado são ditos pelo sistema", async () => {
+  const { withoutCouponPitch, dayHoursNote, windowsNote, LEVE_HOURS, LEVE_WINDOWS } = await import("../src/server/wa-agent");
+  // "se eu pedir 15 pratos tenho desconto?": a frase com os percentuais era cortada por conter a palavra "cupom"
+  const d = "Sim! O desconto por quantidade é automático (não precisa digitar nenhum cupom): de 10 a 14 pratos o desconto é de 10%, e de 15 pratos ou mais, 15%. Um pacote pronto conta como 10 pratos.";
+  assert.equal(withoutCouponPitch(d), d);
+  assert.equal(withoutCouponPitch("Tem desconto automático, sem precisar de cupom: 10% e 15%."), "Tem desconto automático, sem precisar de cupom: 10% e 15%.");
+  assert.equal(withoutCouponPitch("Anotado! Na primeira compra você pode usar o cupom PEDIDO1. Quer fechar?"), "Anotado! Quer fechar?", "oferta de cupom sem o cliente pedir continua saindo");
+  // "vocês entregam no sábado?"
+  assert.equal(dayHoursNote("vocês entregam no sábado?", "Pode me contar um pouco mais?", LEVE_HOURS), "Aos sábados as entregas vão das 11h às 17h, com área de entrega reduzida.");
+  assert.equal(dayHoursNote("entregam no fim de semana?", "", LEVE_HOURS), "Aos sábados e domingos as entregas vão das 11h às 17h, com área de entrega reduzida.");
+  assert.equal(dayHoursNote("qual o horário de entrega na sexta?", "", LEVE_HOURS), "Às sextas as entregas vão das 9h às 17h.");
+  assert.equal(dayHoursNote("vocês entregam no sábado?", "Aos sábados entregamos das 11h às 17h, com área reduzida.", LEVE_HOURS), null, "se a resposta já traz o horário, nada é repetido");
+  assert.equal(dayHoursNote("quero 2 do C7 pra sábado às 15h", "", LEVE_HOURS), null, "com hora pedida, quem responde é a regra do horário");
+  assert.equal(dayHoursNote("tem prato vegano?", "", LEVE_HOURS), null);
+  // "quais são os horários que posso escolher pra receber?"
+  const w = windowsNote("quais são os horários que posso escolher pra receber?", "As entregas são de segunda a quinta, das 9h às 22h.", LEVE_WINDOWS);
+  assert.equal(w, "De segunda a quinta você escolhe entre estas janelas: 9h às 12h, 12h às 16h, 16h às 18h ou 18h às 22h (depende da localização: a nossa equipe confirma). Sexta, sábado e domingo as janelas ficam dentro do horário de entrega do dia.");
+  assert.equal(windowsNote("qual o horário de vocês?", "", LEVE_WINDOWS), null);
+  assert.equal(windowsNote("quais as janelas de entrega?", "9h às 12h, 12h às 16h…", LEVE_WINDOWS), null);
+  // na conversa: a IA responde qualquer coisa (e marca objetivo de saúde em tudo) e o sistema completa
+  const all = (r: Awaited<ReturnType<typeof run>>) => [...r.texts, ...r.buttons.map((b) => b.body)].join("\n");
+  assert.match(all(await run("sem pedido", "oi", "logo", null, "vocês entregam no sábado?")), /Aos sábados as entregas vão das 11h às 17h, com área de entrega reduzida\./);
+  assert.match(all(await run("sem pedido", "oi", "logo", null, "quais são os horários que posso escolher pra receber?")), /12h às 16h, 16h às 18h ou 18h às 22h/);
+  const plan = all(await run("sem pedido", "oi", "logo", null, "vocês fazem marmita personalizada seguindo a dieta da minha nutri?"));
+  assert.match(plan, /é só enviar o seu plano alimentar para a nossa equipe, que retorna em até 24h/);
+  assert.doesNotMatch(plan, /nutricionista/, "pedido de prato personalizado não é sugestão: sem o lembrete");
+});
+
+test("bateria de 24/12: 'Itaipava' é a cidade, não a Rua Itaipava do Rio", async () => {
+  const { geocodeArea } = await import("../src/server/geocode");
+  const calls: string[] = [];
+  const f = (async (u: URL | string) => {
+    const url = new URL(String(u)); calls.push(url.searchParams.get("q") ?? "");
+    const bounded = url.searchParams.get("bounded") === "1";
+    const hits = bounded
+      ? [{ lat: "-22.9655", lon: "-43.2225", name: "Rua Itaipava", display_name: "Rua Itaipava, Jardim Botânico, Rio de Janeiro", type: "residential", address: { city: "Rio de Janeiro" } }]
+      : [{ lat: "-22.3861", lon: "-43.1322", name: "Itaipava", display_name: "Itaipava, Petrópolis, Rio de Janeiro", addresstype: "village", address: { city: "Petrópolis" } }];
+    return { ok: true, status: 200, json: async () => hits } as unknown as Response;
+  }) as unknown as typeof fetch;
+  const r = await geocodeArea("Itaipava", f, {});
+  assert.ok(r.ok && r.outside === true, JSON.stringify(r));
+  assert.ok(r.ok && /Petrópolis/.test(r.label));
+  // quem escreve a rua continua achando a rua
+  const street = await geocodeArea("Rua Itaipava", f, {});
+  assert.ok(street.ok && !street.outside && /Rua Itaipava/.test(street.label), JSON.stringify(street));
 });

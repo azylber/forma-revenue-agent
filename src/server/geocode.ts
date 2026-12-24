@@ -139,7 +139,10 @@ async function areaOsm(name: string, city: string, f: FetchFn, anywhere = false)
   const flat = (x: string) => norm(x).replace(/[^a-z0-9]+/g, " ").trim();
   const want = flat(name);
   const nameOf = (h: (typeof hits)[number]) => h.name ?? h.display_name?.split(",")[0] ?? "";
-  const areas = hits.filter((h) => AREA_TYPES.has(h.addresstype ?? h.type ?? ""));
+  // Rua não é bairro: "Itaipava" não pode virar a "Rua Itaipava" do Rio (em 24/12 a bateria mostrou "Entregamos sim em
+  // Rua Itaipava" para quem perguntou da cidade). Só vale rua se o cliente escreveu a palavra.
+  const STREET = /^(rua|r|avenida|av|travessa|tv|estrada|estr|alameda|rodovia|rod|ladeira|beco|largo|pra[cç]a|viela|via|servid[aã]o|caminho)\b/i;
+  const areas = hits.filter((h) => AREA_TYPES.has(h.addresstype ?? h.type ?? "") && (!STREET.test(flat(nameOf(h))) || STREET.test(want)));
   // O nome exato vale primeiro; depois, um bairro cujo nome contém o que foi dito ("Barra" → "Barra da Tijuca").
   const hit = areas.find((h) => flat(nameOf(h)) === want) ?? areas.find((h) => ` ${flat(nameOf(h))} `.includes(` ${want} `));
   const p = hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null;

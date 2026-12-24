@@ -1470,7 +1470,8 @@ async function areaOsm(name, city, f, anywhere = false) {
   const flat = (x) => norm3(x).replace(/[^a-z0-9]+/g, " ").trim();
   const want = flat(name);
   const nameOf = (h) => h.name ?? h.display_name?.split(",")[0] ?? "";
-  const areas = hits.filter((h) => AREA_TYPES.has(h.addresstype ?? h.type ?? ""));
+  const STREET = /^(rua|r|avenida|av|travessa|tv|estrada|estr|alameda|rodovia|rod|ladeira|beco|largo|pra[cç]a|viela|via|servid[aã]o|caminho)\b/i;
+  const areas = hits.filter((h) => AREA_TYPES.has(h.addresstype ?? h.type ?? "") && (!STREET.test(flat(nameOf(h))) || STREET.test(want)));
   const hit = areas.find((h) => flat(nameOf(h)) === want) ?? areas.find((h) => ` ${flat(nameOf(h))} `.includes(` ${want} `));
   const p2 = hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null;
   if (!p2 || !Number.isFinite(p2.lat) || !Number.isFinite(p2.lng) || !anywhere && !inBox(p2)) return { ok: false, why: "not_found" };
@@ -1816,6 +1817,24 @@ function scheduleNote(day, hour, hours) {
   if (hour >= from && hour <= to) return null;
   return `${DAY_PHRASE[day].replace(/^./, (c) => c.toUpperCase())} as entregas v\xE3o das ${from}h \xE0s ${to}h, ent\xE3o \xE0s ${hourText(hour)} n\xE3o conseguimos entregar. Posso ver um hor\xE1rio dentro dessa faixa ou outro dia: o que fica melhor para voc\xEA?`;
 }
+function dayHoursNote(heard, sent, hours) {
+  if (!/entreg|receb|hor[aá]rio|funciona|abre|atende/i.test(heard) || hourIn(heard) != null) return null;
+  const weekend = /\b(fim|final) de semana\b|\bfds\b/i.test(heard);
+  const day = WEEKDAY.find(([re]) => re.test(heard))?.[1] ?? null;
+  if (!weekend && day == null) return null;
+  const [from, to] = hours[weekend ? 6 : day] ?? [0, 0];
+  if (new RegExp(`\\b${from}h`).test(sent) && new RegExp(`\\b${to}h`).test(sent)) return null;
+  const when = weekend ? "Aos s\xE1bados e domingos" : DAY_PHRASE[day].replace(/^./, (c) => c.toUpperCase());
+  return `${when} as entregas v\xE3o das ${from}h \xE0s ${to}h${weekend || day === 0 || day === 6 ? ", com \xE1rea de entrega reduzida" : ""}.`;
+}
+var WINDOW_ASK = /\bjanelas?\b|faixas? de hor[aá]rio|hor[aá]rios? (que )?(eu )?(posso|consigo|d[aá] pra|d[aá] para|tem pra|t[eê]m para|dispon[ií]ve(l|is))( pra| para)? ?(escolher|receber|agendar|marcar)?|quais (s[aã]o )?os hor[aá]rios (de entrega|pra receber|para receber|que posso)/i;
+function windowsNote(heard, sent, windows) {
+  if (!windows || !WINDOW_ASK.test(heard) || WEEKDAY.some(([re]) => re.test(heard)) || /\b12h\b/.test(sent)) return null;
+  const list = windows.map((w) => w.title + (w.note ? ` (${w.note.replace(/^./, (c) => c.toLowerCase())})` : ""));
+  return `De segunda a quinta voc\xEA escolhe entre estas janelas: ${list.slice(0, -1).join(", ")} ou ${list.at(-1)}. Sexta, s\xE1bado e domingo as janelas ficam dentro do hor\xE1rio de entrega do dia.`;
+}
+var PLAN_ASK = /personalizad|plano alimentar|(dieta|card[aá]pio|plano) d[ao] (minha |meu )?nutri/i;
+var PLAN_NOTE = "Para pratos personalizados, \xE9 s\xF3 enviar o seu plano alimentar para a nossa equipe, que retorna em at\xE9 24h.";
 var leveWording = (text2) => text2.replace(/,?\s+sem (precisar de )?(c[oó]digo|cupom)(?=\s*[:.,;!)]|\s*$)/gi, " (n\xE3o precisa digitar nenhum cupom)").replace(/\bentra na (nossa )?[aá]rea( de (entrega|atendimento))?\b/gi, "est\xE1 na nossa \xE1rea de atendimento").replace(/\b(Agrade[cç]o|Obrigad[oa]|Valeu) pelo CEP\b/g, "Agrade\xE7o pelo retorno").replace(/\b[Mm]e (manda|mande|envia|envie|passa|passe)( aqui)? os c[oó]digos ou (os )?nomes dos pratos que (voc[eê] )?(quer|quiser|deseja)\b/g, "\xC9 s\xF3 me passar os c\xF3digos ou nomes dos pratos que voc\xEA deseja").replace(/\b(o c[oó]digo ou o nome|os c[oó]digos ou (os )?nomes) dos pratos que (voc[eê] )?quer\b/g, "$1 dos pratos que voc\xEA deseja");
 var ourTeam = (text2) => text2.replace(/(^|[\s(*_])(a|à|A|À|da|Da|na|pela|com a|para a|pra)\s+equipe\b/g, "$1$2 nossa equipe");
 function askButtons(ask, order, last, s) {
@@ -1901,7 +1920,8 @@ function withoutDeliveryTalk(text2) {
 var COUPON_TALK = /cupo[mn]|pedido ?1|primeira compra|primeiro pedido|c[oó]digo (de|promocional)|promo[cç][aã]o/i;
 function withoutCouponPitch(text2) {
   const parts = text2.match(/[^.!?\n]+[.!?]*\s*|\n+/g) ?? [text2];
-  const keep = parts.filter((x) => !/cupo[mn]|PEDIDO1/i.test(x)).join("").replace(/\n{3,}/g, "\n\n").trim();
+  const offers = (x) => /cupo[mn]|PEDIDO1/i.test(x.replace(/\(?(n[aã]o|sem) (precisa(r)? )?(de |digitar |usar |informar |colocar )?(nenhum |qualquer )?(cupo[mn]|c[oó]digo)\)?/gi, ""));
+  const keep = parts.filter((x) => !offers(x)).join("").replace(/\n{3,}/g, "\n\n").trim();
   return keep || text2;
 }
 var VALUE_ASK = /\b(qual|quanto)\b.{0,25}\b(valor|total|fic(a|ou)|deu|sai)\b|\bvalor total\b|\bquanto (é|e|fica|ficou|deu|sai)\b/i;
@@ -2699,12 +2719,21 @@ ${orderSummary(o)}`, askButtons("confirm", o, c.lastOrder, s));
   const said = lam ? neutral(couponContext ? said1 : withoutCouponPitch(said1)) : said1;
   const crossWanted = lam && (ALLERGEN.test(heard) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
   const hasCross = (t) => /contamina[cç][aã]o cruzada/i.test(t);
-  const goalTopic = lam && !e.payload && (GOAL.test(heard) || turn.health_goal === true && (turn.photos?.length ?? 0) > 0);
+  const planTopic = lam && PLAN_ASK.test(heard);
+  const goalTopic = lam && !e.payload && !planTopic && !turn.handoff && (GOAL.test(heard) || turn.health_goal === true && (turn.photos?.length ?? 0) > 0);
   const goalWanted = goalTopic;
-  const notesFor = (sent) => [placeNote, crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
+  const notesFor = (sent) => [
+    placeNote,
+    lam && !placeNote ? dayHoursNote(heard, sent, hoursOf(s) ?? LEVE_HOURS) : null,
+    lam && !placeNote ? windowsNote(heard, sent, windowsOf(s)) : null,
+    planTopic && !/plano alimentar/i.test(sent) ? PLAN_NOTE : null,
+    crossWanted && !hasCross(sent) ? CROSS_NOTE : null,
+    goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null
+  ].filter(Boolean).join("\n\n");
   const touched = order.lines.filter((l) => prev?.lines?.find((x) => x.id === l.id)?.qty !== l.qty);
   const saidNamed = turn.ask === "confirm" ? said : nameDishes(said, touched, order.lines);
-  const reply = [saidNamed, notesFor(saidNamed)].filter(Boolean).join("\n\n");
+  const blank = !(turn.reply ?? "").trim() && !!notesFor("");
+  const reply = blank ? notesFor("") : [saidNamed, notesFor(saidNamed)].filter(Boolean).join("\n\n");
   const sentLately = history.some((m) => m.author === "system" && /\[botão: Enviar para a equipe/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 2 * 36e5));
   const alreadySent = sentLately && !!c.lastOrder && sameCart(c.lastOrder.lines, order.lines) && (c.lastOrder.name ?? "") === (order.name ?? "") && (c.lastOrder.address ?? "") === (order.address ?? "") && c.lastOrder.payment === order.payment && (c.lastOrder.notes ?? "") === (order.notes ?? "");
   if (turn.stage === "confirmado" && orderComplete(order) && !alreadySent) {
