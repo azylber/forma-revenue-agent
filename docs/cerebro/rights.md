@@ -38,8 +38,8 @@
 - Teste: `near-copies stay within the match threshold (≤ 31)`
 
 ### R7 — Semelhança mínima em porcentagem, por marca
-- Regra: o corte de semelhança vai de 60% a 100%, definido por marca e ajustável na fila e nos resultados de Descobrir. Imagem só parecida e sem medida some quando o corte sobe acima do mínimo; correspondência parcial do buscador segue o mesmo corte.
-- Origem: Adriano, 18/12/2026.
+- Regra: o corte de semelhança vai de 60% a 100%, definido por marca e ajustável na fila e nos resultados de Descobrir. Imagem só parecida e sem medida some quando o corte sobe acima do mínimo; correspondência parcial do buscador segue o mesmo corte. "Mostrar" deixa ver o que ficou abaixo do corte sem mudar o corte; a tela diz "mostrando também N abaixo do corte", e mexer no controle volta a esconder (em 23/12/2026 a fila em 98% mostrava um resultado de 63% porque o "Mostrar" tinha ficado ligado).
+- Origem: Adriano, 18/12/2026 e 23/12/2026.
 - Onde: `src/ui/agents/rights-review.tsx`, `supabase/migrations/20261218000004_rights_min_similarity.sql`
 
 ### R8 — Rigor por marca e por busca
