@@ -131,12 +131,12 @@
 - Onde: `docs/cerebro/contracts.md`
 
 ### CL3 — Osklen
-- Regra: agente rights. ativo; varredura semanal de 20 imagens, limite de US$ 30 por mês, rigor "só cópias" e semelhança mínima de 60%.
+- Regra: agente rights. ativo; limite de US$ 30 por mês, rigor "só cópias" e semelhança mínima de 60%. A varredura semanal automática está desligada: até 23/12/2026 só houve 10 buscas manuais (em 18/12), cobrindo 9 das 72 imagens do acervo, com 132 achados (3 exatos, 9 parciais, 120 só parecidos). Mercado Livre, Apify e busca na web estão desligados.
 - Origem: banco, conferido em 23/12/2026.
 - Onde: `docs/cerebro/rights.md`
 
 ### CL4 — Nike (teste)
-- Regra: workspace de teste do rights.; rigor "também as parecidas" e semelhança mínima de 93%. Não é cliente.
+- Regra: workspace de teste do rights.; rigor "também as parecidas" e semelhança mínima de 93%. Não é cliente. Varredura semanal automática desligada.
 - Origem: banco, conferido em 23/12/2026.
 - Onde: `docs/cerebro/rights.md`
 
