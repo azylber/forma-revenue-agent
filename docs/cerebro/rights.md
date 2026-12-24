@@ -119,3 +119,4 @@
 - Apify (`APIFY_TOKEN`, `APIFY_ACTORS`), busca na web (`BRAVE_SEARCH_API_KEY`) e Voyage (`VOYAGE_API_KEY`): pagos ou com crédito, desligados até o Adriano aprovar e configurar.
 - Captura de tela da página inteira: não existe (a Vercel não traz navegador).
 - PDQ ainda não conferido contra os vetores oficiais da Meta.
+- treg (treg.to), avaliado em 23/12/2026 a pedido do Adriano: é um intermediário de APIs pago por chamada, não uma ferramenta de proteção de marca. No catálogo há Google Lens por cerca de US$ 0,003 a chamada (Serper) e busca em Amazon, eBay, TikTok Shop e Lazada; a busca por Mercado Livre não devolveu nada e a de Shopee não mostrou a Shopee nos 15 primeiros de 41 resultados. Não contratado: decisão do Adriano. Antes disso, ligar a varredura semanal e rodar o acervo inteiro da Osklen (cerca de US$ 0,25), também aguardando ele.
