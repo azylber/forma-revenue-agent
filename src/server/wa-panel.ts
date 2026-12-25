@@ -112,10 +112,47 @@ async function evalByKey(q: URLSearchParams): Promise<Response> {
   return json({ run: r.run, total: r.total, done: r.done, passed: r.passed, finished: r.done >= r.total });
 }
 
+/**
+ * Bateria automática depois de cada publicação (Adriano, 24/12/2026): uma rodada por versão publicada, e só uma.
+ * Não precisa de chave porque não dá para abusar: a versão que já tem rodada só devolve o placar (custo zero), e há um
+ * limite de rodadas por dia. Devolve só o placar e os nomes das perguntas que falharam; as respostas ficam no painel.
+ */
+const AUTO_RUNS_PER_DAY = 12;
+type AutoRun = { id: string; created_at: string; finished_at: string | null; build: string | null };
+export function autoPlan(build: string | null, runs: AutoRun[], now = Date.now()): { kind: "no_build" | "limit" | "start" } | { kind: "done" | "continue"; id: string } {
+  if (!build) return { kind: "no_build" };
+  const mine = runs.filter((r) => r.build === build);
+  const done = mine.find((r) => r.finished_at);
+  if (done) return { kind: "done", id: done.id };
+  const open = mine.find((r) => now - Date.parse(r.created_at) < 30 * 60_000);
+  if (open) return { kind: "continue", id: open.id };
+  return runs.filter((r) => now - Date.parse(r.created_at) < 24 * 3_600_000).length >= AUTO_RUNS_PER_DAY ? { kind: "limit" } : { kind: "start" };
+}
+async function evalAuto(q: URLSearchParams): Promise<Response> {
+  const ws = q.get("ws") ?? "";
+  if (!UUID.test(ws)) throw new HttpError(403, "forbidden");
+  const e = env();
+  const db = new Db(e.url, e.service);
+  const build = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null;
+  // Quem chama diz qual versão espera: enquanto a publicação nova não está no ar, nada roda (e nada é cobrado) na antiga.
+  const want = q.get("build");
+  if (want && want.slice(0, 7) !== build) return json({ build, waiting: true }, 409);
+  const runs = await db.select<AutoRun>(`wa_eval_runs?workspace_id=eq.${ws}&select=id,created_at,finished_at,build&order=created_at.desc&limit=40`);
+  const plan = autoPlan(build, runs);
+  if (plan.kind === "no_build") throw new HttpError(400, "versão publicada desconhecida");
+  if (plan.kind === "limit") throw new HttpError(429, "limite de rodadas por dia atingido");
+  if (plan.kind !== "done") await evalStep(db, ws, null, plan.kind === "continue" ? plan.id : null, 8);
+  const [run] = plan.kind === "done"
+    ? await db.select<EvalRun>(`wa_eval_runs?id=eq.${plan.id}&select=${RUN_COLS}`)
+    : await db.select<EvalRun>(`wa_eval_runs?workspace_id=eq.${ws}&build=eq.${build}&select=${RUN_COLS}&order=created_at.desc&limit=1`);
+  return json({ build, run: run.id, total: run.total, done: run.done, passed: run.passed, finished: run.done >= run.total, failed: (run.results ?? []).filter((r) => !r.ok).map((r) => r.id) });
+}
+
 export function panelGET(req: Request, action: string): Promise<Response> {
   return handle(async () => {
     const q = new URL(req.url).searchParams;
     if (action === "eval-run") return evalByKey(q);
+    if (action === "eval-auto") return evalAuto(q);
     if (action === "go") return orderGo(q, req.headers.get("user-agent") ?? "");
     const c = await authorize(req, q.get("ws"), "sales", false);
     if (action === "facts") {

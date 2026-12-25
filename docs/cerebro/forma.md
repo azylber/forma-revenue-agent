@@ -49,10 +49,10 @@
 - Origem: Adriano, 19/12/2026.
 - Onde: `CLAUDE.md`
 
-### W10 — Bateria de perguntas
-- Regra: custa cerca de US$ 1 por rodada; roda só depois de mudanças, nunca todo dia; quem dispara é o Adriano no painel. A chave da bateria não é lida para dentro de uma conversa sem autorização explícita dele.
-- Origem: Adriano, 19/12/2026.
-- Onde: `src/server/wa-eval.ts`
+### W10 — Bateria de perguntas roda sozinha depois de cada publicação que mexe no atendente
+- Regra: toda publicação que mexe no atendente dispara a bateria sozinha (GitHub Actions chama o servidor, que roda uma rodada por versão publicada e só uma, com limite de 12 por dia). Se alguma resposta estiver errada, o GitHub marca a publicação como falha e avisa por e-mail; eu confiro o resultado depois de cada publicação e corrijo antes de qualquer outra coisa. Custo estimado de uma rodada com o Haiku 5.5: cerca de US$ 0,20 (a estimativa antiga de US$ 1 estava errada). O Adriano continua podendo rodar pelo painel. A chave de disparo antiga não é lida para dentro de uma conversa.
+- Origem: Adriano, 19/12/2026; bateria automática autorizada por ele em 24/12/2026, depois de cinco dias de mudanças sem nenhuma rodada.
+- Onde: `src/server/wa-panel.ts`, `.github/workflows/bateria.yml`
 - Teste: `disparo por chave: sem chave, chave errada ou revogada não roda nada`
 
 ## Plataforma

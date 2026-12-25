@@ -62,6 +62,12 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Teste: `bateria de 24/12: desconto não perde os 10% e 15%; sábado, janelas e prato personalizado são ditos pelo sistema`
 - Bateria: `desconto-15`
 
+### P8 — Sem bateria verde, não libera para cliente
+- Regra: a bateria é o único alarme para resposta da IA que piora. De 19/12 a 24/12 houve dezenas de publicações e nenhuma rodada; quando rodou, seis respostas que estavam certas em 19/12 tinham quebrado, duas por mudança minha. Desde 24/12 ela roda sozinha a cada publicação que mexe no atendente, e o atendente só é ligado para clientes (ou uma mudança só é dada como pronta) com a bateria inteira certa na versão que está no ar. Resposta que a bateria mostra instável passa para o sistema.
+- Origem: Adriano, 24/12/2026.
+- Garante: sistema
+- Teste: `bateria automática: uma rodada por versão publicada, sem rodar na versão antiga e com limite por dia`
+
 ## Pedido e fechamento
 
 ### F1 — Pedido antigo só é lembrado para quem chega cumprimentando

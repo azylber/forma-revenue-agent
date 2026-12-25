@@ -1,0 +1,47 @@
+# Bateria do atendente depois de cada publicação que mexe nele (Adriano, 24/12/2026).
+# Espera a versão nova entrar no ar, roda as perguntas no atendente de verdade (conversa de mentira: nada é enviado a
+# clientes) e falha se alguma resposta estiver errada, para o GitHub avisar por e-mail. Não usa nenhum segredo:
+# o servidor só roda uma rodada por versão publicada. As respostas ficam no painel da Forma ("Bateria de perguntas").
+name: Bateria do atendente
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/server/wa-*.ts"
+      - "src/server/whatsapp/**"
+      - "src/server/geocode.ts"
+      - "src/server/widget/**"
+      - "src/domain/wa-order.ts"
+      - "src/domain/delivery.ts"
+      - "src/domain/leveamesa.ts"
+      - "src/domain/pix.ts"
+      - "src/menu-page/**"
+      - "api/whatsapp/**"
+  workflow_dispatch:
+concurrency:
+  group: bateria
+  cancel-in-progress: true
+jobs:
+  bateria:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Rodar a bateria na versão publicada
+        env:
+          WS: 2163177c-9414-49e5-a44c-976da20953c1
+        run: |
+          SHA="${GITHUB_SHA::7}"
+          URL="https://app.agentsbyforma.com/api/whatsapp/eval-auto?ws=${WS}&build=${SHA}"
+          for i in $(seq 1 90); do
+            R=$(curl -s -m 100 "$URL" || true)
+            if [ "$(echo "$R" | jq -r '.finished // false' 2>/dev/null)" = "true" ]; then
+              echo "$R" | jq '{build, total, passed, failed}'
+              P=$(echo "$R" | jq -r .passed); T=$(echo "$R" | jq -r .total)
+              if [ "$P" = "$T" ]; then echo "Bateria: $P de $T respostas certas."; exit 0; fi
+              echo "::error::Bateria: $P de $T. Erradas: $(echo "$R" | jq -r '.failed | join(", ")')"; exit 1
+            fi
+            if [ "$(echo "$R" | jq -r '.waiting // false' 2>/dev/null)" = "true" ]; then echo "aguardando a versão $SHA entrar no ar (no ar: $(echo "$R" | jq -r .build))"; sleep 20; continue; fi
+            echo "andamento: $(echo "$R" | jq -c '{done, total, passed}' 2>/dev/null || echo "$R" | head -c 200)"
+            sleep 3
+          done
+          echo "::error::A bateria não terminou no tempo previsto."; exit 1

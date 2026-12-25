@@ -136,3 +136,30 @@ test("horário de atendimento da Leve à Mesa: o sistema diz à IA se está dent
   assert.doesNotMatch(stateLine(null, []), /horário de atendimento/, "outros clientes não recebem essa linha");
   assert.equal(hoursOf({ catalogClient: "outra", flow: null } as never), null);
 });
+
+test("bateria automática: uma rodada por versão publicada, sem rodar na versão antiga e com limite por dia", async () => {
+  const { autoPlan, panelGET } = await import("../src/server/wa-panel");
+  const now = Date.parse("2026-12-24T22:00:00Z");
+  const ago = (min: number) => new Date(now - min * 60_000).toISOString();
+  assert.deepEqual(autoPlan(null, [], now), { kind: "no_build" });
+  assert.deepEqual(autoPlan("abc1234", [], now), { kind: "start" });
+  assert.deepEqual(autoPlan("abc1234", [{ id: "r1", created_at: ago(5), finished_at: ago(2), build: "abc1234" }], now), { kind: "done", id: "r1" }, "versão que já rodou só devolve o placar");
+  assert.deepEqual(autoPlan("abc1234", [{ id: "r2", created_at: ago(3), finished_at: null, build: "abc1234" }], now), { kind: "continue", id: "r2" });
+  assert.deepEqual(autoPlan("abc1234", [{ id: "r3", created_at: ago(90), finished_at: null, build: "abc1234" }], now), { kind: "start" }, "rodada parada há mais de 30 minutos é refeita");
+  assert.deepEqual(autoPlan("new5678", [{ id: "r1", created_at: ago(5), finished_at: ago(2), build: "abc1234" }], now), { kind: "start" }, "versão nova, rodada nova");
+  const many = Array.from({ length: 12 }, (_, i) => ({ id: `x${i}`, created_at: ago(10 + i), finished_at: ago(5 + i), build: `old${i}` }));
+  assert.deepEqual(autoPlan("new5678", many, now), { kind: "limit" });
+  // o servidor não roda nada quando quem chama espera outra versão, nem com workspace inválido
+  const old = { fetch: globalThis.fetch, url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY, sha: process.env.VERCEL_GIT_COMMIT_SHA };
+  process.env.SUPABASE_URL = "https://db.test"; process.env.SUPABASE_SERVICE_ROLE_KEY = "service"; process.env.VERCEL_GIT_COMMIT_SHA = "abc1234def";
+  const asked: string[] = [];
+  globalThis.fetch = (async (u: string) => { asked.push(String(u)); return { ok: true, status: 200, json: async () => [] }; }) as unknown as typeof fetch;
+  try {
+    const get = (qs: string) => panelGET(new Request(`https://app.test/api/whatsapp/eval-auto?${qs}`), "eval-auto");
+    const wait = await get("ws=73033b62-616f-4a97-a2cc-4e4a09358e80&build=fff0000");
+    assert.equal(wait.status, 409);
+    assert.deepEqual(await wait.json(), { build: "abc1234", waiting: true });
+    assert.equal((await get("ws=nao-e-uuid")).status, 403);
+    assert.equal(asked.length, 0, "nada é consultado nem rodado nesses casos");
+  } finally { globalThis.fetch = old.fetch; process.env.SUPABASE_URL = old.url; process.env.SUPABASE_SERVICE_ROLE_KEY = old.key; if (old.sha === undefined) delete process.env.VERCEL_GIT_COMMIT_SHA; else process.env.VERCEL_GIT_COMMIT_SHA = old.sha; }
+});

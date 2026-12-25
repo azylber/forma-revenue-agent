@@ -3374,10 +3374,37 @@ async function evalByKey(q) {
   const r = await evalStep(db, ws, null, open?.id ?? null, 8);
   return json({ run: r.run, total: r.total, done: r.done, passed: r.passed, finished: r.done >= r.total });
 }
+var AUTO_RUNS_PER_DAY = 12;
+function autoPlan(build, runs, now = Date.now()) {
+  if (!build) return { kind: "no_build" };
+  const mine = runs.filter((r) => r.build === build);
+  const done = mine.find((r) => r.finished_at);
+  if (done) return { kind: "done", id: done.id };
+  const open = mine.find((r) => now - Date.parse(r.created_at) < 30 * 6e4);
+  if (open) return { kind: "continue", id: open.id };
+  return runs.filter((r) => now - Date.parse(r.created_at) < 24 * 36e5).length >= AUTO_RUNS_PER_DAY ? { kind: "limit" } : { kind: "start" };
+}
+async function evalAuto(q) {
+  const ws = q.get("ws") ?? "";
+  if (!UUID3.test(ws)) throw new HttpError(403, "forbidden");
+  const e = env();
+  const db = new Db(e.url, e.service);
+  const build = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null;
+  const want = q.get("build");
+  if (want && want.slice(0, 7) !== build) return json({ build, waiting: true }, 409);
+  const runs = await db.select(`wa_eval_runs?workspace_id=eq.${ws}&select=id,created_at,finished_at,build&order=created_at.desc&limit=40`);
+  const plan = autoPlan(build, runs);
+  if (plan.kind === "no_build") throw new HttpError(400, "vers\xE3o publicada desconhecida");
+  if (plan.kind === "limit") throw new HttpError(429, "limite de rodadas por dia atingido");
+  if (plan.kind !== "done") await evalStep(db, ws, null, plan.kind === "continue" ? plan.id : null, 8);
+  const [run] = plan.kind === "done" ? await db.select(`wa_eval_runs?id=eq.${plan.id}&select=${RUN_COLS}`) : await db.select(`wa_eval_runs?workspace_id=eq.${ws}&build=eq.${build}&select=${RUN_COLS}&order=created_at.desc&limit=1`);
+  return json({ build, run: run.id, total: run.total, done: run.done, passed: run.passed, finished: run.done >= run.total, failed: (run.results ?? []).filter((r) => !r.ok).map((r) => r.id) });
+}
 function panelGET(req, action2) {
   return handle(async () => {
     const q = new URL(req.url).searchParams;
     if (action2 === "eval-run") return evalByKey(q);
+    if (action2 === "eval-auto") return evalAuto(q);
     if (action2 === "go") return orderGo(q, req.headers.get("user-agent") ?? "");
     const c = await authorize(req, q.get("ws"), "sales", false);
     if (action2 === "facts") {
