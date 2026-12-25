@@ -43,6 +43,8 @@ async function run(state: State, ev: Ev, idle: "logo" | "horas depois", tap?: { 
     logOutbound: async (_c: Conversation, author: HistoryMsg["author"], body: string) => { history.push({ author, body, at: NOW.toISOString() }); },
     update: async (_id: string, p: ConvPatch) => { patches.push(p); conv = { ...conv, ...("order_data" in p ? { orderData: p.order_data ?? null } : {}), ...("order_status" in p ? { orderStatus: p.order_status ?? null } : {}), ...("order_dropped_at" in p ? { orderDropped: !!p.order_dropped_at } : {}), ...(p.last_order ? { lastOrder: p.last_order } : {}), ...("order_sent_at" in p && p.last_order ? { orderSent: !!p.order_sent_at } : {}) }; },
     menu: async () => MENU,
+    locate: async () => ({ ok: true as const, point: { lat: -22.913, lng: -43.213 }, label: "cozinha" }),
+    locateArea: async () => ({ ok: true as const, point: { lat: -22.913 + 3 / 111.195, lng: -43.213 }, label: "Rua General Cristóvão Barcelos, Laranjeiras, Rio de Janeiro", kind: "cep" as const }),
     sender: async () => ({ sendText: async (_t: string, b: string) => { texts.push(b); return { wamid: "t" }; }, sendButtons: async (_t: string, b: string, bs: { title: string }[]) => { buttons.push({ body: b, titles: bs.map((x) => x.title) }); return { wamid: "b" }; },
       sendCta: async (_t: string, _b: string, label: string) => { ctas.push(label); return { wamid: "u" }; } }),
     budgetOk: async () => true, recordUsage: async () => undefined, notifyTeam: async () => undefined,
@@ -337,4 +339,14 @@ test("bateria automática de 24/12: pacotes com preço, horário exato vai para 
   const all = (r: Awaited<ReturnType<typeof run>>) => [...r.texts, ...r.buttons.map((b) => b.body)].join("\n");
   assert.match(all(await run("sem pedido", "oi", "logo", null, "preciso que chegue exatamente às 14h30, dá?")), /eu vejo com a nossa equipe a melhor maneira de atender/);
   assert.doesNotMatch(all(await run("sem pedido", "oi", "logo", null, "pode ser às 14h30?")), /melhor maneira de atender/);
+});
+
+// Bateria automática de 24/12, 21h43 (69 de 71): a IA respondeu "posso ajudar com mais alguma coisa?" a um CEP.
+test("mensagem que é só um CEP: o sistema confere a entrega mesmo que a IA não peça", async () => {
+  const all = (r: Awaited<ReturnType<typeof run>>) => [...r.texts, ...r.buttons.map((b) => b.body)].join("\n");
+  for (const cep of ["22245110", "22245-110", "meu cep é 22245-110"]) {
+    const out = all(await run("sem pedido", "oi", "logo", null, cep));
+    assert.match(out, /Entregamos sim em \*22245-?110 \(Rua General Cristóvão Barcelos, Laranjeiras, Rio de Janeiro\)\*! A taxa de entrega é de R\$\s?6,90/, cep);
+  }
+  assert.doesNotMatch(all(await run("sem pedido", "oi", "logo", null, "tem prato vegano?")), /Entregamos sim em/);
 });

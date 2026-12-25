@@ -261,8 +261,8 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Bateria: `sabado`
 
 ### E6 — Rua não é bairro nem cidade
-- Regra: nome de lugar sem a palavra "rua" (ou avenida, travessa, estrada…) nunca é resolvido para uma rua de mesmo nome. "Itaipava" é a cidade, fora da área, não a Rua Itaipava do Rio.
-- Origem: bateria de 24/12/2026.
+- Regra: nome de lugar sem a palavra "rua" (ou avenida, travessa, estrada…) nunca é resolvido para uma rua de mesmo nome. "Itaipava" é a cidade, fora da área, não a Rua Itaipava do Rio. Mensagem que é só um CEP é conferida pelo sistema mesmo que a IA não peça (na bateria ela respondeu "posso ajudar com mais alguma coisa?" a um CEP).
+- Origem: baterias de 24/12/2026.
 - Garante: sistema
 - Teste: `bateria de 24/12: 'Itaipava' é a cidade, não a Rua Itaipava do Rio`
 - Bateria: `area-outra-cidade`

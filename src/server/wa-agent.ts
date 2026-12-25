@@ -1255,7 +1255,11 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     return "replied";
   }
   // "Vocês entregam em…?": a resposta com distância e taxa é do sistema, colada à frase do atendente.
-  const placeNote = clip(turn.check_place, 120) ? await placeAnswer(clip(turn.check_place, 120)!, s, repo) : null;
+  // Mensagem que é só um CEP: quem confere a entrega é o sistema, mesmo que a IA não peça (na bateria de 24/12 ela
+  // respondeu "posso ajudar com mais alguma coisa?" a um CEP).
+  const cepOnly = lam && !e.payload ? /^\D{0,25}\b(\d{5}-?\d{3})\b\D{0,25}$/.exec(heard.trim())?.[1] ?? null : null;
+  const place = clip(turn.check_place, 120) ?? cepOnly;
+  const placeNote = place ? await placeAnswer(place, s, repo) : null;
   const said0 = (turn.reply ?? "").trim().slice(0, 3000) || (placeNote ? "" : "Pode me contar um pouco mais?");
   // Quando o sistema responde a área de entrega, o que o atendente escreveu sobre entrega, distância ou equipe sai:
   // ele não sabe a resposta, e duas respostas diferentes na mesma mensagem confundem o cliente.
