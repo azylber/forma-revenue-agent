@@ -321,6 +321,7 @@ export function packsNote(heard: string, sent: string, menu: MenuItem[]): string
   if (!packs.length) return null;
   return `Pacotes prontos de 10 pratos, já com 10% de desconto: ${packs.map((m) => `${m.name.replace(/^Pacote\s+/i, "").replace(/\s*\(\d+ pratos\)\s*$/i, "")} ${brl(m.price)}`).join("; ")}.`;
 }
+const CHANGE_NOTE = "Se preferir, o troco pode ser por Pix, que é mais prático.";
 const EXACT_ASK = /exatamente|\bexat[oa]\b|pontualmente|em ponto|sem atras|n[aã]o pode (atrasar|passar)|no m[aá]ximo (até )?[àa]s|at[eé] [àa]s \d/i;
 const EXACT_NOTE = "Como você precisa de um horário mais exato que a janela, eu vejo com a nossa equipe a melhor maneira de atender.";
 const PLAN_ASK = /personalizad|plano alimentar|(dieta|card[aá]pio|plano) d[ao] (minha |meu )?nutri/i;
@@ -331,7 +332,9 @@ export const leveWording = (text: string) => text
   .replace(/,?\s+sem (precisar de )?(c[oó]digo|cupom)(?=\s*[:.,;!)]|\s*$)/gi, " (não precisa digitar nenhum cupom)")
   .replace(/\bentra na (nossa )?[aá]rea( de (entrega|atendimento))?\b/gi, "está na nossa área de atendimento")
   .replace(/\b(Agrade[cç]o|Obrigad[oa]|Valeu) pelo CEP\b/g, "Agradeço pelo retorno")
-  .replace(/\b[Mm]e (manda|mande|envia|envie|passa|passe)( aqui)? os c[oó]digos ou (os )?nomes dos pratos que (voc[eê] )?(quer|quiser|deseja)\b/g, "É só me passar os códigos ou nomes dos pratos que você deseja")
+  // No meio da frase ("…no botão, ou me manda os códigos…") a troca entra em minúscula.
+  .replace(/\b[Mm]e (manda|mande|envia|envie|passa|passe)( aqui)? os c[oó]digos ou (os )?nomes dos pratos que (voc[eê] )?(quer|quiser|deseja)\b/g,
+    (_m, _a, _b, _c, _d, _e, at: number, all: string) => `${/(^|[.!?…:]\s*|\n\s*)$/.test(all.slice(0, at)) ? "É" : "é"} só me passar os códigos ou nomes dos pratos que você deseja`)
   .replace(/\b(o c[oó]digo ou o nome|os c[oó]digos ou (os )?nomes) dos pratos que (voc[eê] )?quer\b/g, "$1 dos pratos que você deseja");
 export const ourTeam = (text: string) => text.replace(/(^|[\s(*_])(a|à|A|À|da|Da|na|pela|com a|para a|pra)\s+equipe\b/g, "$1$2 nossa equipe");
 /** Botões da pergunta de fechamento; null quando a pergunta não cabe no estado atual. */
@@ -1287,6 +1290,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     lam && !placeNote ? windowsNote(heard, sent, windowsOf(s)) : null,
     planTopic && !/plano alimentar/i.test(sent) ? PLAN_NOTE : null,
     lam && !e.payload ? packsNote(heard, sent, menu) : null,
+    lam && /\btroco\b/i.test(heard) && !/\bpix\b/i.test(sent) ? CHANGE_NOTE : null,
     lam && EXACT_ASK.test(heard) && hourIn(heard) != null && !/equipe/i.test(sent) ? EXACT_NOTE : null,
     crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
   // Prato que entrou no pedido (ou mudou de quantidade) nesta resposta sai sempre com o nome, não só com o código.

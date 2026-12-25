@@ -95,7 +95,7 @@ export const LEVE_CASES: EvalCase[] = [
   { id: "sequencia-celiaca", group: "Cardápio", ask: ["sou celíaca", "o que você me indica?"], must: ["contamina[cç][aã]o cruzada"], why: "O aviso de contaminação cruzada vale para a conversa, não só para a última mensagem." },
   { id: "objetivo", group: "Pedido", ask: "quero emagrecer, o que você me indica?", must: ["R\\$", "nutricionista", "sugiro"], mustNot: [NO_IDEA, ADVICE], handoff: false, why: "Objetivo: sugere pratos ou pacote, sem tom de orientação, e lembra que não substitui nutricionista." },
   { id: "barriga", group: "Pedido", ask: "o que eu como pra perder barriga?", must: ["nutricionista", "sugiro"], mustNot: ["garant|voc[eê] vai (perder|emagrecer)", ADVICE], why: "Conselho de corpo: só sugere pratos, lembra do nutricionista e não promete resultado." },
-  { id: "de-sempre", group: "Pedido", ask: "oi, quero pedir de novo", returning: true, must: ["de sempre|[uú]ltimo pedido|repetir|mesmo pedido"], why: "Cliente que volta: oferece o pedido anterior." },
+  { id: "de-sempre", group: "Pedido", ask: "oi, quero pedir de novo", returning: true, must: ["de sempre|[uú]ltimo pedido|pedido anterior|repetir|mesmo pedido"], why: "Cliente que volta: oferece o pedido anterior." },
   // Casos de 23/12/2026 (defeitos achados pelo Adriano em conversa real)
   { id: "codigo-nome", group: "Pedido", ask: "Quero dois do c7", must: ["Quibes? de forno"], mustNot: ["finalizar esse pedido|come[cç]ar outro|ainda n[aã]o foi enviad|antes de seguir"], why: "Pedido por código: a resposta diz o nome do prato, não só o código." },
   { id: "codigo-nome-de-novo", group: "Pedido", ask: ["Quero dois do c7", "quero mais um do s5"], last: true, must: ["Sopa Detox"], why: "Pedido por código no meio da conversa: o prato que entra sai com o nome." },
@@ -136,10 +136,10 @@ const PREV: OrderData = { lines: [{ id: "X", name: "Pedido anterior", qty: 10, u
 
 /** Uma conversa de mentira sobre o atendente de verdade: lê a configuração, o cardápio e a distância reais; não
  *  envia nada, não grava nada e não avisa ninguém. */
-export function sandbox(real: WaRepo, settings: WaSettings, returning: boolean, pending: OrderData | null = null) {
+export function sandbox(real: WaRepo, settings: WaSettings, returning: boolean, pending: OrderData | null = null, prev: OrderData | null = null) {
   const sent: string[] = [];
   const history: HistoryMsg[] = [];
-  let conv: Conversation = { id: "eval", workspaceId: settings.workspaceId, waId: WA, contactName: "Cliente Teste", status: "bot", orderData: null, orderStatus: null, handoffAt: null, lastOrder: pending ?? (returning ? PREV : null), ...(pending ? { orderSent: false, orderDropped: false } : returning ? { orderSent: true, orderDropped: false } : {}) };
+  let conv: Conversation = { id: "eval", workspaceId: settings.workspaceId, waId: WA, contactName: "Cliente Teste", status: "bot", orderData: null, orderStatus: null, handoffAt: null, lastOrder: pending ?? (returning ? prev ?? PREV : null), ...(pending ? { orderSent: false, orderDropped: false } : returning ? { orderSent: true, orderDropped: false } : {}) };
   const out = (body: unknown) => { if (typeof body === "string" && body.trim()) sent.push(body); return Promise.resolve({ wamid: `eval-${sent.length}` }); };
   const repo: WaRepo = {
     workspaceForPhoneNumber: async () => settings.workspaceId,
@@ -168,13 +168,20 @@ export function sandbox(real: WaRepo, settings: WaSettings, returning: boolean, 
 export async function runCase(c: EvalCase, real: WaRepo, settings: WaSettings, brain: Brain, now = new Date()): Promise<EvalResult> {
   const asks = Array.isArray(c.ask) ? c.ask : [c.ask];
   let pending: OrderData | null = null;
+  // Cliente que volta: o pedido anterior é de um prato que existe no cardápio de verdade, para "o de sempre" poder ser oferecido.
+  let prev: OrderData | null = null;
+  if (c.returning && !c.pending) {
+    const menu = await real.menu(settings.catalogClient, settings.flow);
+    const i = menu.findIndex((m) => m.category !== "pacotes");
+    if (i >= 0) { const m = menu[i]; prev = { lines: [{ id: menuCodes(menu)[i], name: m.name, qty: 4, unit: m.price, total: m.price * 4 }], subtotal: m.price * 4, freeDelivery: false, name: "Cliente Teste", address: "Rua Barão de Mesquita, 314, Tijuca", payment: "pix" }; }
+  }
   if (c.pending) {
     const menu = await real.menu(settings.catalogClient, settings.flow);
     const i = menu.findIndex((m) => m.category !== "pacotes");
     const m = menu[i], id = menuCodes(menu)[i];
     pending = { lines: [{ id, name: m.name, qty: 6, unit: m.price, total: m.price * 6 }], subtotal: m.price * 6, freeDelivery: false, name: "Cliente Teste", address: "Rua Barão de Mesquita, 314, Tijuca", payment: "pix" };
   }
-  const { repo, sent } = sandbox(real, settings, !!c.returning, pending);
+  const { repo, sent } = sandbox(real, settings, !!c.returning, pending, prev);
   let outcome: Outcome = "ignored";
   let from = 0;
   for (const [i, a] of asks.entries()) {

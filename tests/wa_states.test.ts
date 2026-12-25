@@ -350,3 +350,12 @@ test("mensagem que é só um CEP: o sistema confere a entrega mesmo que a IA nã
   }
   assert.doesNotMatch(all(await run("sem pedido", "oi", "logo", null, "tem prato vegano?")), /Entregamos sim em/);
 });
+
+// Bateria automática de 24/12, 21h52 (69 de 71): troco sem sugerir Pix; "ou É só me passar" no meio da frase.
+test("troco: o sistema sugere o troco por Pix; a troca de frase no meio da sentença entra em minúscula", async () => {
+  const { leveWording } = await import("../src/server/wa-agent");
+  const all = (r: Awaited<ReturnType<typeof run>>) => [...r.texts, ...r.buttons.map((b) => b.body)].join("\n");
+  assert.match(all(await run("sem pedido", "oi", "logo", null, "vou pagar em dinheiro, vocês levam troco pra 100?")), /Se preferir, o troco pode ser por Pix, que é mais prático\./);
+  assert.equal(leveWording("Abra o cardápio no botão, ou me manda os códigos ou nomes dos pratos que você quer."), "Abra o cardápio no botão, ou é só me passar os códigos ou nomes dos pratos que você deseja.");
+  assert.equal(leveWording("Quer montar o pedido? Me manda os códigos ou nomes dos pratos que quer."), "Quer montar o pedido? É só me passar os códigos ou nomes dos pratos que você deseja.");
+});

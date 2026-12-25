@@ -197,8 +197,8 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Teste: `pix automático: só com Pix, entrega grátis, sem cupom e na Leve à Mesa`
 
 ### N5 — Formas de pagamento
-- Regra: Pix, link de pagamento (a equipe envia o link) ou na entrega (cartão na maquininha). Todos os vales-refeição e alimentação são aceitos, de qualquer bandeira, na entrega. Leva troco; o atendente sugere receber o troco por Pix.
-- Origem: Vinicius, 19/12/2026.
+- Regra: Pix, link de pagamento (a equipe envia o link) ou na entrega (cartão na maquininha). Todos os vales-refeição e alimentação são aceitos, de qualquer bandeira, na entrega. Leva troco; o atendente sugere receber o troco por Pix (o sistema acrescenta a sugestão quando a IA esquece).
+- Origem: Vinicius, 19/12/2026; bateria de 24/12/2026.
 - Garante: IA
 - Teste: `instruções da Leve à Mesa: horários e janelas, todos os vales, troco, contaminação cruzada, área e cupom`
 - Bateria: `green-card`

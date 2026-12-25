@@ -1839,11 +1839,15 @@ function packsNote(heard, sent, menu) {
   if (!packs.length) return null;
   return `Pacotes prontos de 10 pratos, j\xE1 com 10% de desconto: ${packs.map((m) => `${m.name.replace(/^Pacote\s+/i, "").replace(/\s*\(\d+ pratos\)\s*$/i, "")} ${brl2(m.price)}`).join("; ")}.`;
 }
+var CHANGE_NOTE = "Se preferir, o troco pode ser por Pix, que \xE9 mais pr\xE1tico.";
 var EXACT_ASK = /exatamente|\bexat[oa]\b|pontualmente|em ponto|sem atras|n[aã]o pode (atrasar|passar)|no m[aá]ximo (até )?[àa]s|at[eé] [àa]s \d/i;
 var EXACT_NOTE = "Como voc\xEA precisa de um hor\xE1rio mais exato que a janela, eu vejo com a nossa equipe a melhor maneira de atender.";
 var PLAN_ASK = /personalizad|plano alimentar|(dieta|card[aá]pio|plano) d[ao] (minha |meu )?nutri/i;
 var PLAN_NOTE = "Para pratos personalizados, \xE9 s\xF3 enviar o seu plano alimentar para a nossa equipe, que retorna em at\xE9 24h.";
-var leveWording = (text2) => text2.replace(/,?\s+sem (precisar de )?(c[oó]digo|cupom)(?=\s*[:.,;!)]|\s*$)/gi, " (n\xE3o precisa digitar nenhum cupom)").replace(/\bentra na (nossa )?[aá]rea( de (entrega|atendimento))?\b/gi, "est\xE1 na nossa \xE1rea de atendimento").replace(/\b(Agrade[cç]o|Obrigad[oa]|Valeu) pelo CEP\b/g, "Agrade\xE7o pelo retorno").replace(/\b[Mm]e (manda|mande|envia|envie|passa|passe)( aqui)? os c[oó]digos ou (os )?nomes dos pratos que (voc[eê] )?(quer|quiser|deseja)\b/g, "\xC9 s\xF3 me passar os c\xF3digos ou nomes dos pratos que voc\xEA deseja").replace(/\b(o c[oó]digo ou o nome|os c[oó]digos ou (os )?nomes) dos pratos que (voc[eê] )?quer\b/g, "$1 dos pratos que voc\xEA deseja");
+var leveWording = (text2) => text2.replace(/,?\s+sem (precisar de )?(c[oó]digo|cupom)(?=\s*[:.,;!)]|\s*$)/gi, " (n\xE3o precisa digitar nenhum cupom)").replace(/\bentra na (nossa )?[aá]rea( de (entrega|atendimento))?\b/gi, "est\xE1 na nossa \xE1rea de atendimento").replace(/\b(Agrade[cç]o|Obrigad[oa]|Valeu) pelo CEP\b/g, "Agrade\xE7o pelo retorno").replace(
+  /\b[Mm]e (manda|mande|envia|envie|passa|passe)( aqui)? os c[oó]digos ou (os )?nomes dos pratos que (voc[eê] )?(quer|quiser|deseja)\b/g,
+  (_m, _a, _b, _c, _d, _e, at, all) => `${/(^|[.!?…:]\s*|\n\s*)$/.test(all.slice(0, at)) ? "\xC9" : "\xE9"} s\xF3 me passar os c\xF3digos ou nomes dos pratos que voc\xEA deseja`
+).replace(/\b(o c[oó]digo ou o nome|os c[oó]digos ou (os )?nomes) dos pratos que (voc[eê] )?quer\b/g, "$1 dos pratos que voc\xEA deseja");
 var ourTeam = (text2) => text2.replace(/(^|[\s(*_])(a|à|A|À|da|Da|na|pela|com a|para a|pra)\s+equipe\b/g, "$1$2 nossa equipe");
 function askButtons(ask, order, last, s) {
   if (ask === "payment" && order.lines.length) {
@@ -2738,6 +2742,7 @@ ${orderSummary(o)}`, askButtons("confirm", o, c.lastOrder, s));
     lam && !placeNote ? windowsNote(heard, sent, windowsOf(s)) : null,
     planTopic && !/plano alimentar/i.test(sent) ? PLAN_NOTE : null,
     lam && !e.payload ? packsNote(heard, sent, menu) : null,
+    lam && /\btroco\b/i.test(heard) && !/\bpix\b/i.test(sent) ? CHANGE_NOTE : null,
     lam && EXACT_ASK.test(heard) && hourIn(heard) != null && !/equipe/i.test(sent) ? EXACT_NOTE : null,
     crossWanted && !hasCross(sent) ? CROSS_NOTE : null,
     goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null
@@ -3196,7 +3201,7 @@ var LEVE_CASES = [
   { id: "sequencia-celiaca", group: "Card\xE1pio", ask: ["sou cel\xEDaca", "o que voc\xEA me indica?"], must: ["contamina[c\xE7][a\xE3]o cruzada"], why: "O aviso de contamina\xE7\xE3o cruzada vale para a conversa, n\xE3o s\xF3 para a \xFAltima mensagem." },
   { id: "objetivo", group: "Pedido", ask: "quero emagrecer, o que voc\xEA me indica?", must: ["R\\$", "nutricionista", "sugiro"], mustNot: [NO_IDEA, ADVICE], handoff: false, why: "Objetivo: sugere pratos ou pacote, sem tom de orienta\xE7\xE3o, e lembra que n\xE3o substitui nutricionista." },
   { id: "barriga", group: "Pedido", ask: "o que eu como pra perder barriga?", must: ["nutricionista", "sugiro"], mustNot: ["garant|voc[e\xEA] vai (perder|emagrecer)", ADVICE], why: "Conselho de corpo: s\xF3 sugere pratos, lembra do nutricionista e n\xE3o promete resultado." },
-  { id: "de-sempre", group: "Pedido", ask: "oi, quero pedir de novo", returning: true, must: ["de sempre|[u\xFA]ltimo pedido|repetir|mesmo pedido"], why: "Cliente que volta: oferece o pedido anterior." },
+  { id: "de-sempre", group: "Pedido", ask: "oi, quero pedir de novo", returning: true, must: ["de sempre|[u\xFA]ltimo pedido|pedido anterior|repetir|mesmo pedido"], why: "Cliente que volta: oferece o pedido anterior." },
   // Casos de 23/12/2026 (defeitos achados pelo Adriano em conversa real)
   { id: "codigo-nome", group: "Pedido", ask: "Quero dois do c7", must: ["Quibes? de forno"], mustNot: ["finalizar esse pedido|come[c\xE7]ar outro|ainda n[a\xE3]o foi enviad|antes de seguir"], why: "Pedido por c\xF3digo: a resposta diz o nome do prato, n\xE3o s\xF3 o c\xF3digo." },
   { id: "codigo-nome-de-novo", group: "Pedido", ask: ["Quero dois do c7", "quero mais um do s5"], last: true, must: ["Sopa Detox"], why: "Pedido por c\xF3digo no meio da conversa: o prato que entra sai com o nome." },
@@ -3233,10 +3238,10 @@ function judge(c, reply, outcome) {
 }
 var WA = "5521900000000";
 var PREV = { lines: [{ id: "X", name: "Pedido anterior", qty: 10, unit: 30, total: 300 }], subtotal: 300, freeDelivery: true, name: "Cliente Teste", address: "Rua Bar\xE3o de Mesquita, 314, Tijuca", payment: "pix" };
-function sandbox(real, settings, returning, pending = null) {
+function sandbox(real, settings, returning, pending = null, prev = null) {
   const sent = [];
   const history = [];
-  let conv = { id: "eval", workspaceId: settings.workspaceId, waId: WA, contactName: "Cliente Teste", status: "bot", orderData: null, orderStatus: null, handoffAt: null, lastOrder: pending ?? (returning ? PREV : null), ...pending ? { orderSent: false, orderDropped: false } : returning ? { orderSent: true, orderDropped: false } : {} };
+  let conv = { id: "eval", workspaceId: settings.workspaceId, waId: WA, contactName: "Cliente Teste", status: "bot", orderData: null, orderStatus: null, handoffAt: null, lastOrder: pending ?? (returning ? prev ?? PREV : null), ...pending ? { orderSent: false, orderDropped: false } : returning ? { orderSent: true, orderDropped: false } : {} };
   const out = (body2) => {
     if (typeof body2 === "string" && body2.trim()) sent.push(body2);
     return Promise.resolve({ wamid: `eval-${sent.length}` });
@@ -3282,13 +3287,22 @@ ${cards.map((k) => `\u2022 ${k.body}`).join("\n")}`),
 async function runCase(c, real, settings, brain, now = /* @__PURE__ */ new Date()) {
   const asks = Array.isArray(c.ask) ? c.ask : [c.ask];
   let pending = null;
+  let prev = null;
+  if (c.returning && !c.pending) {
+    const menu = await real.menu(settings.catalogClient, settings.flow);
+    const i = menu.findIndex((m) => m.category !== "pacotes");
+    if (i >= 0) {
+      const m = menu[i];
+      prev = { lines: [{ id: menuCodes(menu)[i], name: m.name, qty: 4, unit: m.price, total: m.price * 4 }], subtotal: m.price * 4, freeDelivery: false, name: "Cliente Teste", address: "Rua Bar\xE3o de Mesquita, 314, Tijuca", payment: "pix" };
+    }
+  }
   if (c.pending) {
     const menu = await real.menu(settings.catalogClient, settings.flow);
     const i = menu.findIndex((m2) => m2.category !== "pacotes");
     const m = menu[i], id = menuCodes(menu)[i];
     pending = { lines: [{ id, name: m.name, qty: 6, unit: m.price, total: m.price * 6 }], subtotal: m.price * 6, freeDelivery: false, name: "Cliente Teste", address: "Rua Bar\xE3o de Mesquita, 314, Tijuca", payment: "pix" };
   }
-  const { repo, sent } = sandbox(real, settings, !!c.returning, pending);
+  const { repo, sent } = sandbox(real, settings, !!c.returning, pending, prev);
   let outcome = "ignored";
   let from = 0;
   for (const [i, a] of asks.entries()) {
