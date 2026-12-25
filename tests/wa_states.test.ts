@@ -318,3 +318,23 @@ test("bateria de 24/12: 'Itaipava' é a cidade, não a Rua Itaipava do Rio", asy
   const street = await geocodeArea("Rua Itaipava", f, {});
   assert.ok(street.ok && !street.outside && /Rua Itaipava/.test(street.label), JSON.stringify(street));
 });
+
+// Primeira bateria automática, 24/12/2026, 21h34 (66 de 71).
+test("bateria automática de 24/12: pacotes com preço, horário exato vai para a equipe, plano alimentar não é cortado, plural não repete o prato", async () => {
+  const { packsNote, beyondAnnouncement, nameDishes } = await import("../src/server/wa-agent");
+  const menu = [...MENU, { name: "Pacote Leve Clássicos (10 pratos)", price: 291.6, category: "pacotes", tags: [], code: "PC2" }, { name: "Pacote Leve Cremes e Sopas (10 pratos)", price: 180, category: "pacotes", tags: [], code: "PC5" }] as MenuItem[];
+  assert.match(packsNote("vocês têm pacote fechado?", "Temos sim! São 6 pacotes prontos de 10 pratos, com 10% de desconto.", menu)!, /^Pacotes prontos de 10 pratos, já com 10% de desconto: Leve Clássicos R\$\s?291,60; Leve Cremes e Sopas R\$\s?180,00\.$/);
+  assert.equal(packsNote("vocês têm pacote fechado?", "Temos: Leve Clássicos por R$ 291,60.", menu), null, "se a resposta já traz preço, nada é repetido");
+  assert.equal(packsNote("quero o pacote vegetariano", "Anotado!", menu), null, "quem já está escolhendo não recebe a lista de novo");
+  assert.equal(packsNote("tem prato vegano?", "Tem sim.", menu), null);
+  // a frase do plano alimentar cita o botão e mesmo assim fica
+  assert.equal(beyondAnnouncement("Fazemos pratos personalizados, sim! Envie o plano alimentar da sua nutri pelo botão que vai aparecer logo abaixo. Nossa equipe retorna por lá em até 24h."),
+    "Fazemos pratos personalizados, sim! Envie o plano alimentar da sua nutri pelo botão que vai aparecer logo abaixo. Nossa equipe retorna por lá em até 24h.");
+  // "Anotei 12 Sopas Detox de legumes": o prato já foi citado, no plural
+  const sopa = { id: "S5", name: "Sopa Detox de legumes", qty: 12 };
+  assert.equal(nameDishes("Anotei 12 Sopas Detox de legumes. Qual o seu nome?", [sopa]), "Anotei 12 Sopas Detox de legumes. Qual o seu nome?");
+  // horário exato: o sistema diz que vê com a equipe
+  const all = (r: Awaited<ReturnType<typeof run>>) => [...r.texts, ...r.buttons.map((b) => b.body)].join("\n");
+  assert.match(all(await run("sem pedido", "oi", "logo", null, "preciso que chegue exatamente às 14h30, dá?")), /eu vejo com a nossa equipe a melhor maneira de atender/);
+  assert.doesNotMatch(all(await run("sem pedido", "oi", "logo", null, "pode ser às 14h30?")), /melhor maneira de atender/);
+});

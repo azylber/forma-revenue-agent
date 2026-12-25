@@ -313,6 +313,16 @@ export function windowsNote(heard: string, sent: string, windows: typeof LEVE_WI
   const list = windows.map((w) => w.title + (w.note ? ` (${w.note.replace(/^./, (c) => c.toLowerCase())})` : ""));
   return `De segunda a quinta você escolhe entre estas janelas: ${list.slice(0, -1).join(", ")} ou ${list.at(-1)}. Sexta, sábado e domingo as janelas ficam dentro do horário de entrega do dia.`;
 }
+/** "Vocês têm pacote?": os pacotes prontos, com o preço de cada um, são ditos pelo sistema quando a resposta não traz preço. */
+export function packsNote(heard: string, sent: string, menu: MenuItem[]): string | null {
+  // Só quando é pergunta sobre os pacotes; quem já está escolhendo um pacote não recebe a lista de novo.
+  if (!/\bpacotes?\b|\bcombos?\b|\bkits?\b/i.test(heard) || !/\?|\bt[eê]m\b|\bquais?\b|valor|pre[cç]o|quanto|como funciona/i.test(heard) || /R\$/.test(sent)) return null;
+  const packs = menu.filter((m) => m.category === "pacotes");
+  if (!packs.length) return null;
+  return `Pacotes prontos de 10 pratos, já com 10% de desconto: ${packs.map((m) => `${m.name.replace(/^Pacote\s+/i, "").replace(/\s*\(\d+ pratos\)\s*$/i, "")} ${brl(m.price)}`).join("; ")}.`;
+}
+const EXACT_ASK = /exatamente|\bexat[oa]\b|pontualmente|em ponto|sem atras|n[aã]o pode (atrasar|passar)|no m[aá]ximo (até )?[àa]s|at[eé] [àa]s \d/i;
+const EXACT_NOTE = "Como você precisa de um horário mais exato que a janela, eu vejo com a nossa equipe a melhor maneira de atender.";
 const PLAN_ASK = /personalizad|plano alimentar|(dieta|card[aá]pio|plano) d[ao] (minha |meu )?nutri/i;
 const PLAN_NOTE = "Para pratos personalizados, é só enviar o seu plano alimentar para a nossa equipe, que retorna em até 24h.";
 /** "a equipe" vira "a nossa equipe" no que vai para o cliente (Vinicius, 21/12/2026). */
@@ -857,8 +867,8 @@ export function nameDishes(text: string, lines: { id: string; name: string; qty:
   const missing: string[] = [];
   for (const l of [...lines, ...inCart.filter((x) => !lines.some((y) => y.id === x.id))]) {
     const added = lines.includes(l);
-    const key = l.name.split(/[\s,(:]+/).slice(0, 2).join(" ").toLowerCase();
-    if (out.toLowerCase().includes(key)) continue;
+    const key = new RegExp(l.name.split(/[\s,(:]+/).slice(0, 2).map((w) => w.replace(/[^\p{L}\p{N}]/gu, "").replace(/s$/i, "")).filter(Boolean).join("s?\\s+") + "s?", "i");
+    if (key.test(out)) continue;
     const code = new RegExp(`(?<![\\wÀ-ú(])${l.id.replace(/[^\w]/g, "")}(?![\\wÀ-ú)])`, "i");
     if (code.test(out)) out = out.replace(code, `${l.name} (${l.id.toUpperCase()})`);
     else if (added) missing.push(`${l.qty}x ${l.name} (${l.id.toUpperCase()})`);
@@ -867,7 +877,7 @@ export function nameDishes(text: string, lines: { id: string; name: string; qty:
 }
 /** O que sobra de uma fala depois de tirar as frases que só anunciam o contato da equipe ou o botão; "" se não sobra nada. */
 export function beyondAnnouncement(text: string): string {
-  const kept = text.split(/(?<=[.!?])\s+/).filter((f) => !/bot[aã]o|contato|vou (te )?passar|te passo|whatsapp|resumo da conversa|falar com (a |uma |algu[eé]m d[ae] )?(nossa )?(equipe|pessoa|atendente)|encaminh/i.test(f)).join(" ").trim();
+  const kept = text.split(/(?<=[.!?])\s+/).filter((f) => /plano alimentar/i.test(f) || !/bot[aã]o|contato|vou (te )?passar|te passo|whatsapp|resumo da conversa|falar com (a |uma |algu[eé]m d[ae] )?(nossa )?(equipe|pessoa|atendente)|encaminh/i.test(f)).join(" ").trim();
   return kept.replace(/[^a-zà-ú]/gi, "").length > 15 ? kept : "";
 }
 const ASK_ADDRESS = "Qual é o endereço de entrega? Me manda rua, número, complemento e bairro, ou o CEP com o número.";
@@ -1272,6 +1282,8 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     lam && !placeNote ? dayHoursNote(heard, sent, hoursOf(s) ?? LEVE_HOURS) : null,
     lam && !placeNote ? windowsNote(heard, sent, windowsOf(s)) : null,
     planTopic && !/plano alimentar/i.test(sent) ? PLAN_NOTE : null,
+    lam && !e.payload ? packsNote(heard, sent, menu) : null,
+    lam && EXACT_ASK.test(heard) && hourIn(heard) != null && !/equipe/i.test(sent) ? EXACT_NOTE : null,
     crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
   // Prato que entrou no pedido (ou mudou de quantidade) nesta resposta sai sempre com o nome, não só com o código.
   const touched = order.lines.filter((l) => prev?.lines?.find((x) => x.id === l.id)?.qty !== l.qty);

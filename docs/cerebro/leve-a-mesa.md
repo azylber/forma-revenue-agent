@@ -254,8 +254,8 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Bateria: `taxa`
 
 ### E5 — Horário do dia e janelas são ditos pelo sistema
-- Regra: pergunta sobre entrega em um dia da semana ou no fim de semana, sem hora, recebe do sistema o horário daquele dia ("Aos sábados as entregas vão das 11h às 17h, com área de entrega reduzida.") quando a resposta da IA não traz. Pergunta sobre que horários dá para escolher recebe as quatro janelas. Se a IA devolver resposta vazia e o sistema tiver o que dizer, vai só o aviso do sistema, sem "Pode me contar um pouco mais?".
-- Origem: bateria de 24/12/2026.
+- Regra: pergunta sobre entrega em um dia da semana ou no fim de semana, sem hora, recebe do sistema o horário daquele dia ("Aos sábados as entregas vão das 11h às 17h, com área de entrega reduzida.") quando a resposta da IA não traz. Pergunta sobre que horários dá para escolher recebe as quatro janelas. Se a IA devolver resposta vazia e o sistema tiver o que dizer, vai só o aviso do sistema, sem "Pode me contar um pouco mais?". Pedido de horário exato ("exatamente às 14h30") recebe do sistema "eu vejo com a nossa equipe a melhor maneira de atender". Pergunta sobre pacotes recebe do sistema a lista dos pacotes prontos com o preço de cada um, quando a resposta não traz preço.
+- Origem: baterias de 24/12/2026 (18h51 e a primeira automática, 21h34).
 - Garante: sistema
 - Teste: `bateria de 24/12: desconto não perde os 10% e 15%; sábado, janelas e prato personalizado são ditos pelo sistema`
 - Bateria: `sabado`
