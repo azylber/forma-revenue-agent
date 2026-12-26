@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI agents for local service businesses · Forma</title>
+  <meta name="description" content="Forma's AI agents take the repetitive work off your desk, and ask before anything reaches a customer.">
+  <meta property="og:title" content="More revenue. More of the calls that matter. Less on your plate.">
+  <meta property="og:description" content="Forma's AI agents take the repetitive work off your desk, and ask before anything reaches a customer.">
+  <link rel="canonical" href="https://agentsbyforma.com/us">
+  <meta property="og:url" content="https://agentsbyforma.com/us">
+  <meta property="og:image" content="https://agentsbyforma.com/og-image.png"><meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@1,8..60,400&family=Sometype+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      /* Cores e fontes lidas do site atual (agentsbyforma.com) em 25/12/2026 */
+      --ink: #0E1014; --ink-2: #14161B; --cream: #F1EEE7; --paper: #F6F4EE;
+      --accent: #3F4CF2; --lilac: #C3C9FF; --green: #2f6b3a;
+      --muted: #4a4a47; --muted-dark: #9a9a94; --line: rgba(14,16,20,.12);
+      --radius: 18px; --measure: 60ch;
+      --font: "Host Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --serif: "Source Serif 4", Georgia, serif;
+      --mono: "Sometype Mono", ui-monospace, monospace;
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; background: var(--cream); color: var(--ink); font-family: var(--font); font-size: 17px; line-height: 1.6; }
+    a { color: inherit; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 22px; }
+    .eyebrow { font-family: var(--mono); font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase; display: flex; align-items: center; gap: 8px; margin: 0; }
+    .eyebrow::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+    h1, h2 { font-weight: 500; letter-spacing: -0.035em; line-height: 1; margin: 0; text-wrap: balance; }
+    h2 { font-size: clamp(32px, 5.4vw, 56px); margin-top: 14px; }
+    h2 .serif, h1 .serif { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -0.02em; }
+    p { margin: 0; }
+    section { padding: 64px 0; }
+    .lead { max-width: var(--measure); color: var(--muted); margin-top: 18px; }
+
+    /* marca */
+    .brand { font-weight: 600; font-size: 22px; letter-spacing: -0.04em; text-decoration: none; }
+    .brand i { font-style: normal; color: var(--accent); }
+    .hero .brand i { color: var(--lilac); }
+
+    /* botão */
+    .btn { display: inline-flex; align-items: center; gap: 10px; padding: 6px 20px 6px 6px; min-height: 48px; border: 0; border-radius: 999px; background: var(--cream); color: var(--ink); font: 500 16px var(--font); text-decoration: none; cursor: pointer; }
+    .btn span { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #fff; flex: none; }
+    .btn.dark { background: var(--ink); color: var(--cream); }
+    .btn:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+    .reducers { font-family: var(--mono); font-size: 12.5px; margin-top: 16px; opacity: .75; }
+
+    /* hero */
+    .hero { background: var(--ink); color: var(--cream); padding: 22px 0 64px; }
+    .hero .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 56px; }
+    .hero .top a.small { font-size: 15px; text-decoration: none; border-bottom: 1px solid rgba(241,238,231,.4); }
+    .hero h1 { font-size: clamp(44px, 9.5vw, 104px); line-height: .94; letter-spacing: -0.045em; margin-top: 18px; }
+    .hero h1 .serif { color: var(--lilac); }
+    .hero .sub { max-width: 54ch; font-size: 19px; line-height: 1.5; margin: 24px 0 30px; color: rgba(241,238,231,.86); }
+    .hero .eyebrow::before { background: var(--lilac); }
+
+    /* listas */
+    .rows { list-style: none; padding: 0; margin: 30px 0 0; border-top: 1px solid var(--line); }
+    .rows li { padding: 18px 0; border-bottom: 1px solid var(--line); max-width: 70ch; }
+    .transition { font-size: 22px; letter-spacing: -0.02em; margin-top: 28px; font-weight: 500; }
+
+    .steps { list-style: none; padding: 0; margin: 34px 0 0; display: grid; gap: 14px; counter-reset: s; }
+    .steps li { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; counter-increment: s; }
+    .steps li::before { content: "0" counter(s); font-family: var(--mono); font-size: 12.5px; color: var(--accent); }
+    .steps b { display: block; font-size: 21px; font-weight: 500; letter-spacing: -0.02em; margin: 6px 0 6px; }
+    .steps li p { color: var(--muted); font-size: 16px; }
+    .steps li:last-child { background: var(--ink); color: var(--cream); border-color: var(--ink); }
+    .steps li:last-child::before { color: var(--lilac); }
+    .steps li:last-child p { color: rgba(241,238,231,.8); }
+
+    .dark-band { background: var(--ink); color: var(--cream); }
+    .dark-band .eyebrow::before { background: var(--lilac); }
+    .checks { list-style: none; padding: 0; margin: 30px 0 0; display: grid; gap: 0; border-top: 1px solid rgba(241,238,231,.16); }
+    .checks li { padding: 16px 0 16px 34px; border-bottom: 1px solid rgba(241,238,231,.16); position: relative; }
+    .checks li::before { content: "✓"; position: absolute; left: 0; top: 16px; width: 22px; height: 22px; border-radius: 50%; background: var(--lilac); color: var(--ink); font-size: 13px; display: grid; place-items: center; line-height: 1; }
+
+    .offer { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px 22px; margin-top: 30px; }
+    .offer ul { margin: 0 0 24px; padding: 0; list-style: none; }
+    .offer li { padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .offer li b { font-weight: 600; }
+
+    .founder { max-width: var(--measure); font-size: 19px; line-height: 1.55; }
+
+    details { border-bottom: 1px solid var(--line); max-width: 74ch; }
+    details:first-of-type { border-top: 1px solid var(--line); margin-top: 30px; }
+    summary { cursor: pointer; padding: 18px 28px 18px 0; font-weight: 500; font-size: 18px; list-style: none; position: relative; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; position: absolute; right: 2px; top: 14px; font-size: 24px; font-weight: 400; color: var(--accent); }
+    details[open] summary::after { content: "–"; }
+    details p { padding: 0 0 20px; color: var(--muted); }
+
+    /* formulário */
+    form { display: grid; gap: 16px; margin-top: 30px; max-width: 560px; }
+    label { display: grid; gap: 6px; font-size: 14.5px; font-weight: 500; }
+    label small { font-weight: 400; opacity: .7; }
+    input, textarea { font: 400 17px var(--font); padding: 13px 14px; min-height: 48px; border-radius: 12px; border: 1px solid rgba(241,238,231,.3); background: var(--ink-2); color: var(--cream); width: 100%; }
+    textarea { min-height: 96px; resize: vertical; }
+    .fine { font-size: 13.5px; opacity: .7; }
+    select { font: 400 17px var(--font); padding: 13px 14px; min-height: 48px; border-radius: 12px; border: 1px solid rgba(241,238,231,.3); background: var(--ink-2); color: var(--cream); width: 100%; }
+    .steps.three { }
+    @media (min-width: 720px) { .steps.three { grid-template-columns: repeat(3, 1fr); } }
+    .err { margin: 0; color: #F7DDD2; font-size: 14.5px; }
+    form { position: relative; }
+    button[disabled] { opacity: .55; cursor: default; }
+    .success { display: none; margin-top: 30px; max-width: 560px; border: 1px solid rgba(241,238,231,.25); border-radius: var(--radius); padding: 26px 22px; }
+    .success h3 { margin: 0 0 8px; font-size: 26px; font-weight: 500; letter-spacing: -0.02em; }
+    .success p + p { margin-top: 8px; }
+    .sent form { display: none; } .sent .success { display: block; }
+
+    footer { background: var(--ink); color: var(--muted-dark); border-top: 1px solid rgba(241,238,231,.12); padding: 26px 0 40px; font-size: 14px; }
+    footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+    @media (min-width: 720px) {
+      body { font-size: 18px; }
+      .wrap { padding: 0 40px; }
+      section { padding: 104px 0; }
+      .hero { padding: 28px 0 110px; }
+      .hero .top { margin-bottom: 96px; }
+      .hero .sub { font-size: 22px; }
+      .steps { grid-template-columns: repeat(4, 1fr); }
+      .steps li { padding: 26px; min-height: 250px; }
+      .checks { grid-template-columns: 1fr 1fr; column-gap: 40px; }
+      .offer { padding: 40px; }
+      .two { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: start; }
+    }
+    @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+  </style>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Does anything go out without me knowing?", "acceptedAnswer": {"@type": "Answer", "text": "No. Anything that reaches a customer waits for your approval."}}, {"@type": "Question", "name": "Do I need to be technical?", "acceptedAnswer": {"@type": "Answer", "text": "No. If you can explain the job to a new hire, you can use an agent. Forma sets it up with you."}}, {"@type": "Question", "name": "Is Forma live in the United States?", "acceptedAnswer": {"@type": "Answer", "text": "We are opening now. Forma started in Brazil, and early-access businesses in the US are set up by hand with the founder. Before you commit to anything, we tell you exactly what works for your business today."}}, {"@type": "Question", "name": "What does it cost?", "acceptedAnswer": {"@type": "Answer", "text": "Each agent is priced on its own, by quote. You hire only the ones you need."}}]}</script>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <div class="top">
+        <a class="brand" href="/">forma<i>.</i></a>
+        <a class="small" href="#cta" data-cta="top">Get early access</a>
+      </div>
+      <p class="eyebrow">For local service businesses</p>
+      <h1>More revenue. More of the calls that matter. <span class="serif">Less on your plate.</span></h1>
+      <p class="sub">Forma's AI agents take the repetitive work off your desk, and ask before anything reaches a customer.</p>
+      <a class="btn" href="#cta" data-cta="hero"><span aria-hidden="true">↗</span>Get early access</a>
+      <p class="reducers">Nothing is switched on without your say-so.</p>
+    </div>
+  </header>
+
+  <main>
+    <section id="problem">
+      <div class="wrap">
+        <p class="eyebrow">Why Forma</p>
+        <h2>You run the business. <span class="serif">The busywork runs you.</span></h2>
+        <ul class="rows">
+          <li>Past customers who never came back, because nobody had time to reach out.</li>
+          <li>Contracts and supplier terms nobody has time to read line by line.</li>
+          <li>Your photos and your name used by someone else, and you find out by accident.</li>
+        </ul>
+        <p class="transition">Each Forma agent takes one of these jobs. You keep the decisions.</p>
+      </div>
+    </section>
+
+    <section id="agents" style="padding-top:0">
+      <div class="wrap">
+        <p class="eyebrow">The agents</p>
+        <h2>One agent for each job. <span class="serif">Hire only what you need.</span></h2>
+        <ol class="steps three">
+          <li><b>Vera · revenue.</b><p>Reads your customer list, finds who hasn't been back, and drafts the message for you to approve.</p></li>
+          <li><b>Clara · contracts.</b><p>Compares contract versions and points out what changed.</p></li>
+          <li><b>Ivo · rights.</b><p>Looks for misuse of your photos and your brand.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="control" class="dark-band">
+      <div class="wrap">
+        <p class="eyebrow">Control</p>
+        <h2>Agents ask. <span class="serif">You decide.</span></h2>
+        <ul class="checks">
+          <li>Anything that reaches a customer waits for your approval.</li>
+          <li>A history of everything each agent did.</li>
+          <li>Your data is kept separate from every other business.</li>
+          <li>A monthly report with only the numbers we can measure. The rest says "not available", never a guess.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="mechanism">
+      <div class="wrap">
+        <p class="eyebrow">How it works</p>
+        <h2>Explain it the way you would <span class="serif">to a new hire.</span></h2>
+        <ol class="steps three">
+          <li><b>Describe the job.</b><p>Tell us the task in plain words, the way you would tell someone new on the team.</p></li>
+          <li><b>We set it up with you.</b><p>Forma configures the agent on your own lists and documents. You don't train anything.</p></li>
+          <li><b>It asks, you approve.</b><p>The agent prepares the work and waits for your yes.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="founder" style="padding-top:0">
+      <div class="wrap">
+        <p class="eyebrow">Who is behind it</p>
+        <p class="founder" style="margin-top:18px">Forma was created by Adriano, who spent years at Meta (Facebook) on international teams and works as a Product Manager at international technology companies. Forma started in Brazil and is opening in the United States. Early-access businesses are set up by hand with the founder.</p>
+      </div>
+    </section>
+
+    <section id="faq" style="padding-top:0">
+      <div class="wrap">
+        <p class="eyebrow">Questions</p>
+        <h2>Questions, <span class="serif">answered.</span></h2>
+        <details><summary>Does anything go out without me knowing?</summary><p>No. Anything that reaches a customer waits for your approval.</p></details>
+        <details><summary>Do I need to be technical?</summary><p>No. If you can explain the job to a new hire, you can use an agent. Forma sets it up with you.</p></details>
+        <details><summary>Is Forma live in the United States?</summary><p>We are opening now. Forma started in Brazil, and early-access businesses in the US are set up by hand with the founder. Before you commit to anything, we tell you exactly what works for your business today.</p></details>
+        <details><summary>What does it cost?</summary><p>Each agent is priced on its own, by quote. You hire only the ones you need.</p></details>
+      </div>
+    </section>
+
+    <section id="cta" class="dark-band">
+      <div class="wrap">
+        <p class="eyebrow">Early access</p>
+        <h2>Tell us about <span class="serif">your business.</span></h2>
+        <p class="lead" style="color:rgba(241,238,231,.8)">We reply on business days.</p>
+
+        <form id="contact" novalidate>
+          <label>Your name
+            <input name="name" autocomplete="name" required minlength="2" maxlength="120">
+          </label>
+          <label>Work email
+            <input name="email" type="email" autocomplete="email" inputmode="email" required maxlength="200">
+          </label>
+          <label>Type of business
+            <select name="segment">
+              <option value="">Choose one</option>
+              <option value="us-home-services">Home services and trades</option>
+              <option value="us-roofing-foundation-restoration">Roofing, foundation, waterproofing, restoration</option>
+              <option value="us-outdoor-builds">Hardscaping, lighting, courts, floors, saunas</option>
+              <option value="us-commercial-services">Hood cleaning, refrigeration, fleet repair, septic, chimney</option>
+              <option value="us-medspa-dental-ortho">Med spa, dental, orthodontics</option>
+              <option value="us-veterinary">Veterinary</option>
+              <option value="us-other">Something else</option>
+            </select>
+          </label>
+          <label>What would you hand off first? <small>(optional)</small>
+            <textarea name="message" maxlength="2000"></textarea>
+          </label>
+          <input type="text" name="hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+          <div><button class="btn" type="submit" data-cta="closing"><span aria-hidden="true">↗</span>Get early access</button></div>
+          <p class="err" role="alert" hidden>We could not send it right now. Please try again shortly.</p>
+          <p class="fine">We only use this to reply to your request. See <a href="/privacy">Privacy</a> (in Portuguese).</p>
+        </form>
+
+        <div class="success" role="status" aria-live="polite">
+          <h3>You're on the list.</h3>
+          <p>Forma replies on business days, at the email you left.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Forma · agentsbyforma.com</span>
+      <a href="/privacy">Privacy</a>
+    </div>
+  </footer>
+
+  <script>
+    // Same destination as /contact (submit_prospect), with the site's publishable key.
+    // topic "us-early-access" and the business type in "segment" keep these requests countable apart. No cookies, no tracking.
+    (function () {
+      var form = document.getElementById("contact");
+      var btn = form.querySelector("button");
+      var err = form.querySelector(".err");
+      var busy = false;
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        if (busy) return;
+        var f = form.elements, first = null;
+        [f.name, f.email].forEach(function (el) {
+          var v = el.value.trim();
+          var bad = el === f.email ? !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) : v.length < 2;
+          el.setAttribute("aria-invalid", bad ? "true" : "false");
+          el.style.borderColor = bad ? "#D9744F" : "";
+          if (bad && !first) first = el;
+        });
+        if (first) { first.focus(); return; }
+        busy = true; btn.disabled = true; err.hidden = true;
+        fetch("https://fhpldqsybyvmlvrxdaxg.supabase.co/rest/v1/rpc/submit_prospect", {
+          method: "POST",
+          headers: { "content-type": "application/json", apikey: "sb_publishable_BjgLxOhiY-Ff64AHPLpbjA_1fIueW2H", authorization: "Bearer sb_publishable_BjgLxOhiY-Ff64AHPLpbjA_1fIueW2H" },
+          body: JSON.stringify({ p: {
+            kind: "contact", topic: "us-early-access", lang: "en", consent: true,
+            name: f.name.value, email: f.email.value, segment: f.segment.value, message: f.message.value, hp: f.hp.value
+          } })
+        }).then(function (r) {
+          if (!r.ok) throw new Error("submit failed " + r.status);
+          document.getElementById("cta").classList.add("sent");
+        }).catch(function () {
+          busy = false; btn.disabled = false; err.hidden = false;
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
