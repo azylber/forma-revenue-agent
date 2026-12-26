@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Database Reactivation Campaign: A Guide for Service Businesses · Forma</title>
+  <meta name="description" content="A database reactivation campaign contacts past customers who stopped buying. How to pick who to contact, what to say, the US consent rules, and how to count it.">
+  <link rel="canonical" href="https://agentsbyforma.com/guides/database-reactivation-campaign">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Database Reactivation Campaign: A Guide for Service Businesses">
+  <meta property="og:description" content="A database reactivation campaign contacts past customers who stopped buying. How to pick who to contact, what to say, the US consent rules, and how to count it.">
+  <meta property="og:url" content="https://agentsbyforma.com/guides/database-reactivation-campaign">
+  <meta property="og:image" content="https://agentsbyforma.com/og-image.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@1,8..60,400&family=Sometype+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <style>
+    :root {
+      /* Cores e fontes lidas do site atual (agentsbyforma.com) em 25/12/2026 */
+      --ink: #0E1014; --ink-2: #14161B; --cream: #F1EEE7; --paper: #F6F4EE;
+      --accent: #3F4CF2; --lilac: #C3C9FF; --green: #2f6b3a;
+      --muted: #4a4a47; --muted-dark: #9a9a94; --line: rgba(14,16,20,.12);
+      --radius: 18px; --measure: 60ch;
+      --font: "Host Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --serif: "Source Serif 4", Georgia, serif;
+      --mono: "Sometype Mono", ui-monospace, monospace;
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; background: var(--cream); color: var(--ink); font-family: var(--font); font-size: 17px; line-height: 1.6; }
+    a { color: inherit; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 22px; }
+    .eyebrow { font-family: var(--mono); font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase; display: flex; align-items: center; gap: 8px; margin: 0; }
+    .eyebrow::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+    h1, h2 { font-weight: 500; letter-spacing: -0.035em; line-height: 1; margin: 0; text-wrap: balance; }
+    h2 { font-size: clamp(32px, 5.4vw, 56px); margin-top: 14px; }
+    h2 .serif, h1 .serif { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -0.02em; }
+    p { margin: 0; }
+    section { padding: 64px 0; }
+    .lead { max-width: var(--measure); color: var(--muted); margin-top: 18px; }
+
+    /* marca */
+    .brand { font-weight: 600; font-size: 22px; letter-spacing: -0.04em; text-decoration: none; }
+    .brand i { font-style: normal; color: var(--accent); }
+    .hero .brand i { color: var(--lilac); }
+
+    /* botão */
+    .btn { display: inline-flex; align-items: center; gap: 10px; padding: 6px 20px 6px 6px; min-height: 48px; border: 0; border-radius: 999px; background: var(--cream); color: var(--ink); font: 500 16px var(--font); text-decoration: none; cursor: pointer; }
+    .btn span { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #fff; flex: none; }
+    .btn.dark { background: var(--ink); color: var(--cream); }
+    .btn:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+    .reducers { font-family: var(--mono); font-size: 12.5px; margin-top: 16px; opacity: .75; }
+
+    /* hero */
+    .hero { background: var(--ink); color: var(--cream); padding: 22px 0 64px; }
+    .hero .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 56px; }
+    .hero .top a.small { font-size: 15px; text-decoration: none; border-bottom: 1px solid rgba(241,238,231,.4); }
+    .hero h1 { font-size: clamp(44px, 9.5vw, 104px); line-height: .94; letter-spacing: -0.045em; margin-top: 18px; }
+    .hero h1 .serif { color: var(--lilac); }
+    .hero .sub { max-width: 54ch; font-size: 19px; line-height: 1.5; margin: 24px 0 30px; color: rgba(241,238,231,.86); }
+    .hero .eyebrow::before { background: var(--lilac); }
+
+    /* listas */
+    .rows { list-style: none; padding: 0; margin: 30px 0 0; border-top: 1px solid var(--line); }
+    .rows li { padding: 18px 0; border-bottom: 1px solid var(--line); max-width: 70ch; }
+    .transition { font-size: 22px; letter-spacing: -0.02em; margin-top: 28px; font-weight: 500; }
+
+    .steps { list-style: none; padding: 0; margin: 34px 0 0; display: grid; gap: 14px; counter-reset: s; }
+    .steps li { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; counter-increment: s; }
+    .steps li::before { content: "0" counter(s); font-family: var(--mono); font-size: 12.5px; color: var(--accent); }
+    .steps b { display: block; font-size: 21px; font-weight: 500; letter-spacing: -0.02em; margin: 6px 0 6px; }
+    .steps li p { color: var(--muted); font-size: 16px; }
+    .steps li:last-child { background: var(--ink); color: var(--cream); border-color: var(--ink); }
+    .steps li:last-child::before { color: var(--lilac); }
+    .steps li:last-child p { color: rgba(241,238,231,.8); }
+
+    .dark-band { background: var(--ink); color: var(--cream); }
+    .dark-band .eyebrow::before { background: var(--lilac); }
+    .checks { list-style: none; padding: 0; margin: 30px 0 0; display: grid; gap: 0; border-top: 1px solid rgba(241,238,231,.16); }
+    .checks li { padding: 16px 0 16px 34px; border-bottom: 1px solid rgba(241,238,231,.16); position: relative; }
+    .checks li::before { content: "✓"; position: absolute; left: 0; top: 16px; width: 22px; height: 22px; border-radius: 50%; background: var(--lilac); color: var(--ink); font-size: 13px; display: grid; place-items: center; line-height: 1; }
+
+    .offer { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px 22px; margin-top: 30px; }
+    .offer ul { margin: 0 0 24px; padding: 0; list-style: none; }
+    .offer li { padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .offer li b { font-weight: 600; }
+
+    .founder { max-width: var(--measure); font-size: 19px; line-height: 1.55; }
+
+    details { border-bottom: 1px solid var(--line); max-width: 74ch; }
+    details:first-of-type { border-top: 1px solid var(--line); margin-top: 30px; }
+    summary { cursor: pointer; padding: 18px 28px 18px 0; font-weight: 500; font-size: 18px; list-style: none; position: relative; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; position: absolute; right: 2px; top: 14px; font-size: 24px; font-weight: 400; color: var(--accent); }
+    details[open] summary::after { content: "–"; }
+    details p { padding: 0 0 20px; color: var(--muted); }
+
+    /* formulário */
+    form { display: grid; gap: 16px; margin-top: 30px; max-width: 560px; }
+    label { display: grid; gap: 6px; font-size: 14.5px; font-weight: 500; }
+    label small { font-weight: 400; opacity: .7; }
+    input, textarea { font: 400 17px var(--font); padding: 13px 14px; min-height: 48px; border-radius: 12px; border: 1px solid rgba(241,238,231,.3); background: var(--ink-2); color: var(--cream); width: 100%; }
+    textarea { min-height: 96px; resize: vertical; }
+    .fine { font-size: 13.5px; opacity: .7; }
+    select { font: 400 17px var(--font); padding: 13px 14px; min-height: 48px; border-radius: 12px; border: 1px solid rgba(241,238,231,.3); background: var(--ink-2); color: var(--cream); width: 100%; }
+    .steps.three { }
+    @media (min-width: 720px) { .steps.three { grid-template-columns: repeat(3, 1fr); } }
+    .err { margin: 0; color: #F7DDD2; font-size: 14.5px; }
+    form { position: relative; }
+    button[disabled] { opacity: .55; cursor: default; }
+    .success { display: none; margin-top: 30px; max-width: 560px; border: 1px solid rgba(241,238,231,.25); border-radius: var(--radius); padding: 26px 22px; }
+    .success h3 { margin: 0 0 8px; font-size: 26px; font-weight: 500; letter-spacing: -0.02em; }
+    .success p + p { margin-top: 8px; }
+    .sent form { display: none; } .sent .success { display: block; }
+
+    footer { background: var(--ink); color: var(--muted-dark); border-top: 1px solid rgba(241,238,231,.12); padding: 26px 0 40px; font-size: 14px; }
+    footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+    @media (min-width: 720px) {
+      body { font-size: 18px; }
+      .wrap { padding: 0 40px; }
+      section { padding: 104px 0; }
+      .hero { padding: 28px 0 110px; }
+      .hero .top { margin-bottom: 96px; }
+      .hero .sub { font-size: 22px; }
+      .steps { grid-template-columns: repeat(4, 1fr); }
+      .steps li { padding: 26px; min-height: 250px; }
+      .checks { grid-template-columns: 1fr 1fr; column-gap: 40px; }
+      .offer { padding: 40px; }
+      .two { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: start; }
+    }
+    @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+  
+    /* guia */
+    .hero.guide { padding-bottom: 44px; }
+    .hero.guide h1 { font-size: clamp(34px, 6.4vw, 64px); line-height: 1; max-width: 20ch; }
+    .hero.guide .top { margin-bottom: 40px; }
+    .byline { font-family: var(--mono); font-size: 12.5px; margin-top: 22px; opacity: .75; }
+    .prose { max-width: 68ch; padding: 44px 0 64px; }
+    .prose p, .prose ul, .prose ol, .prose blockquote { margin: 0 0 18px; }
+    .prose h2 { font-size: clamp(26px, 4vw, 36px); line-height: 1.08; margin: 44px 0 16px; }
+    .prose h3 { font-size: 20px; font-weight: 500; letter-spacing: -0.02em; margin: 28px 0 8px; }
+    .prose ul, .prose ol { padding-left: 22px; }
+    .prose li { margin-bottom: 8px; }
+    .prose a { color: var(--accent); text-underline-offset: 3px; }
+    .prose blockquote { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+    .prose blockquote p { margin: 0; }
+    .prose .date { display: none; }
+    .guide-cta { background: var(--ink); color: var(--cream); padding: 56px 0; }
+    .guide-cta p { max-width: 54ch; margin: 14px 0 26px; color: rgba(241,238,231,.86); }
+  </style>
+  <script type="application/ld+json">[{"@context": "https://schema.org", "@type": "Article", "headline": "Database Reactivation Campaign: A Guide for Service Businesses", "description": "A database reactivation campaign contacts past customers who stopped buying. How to pick who to contact, what to say, the US consent rules, and how to count it.", "datePublished": "2026-12-26", "dateModified": "2026-12-26", "mainEntityOfPage": "https://agentsbyforma.com/guides/database-reactivation-campaign", "author": {"@type": "Person", "name": "Adriano", "jobTitle": "Founder, Forma"}, "publisher": {"@type": "Organization", "name": "Forma", "url": "https://agentsbyforma.com"}}, {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What is database reactivation?", "acceptedAnswer": {"@type": "Answer", "text": "Database reactivation means contacting people already in your customer records who went quiet, instead of paying to find new ones. For a service business that is past customers due for repeat work and people who received a quote and never booked."}}, {"@type": "Question", "name": "How is this different from a win-back campaign?", "acceptedAnswer": {"@type": "Answer", "text": "A win-back campaign targets customers you lost, often to a competitor. Reactivation is wider: it includes people who never left and simply haven't needed you, or forgot. The messages are gentler because nothing went wrong."}}, {"@type": "Question", "name": "Do I need software to do this?", "acceptedAnswer": {"@type": "Answer", "text": "No. A spreadsheet, your phone and your e-mail are enough for a list of a few hundred people. Software earns its place when the list is large, when you need opt-outs enforced without relying on memory, or when nobody has the hour to do it."}}, {"@type": "Question", "name": "How many old customers will come back?", "acceptedAnswer": {"@type": "Answer", "text": "It depends on the service, how long they have been gone, and how good the reason is. Published figures come mostly from companies selling reactivation tools, so treat them as advertising. Run a small campaign and use your own numbers."}}]}]</script>
+</head>
+<body>
+  <header class="hero guide">
+    <div class="wrap">
+      <div class="top">
+        <a class="brand" href="/us">forma<i>.</i></a>
+        <a class="small" href="/us#cta">Get early access</a>
+      </div>
+      <p class="eyebrow">Guide</p>
+      <h1>Database Reactivation Campaign: A Guide for Service Businesses</h1>
+      <p class="byline">By Adriano, founder of Forma · Updated December 26, 2026</p>
+    </div>
+  </header>
+  <main>
+    <article class="wrap"><div class="prose">
+      <p class="date">Updated December 26, 2026</p>
+      <p>A database reactivation campaign is a short run of messages to people already in your customer list who stopped buying: past customers who haven't been back, and people who got a quote and never said yes. You pick who is worth contacting, send each group one honest message, and count who replies and who books. No ads, no new leads.</p>
+      <p>Most guides on this are written by people selling the software. This one assumes you have a spreadsheet, an hour, and no interest in annoying the people who already paid you once.</p>
+      <h2>Who is worth contacting?</h2>
+      <p>Start with customers whose last job is older than your normal repeat cycle, and with quotes that never closed. Everyone else can wait. A list of 2,000 names usually holds a few hundred people with a real reason to hear from you, and the campaign works because of that reason, not because of volume.</p>
+      <p>Export your customers to a spreadsheet with four columns: name, last job date, what the job was, and what they paid. Then sort.</p>
+      <ul><li><strong>Overdue for a repeat.</strong> A hood cleaning client last seen eight months ago. A septic customer three years out. A med spa client whose last visit was in spring. A vet patient who missed the annual visit. Your own cycle tells you where the line is.</li><li><strong>Quoted, never booked.</strong> A roof estimate from last fall. A waterproofing bid the homeowner "needed to think about". These people already wanted the work.</li><li><strong>One job, then silence.</strong> Fine to contact once. Don't expect much.</li></ul>
+      <p>Remove duplicates, anyone who asked you to stop contacting them, and anyone with an open complaint. If two rows share a phone number, they are one person.</p>
+      <h2>What should the message say?</h2>
+      <p>Say who you are, why you are writing to this person in particular, and one thing they can do next. Three sentences is enough. The reason has to be true for them: their last job, their quote, the season. A discount with no reason reads as spam, and it trains customers to wait for the next one.</p>
+      <p>For a repeat service that is overdue:</p>
+      <blockquote><p>Hi Dana, this is Mike at Northside Hood Cleaning. We last cleaned your kitchen exhaust in April, so you're coming up on due. Want me to hold a night next week? Reply STOP and I won't text again.</p></blockquote>
+      <p>For a quote that never closed:</p>
+      <blockquote><p>Hi Sam, it's Carla from Ridgeline Roofing. I sent you an estimate for the back slope in October. Is that still on your list, or did you go another way? Either answer helps me.</p></blockquote>
+      <p>For a seasonal reason:</p>
+      <blockquote><p>Hi Priya, Tom at Lakeview Chimney. First cold week is coming and we haven't swept yours since 2024. I have openings Thursday and Friday. Want one?</p></blockquote>
+      <p>(The businesses and names above are made up for the examples.)</p>
+      <p>Notice what is missing: no "we miss you", no exclamation marks, no link to a booking funnel. It reads like a person at a small business wrote it, because that is who should have.</p>
+      <h2>Text, e-mail or call?</h2>
+      <p>Text the people who agreed to get texts from you, e-mail the rest, and call the handful where the job is large. The channel follows the permission you have, not the response rate you want. A text to someone who never agreed is the fastest way to turn a past customer into a complaint.</p>
+      <p>A few rules that apply across the United States. This is a summary, not legal advice, and states add their own rules on top:</p>
+      <ul><li><strong>Marketing texts need written consent</strong> when they are sent with automated dialing technology. The federal rule defines "prior express written consent" as a signed agreement that names the phone number and clearly authorizes marketing messages (<a href="https://www.law.cornell.edu/cfr/text/47/64.1200" rel="noopener">47 CFR § 64.1200</a>). A customer giving you a number for appointment reminders is not the same as agreeing to promotions.</li><li><strong>Quiet hours.</strong> The same rule bars telephone solicitations to a home before 8 a.m. or after 9 p.m. in the customer's local time.</li><li><strong>Stop means stop.</strong> A reply such as "stop", "quit", "cancel" or "unsubscribe" revokes consent, and the request must be honored within ten business days at the outside. Honor it the same day.</li><li><strong>The Do Not Call list.</strong> You may call a customer on the national registry for up to 18 months after their last purchase, unless they ask you not to (<a href="https://www.ftc.gov/business-guidance/resources/qa-telemarketers-sellers-about-dnc-provisions-tsr-0" rel="noopener">FTC Q&amp;A for sellers</a>).</li><li><strong>E-mail.</strong> Commercial e-mail must say how to opt out, carry your physical postal address, and you must honor an opt-out within 10 business days (<a href="https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business" rel="noopener">FTC CAN-SPAM guide</a>).</li></ul>
+      <p>If you run a clinic, patient information has its own rules. Keep treatment details out of the message.</p>
+      <h2>How often is too often?</h2>
+      <p>One message, one follow-up a week later, then leave them alone until there is a new reason. Two unanswered messages is an answer. The goal of a reactivation campaign is a list that still wants to hear from you next season, and every extra nudge spends some of that.</p>
+      <p>Set three limits before you send anything:</p>
+      <ol><li>A cap per person: no more than two messages per campaign.</li><li>A gap between campaigns: at least a full repeat cycle for that service.</li><li>A permanent do-not-contact column in the spreadsheet. Once someone is in it, they never come out.</li></ol>
+      <h2>How do you know it worked?</h2>
+      <p>Count three things you can see: how many people you contacted, how many replied, and how many booked a job. Write the numbers down per group. Do not report revenue you "influenced". If a customer booked and you can't tell whether the message caused it, say you can't tell.</p>
+      <p>Give it two weeks before judging. Then compare groups. If overdue repeat customers booked and old quotes stayed silent, you have learned where your list is alive, and next season's campaign gets smaller and better.</p>
+      <h2>Should AI send messages to your customers?</h2>
+      <p>AI is good at the boring half of this job: reading the list, finding who is overdue, and drafting a message per group. It should not decide on its own what your customers receive. The business owner should read every campaign before it goes out, see how many people it reaches, and be able to say no.</p>
+      <p>That is how we built Forma. Vera, Forma's revenue agent, reads your customer list, finds who hasn't been back, and drafts the message for you to approve. Nothing goes out without your approval, and the monthly report shows only what was measured. Forma started in Brazil and is opening in the United States now. If you want it on your list, <a href="/us">get early access</a>.</p>
+      <h2>FAQ</h2>
+      <h3>What is database reactivation?</h3>
+      <p>Database reactivation means contacting people already in your customer records who went quiet, instead of paying to find new ones. For a service business that is past customers due for repeat work and people who received a quote and never booked.</p>
+      <h3>How is this different from a win-back campaign?</h3>
+      <p>A win-back campaign targets customers you lost, often to a competitor. Reactivation is wider: it includes people who never left and simply haven't needed you, or forgot. The messages are gentler because nothing went wrong.</p>
+      <h3>Do I need software to do this?</h3>
+      <p>No. A spreadsheet, your phone and your e-mail are enough for a list of a few hundred people. Software earns its place when the list is large, when you need opt-outs enforced without relying on memory, or when nobody has the hour to do it.</p>
+      <h3>How many old customers will come back?</h3>
+      <p>It depends on the service, how long they have been gone, and how good the reason is. Published figures come mostly from companies selling reactivation tools, so treat them as advertising. Run a small campaign and use your own numbers.</p>
+    </div></article>
+    <section class="guide-cta">
+      <div class="wrap">
+        <p class="eyebrow">Early access</p>
+        <h2>Agents ask. <span class="serif">You decide.</span></h2>
+        <p>Forma's AI agents take the repetitive work off your desk, and ask before anything reaches a customer.</p>
+        <a class="btn" href="/us#cta"><span aria-hidden="true">↗</span>Get early access</a>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Forma · agentsbyforma.com</span>
+      <a href="/privacy">Privacy</a>
+    </div>
+  </footer>
+</body>
+</html>

@@ -55,3 +55,5 @@ build step, no new libraries) and never load anything remote.
 - `/us` (`us.html`) is the English early-access page for US local service businesses. Same static approach;
   its form posts `topic: "us-early-access"` and the business type in `segment`. It must not say that an agent
   sends texts or e-mails in the US, or quote results, until those exist.
+- `/guides/*` (`guides/*.html`) are English articles for search, static like `/us`. The text source of each lives with
+  the marketing files; legal statements in them cite official sources and must be re-checked when edited.
