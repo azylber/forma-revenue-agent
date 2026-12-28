@@ -457,6 +457,8 @@ test("bateria de 28/12 (71 de 74): prato pronto dentro do horário leva o contat
   // a IA do teste nunca passa o contato: quem garante é o sistema (NOW do teste é dentro do horário)
   const hot = await run("sem pedido", "oi", "logo", null, "quero um almoço quentinho pra agora, vocês têm prato pronto?");
   assert.equal(hot.outcome, "handoff"); assert.match(all(hot), /falar com a gente no WhatsApp principal/); assert.doesNotMatch(all(hot), /equipe/i);
+  // a frase inteira é do sistema: a resposta da IA ("RESPOSTA DA IA", no teste) não vai para o cliente
+  assert.equal(all(hot), "Prato pronto para agora eu não vendo por aqui: aqui são só os congelados, com entrega em até 2 dias úteis.\n\nToque no botão pra falar com a gente no WhatsApp principal. A mensagem já vai com o resumo da conversa.");
   assert.match(all(await run("sem pedido", "oi", "logo", null, "vocês entregam no sábado?")), /área de entrega (é )?reduzida/);
 });
 

@@ -332,6 +332,7 @@ export const afterCep = (text: string) => text
   .replace(/\b(a )?rua, (o )?n[uú]mero, (o )?complemento e (o )?bairro\b/gi, "o número e o complemento");
 /** Pedido de comida pronta para comer agora. */
 export const HOT_ASK = /prato(s)? (pronto|quente)|quentinh|marmita quente|comida pronta|(almo[cç]ar|jantar|comer|receber|pedir)\s+(pra|para)?\s*agora|pr(a|o) agora|para agora/i;
+const HOT_OPEN = "Prato pronto para agora eu não vendo por aqui: aqui são só os congelados, com entrega em até 2 dias úteis.";
 const HOT_CLOSED = "Para prato pronto, agora estamos fora do horário de atendimento.";
 const WEEKEND_NOTE = "No fim de semana a área de entrega é reduzida.";
 export const VOUCHER_ASK = (t: string) => /\b(ifood|swile|caju|flash|alelo|sodexo|pluxee|ticket|vr|green ?card|ben visa|up brasil)\b/i.test(t) && /aceit|pag|vale|cart[aã]o|benef[ií]cio|bandeira|refei[cç][aã]o|alimenta[cç][aã]o|passa/i.test(t);
@@ -1286,7 +1287,9 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // os congelados e não ofereceu o contato; a regra não pode depender dela.
   const hotAsk = lam && !e.payload && HOT_ASK.test(e.text);
   const hotOpen = hotAsk ? openStatus(hoursOf(s) ?? LEVE_HOURS, now) : null;
-  if (hotOpen?.open && !turn.handoff) { turn.handoff = true; turn.handoff_reason = "cliente quer prato pronto para agora"; }
+  // A frase também é do sistema: em 28/12 a IA escreveu "Temos sim, mas por aqui trabalhamos só com congelados… Quer que
+  // eu faça isso?", que se contradiz.
+  if (hotOpen?.open) { turn = { ...turn, handoff: true, handoff_reason: turn.handoff_reason || "cliente quer prato pronto para agora", reply: HOT_OPEN, photos: [], ask_category: false, offer_repeat: false }; }
   console.info("[wa-agent] turn", JSON.stringify({ stage: turn.stage, handoff: !!turn.handoff, ask_category: turn.ask_category ?? null, photos: Array.isArray(turn.photos) ? turn.photos.length : null, cart: Array.isArray(turn.cart) ? turn.cart.length : null }));
   const freeFrom = freeFromOf(s);
   const priced = priceOrder(menu, Array.isArray(turn.cart) ? turn.cart : [], freeFrom, discountOf(s));

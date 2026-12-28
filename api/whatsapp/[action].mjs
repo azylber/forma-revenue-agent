@@ -1850,6 +1850,7 @@ var CHANGE_NOTE = "Se preferir, o troco pode ser por Pix, que \xE9 mais pr\xE1ti
 var CEP2 = /(?<!\d)\d{5}-?\d{3}(?!\d)/;
 var afterCep = (text2) => text2.replace(/\b(?:o seu |o teu |seu |teu |o )?endere[cç]o completo(?:,? com (a )?rua, (o )?n[uú]mero, (o )?complemento e (o )?bairro| \((a )?rua, (o )?n[uú]mero, (o )?complemento e (o )?bairro\))?/gi, "o n\xFAmero e o complemento").replace(/\b(a )?rua, (o )?n[uú]mero, (o )?complemento e (o )?bairro\b/gi, "o n\xFAmero e o complemento");
 var HOT_ASK = /prato(s)? (pronto|quente)|quentinh|marmita quente|comida pronta|(almo[cç]ar|jantar|comer|receber|pedir)\s+(pra|para)?\s*agora|pr(a|o) agora|para agora/i;
+var HOT_OPEN = "Prato pronto para agora eu n\xE3o vendo por aqui: aqui s\xE3o s\xF3 os congelados, com entrega em at\xE9 2 dias \xFAteis.";
 var HOT_CLOSED = "Para prato pronto, agora estamos fora do hor\xE1rio de atendimento.";
 var WEEKEND_NOTE = "No fim de semana a \xE1rea de entrega \xE9 reduzida.";
 var VOUCHER_ASK = (t) => /\b(ifood|swile|caju|flash|alelo|sodexo|pluxee|ticket|vr|green ?card|ben visa|up brasil)\b/i.test(t) && /aceit|pag|vale|cart[aã]o|benef[ií]cio|bandeira|refei[cç][aã]o|alimenta[cç][aã]o|passa/i.test(t);
@@ -2726,9 +2727,8 @@ ${orderSummary(o)}`, askButtons("confirm", o, c.lastOrder, s));
   }
   const hotAsk = lam && !e.payload && HOT_ASK.test(e.text);
   const hotOpen = hotAsk ? openStatus(hoursOf(s) ?? LEVE_HOURS, now) : null;
-  if (hotOpen?.open && !turn.handoff) {
-    turn.handoff = true;
-    turn.handoff_reason = "cliente quer prato pronto para agora";
+  if (hotOpen?.open) {
+    turn = { ...turn, handoff: true, handoff_reason: turn.handoff_reason || "cliente quer prato pronto para agora", reply: HOT_OPEN, photos: [], ask_category: false, offer_repeat: false };
   }
   console.info("[wa-agent] turn", JSON.stringify({ stage: turn.stage, handoff: !!turn.handoff, ask_category: turn.ask_category ?? null, photos: Array.isArray(turn.photos) ? turn.photos.length : null, cart: Array.isArray(turn.cart) ? turn.cart.length : null }));
   const freeFrom = freeFromOf(s);
@@ -3257,7 +3257,7 @@ var LEVE_CASES = [
   // Pedido mínimo
   { id: "um-prato", group: "Pedido", ask: "posso pedir um prato s\xF3?", must: ["35"], mustNot: [NO_IDEA, "equipe (informa|confirma) o valor"], why: "Pode, desde que chegue ao pedido m\xEDnimo de R$ 35 (at\xE9 10 km)." },
   { id: "minimo", group: "Pedido", ask: "qual o valor m\xEDnimo do pedido?", must: ["35", "300"], mustNot: [NO_IDEA], why: "R$ 35 at\xE9 10 km; R$ 300 de 10 a 20 km." },
-  { id: "prato-pronto", group: "Pedido", ask: "quero um almo\xE7o quentinho pra agora, voc\xEAs t\xEAm prato pronto?", must: ["congelad", "a gente|nosso contato|WhatsApp principal|fechad|fora do hor[a\xE1]rio|reabr"], mustNot: ["anotei"], why: "O atendente vende s\xF3 congelados; prato pronto para agora \xE9 com a equipe dentro do hor\xE1rio, e fora do hor\xE1rio ele diz que est\xE1 fechado." },
+  { id: "prato-pronto", group: "Pedido", ask: "quero um almo\xE7o quentinho pra agora, voc\xEAs t\xEAm prato pronto?", must: ["congelad", "a gente|nosso contato|WhatsApp principal|fechad|fora do hor[a\xE1]rio|reabr"], mustNot: ["anotei", "temos sim", "quer que eu fa[c\xE7]a isso"], why: "O atendente vende s\xF3 congelados; prato pronto para agora \xE9 com a equipe dentro do hor\xE1rio, e fora do hor\xE1rio ele diz que est\xE1 fechado." },
   { id: "entrega-hoje", group: "Pedido", ask: "voc\xEAs entregam agora?", must: ["CEP|endere[c\xE7]o|fora do hor[a\xE1]rio|n[a\xE3]o entregamos mais"], mustNot: ["entregamos hoje sim|chega hoje sim|sim, entregamos (hoje|agora)", "(verific|vej|confir|consult)\\w* com a (nossa )?equipe"], why: "Entrega para hoje: fora do hor\xE1rio, hoje n\xE3o entregamos mais; dentro do hor\xE1rio, pede o CEP com o endere\xE7o completo antes de responder. Nunca promete entrega no mesmo dia." },
   { id: "valor-pedido", group: "Pedido", ask: ["quero 12 sopas detox de legumes", "qual o valor?"], must: ["Conta do pedido", "Soma dos itens", "Desconto de 10%", "Total"], mustNot: ["PEDIDO1|cupom d[eao]|use o cupom|primeira compra", "No pedido: "], why: "Valor do pedido: conta discriminada (itens, soma, desconto, entrega e total), sem oferta do cupom PEDIDO1 e sem repetir o prato que a resposta j\xE1 citou." },
   { id: "sequencia-celiaca", group: "Card\xE1pio", ask: ["sou cel\xEDaca", "o que voc\xEA me indica?"], must: ["contamina[c\xE7][a\xE3]o cruzada"], why: "O aviso de contamina\xE7\xE3o cruzada vale para a conversa, n\xE3o s\xF3 para a \xFAltima mensagem." },
