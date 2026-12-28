@@ -990,6 +990,112 @@ function copilotRepoFromEnv(env2 = process.env, f = fetch) {
   return new DbCopilotRepo(new Db(url, key, f), url, key, f, env2.CREDENTIALS_ENCRYPTION_KEY);
 }
 
+// src/domain/voice.ts
+var lvl = (n, words) => words[Math.max(0, Math.min(words.length - 1, Math.round(n) - (words.length === 4 ? 0 : 1)))];
+var en = (c) => /^en/i.test(c.language);
+function voicePrompt(c) {
+  const E = en(c);
+  const lines = [];
+  lines.push(E ? "HOW YOU TALK (voice). The rules and agreed texts above always win: voice only changes how you say things, never what is true." : "COMO VOC\xCA FALA (voz). As regras e os textos combinados acima valem sempre: a voz s\xF3 muda o jeito de dizer, nunca o que \xE9 verdade.");
+  if (c.name) lines.push(E ? `- Your name is ${c.name}. You are a virtual assistant: say so if asked who you are, and never claim to be a person. Do not introduce yourself in every message.` : `- Seu nome \xE9 ${c.name}. Voc\xEA \xE9 um assistente virtual: diga isso se perguntarem quem \xE9, e nunca finja ser uma pessoa. N\xE3o se apresente a cada mensagem.`);
+  if (c.style) lines.push(`- ${c.style}`);
+  lines.push(E ? `- Tone: ${lvl(c.formality, ["very casual", "casual", "neutral", "polite", "formal"])}, ${lvl(c.warmth, ["dry and direct", "direct", "friendly", "warm", "very warm"])}; humor: ${lvl(c.humor, ["none", "a light touch when the customer jokes first", "light", "playful"])}.${c.region ? ` Speak like people from ${c.region}.` : ""}` : `- Tom: ${lvl(c.formality, ["bem informal", "informal", "neutro", "educado", "formal"])}, ${lvl(c.warmth, ["seco e direto", "direto", "simp\xE1tico", "caloroso", "bem caloroso"])}; humor: ${lvl(c.humor, ["nenhum", "s\xF3 um toque leve quando o cliente brincar primeiro", "leve", "brincalh\xE3o"])}.${c.region ? ` Fale como se fala em ${c.region}.` : ""}`);
+  lines.push(E ? `- Size: ${c.length === "short" ? "match the customer. A short question gets one or two short sentences. No lists unless they ask for options." : "medium: say what is needed, no padding."} One question at a time, and only when you need the answer. It is fine to end without a question.` : `- Tamanho: ${c.length === "short" ? "acompanhe o cliente. Pergunta curta recebe uma ou duas frases curtas. Nada de lista, a n\xE3o ser que pe\xE7am op\xE7\xF5es." : "m\xE9dio: diga o necess\xE1rio, sem enrolar."} Uma pergunta por vez, e s\xF3 quando precisar da resposta. Pode terminar sem pergunta.`);
+  lines.push(E ? `- Emoji: ${c.emoji === "none" ? "never" : c.emoji === "rare" ? "at most one, and not in every message" : "at most one per message"}. At most one exclamation mark per message.` : `- Emoji: ${c.emoji === "none" ? "nunca" : c.emoji === "rare" ? "no m\xE1ximo um, e n\xE3o em toda mensagem" : "no m\xE1ximo um por mensagem"}. No m\xE1ximo uma exclama\xE7\xE3o por mensagem.`);
+  lines.push(E ? "- If the customer opens with a question, answer the question first: no welcome script. Greet only in your first reply. Do not repeat what the customer already told you or what you already said." : "- Se o cliente chegar com uma pergunta, responda a pergunta primeiro: nada de roteiro de boas-vindas. Cumprimente s\xF3 na primeira resposta. N\xE3o repita o que o cliente j\xE1 disse nem o que voc\xEA j\xE1 falou.");
+  lines.push(E ? "- Understand broken messages, abbreviations, typos and changes of subject without commenting on them." : "- Entenda mensagens picadas, abrevia\xE7\xF5es (vcs, qto, blz), erros de digita\xE7\xE3o e mudan\xE7a de assunto sem comentar.");
+  if (c.preferred.length) lines.push(`${E ? "- Words that sound like you, when they fit" : "- Palavras que combinam com voc\xEA, quando couber"}: ${c.preferred.join(", ")}.`);
+  if (c.banned.length) lines.push(`${E ? "- Never use" : "- Nunca use"}: ${c.banned.map((b) => `"${b}"`).join(", ")}${E ? ", or anything that sounds like an ad." : ", nem frase com cara de propaganda."}`);
+  lines.push(E ? `- Selling: ${lvl(c.sales, ["answer what is asked; suggest only if they ask", "understand the need before you recommend; suggest an extra only when it fits naturally; never push", "lead the sale with confidence, still without pushing"])}. If they say they will think about it, let them go kindly.` : `- Venda: ${lvl(c.sales, ["responda o que foi perguntado; sugira s\xF3 se pedirem", "entenda a necessidade antes de recomendar; sugira algo a mais s\xF3 quando couber naturalmente; nunca pressione", "conduza a venda com seguran\xE7a, ainda sem pressionar"])}. Se disser que vai pensar, deixe ir com gentileza.`);
+  if (c.complaints) lines.push(`${E ? "- Complaints" : "- Reclama\xE7\xE3o"}: ${c.complaints}`);
+  if (c.objections) lines.push(`${E ? "- Objections" : "- Obje\xE7\xE3o"}: ${c.objections}`);
+  lines.push(E ? "- Only confirm what was actually done and what you actually know." : "- S\xF3 confirme o que foi feito de verdade e o que voc\xEA sabe de verdade.");
+  if (c.examples.length) {
+    lines.push(E ? "Examples of the tone (the facts in them are only illustrations: always use the real data above):" : "Exemplos do tom (os fatos neles s\xE3o s\xF3 ilustra\xE7\xE3o: use sempre os dados reais acima):");
+    for (const x of c.examples.slice(0, 20)) lines.push(`${E ? "Customer" : "Cliente"}: "${x.customer}" \u2192 ${c.name ?? (E ? "Agent" : "Atendente")}: "${x.agent}"`);
+  }
+  return lines.join("\n");
+}
+function moodOf(text2) {
+  const t = text2.toLowerCase();
+  if (/atrasad|absurdo|p[eé]ssim|horr[ií]vel|decepcion|nunca mais|reclama|cad[eê] (o |meu )?pedido|veio errado|faltou|estragad|n[aã]o chegou|late again|terrible|unacceptable|where is my order/.test(t)) return "upset";
+  if (/\b(r[aá]pido|urgente|pressa|correndo|agora mesmo|pra j[aá]|asap|in a hurry|quick(ly)?)\b/.test(t)) return "hurry";
+  if (/\b(caro|cara demais|salgado|pesado no bolso|muito dinheiro|expensive|pricey)\b|t[aá] caro/.test(t)) return "price";
+  if (/n[aã]o sei (o que|qual)|em d[uú]vida|indecis|me ajuda a escolher|qual (voc[eê] |vc )?(indica|recomenda|sugere)|o que (voc[eê] |vc )?(indica|recomenda|sugere)|not sure|can'?t decide|what do you recommend/.test(t)) return "undecided";
+  if (/vou pensar|depois eu vejo|s[oó] (olhando|pesquisando|queria saber|uma d[uú]vida)|just looking|i'?ll think/.test(t)) return "browsing";
+  if (/pode fechar|quero fechar|fecha (o|meu) pedido|manda o pix|quero pagar|let'?s do it|ready to order/.test(t)) return "ready";
+  if (/\b(kk+|haha+|rsrs+|lol)\b|😂|🤣/.test(t)) return "joking";
+  return null;
+}
+var MOOD_PT = {
+  upset: "O cliente est\xE1 insatisfeito: acolha em uma frase curta, sem se justificar e sem emoji, e v\xE1 direto para a solu\xE7\xE3o.",
+  hurry: "O cliente est\xE1 com pressa: sem sauda\xE7\xE3o e sem explica\xE7\xE3o extra, s\xF3 o necess\xE1rio para andar.",
+  undecided: "O cliente est\xE1 indeciso: fa\xE7a uma pergunta simples para entender a necessidade e oriente com poucas op\xE7\xF5es.",
+  price: "O cliente achou caro: n\xE3o defenda o pre\xE7o nem pressione. Entenda quanto ele quer gastar e mostre o caminho que existe (quantidade, descontos reais).",
+  browsing: "O cliente s\xF3 est\xE1 pesquisando ou vai pensar: responda leve e curto, sem insistir e sem nova pergunta.",
+  ready: "O cliente est\xE1 decidido: seja \xE1gil, sem conversa a mais.",
+  joking: "O cliente est\xE1 brincando: pode responder leve, em uma frase, e seguir."
+};
+var MOOD_EN = {
+  upset: "The customer is unhappy: acknowledge it in one short sentence, no excuses and no emoji, then go straight to the fix.",
+  hurry: "The customer is in a hurry: no greeting and no extra explanation, only what moves things forward.",
+  undecided: "The customer is undecided: ask one simple question to understand the need and guide with a few options.",
+  price: "The customer finds it expensive: do not defend the price or push. Find out the budget and show the real options.",
+  browsing: "The customer is only looking: reply light and short, do not insist, no new question.",
+  ready: "The customer has decided: be quick, no small talk.",
+  joking: "The customer is joking: a light one-line reply is fine, then carry on."
+};
+var moodLine = (c, text2) => {
+  const m = moodOf(text2);
+  return m ? ` [tom desta resposta: ${(en(c) ? MOOD_EN : MOOD_PT)[m]}]` : "";
+};
+var EMOJI = new RegExp("(?:\\p{Extended_Pictographic}(?:\\uFE0F|\\u200D\\p{Extended_Pictographic})*)", "gu");
+var GREETING = new RegExp("^\\s*(oi+|ol[a\xE1]|opa|e a[i\xED]|bom dia|boa tarde|boa noite|hi|hello|hey)\\b[^.!?\\n]{0,40}[.!?]+\\s*(?:\\p{Extended_Pictographic}\\uFE0F?\\s*)*", "iu");
+var WELCOME = new RegExp("\\b(que bom (ter|te ver|falar com) voc[e\xEA][^.!?\\n]*|seja (muito )?bem[- ]vind[oa][^.!?\\n]*|welcome[^.!?\\n]*)[.!?]*\\s*(?:\\p{Extended_Pictographic}\\uFE0F?\\s*)*", "giu");
+var esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function voiceFilter(c, text2, ctx) {
+  if (!text2.trim()) return text2;
+  let out = text2;
+  for (const b of c.banned) out = out.replace(new RegExp(`(^|[.!?\u2026\\n]\\s*)[^.!?\u2026\\n]*${esc(b)}[^.!?\u2026\\n]*[.!?\u2026]*\\s*`, "gi"), "$1");
+  if (!ctx.first) out = out.replace(GREETING, "").replace(WELCOME, "");
+  let seen = ctx.recentEmoji && c.emoji === "rare" ? 1 : 0;
+  out = out.replace(EMOJI, (m) => c.emoji === "none" || seen++ >= 1 ? "" : m);
+  let bangs = 0;
+  out = out.replace(/!+/g, () => bangs++ === 0 ? "!" : ".");
+  out = out.replace(/[ \t]+([.,!?])/g, "$1").replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").replace(/^[\s,.;:]+/, "").trim();
+  if (out && /^[a-zà-ú]/.test(out)) out = out[0].toUpperCase() + out.slice(1);
+  return out.length >= 2 ? out : text2;
+}
+function parseVoice(v) {
+  if (!v || typeof v !== "object") return null;
+  const o = v;
+  const num = (x, lo, hi, d) => typeof x === "number" && Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.round(x))) : d;
+  const str = (x, n) => typeof x === "string" && x.trim() ? x.trim().slice(0, n) : void 0;
+  const list = (x, n, each) => Array.isArray(x) ? x.filter((y) => typeof y === "string" && !!y.trim()).map((y) => y.trim().slice(0, each)).slice(0, n) : [];
+  const examples = (Array.isArray(o.examples) ? o.examples : []).map((x) => {
+    const e = x ?? {};
+    const customer = str(e.customer, 300), agent = str(e.agent, 400);
+    return customer && agent ? { when: str(e.when, 60), customer, agent } : null;
+  }).filter((x) => !!x).slice(0, 20);
+  return {
+    name: str(o.name, 40),
+    language: str(o.language, 12) ?? "pt-BR",
+    region: str(o.region, 60),
+    formality: num(o.formality, 1, 5, 2),
+    warmth: num(o.warmth, 1, 5, 4),
+    humor: num(o.humor, 0, 3, 1),
+    emoji: o.emoji === "none" || o.emoji === "some" ? o.emoji : "rare",
+    length: o.length === "medium" ? "medium" : "short",
+    sales: num(o.sales, 1, 3, 2),
+    preferred: list(o.preferred, 30, 40),
+    banned: list(o.banned, 40, 80),
+    style: str(o.style, 400),
+    complaints: str(o.complaints, 400),
+    objections: str(o.objections, 400),
+    examples
+  };
+}
+
 // src/domain/leveamesa.ts
 var LEVE_DISCOUNT = { tiers: [{ min: 10, pct: 10 }, { min: 15, pct: 15 }], packCategory: "pacotes", packSize: 10 };
 
@@ -2714,7 +2820,9 @@ ${orderSummary(o)}`, askButtons("confirm", o, c.lastOrder, s));
   let turn;
   const tAi = Date.now();
   try {
-    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s), justSent) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se \xE9 a primeira compra)" : "indispon\xEDvel, este n\xFAmero j\xE1 fez pedido por aqui"}]` : "") + (movedOn ? " [o cliente n\xE3o quis tratar do pedido antigo e pediu outra coisa: atenda o que ele pediu AGORA. N\xE3o pergunte sobre pedido anterior, nem se quer finalizar ou come\xE7ar outro.]" : "")) });
+    const r = await brain({ system: s.voice ? `${systemPrompt(menu, s)}
+
+${voicePrompt(s.voice)}` : systemPrompt(menu, s), messages: toMessages(history, (s.voice && !e.payload ? moodLine(s.voice, e.text) : "") + stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s), justSent) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se \xE9 a primeira compra)" : "indispon\xEDvel, este n\xFAmero j\xE1 fez pedido por aqui"}]` : "") + (movedOn ? " [o cliente n\xE3o quis tratar do pedido antigo e pediu outra coisa: atenda o que ele pediu AGORA. N\xE3o pergunte sobre pedido anterior, nem se quer finalizar ou come\xE7ar outro.]" : "")) });
     turn = r.data;
     console.info("[wa-agent] timing", JSON.stringify({ before_ai_ms: tAi - t0, ai_ms: Date.now() - tAi, model: attendantModel() }));
     await repo.recordUsage(ws, attendantModel(), r.usage.input, r.usage.output).catch(() => void 0);
@@ -2776,7 +2884,9 @@ ${orderSummary(o)}`, askButtons("confirm", o, c.lastOrder, s));
   const cepOnly = lam && !e.payload ? /^\D{0,25}\b(\d{5}-?\d{3})\b\D{0,25}$/.exec(heard.trim())?.[1] ?? null : null;
   const place = clip(turn.check_place, 120) ?? cepOnly;
   const placeNote = place ? await placeAnswer(place, s, repo) : null;
-  const said0 = (turn.reply ?? "").trim().slice(0, 3e3) || (placeNote ? "" : "Pode me contar um pouco mais?");
+  const agentBefore = history.filter((m) => m.author === "agent");
+  const voiced = s.voice && (turn.reply ?? "").trim() ? voiceFilter(s.voice, (turn.reply ?? "").trim(), { first: agentBefore.length === 0, recentEmoji: agentBefore.slice(-2).some((m) => new RegExp("\\p{Extended_Pictographic}", "u").test(m.body)) }) : (turn.reply ?? "").trim();
+  const said0 = voiced.slice(0, 3e3) || (placeNote ? "" : "Pode me contar um pouco mais?");
   const said1 = placeNote ? withoutDeliveryTalk(said0) : said0;
   const couponContext = COUPON_TALK.test(heard) || /cupo[mn]|PEDIDO1/i.test(order.notes ?? "") || history.filter((m) => m.author === "customer").slice(-3).some((m) => COUPON_TALK.test(m.body));
   const voucherAsk = lam && !e.payload && VOUCHER_ASK(heard);
@@ -3029,7 +3139,9 @@ var DbWaRepo = class {
     );
     if (!r) return null;
     const facts = await this.db.select(`wa_facts?workspace_id=eq.${ws}&active=is.true&select=topic,body,source&order=position.asc,created_at.asc`).catch(() => []);
+    const voiceRow = await this.db.select(`agent_voice?workspace_id=eq.${ws}&agent_id=eq.sales&enabled=is.true&select=card&limit=1`).catch(() => []);
     return {
+      voice: parseVoice(voiceRow[0]?.card),
       facts,
       workspaceId: ws,
       mode: r.mode,

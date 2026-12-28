@@ -28,6 +28,8 @@ type Ev = "oi" | "pergunta" | "novo item" | "começar outro" | "finalizar" | "pe
 const EVENTS: Record<Ev, string> = { "oi": "oi", "pergunta": "tem prato vegano?", "novo item": "quero 1 do C77", "começar outro": "começar outro", "finalizar": "pode finalizar",
   "pedido do cardápio": "Olá! Quero fazer este pedido pelo cardápio (pratos congelados):\n1x C77 Carne com abobrinha", "não agora": "não vou fazer pedido agora" };
 
+/** Só para os testes da ficha de voz: ficha ligada, resposta da IA e instruções que ela recebeu. */
+const voiceTest: { card: unknown; reply: string; system: string } = { card: null, reply: "RESPOSTA DA IA", system: "" };
 async function run(state: State, ev: Ev, idle: "logo" | "horas depois", tap?: { payload: string; title: string } | null, say?: string) {
   let conv = { id: "c1", workspaceId: "ws", waId: "5521999990000", contactName: "Ana", status: "bot", orderData: null, orderStatus: null, handoffAt: null, ...STATES[state] } as Conversation;
   const old = new Date(NOW.getTime() - (idle === "logo" ? 5 * 60_000 : 3 * 3600_000)).toISOString();
@@ -36,7 +38,7 @@ async function run(state: State, ev: Ev, idle: "logo" | "horas depois", tap?: { 
   const buttons: { body: string; titles: string[] }[] = [], ctas: string[] = [], texts: string[] = [], patches: ConvPatch[] = []; const ctaBodies: string[] = [];
   const repo = {
     workspaceForPhoneNumber: async () => "ws",
-    settings: async () => ({ workspaceId: "ws", mode: "live", testNumbers: [], catalogClient: "leveamesa", teamNote: null, teamPhone: "5521968757990" } as unknown as WaSettings),
+    settings: async () => ({ workspaceId: "ws", mode: "live", testNumbers: [], catalogClient: "leveamesa", teamNote: null, teamPhone: "5521968757990", voice: voiceTest.card } as unknown as WaSettings),
     copilotOwnerPhone: async () => null, conversation: async () => conv,
     logInbound: async (_c: Conversation, _w: string, body: string) => { history.push({ author: "customer", body, at: NOW.toISOString() }); return true; },
     history: async () => history.slice(-20),
@@ -50,12 +52,12 @@ async function run(state: State, ev: Ev, idle: "logo" | "horas depois", tap?: { 
     budgetOk: async () => true, recordUsage: async () => undefined, notifyTeam: async () => undefined,
   } as unknown as WaRepo;
   let seen = "";
-  const brain = (async (req: { messages: { content: unknown }[] }) => {
-    seen = String(req.messages.at(-1)?.content);
+  const brain = (async (req: { system?: string; messages: { content: unknown }[] }) => {
+    seen = String(req.messages.at(-1)?.content); voiceTest.system = String(req.system ?? "");
     const cur = /carrinho: ([^;]*);/.exec(seen)?.[1] ?? "vazio";
     const kept = cur === "vazio" ? [] : [...cur.matchAll(/(\w+) x(\d+)/g)].map((m) => ({ id: m[1], qty: Number(m[2]) }));
     const cart = ev === "pedido do cardápio" ? [{ id: "C77", qty: 1 }] : [...kept, ...(ev === "novo item" ? [{ id: "C77", qty: 1 }] : [])];
-    return { data: { reply: "RESPOSTA DA IA", cart, stage: "montando", handoff: false, photos: [], health_goal: true }, usage: { input: 1, output: 1 } };
+    return { data: { reply: voiceTest.reply, cart, stage: "montando", handoff: false, photos: [], health_goal: true }, usage: { input: 1, output: 1 } };
   }) as unknown as Brain;
   const e: WebhookEvent = { type: "message", phoneNumberId: "PN1", from: "5521999990000", wamid: "m1", at: NOW.toISOString(), text: tap ? tap.title : say ?? EVENTS[ev], kind: tap ? "button" : "text", contactName: "Ana", ...(tap ? { payload: tap.payload } : {}) };
   const [outcome] = await handleCustomerMessages([e], repo, brain, NOW);
@@ -466,4 +468,32 @@ test("28/12: botões da Leve à Mesa sem citar a equipe ('Enviar pedido', 'Falar
   // "acabou de fechar" tem no histórico o botão com o rótulo antigo: o sistema ainda entende que o envio acabou de sair
   const closed = await run("acabou de fechar", "oi", "logo", null, "obrigado!");
   assert.ok(!closed.ctas.includes("Enviar pedido") && !closed.ctas.includes("Enviar para a equipe"), "não repete o botão de enviar");
+});
+
+test("ficha de voz: desligada, nada muda; ligada, entra nas instruções, orienta o tom e ajusta só o texto da IA", async () => {
+  const { LEO_CARD } = await import("../src/domain/voice");
+  const all = (r: Awaited<ReturnType<typeof run>>) => [...r.texts, ...r.buttons.map((b) => b.body), ...r.ctaBodies].join("\n");
+  const robotic = "Boa tarde! Que bom ter você por aqui 😊 Fico feliz em ajudar! Excelente escolha! Me diz os pratos que você quer!";
+  try {
+    voiceTest.reply = robotic;
+    // desligada: o texto da IA sai como sempre saiu, e as instruções não falam de voz
+    const off = await run("carrinho em montagem", "oi", "logo", null, "quero mais um");
+    assert.ok(all(off).includes("Fico feliz em ajudar"), all(off)); assert.doesNotMatch(voiceTest.system, /COMO VOCÊ FALA/); assert.doesNotMatch(off.seen, /tom desta resposta/);
+    // ligada
+    voiceTest.card = LEO_CARD;
+    const on = await run("carrinho em montagem", "oi", "logo", null, "achei meio caro");
+    assert.match(voiceTest.system, /COMO VOCÊ FALA \(voz\)\. As regras e os textos combinados acima valem sempre/);
+    assert.ok(voiceTest.system.indexOf("COMO VOCÊ FALA") > voiceTest.system.length * 0.7, "a voz vem depois das regras");
+    assert.match(on.seen, /\[tom desta resposta: O cliente achou caro/);
+    const out = all(on);
+    assert.doesNotMatch(out, /Fico feliz em ajudar|Excelente escolha|Que bom ter você|Boa tarde/); assert.ok(out.includes("Me diz os pratos que você quer"), out);
+    // o que é do sistema e foi combinado com o Vinicius continua igual com a voz ligada
+    voiceTest.reply = "RESPOSTA DA IA";
+    const greet = await run("sem pedido", "oi", "horas depois");
+    assert.match(greet.ctaBodies[0], /Que bom ter você por aqui 😊\nVocê gostaria de fazer seu pedido\?/);
+    const goal = all(await run("sem pedido", "oi", "logo", null, "quero ficar fortinho, o que você indica?"));
+    assert.match(goal, /nutricionista/);
+    const voucher = all(await run("sem pedido", "oi", "logo", null, "aceita o vale refeição do ifood?"));
+    assert.match(voucher, /Aceitamos sim! Vale-refeição e vale-alimentação de qualquer bandeira/);
+  } finally { voiceTest.card = null; voiceTest.reply = "RESPOSTA DA IA"; }
 });

@@ -7,6 +7,7 @@
 // - só texto livre dentro da janela de 24h, que sempre está aberta aqui (respondemos a uma mensagem recebida);
 // - a Meta reenvia webhooks: cada mensagem é registrada pelo wamid e processada uma vez;
 // - orçamento mensal de IA por workspace; sem orçamento ou com erro, a conversa vai para a equipe.
+import { moodLine, parseVoice, voiceFilter, voicePrompt, type VoiceCard } from "../domain/voice";
 import { LEVE_DISCOUNT } from "../domain/leveamesa";
 import { createHmac } from "node:crypto";
 import { normalizeBrazilPhone } from "../domain/phone";
@@ -31,6 +32,8 @@ export interface AttendantFlow { status: "active" | "paused" | "archived"; param
 export const ATTENDANT_TEMPLATE = "atendente-whatsapp";
 
 export interface WaSettings {
+  /** Ficha de voz do atendente (como ele fala). Sem ficha ligada, o atendente fala como sempre falou. */
+  voice?: VoiceCard | null;
   workspaceId: string; mode: Mode; testNumbers: string[]; catalogClient: string | null; teamNote: string | null;
   flow?: AttendantFlow | null;
   /** Quem atende recebe os avisos (modelo aprovado pela Meta); sem isso, o aviso vai para o dono (copiloto), se ligado. */
@@ -1268,7 +1271,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   let turn: Turn;
   const tAi = Date.now();
   try {
-    const r = await brain({ system: systemPrompt(menu, s), messages: toMessages(history, stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s), justSent) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se é a primeira compra)" : "indisponível, este número já fez pedido por aqui"}]` : "") + (movedOn ? " [o cliente não quis tratar do pedido antigo e pediu outra coisa: atenda o que ele pediu AGORA. Não pergunte sobre pedido anterior, nem se quer finalizar ou começar outro.]" : "")) });
+    const r = await brain({ system: s.voice ? `${systemPrompt(menu, s)}\n\n${voicePrompt(s.voice)}` : systemPrompt(menu, s), messages: toMessages(history, (s.voice && !e.payload ? moodLine(s.voice, e.text) : "") + stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s), justSent) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se é a primeira compra)" : "indisponível, este número já fez pedido por aqui"}]` : "") + (movedOn ? " [o cliente não quis tratar do pedido antigo e pediu outra coisa: atenda o que ele pediu AGORA. Não pergunte sobre pedido anterior, nem se quer finalizar ou começar outro.]" : "")) });
     turn = r.data;
     console.info("[wa-agent] timing", JSON.stringify({ before_ai_ms: tAi - t0, ai_ms: Date.now() - tAi, model: attendantModel() }));
     await repo.recordUsage(ws, attendantModel(), r.usage.input, r.usage.output).catch(() => undefined);
@@ -1335,7 +1338,11 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const cepOnly = lam && !e.payload ? /^\D{0,25}\b(\d{5}-?\d{3})\b\D{0,25}$/.exec(heard.trim())?.[1] ?? null : null;
   const place = clip(turn.check_place, 120) ?? cepOnly;
   const placeNote = place ? await placeAnswer(place, s, repo) : null;
-  const said0 = (turn.reply ?? "").trim().slice(0, 3000) || (placeNote ? "" : "Pode me contar um pouco mais?");
+  // Ficha de voz: ajusta só o texto que a IA escreveu (frase proibida, saudação repetida, excesso de emoji). Os textos
+  // fixos e os avisos do sistema, combinados com o cliente da Forma, não passam por aqui.
+  const agentBefore = history.filter((m) => m.author === "agent");
+  const voiced = s.voice && (turn.reply ?? "").trim() ? voiceFilter(s.voice, (turn.reply ?? "").trim(), { first: agentBefore.length === 0, recentEmoji: agentBefore.slice(-2).some((m) => /\p{Extended_Pictographic}/u.test(m.body)) }) : (turn.reply ?? "").trim();
+  const said0 = voiced.slice(0, 3000) || (placeNote ? "" : "Pode me contar um pouco mais?");
   // Quando o sistema responde a área de entrega, o que o atendente escreveu sobre entrega, distância ou equipe sai:
   // ele não sabe a resposta, e duas respostas diferentes na mesma mensagem confundem o cliente.
   const said1 = placeNote ? withoutDeliveryTalk(said0) : said0;
@@ -1584,7 +1591,9 @@ export class DbWaRepo implements WaRepo {
     if (!r) return null;
     // A fonte única: os fatos gravados para a empresa. Uma falha de leitura não derruba o atendimento (valem os de partida).
     const facts = await this.db.select<Fact>(`wa_facts?workspace_id=eq.${ws}&active=is.true&select=topic,body,source&order=position.asc,created_at.asc`).catch(() => [] as Fact[]);
-    return { facts, workspaceId: ws, mode: r.mode, testNumbers: r.test_numbers ?? [], catalogClient: r.catalog_client ?? await catalogClientOf(this.db, ws), teamNote: r.team_note,
+    // Ficha de voz ligada para o atendente desta empresa. Falha de leitura ou ficha desligada: fala como sempre.
+    const voiceRow = await this.db.select<{ card: unknown }>(`agent_voice?workspace_id=eq.${ws}&agent_id=eq.sales&enabled=is.true&select=card&limit=1`).catch(() => [] as { card: unknown }[]);
+    return { voice: parseVoice(voiceRow[0]?.card), facts, workspaceId: ws, mode: r.mode, testNumbers: r.test_numbers ?? [], catalogClient: r.catalog_client ?? await catalogClientOf(this.db, ws), teamNote: r.team_note,
       teamPhone: r.team_phone, teamTemplate: r.team_template, teamTemplateStatus: r.team_template_status, flow: await attendantFlowOf(this.db, ws) };
   }
   async copilotOwnerPhone(ws: string) {
