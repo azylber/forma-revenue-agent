@@ -14,7 +14,7 @@ import { brandQueries } from "../../rights/queries";
 import { passesCut, SIM_MAX, SIM_MIN, simBand } from "../../agents/rights-queue";
 
 type Method = "catalog" | "batch" | "upload" | "image_url" | "marketplace" | "brand" | "channels" | "keywords";
-interface DiscoverResult { /** Other searches made in the same click (Google Lens, other marketplaces), shown together with the first. */ alsoRunIds?: string[]; runId: string; found: number; newCandidates: number; seenAgain: number; units: number; cached?: boolean; costUsd?: number; summary?: { leftOutSimilar?: number; scope?: string } }
+interface DiscoverResult { /** Other searches made in the same click (Google Lens, other marketplaces), shown together with the first. */ alsoRunIds?: string[]; runId: string; found: number; newCandidates: number; seenAgain: number; units: number; cached?: boolean; costUsd?: number; summary?: { leftOutSimilar?: number; scope?: string; bestGuess?: string[] } }
 
 export function Discover({ imageId }: { imageId?: string }) {
   const s = useStore();
@@ -118,16 +118,25 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
   const onChannels = CHANNEL_INFO.filter((c) => (s.settings.channels ?? []).includes(c.id));
   const [picked, setPicked] = useState<string[] | null>(null);
   const chosen = onChannels.filter((c) => (picked ?? onChannels.map((x) => x.id)).includes(c.id));
+  // Full search (Adriano, 28/12/2026): the image goes through the image engines and, in the same click, the product's
+  // words go through the marketplaces and ad sources. Everything lands in one list, ordered by similarity and risk.
+  const [withChannels, setWithChannels] = useState(true);
+  const [words, setWords] = useState<string | null>(null);
+  const brandName = (s.settings.brand?.name || s.assets.find((x) => x.brand)?.brand || "").trim();
+  const full = (method === "catalog" || method === "upload" || method === "image_url") && withChannels && chosen.length > 0;
   const scansImg = method === "catalog" || method === "batch" || method === "upload" || method === "image_url" ? engines.length : 1;
-  const scans = method === "channels" ? chosen.length : scansImg;
+  const scans = method === "channels" ? chosen.length : scansImg + (full ? chosen.length : 0);
   const [url, setUrl] = useState(""); const [q, setQ] = useState("");
   useEffect(() => { if (pre) { setAssetId(pre.asset_id); setImg(pre.id); } }, [pre?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const imgs = s.images.filter((i) => i.asset_id === assetId);
-  useEffect(() => { if (!imgs.some((i) => i.id === img)) setImg(imgs[0]?.id ?? ""); }, [assetId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const assetName = (s.assets.find((x) => x.id === assetId)?.name ?? "").trim();
+  // Brand + product name, without saying the brand twice when the product's name already starts with it.
+  const autoWords = method !== "catalog" ? "" : brandName && !assetName.toLowerCase().startsWith(brandName.toLowerCase()) ? `${brandName} ${assetName}`.trim() : assetName;
+  useEffect(() => { if (!imgs.some((i) => i.id === img)) setImg(imgs[0]?.id ?? ""); setWords(null); }, [assetId]); // eslint-disable-line react-hooks/exhaustive-deps
   const suggested = brandQueries({ ...s.settings.brand, name: s.settings.brand?.name || s.assets.find((x) => x.brand)?.brand || s.c.wsName || "" }, s.assets.filter((x) => !x.archived_at).slice(0, 6).map((x) => x.name), 10);
   const byImage = method === "catalog" || method === "batch" || method === "upload" || method === "image_url";
   const unitsBase = method === "keywords" || method === "brand" || method === "catalog" || method === "marketplace" || (byImage && eng === "google_lens") ? 1 : byImage && eng === "both" ? (method === "catalog" || method === "batch" ? 2 : 3) : 2;
-  const units = method === "channels" ? chosen.length : unitsBase;
+  const units = method === "channels" ? chosen.length : unitsBase + (full ? chosen.length : 0);
   const [market, setMarket] = useState(s.settings.apify_marketplaces[0] ?? s.c.providers.apifyMarketplaces?.[0] ?? "");
   const [prog, setProg] = useState<{ done: number; total: number; found: number; fresh: number; errors: string[] } | null>(null);
   const queue = s.assets.filter((x) => !x.archived_at).sort((x, y) => (x.priority === "high" ? 0 : x.priority === "normal" ? 1 : 2) - (y.priority === "high" ? 0 : y.priority === "normal" ? 1 : 2) || (x.last_scanned_at ?? "").localeCompare(y.last_scanned_at ?? "")).map((x) => s.images.find((i) => i.asset_id === x.id)).filter((i): i is NonNullable<typeof i> => !!i).slice(0, s.settings.images_per_scan);
@@ -182,10 +191,19 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
         catch (e) { lensError = imageError(e instanceof Error ? e.message : String(e)); }
       }
     } else r = await s.c.client.post<DiscoverResult>("/api/rights/discover", payload);
+    const chErrors: string[] = []; let chDone = 0; let usedWords = "";
+    if (full) {
+      // Words: what the person typed; else brand + product name; else brand + what Google Vision thinks the picture is.
+      usedWords = ((words ?? autoWords).trim() || [brandName, r.summary?.bestGuess?.[0]].filter(Boolean).join(" ").trim()).slice(0, 120);
+      if (usedWords.length >= 2) for (const c of chosen) {
+        try { const rc = await s.c.client.post<DiscoverResult>("/api/rights/discover", { provider: c.id, query: usedWords }); chDone++; r = { ...r, alsoRunIds: [...(r.alsoRunIds ?? []), rc.runId], found: r.found + rc.found, newCandidates: r.newCandidates + rc.newCandidates, seenAgain: r.seenAgain + rc.seenAgain, cached: Boolean(r.cached && rc.cached) }; }
+        catch (e) { const m = e instanceof Error ? e.message : String(e); chErrors.push(`${c.label}: ${m}`); if (/budget|monthly/i.test(m)) break; }
+      }
+    }
     await s.refresh();
     onDone(r);
     const lo = r.summary?.leftOutSimilar ?? 0;
-    a.setMsg(tx(`${r.found} resultados · ${r.newCandidates} novos · ${r.seenAgain} já conhecidos${lo ? ` · ${lo} só parecidos não foram para a fila` : ""}${r.cached ? " · do cache, sem custo" : ""}.${lensError ? ` O Google Lens falhou: ${lensError}` : ""}`, `${r.found} results · ${r.newCandidates} new · ${r.seenAgain} already known${lo ? ` · ${lo} merely similar were not queued` : ""}${r.cached ? " · from cache, no cost" : ""}.${lensError ? ` Google Lens failed: ${lensError}` : ""}`));
+    a.setMsg(tx(`${r.found} resultados · ${r.newCandidates} novos · ${r.seenAgain} já conhecidos${lo ? ` · ${lo} só parecidos não foram para a fila` : ""}${r.cached ? " · do cache, sem custo" : ""}.${lensError ? ` O Google Lens falhou: ${lensError}` : ""}${full ? (usedWords.length >= 2 ? ` Marketplaces e anúncios: ${chDone} de ${chosen.length} fontes responderam para "${usedWords}".${chErrors.length ? ` Falharam: ${chErrors.join(" · ")}` : ""}` : " Marketplaces e anúncios não rodaram: faltaram as palavras do produto.") : ""}`, `${r.found} results · ${r.newCandidates} new · ${r.seenAgain} already known${lo ? ` · ${lo} merely similar were not queued` : ""}${r.cached ? " · from cache, no cost" : ""}.${lensError ? ` Google Lens failed: ${lensError}` : ""}${full ? (usedWords.length >= 2 ? ` Marketplaces and ads: ${chDone} of ${chosen.length} sources answered for "${usedWords}".${chErrors.length ? ` Failed: ${chErrors.join(" · ")}` : ""}` : " Marketplaces and ads did not run: the product's words were missing.") : ""}`));
   });
   return (
     <div>
@@ -241,6 +259,16 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
         <p className="mt-2 text-[12.5px] text-r-muted">{tx(`Cada fonte marcada é uma busca paga (cerca de US$ ${chosen.reduce((n, c) => n + c.estUsd, 0).toFixed(3)} no total). As marcadas "pelo Google" enxergam só o que o Google indexou naquele site. Fonte que falhar aparece como erro, nunca como "nada encontrado".`, `Each checked source is one paid search (about US$ ${chosen.reduce((n, c) => n + c.estUsd, 0).toFixed(3)} in total). Those marked "through Google" only see what Google indexed on that site. A source that fails shows as an error, never as "nothing found".`)}</p>
       </div>}
       {method === "keywords" && <label className="block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Palavras-chave", "Keywords")}</span><input className={field} placeholder={tx("Ex.: bolsa linha verão", "e.g. summer line bag")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="ml-query" /></label>}
+      {(method === "catalog" || method === "upload" || method === "image_url") && onChannels.length > 0 && (
+        <div className="mt-5 rounded-xl border border-r-line bg-r-bg/50 p-3" data-testid="full-search">
+          <label className="flex items-center gap-2 text-[13.5px] font-medium"><input type="checkbox" className="accent-r-accent" checked={withChannels} onChange={(e) => setWithChannels(e.target.checked)} data-testid="full-toggle" />{tx("Buscar também em marketplaces e anúncios, pelo nome do produto", "Also search marketplaces and ads, by the product's name")}</label>
+          {withChannels && <>
+            <label className="mt-3 block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Palavras do produto", "Product words")}</span><input className={field} placeholder={method === "catalog" ? "" : tx("Em branco: uso a marca e o que o Google Vision reconhecer na foto", "Blank: I use the brand and what Google Vision recognises in the picture")} value={words ?? autoWords} onChange={(e) => setWords(e.target.value)} data-testid="full-words" /></label>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-[13px]">{onChannels.map((c) => <label key={c.id} className="inline-flex items-center gap-1.5"><input type="checkbox" className="accent-r-accent" checked={chosen.some((x) => x.id === c.id)} onChange={(e) => setPicked(e.target.checked ? [...chosen.map((x) => x.id), c.id] : chosen.map((x) => x.id).filter((x) => x !== c.id))} />{c.label}{c.viaGoogle ? <span className="text-r-muted">{tx(" (pelo Google)", " (through Google)")}</span> : null}</label>)}</div>
+            <p className="mt-2 text-[12.5px] text-r-muted">{tx(`Cada fonte marcada é uma busca paga a mais (cerca de US$ ${chosen.reduce((n, c) => n + c.estUsd, 0).toFixed(3)}). Os resultados de todas as fontes aparecem juntos, do mais parecido e arriscado para o menos.`, `Each checked source is one more paid search (about US$ ${chosen.reduce((n, c) => n + c.estUsd, 0).toFixed(3)}). Results from every source show together, from most similar and risky to least.`)}</p>
+          </>}
+        </div>
+      )}
       <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-r-line pt-4">
         <button className={btn.primary} disabled={a.busy || !ready || over} onClick={go} data-testid="run-search">{a.busy ? tx("Buscando…", "Searching…") : <><Icon name="scan" size={16} /> {tx("Buscar", "Search")}</>}</button>
         <span className="text-[12.5px] text-r-muted">{over ? tx("Limite mensal atingido.", "Monthly limit reached.") : tx(`Usa ${units} ${units === 1 ? "requisição" : "requisições"} do provedor e ${scans} ${scans === 1 ? "varredura" : "varreduras"} do limite mensal${method === "batch" ? " por produto" : ""}.`, `Uses ${units} provider ${units === 1 ? "request" : "requests"} and ${scans} ${scans === 1 ? "scan" : "scans"} from the monthly limit${method === "batch" ? " per product" : ""}.`)}</span>
@@ -264,7 +292,8 @@ function Results({ runId, also, onPick }: { runId: string | null; also?: string[
   const cutAct = useAction();
   const saveCut = () => cutAct.run(async () => { const { updated_at: _u, ...row } = s.settings; void _u; await s.c.client.upsert("rights_settings", { ...row, min_similarity: min }, "workspace_id"); await s.refresh(); setCut(null); }, tx("Corte salvo como padrão desta marca", "Cut saved as this brand's default"));
   const inRun = useMemo(() => rows.filter((r) => (r.f.discovery_run_id === runId || (!!also && !!r.f.discovery_run_id && also.includes(r.f.discovery_run_id))) && (type === "all" || r.cls === type) && (status === "all" || r.f.status === status)), [rows, runId, also, type, status]);
-  const list = useMemo(() => inRun.filter((r) => below || passesCut({ sim: r.sim, match_type: r.f.match_type }, min)), [inRun, below, min]);
+  // One list for every source, most similar first; without a measured similarity, the riskiest first.
+  const list = useMemo(() => inRun.filter((r) => below || passesCut({ sim: r.sim, match_type: r.f.match_type }, min)).sort((x, y) => (y.sim ?? -1) - (x.sim ?? -1) || y.prio - x.prio), [inRun, below, min]);
   const pending = useMeasure(useMemo(() => inRun.map((r) => r.f), [inRun]));
   const hidden = inRun.length - inRun.filter((r) => passesCut({ sim: r.sim, match_type: r.f.match_type }, min)).length;
   if (!runs.length) return null;
