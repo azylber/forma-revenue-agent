@@ -134,10 +134,29 @@ async function tiktokShop(q: string, f: FetchFn, tag?: string): Promise<ChannelR
   return { found, costUsd, shape: shapeOf(shape, data) };
 }
 
-/** Marketplace sweep through Google: only what Google has indexed on that site. */
+/** Marketplace sweep through Google Images restricted to the marketplace's site: each hit comes with the listing's
+ *  picture, so it can be measured against the searched image (Adriano, 28/12/2026: listings without a picture could
+ *  not be compared). Only what Google has indexed on that site. If the image search fails, the plain Google search
+ *  of the same site is used, which brings pages without pictures. */
 const viaGoogle = (site: string, kind: string) => async (q: string, f: FetchFn, tag?: string): Promise<ChannelRun> => {
-  const r = await tregSearch(`${q} site:${site}`.slice(0, 200), f, { tag, count: 20 });
-  return { found: r.found.map((x) => ({ ...x, raw: { ...x.raw, match: "listing", kind, query: q } })), costUsd: r.costUsd, shape: r.shape ?? "" };
+  const query = `${q} site:${site}`.slice(0, 200);
+  try {
+    const { data, costUsd } = await tregCall("Google Images", { endpoint: "serper.google.serp.images", input: { q: query, gl: "br", hl: "pt-br", num: 100 } }, f, tag);
+    const { rows, shape } = tregRows(data, (x) => typeof x.link === "string" && (typeof x.imageUrl === "string" || typeof x.thumbnailUrl === "string"));
+    assertReadable("Google Images", data, rows, /^(images|results|searchParameters)$/i);
+    const found: Found[] = []; const seen = new Set<string>();
+    for (const x of rows) {
+      const url = str(x.link, 600);
+      if (!url || !/^https?:\/\//i.test(url) || seen.has(url)) continue;
+      seen.add(url);
+      found.push({ url, title: str(x.title), imageUrl: https(x.imageUrl) ?? https(x.thumbnailUrl), raw: { match: "listing", kind, query: q, via: "google_images" } });
+    }
+    return { found, costUsd, shape: shapeOf(shape, data) };
+  } catch (e) {
+    if (e instanceof HttpError && (e.status === 503 || e.status === 429)) throw e; // no key, no balance, limit: the fallback would fail the same way
+    const r = await tregSearch(query, f, { tag, count: 20 });
+    return { found: r.found.map((x) => ({ ...x, raw: { ...x.raw, match: "listing", kind, query: q, via: "google_search" } })), costUsd: r.costUsd, shape: `fallback:${r.shape ?? ""}` };
+  }
 };
 
 export const CHANNELS: Channel[] = [
@@ -145,12 +164,12 @@ export const CHANNELS: Channel[] = [
   { id: "meta_ads", label: "Meta ads", estUsd: 0.0015, run: metaAds },
   { id: "amazon", label: "Amazon", estUsd: 0.004, run: amazon },
   { id: "tiktok_shop", label: "TikTok Shop", estUsd: 0.001, run: tiktokShop },
-  { id: "shopee", label: "Shopee", viaGoogle: "shopee.com.br", estUsd: 0.001, run: viaGoogle("shopee.com.br", "shopee") },
-  { id: "mercadolivre_web", label: "Mercado Livre", viaGoogle: "mercadolivre.com.br", estUsd: 0.001, run: viaGoogle("mercadolivre.com.br", "mercadolivre") },
-  { id: "aliexpress", label: "AliExpress", viaGoogle: "aliexpress.com", estUsd: 0.001, run: viaGoogle("aliexpress.com", "aliexpress") },
-  { id: "temu", label: "Temu", viaGoogle: "temu.com", estUsd: 0.001, run: viaGoogle("temu.com", "temu") },
-  { id: "shein", label: "Shein", viaGoogle: "shein.com", estUsd: 0.001, run: viaGoogle("shein.com", "shein") },
-  { id: "alibaba", label: "Alibaba", viaGoogle: "alibaba.com", estUsd: 0.001, run: viaGoogle("alibaba.com", "alibaba") },
+  { id: "shopee", label: "Shopee", viaGoogle: "shopee.com.br", estUsd: 0.002, run: viaGoogle("shopee.com.br", "shopee") },
+  { id: "mercadolivre_web", label: "Mercado Livre", viaGoogle: "mercadolivre.com.br", estUsd: 0.002, run: viaGoogle("mercadolivre.com.br", "mercadolivre") },
+  { id: "aliexpress", label: "AliExpress", viaGoogle: "aliexpress.com", estUsd: 0.002, run: viaGoogle("aliexpress.com", "aliexpress") },
+  { id: "temu", label: "Temu", viaGoogle: "temu.com", estUsd: 0.002, run: viaGoogle("temu.com", "temu") },
+  { id: "shein", label: "Shein", viaGoogle: "shein.com", estUsd: 0.002, run: viaGoogle("shein.com", "shein") },
+  { id: "alibaba", label: "Alibaba", viaGoogle: "alibaba.com", estUsd: 0.002, run: viaGoogle("alibaba.com", "alibaba") },
 ];
 export const channelById = (id: string) => CHANNELS.find((c) => c.id === id);
 export const channelsReady = () => Boolean(process.env.TREG_TOKEN);

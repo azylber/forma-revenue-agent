@@ -74,7 +74,8 @@ export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): 
   // Lens opens the image by its address, so its cache is keyed by which image it is, not by the file's bytes.
   const lensRef = inp.provider === "google_lens" ? (inp.assetImage ? `asset:${inp.assetImage.id}` : inp.uploadPath ? `upload:${inp.uploadPath}` : `url:${inp.imageUrl}`) : "";
   const cacheKey = image ? createHash("sha256").update(image).digest("hex") : lensRef ? createHash("sha256").update(lensRef).digest("hex") : `${inp.marketplace ?? ""}:${q.toLowerCase()}`;
-  const cacheProvider = inp.provider === "apify" ? `apify:${inp.marketplace}` : inp.provider;
+  // ":images" since 28/12/2026: answers cached before the marketplaces searched through Google brought pictures are not reused.
+  const cacheProvider = inp.provider === "apify" ? `apify:${inp.marketplace}` : channelById(inp.provider)?.viaGoogle ? `${inp.provider}:images` : inp.provider;
   const [hit] = await db.select<{ result: { findings: Found[]; summary: Record<string, unknown> }; fetched_at: string }>(
     `rights_cache?workspace_id=eq.${ws}&provider=eq.${encodeURIComponent(cacheProvider)}&key=eq.${encodeURIComponent(cacheKey)}&fetched_at=gte.${new Date(Date.now() - s.cache_days * 864e5).toISOString()}&select=result,fetched_at`);
 
@@ -136,6 +137,9 @@ export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): 
     // Findings recorded without their catalog image (older versions): this scan searched with a known image,
     // so the association is certain. Only empty fields are filled; an existing association is never replaced.
     if (again.length && inp.assetImage) await db.update("rights_candidates", `id=in.(${again.join(",")})&workspace_id=eq.${ws}&asset_image_id=is.null`, { asset_image_id: inp.assetImage.id, asset_id: inp.assetImage.asset_id }).catch(() => undefined);
+    // A listing already known without a picture gets the picture this search brought: only the empty field is filled.
+    if (channel) for (const x of fresh.filter((y) => existing.has(y.url) && y.imageUrl && /^https:\/\//.test(y.imageUrl)).slice(0, 100))
+      await db.update("rights_candidates", `id=eq.${existing.get(x.url)}&workspace_id=eq.${ws}&image_url=is.null`, { image_url: x.imageUrl }).catch(() => undefined);
     const rows = fresh.filter((x) => !existing.has(x.url)).map((x) => ({
       workspace_id: ws, source: inp.provider, url: x.url, title: x.title ?? null, seller: x.seller ?? null, price: x.price ?? null, currency: x.currency ?? null,
       image_url: x.imageUrl && /^https:\/\//.test(x.imageUrl) ? x.imageUrl : null, raw: x.raw, discovery_run_id: run.id, created_by: inp.userId, last_seen_at: now,

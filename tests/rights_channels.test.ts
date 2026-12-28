@@ -68,17 +68,25 @@ test("canais: Amazon monta o endereço do produto no Brasil; TikTok Shop vai por
   });
 });
 
-test("canais pelo Google: a busca é restrita ao site do marketplace e o resultado diz de onde veio", async () => {
+test("canais pelo Google: busca de imagens restrita ao site do marketplace, e cada anúncio vem com a foto", async () => {
   await withEnv({ TREG_TOKEN: "t" }, async () => {
     for (const [id, site] of [["shopee", "shopee.com.br"], ["mercadolivre_web", "mercadolivre.com.br"], ["aliexpress", "aliexpress.com"], ["temu", "temu.com"], ["shein", "shein.com"], ["alibaba", "alibaba.com"]] as const) {
-      const g = spy({ output: { results: [{ url: `https://${site}/item/1`, title: "Osklen", snippet: "barato" }] } }, { "x-treg-cost-micro": "1000" });
+      const g = spy({ images: [{ title: "Sunga Osklen", imageUrl: `https://cdn.${site}/1.jpg`, thumbnailUrl: "https://t.exemplo/1.jpg", link: `https://${site}/item/1`, source: "x" }, { title: "repetido", imageUrl: "https://cdn.exemplo/2.jpg", link: `https://${site}/item/1` }, { title: "sem foto", link: `https://${site}/item/3` }] }, { "x-treg-cost-micro": "2000" });
       const r = await channelById(id)!.run("osklen", g.f, "ws-1");
-      assert.equal(g.seen[0].url, "https://treg.to/call/treg.google.serp.organic");
-      assert.equal(JSON.parse(String(g.seen[0].init.body)).q, `osklen site:${site}`);
-      assert.equal(r.found[0].raw.match, "listing"); assert.equal(r.found[0].raw.query, "osklen"); assert.equal(r.costUsd, 0.001);
-      assert.equal(channelById(id)!.viaGoogle, site);
+      assert.equal(g.seen.length, 1); assert.equal(g.seen[0].url, "https://treg.to/call/serper.google.serp.images");
+      assert.deepEqual(JSON.parse(String(g.seen[0].init.body)), { q: `osklen site:${site}`, gl: "br", hl: "pt-br", num: 100 });
+      assert.deepEqual(r.found, [{ url: `https://${site}/item/1`, title: "Sunga Osklen", imageUrl: `https://cdn.${site}/1.jpg`, raw: { match: "listing", kind: id === "mercadolivre_web" ? "mercadolivre" : id, query: "osklen", via: "google_images" } }]);
+      assert.equal(r.costUsd, 0.002); assert.equal(channelById(id)!.viaGoogle, site);
     }
     assert.equal(CHANNELS.length, 10);
+    // a busca de imagens falhou: cai na busca comum do mesmo site (páginas sem foto), que já funcionava
+    const seen: string[] = [];
+    const f = (async (url: string) => { seen.push(String(url)); return String(url).endsWith("serp.images") ? res({}, 500) : res({ output: { results: [{ url: "https://shopee.com.br/item/9", title: "Osklen" }] } }, 200, { "x-treg-cost-micro": "1000" }); }) as unknown as typeof fetch;
+    const r = await channelById("shopee")!.run("osklen", f);
+    assert.deepEqual(seen, ["https://treg.to/call/serper.google.serp.images", "https://treg.to/call/treg.google.serp.organic"]);
+    assert.equal(r.found[0].url, "https://shopee.com.br/item/9"); assert.equal(r.found[0].raw.via, "google_search"); assert.match(r.shape, /^fallback:/);
+    // sem saldo: não tenta de novo por outro caminho
+    await assert.rejects(() => channelById("shopee")!.run("osklen", (async () => res({}, 402, { "x-treg-error-code": "insufficient_balance" })) as unknown as typeof fetch), /no balance/);
   });
 });
 

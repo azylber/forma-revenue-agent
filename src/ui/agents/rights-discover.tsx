@@ -15,7 +15,7 @@ import { brandQueries } from "../../rights/queries";
 import { passesCut, SIM_MAX, SIM_MIN, simBand } from "../../agents/rights-queue";
 
 type Method = "catalog" | "batch" | "upload" | "image_url" | "marketplace" | "brand" | "channels" | "keywords";
-interface DiscoverResult { refPath?: string; /** Other searches made in the same click (Google Lens, other marketplaces), shown together with the first. */ alsoRunIds?: string[]; runId: string; found: number; newCandidates: number; seenAgain: number; units: number; cached?: boolean; costUsd?: number; summary?: { leftOutSimilar?: number; scope?: string; bestGuess?: string[] } }
+interface DiscoverResult { refPath?: string; /** Other searches made in the same click (Google Lens, other marketplaces), shown together with the first. */ alsoRunIds?: string[]; runId: string; found: number; newCandidates: number; seenAgain: number; units: number; cached?: boolean; costUsd?: number; summary?: { leftOutSimilar?: number; scope?: string; bestGuess?: string[]; entities?: { description: string }[] } }
 
 export function Discover({ imageId }: { imageId?: string }) {
   const s = useStore();
@@ -206,8 +206,13 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
     } else r = await s.c.client.post<DiscoverResult>("/api/rights/discover", payload);
     const chErrors: string[] = []; let chDone = 0; let usedWords = "";
     if (full) {
-      // Words: what the person typed; else brand + product name; else brand + what Google Vision thinks the picture is.
-      usedWords = ((words ?? autoWords).trim() || [brandName, r.summary?.bestGuess?.[0]].filter(Boolean).join(" ").trim()).slice(0, 120);
+      // Words: what the person typed; else brand + product name (catalog); else what Google Vision sees in the picture.
+      // For a one-off picture the words come from the picture itself. The company's brand is added only when Google
+      // sees that brand in it: a picture of another brand must not be searched under this company's name.
+      const guess = (r.summary?.bestGuess?.[0] ?? "").trim();
+      const seenInPicture = [guess, ...(r.summary?.entities ?? []).map((e) => e.description)].join(" ").toLowerCase();
+      const fromPicture = brandName && seenInPicture.includes(brandName.toLowerCase()) && !guess.toLowerCase().includes(brandName.toLowerCase()) ? `${brandName} ${guess}` : guess;
+      usedWords = ((words ?? autoWords).trim() || fromPicture.trim()).slice(0, 120);
       if (usedWords.length >= 2) for (const c of chosen) {
         try { const rc = await s.c.client.post<DiscoverResult>("/api/rights/discover", { provider: c.id, query: usedWords, ...(payload.assetImageId ? { assetImageId: payload.assetImageId } : r.refPath ? { refUploadPath: r.refPath } : {}) }); chDone++; r = { ...r, alsoRunIds: [...(r.alsoRunIds ?? []), rc.runId], found: r.found + rc.found, newCandidates: r.newCandidates + rc.newCandidates, seenAgain: r.seenAgain + rc.seenAgain, cached: Boolean(r.cached && rc.cached) }; }
         catch (e) { const m = e instanceof Error ? e.message : String(e); chErrors.push(`${c.label}: ${m}`); if (/budget|monthly/i.test(m)) break; }
@@ -277,7 +282,7 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
         <div className="mt-5 rounded-xl border border-r-line bg-r-bg/50 p-3" data-testid="full-search">
           <label className="flex items-center gap-2 text-[13.5px] font-medium"><input type="checkbox" className="accent-r-accent" checked={withChannels} onChange={(e) => setWithChannels(e.target.checked)} data-testid="full-toggle" />{tx("Buscar também em marketplaces e anúncios, pelo nome do produto", "Also search marketplaces and ads, by the product's name")}</label>
           {withChannels && <>
-            {method === "batch" ? <p className="mt-2 text-[12.5px] text-r-muted">{tx("Para cada produto, as palavras são a marca mais o nome do produto.", "For each product, the words are the brand plus the product's name.")}</p> : <label className="mt-3 block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Palavras do produto", "Product words")}</span><input className={field} placeholder={method === "catalog" ? "" : tx("Em branco: uso a marca e o que o Google Vision reconhecer na foto", "Blank: I use the brand and what Google Vision recognises in the picture")} value={words ?? autoWords} onChange={(e) => setWords(e.target.value)} data-testid="full-words" /></label>}
+            {method === "batch" ? <p className="mt-2 text-[12.5px] text-r-muted">{tx("Para cada produto, as palavras são a marca mais o nome do produto.", "For each product, the words are the brand plus the product's name.")}</p> : <label className="mt-3 block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Palavras do produto", "Product words")}</span><input className={field} placeholder={method === "catalog" ? "" : tx("Em branco: uso o que o Google Vision reconhecer na foto", "Blank: I use what Google Vision recognises in the picture")} value={words ?? autoWords} onChange={(e) => setWords(e.target.value)} data-testid="full-words" /></label>}
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-[13px]">{onChannels.map((c) => <label key={c.id} className="inline-flex items-center gap-1.5"><input type="checkbox" className="accent-r-accent" checked={chosen.some((x) => x.id === c.id)} onChange={(e) => setPicked(e.target.checked ? [...chosen.map((x) => x.id), c.id] : chosen.map((x) => x.id).filter((x) => x !== c.id))} />{c.label}{c.viaGoogle ? <span className="text-r-muted">{tx(" (pelo Google)", " (through Google)")}</span> : null}</label>)}</div>
             <p className="mt-2 text-[12.5px] text-r-muted">{tx(`Cada fonte marcada é uma busca paga a mais${method === "batch" ? " por produto" : ""} (cerca de US$ ${chosen.reduce((n, c) => n + c.estUsd, 0).toFixed(3)}${method === "batch" ? `, ou US$ ${(queue.length * (chosen.reduce((n, c) => n + c.estUsd, 0) + 0.0065)).toFixed(2)} para os ${queue.length} produtos com imagem` : ""}). Os resultados de todas as fontes aparecem juntos, do mais parecido e arriscado para o menos.`, `Each checked source is one more paid search (about US$ ${chosen.reduce((n, c) => n + c.estUsd, 0).toFixed(3)}). Results from every source show together, from most similar and risky to least.`)}</p>
           </>}

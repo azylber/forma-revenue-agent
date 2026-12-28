@@ -1573,20 +1573,37 @@ async function tiktokShop(q, f, tag) {
   return { found, costUsd, shape: shapeOf(shape, data) };
 }
 var viaGoogle = (site, kind) => async (q, f, tag) => {
-  const r = await tregSearch(`${q} site:${site}`.slice(0, 200), f, { tag, count: 20 });
-  return { found: r.found.map((x) => ({ ...x, raw: { ...x.raw, match: "listing", kind, query: q } })), costUsd: r.costUsd, shape: r.shape ?? "" };
+  const query = `${q} site:${site}`.slice(0, 200);
+  try {
+    const { data, costUsd } = await tregCall("Google Images", { endpoint: "serper.google.serp.images", input: { q: query, gl: "br", hl: "pt-br", num: 100 } }, f, tag);
+    const { rows, shape } = tregRows(data, (x) => typeof x.link === "string" && (typeof x.imageUrl === "string" || typeof x.thumbnailUrl === "string"));
+    assertReadable("Google Images", data, rows, /^(images|results|searchParameters)$/i);
+    const found = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const x of rows) {
+      const url = str2(x.link, 600);
+      if (!url || !/^https?:\/\//i.test(url) || seen.has(url)) continue;
+      seen.add(url);
+      found.push({ url, title: str2(x.title), imageUrl: https3(x.imageUrl) ?? https3(x.thumbnailUrl), raw: { match: "listing", kind, query: q, via: "google_images" } });
+    }
+    return { found, costUsd, shape: shapeOf(shape, data) };
+  } catch (e) {
+    if (e instanceof HttpError && (e.status === 503 || e.status === 429)) throw e;
+    const r = await tregSearch(query, f, { tag, count: 20 });
+    return { found: r.found.map((x) => ({ ...x, raw: { ...x.raw, match: "listing", kind, query: q, via: "google_search" } })), costUsd: r.costUsd, shape: `fallback:${r.shape ?? ""}` };
+  }
 };
 var CHANNELS = [
   { id: "google_shopping", label: "Google Shopping", estUsd: 2e-3, run: shopping },
   { id: "meta_ads", label: "Meta ads", estUsd: 15e-4, run: metaAds },
   { id: "amazon", label: "Amazon", estUsd: 4e-3, run: amazon },
   { id: "tiktok_shop", label: "TikTok Shop", estUsd: 1e-3, run: tiktokShop },
-  { id: "shopee", label: "Shopee", viaGoogle: "shopee.com.br", estUsd: 1e-3, run: viaGoogle("shopee.com.br", "shopee") },
-  { id: "mercadolivre_web", label: "Mercado Livre", viaGoogle: "mercadolivre.com.br", estUsd: 1e-3, run: viaGoogle("mercadolivre.com.br", "mercadolivre") },
-  { id: "aliexpress", label: "AliExpress", viaGoogle: "aliexpress.com", estUsd: 1e-3, run: viaGoogle("aliexpress.com", "aliexpress") },
-  { id: "temu", label: "Temu", viaGoogle: "temu.com", estUsd: 1e-3, run: viaGoogle("temu.com", "temu") },
-  { id: "shein", label: "Shein", viaGoogle: "shein.com", estUsd: 1e-3, run: viaGoogle("shein.com", "shein") },
-  { id: "alibaba", label: "Alibaba", viaGoogle: "alibaba.com", estUsd: 1e-3, run: viaGoogle("alibaba.com", "alibaba") }
+  { id: "shopee", label: "Shopee", viaGoogle: "shopee.com.br", estUsd: 2e-3, run: viaGoogle("shopee.com.br", "shopee") },
+  { id: "mercadolivre_web", label: "Mercado Livre", viaGoogle: "mercadolivre.com.br", estUsd: 2e-3, run: viaGoogle("mercadolivre.com.br", "mercadolivre") },
+  { id: "aliexpress", label: "AliExpress", viaGoogle: "aliexpress.com", estUsd: 2e-3, run: viaGoogle("aliexpress.com", "aliexpress") },
+  { id: "temu", label: "Temu", viaGoogle: "temu.com", estUsd: 2e-3, run: viaGoogle("temu.com", "temu") },
+  { id: "shein", label: "Shein", viaGoogle: "shein.com", estUsd: 2e-3, run: viaGoogle("shein.com", "shein") },
+  { id: "alibaba", label: "Alibaba", viaGoogle: "alibaba.com", estUsd: 2e-3, run: viaGoogle("alibaba.com", "alibaba") }
 ];
 var channelById = (id) => CHANNELS.find((c) => c.id === id);
 var channelsReady = () => Boolean(process.env.TREG_TOKEN);
@@ -1684,7 +1701,7 @@ async function runScan(db, ws, s, inp) {
   const q = (inp.query ?? "").trim().slice(0, 120);
   const lensRef = inp.provider === "google_lens" ? inp.assetImage ? `asset:${inp.assetImage.id}` : inp.uploadPath ? `upload:${inp.uploadPath}` : `url:${inp.imageUrl}` : "";
   const cacheKey = image ? createHash3("sha256").update(image).digest("hex") : lensRef ? createHash3("sha256").update(lensRef).digest("hex") : `${inp.marketplace ?? ""}:${q.toLowerCase()}`;
-  const cacheProvider = inp.provider === "apify" ? `apify:${inp.marketplace}` : inp.provider;
+  const cacheProvider = inp.provider === "apify" ? `apify:${inp.marketplace}` : channelById(inp.provider)?.viaGoogle ? `${inp.provider}:images` : inp.provider;
   const [hit] = await db.select(
     `rights_cache?workspace_id=eq.${ws}&provider=eq.${encodeURIComponent(cacheProvider)}&key=eq.${encodeURIComponent(cacheKey)}&fetched_at=gte.${new Date(Date.now() - s.cache_days * 864e5).toISOString()}&select=result,fetched_at`
   );
@@ -1791,6 +1808,8 @@ async function runScan(db, ws, s, inp) {
       seenAgain = again.length;
     }
     if (again.length && inp.assetImage) await db.update("rights_candidates", `id=in.(${again.join(",")})&workspace_id=eq.${ws}&asset_image_id=is.null`, { asset_image_id: inp.assetImage.id, asset_id: inp.assetImage.asset_id }).catch(() => void 0);
+    if (channel) for (const x of fresh.filter((y) => existing.has(y.url) && y.imageUrl && /^https:\/\//.test(y.imageUrl)).slice(0, 100))
+      await db.update("rights_candidates", `id=eq.${existing.get(x.url)}&workspace_id=eq.${ws}&image_url=is.null`, { image_url: x.imageUrl }).catch(() => void 0);
     const rows = fresh.filter((x) => !existing.has(x.url)).map((x) => ({
       workspace_id: ws,
       source: inp.provider,
