@@ -1959,6 +1959,8 @@ var HOT_ASK = /prato(s)? (pronto|quente)|quentinh|marmita quente|comida pronta|(
 var HOT_OPEN = "Prato pronto para agora eu n\xE3o vendo por aqui: aqui s\xE3o s\xF3 os congelados, com entrega em at\xE9 2 dias \xFAteis.";
 var HOT_CLOSED = "Para prato pronto, agora estamos fora do hor\xE1rio de atendimento.";
 var WEEKEND_NOTE = "No fim de semana a \xE1rea de entrega \xE9 reduzida.";
+var TAKE_ONE = /\b(tira|tirar|tire|remove|remover|retira|retirar|menos)\s+(s[oó]\s+)?(um|uma|1)\b/i;
+var withoutInvite = (text2) => text2.replace(/\s*Voc[eê] gostaria de fazer (o )?seu pedido\?\s*É só clicar no bot[aã]o abaixo para ver o nosso card[aá]pio[^.!?\n]*[.!?]+/gi, "").replace(/^\s*(Oi|Ol[aá])!?\s*Que bom ter voc[eê] por aqui\s*(😊)?\s*(?=\S)/i, "").trim();
 var VOUCHER_ASK = (t) => /\b(ifood|swile|caju|flash|alelo|sodexo|pluxee|ticket|vr|green ?card|ben visa|up brasil)\b/i.test(t) && /aceit|pag|vale|cart[aã]o|benef[ií]cio|bandeira|refei[cç][aã]o|alimenta[cç][aã]o|passa/i.test(t);
 var VOUCHER_NOTE = "Aceitamos sim! Vale-refei\xE7\xE3o e vale-alimenta\xE7\xE3o de qualquer bandeira, inclusive iFood Benef\xEDcios, Swile, Caju e Flash, s\xE3o aceitos na entrega, na maquininha.";
 var withoutVoucherDenial = (text2) => text2.replace(/(^|[.!?…]\s+|\n\s*)(Infelizmente,? )?(ainda )?n[ãa]o (temos|aceitamos|trabalhamos com|recebemos)[^.!?\n]*[.!?]+\s*/gi, "$1").trim();
@@ -2198,7 +2200,8 @@ function systemPrompt(menu, s) {
 ${lam ? 'Muitas clientes s\xE3o mulheres e h\xE1 bastante gente mais velha: seja acolhedor e delicado ("que bom ter voc\xEA por aqui", "fico feliz em ajudar"), sem ser formal nem exagerado, e sempre objetivo. Use frases sem g\xEAnero: nunca "bem-vindo" ou "obrigado"; prefira "que bom ter voc\xEA por aqui" e "agrade\xE7o".\n' : ""}O dia e a hora de agora v\xEAm no estado do pedido; se estiver fora do hor\xE1rio de atendimento, siga ajudando normalmente e avise que a equipe confirma quando abrir.
 
 PRIMEIRA MENSAGEM DA CONVERSA
-- Se for o primeiro contato (sem hist\xF3rico e sem \xFAltimo pedido), d\xEA boas-vindas calorosas em 2 frases curtas: agrade\xE7a o contato (ex.: "Oi! Que bom ter voc\xEA por aqui \u{1F60A}"), diga em poucas palavras como pode ajudar e j\xE1 convide para o pedido com estas palavras: "Voc\xEA gostaria de fazer seu pedido? \xC9 s\xF3 clicar no bot\xE3o abaixo para ver o nosso card\xE1pio ou, se preferir, me envie os nomes ou c\xF3digos dos pratos que eu tiro o seu pedido agora mesmo!" (marque ask_category=true para o bot\xE3o ir junto). N\xE3o seja seco.
+- Se for o primeiro contato (sem hist\xF3rico e sem \xFAltimo pedido), d\xEA boas-vindas calorosas em 2 frases curtas: agrade\xE7a o contato (ex.: "Oi! Que bom ter voc\xEA por aqui \u{1F60A}"), diga em poucas palavras como pode ajudar e j\xE1 convide para o pedido com estas palavras: "Voc\xEA gostaria de fazer seu pedido? \xC9 s\xF3 clicar no bot\xE3o abaixo para ver o nosso card\xE1pio ou, se preferir, me envie os nomes ou c\xF3digos dos pratos que eu tiro o seu pedido agora mesmo!" (marque ask_category=true para o bot\xE3o ir junto). N\xE3o seja seco. Isso vale quando o cliente s\xF3 cumprimenta. Se a primeira mensagem j\xE1 for uma pergunta ou um pedido, responda primeiro o que ele perguntou ou pediu, com no m\xE1ximo uma frase curta de boas-vindas, e n\xE3o use o convite acima.
+- Quando o cliente pedir para tirar UMA unidade de um prato ("tira um", "menos um"), diminua a quantidade em 1. O prato s\xF3 sai do carrinho se a quantidade chegar a zero ou se ele pedir para tirar o prato inteiro.
 
 REGRAS
 - Use s\xF3 as informa\xE7\xF5es abaixo. Nunca invente prato, pre\xE7o, prazo, desconto, cupom ou regra.
@@ -2833,6 +2836,15 @@ ${voicePrompt(s.voice)}` : systemPrompt(menu, s), messages: toMessages(history, 
     await handOff("o agente n\xE3o conseguiu responder", FIXED.fallback, void 0, "fallback");
     return "handoff";
   }
+  if (lam && !e.payload && TAKE_ONE.test(e.text) && !/\b(tudo|todos|todas|os dois|as duas|o prato)\b/i.test(e.text)) {
+    const prevLines = c.orderData?.lines ?? [], nowCart = turn.cart ?? [];
+    const gone = prevLines.filter((l) => l.qty >= 2 && !nowCart.some((x) => x.id === l.id));
+    const restSame = prevLines.filter((l) => !gone.includes(l)).every((l) => nowCart.some((x) => x.id === l.id && x.qty === l.qty));
+    if (gone.length === 1 && restSame && nowCart.length === prevLines.length - 1) {
+      const l = gone[0];
+      turn = { ...turn, cart: [...nowCart, { id: l.id, qty: l.qty - 1 }], reply: `Pronto, tirei um. Ficou ${l.qty - 1}x ${l.name} (${l.id}).${prevLines.length > 1 ? " O resto continua igual." : ""}` };
+    }
+  }
   const hotAsk = lam && !e.payload && HOT_ASK.test(e.text);
   const hotOpen = hotAsk ? openStatus(hoursOf(s) ?? LEVE_HOURS, now) : null;
   if (hotOpen?.open) {
@@ -2897,7 +2909,8 @@ ${voicePrompt(s.voice)}` : systemPrompt(menu, s), messages: toMessages(history, 
   const cepStreet = cepArea && cepArea.ok && cepArea.kind === "cep" && cepArea.label && cepArea.label.includes(",") ? cepArea.label : null;
   const cepNote = cepStreet ? `Pelo CEP, o endere\xE7o \xE9 *${cepStreet}*. Se n\xE3o for esse, \xE9 s\xF3 me avisar.` : null;
   const cepKnown = lam && (cepNow ? !!cepStreet || !!placeNote && !/N[aã]o consegui (localizar|consultar)/.test(placeNote) : history.filter((m) => m.author === "customer").slice(-8).some((m) => CEP2.test(m.body)));
-  const said = cepKnown ? afterCep(said3) : said3;
+  const said4 = cepKnown ? afterCep(said3) : said3;
+  const said = lam && !e.payload && !JUST_HELLO(heard) && withoutInvite(said4).length >= 2 ? withoutInvite(said4) : said4;
   const crossWanted = lam && (ALLERGEN.test(heard) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
   const hasCross = (t) => /contamina[cç][aã]o cruzada/i.test(t);
   const planTopic = lam && PLAN_ASK.test(heard);
@@ -3628,7 +3641,7 @@ async function evalByKey(q) {
   const r = await evalStep(db, ws, null, open?.id ?? null, 8);
   return json({ run: r.run, total: r.total, done: r.done, passed: r.passed, finished: r.done >= r.total });
 }
-var AUTO_RUNS_PER_DAY = 12;
+var AUTO_RUNS_PER_DAY = 20;
 function autoPlan(build, runs, now = Date.now()) {
   if (!build) return { kind: "no_build" };
   const mine = runs.filter((r) => r.build === build);

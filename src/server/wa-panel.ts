@@ -118,7 +118,8 @@ async function evalByKey(q: URLSearchParams): Promise<Response> {
  * Não precisa de chave porque não dá para abusar: a versão que já tem rodada só devolve o placar (custo zero), e há um
  * limite de rodadas por dia. Devolve só o placar e os nomes das perguntas que falharam; as respostas ficam no painel.
  */
-const AUTO_RUNS_PER_DAY = 12;
+/** 20 desde 28/12/2026 (Adriano): num dia de muitos ajustes as 12 acabaram e uma correção ficou esperando. */
+const AUTO_RUNS_PER_DAY = 20;
 type AutoRun = { id: string; created_at: string; finished_at: string | null; build: string | null };
 export function autoPlan(build: string | null, runs: AutoRun[], now = Date.now()): { kind: "no_build" | "limit" | "start" } | { kind: "done" | "continue"; id: string } {
   if (!build) return { kind: "no_build" };

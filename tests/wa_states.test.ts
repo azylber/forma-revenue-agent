@@ -29,7 +29,7 @@ const EVENTS: Record<Ev, string> = { "oi": "oi", "pergunta": "tem prato vegano?"
   "pedido do cardápio": "Olá! Quero fazer este pedido pelo cardápio (pratos congelados):\n1x C77 Carne com abobrinha", "não agora": "não vou fazer pedido agora" };
 
 /** Só para os testes da ficha de voz: ficha ligada, resposta da IA e instruções que ela recebeu. */
-const voiceTest: { card: unknown; reply: string; system: string } = { card: null, reply: "RESPOSTA DA IA", system: "" };
+const voiceTest: { card: unknown; reply: string; system: string; emptyCart?: boolean } = { card: null, reply: "RESPOSTA DA IA", system: "" };
 async function run(state: State, ev: Ev, idle: "logo" | "horas depois", tap?: { payload: string; title: string } | null, say?: string) {
   let conv = { id: "c1", workspaceId: "ws", waId: "5521999990000", contactName: "Ana", status: "bot", orderData: null, orderStatus: null, handoffAt: null, ...STATES[state] } as Conversation;
   const old = new Date(NOW.getTime() - (idle === "logo" ? 5 * 60_000 : 3 * 3600_000)).toISOString();
@@ -57,7 +57,7 @@ async function run(state: State, ev: Ev, idle: "logo" | "horas depois", tap?: { 
     const cur = /carrinho: ([^;]*);/.exec(seen)?.[1] ?? "vazio";
     const kept = cur === "vazio" ? [] : [...cur.matchAll(/(\w+) x(\d+)/g)].map((m) => ({ id: m[1], qty: Number(m[2]) }));
     const cart = ev === "pedido do cardápio" ? [{ id: "C77", qty: 1 }] : [...kept, ...(ev === "novo item" ? [{ id: "C77", qty: 1 }] : [])];
-    return { data: { reply: voiceTest.reply, cart, stage: "montando", handoff: false, photos: [], health_goal: true }, usage: { input: 1, output: 1 } };
+    return { data: { reply: voiceTest.reply, cart: voiceTest.emptyCart ? [] : cart, stage: "montando", handoff: false, photos: [], health_goal: true }, usage: { input: 1, output: 1 } };
   }) as unknown as Brain;
   const e: WebhookEvent = { type: "message", phoneNumberId: "PN1", from: "5521999990000", wamid: "m1", at: NOW.toISOString(), text: tap ? tap.title : say ?? EVENTS[ev], kind: tap ? "button" : "text", contactName: "Ana", ...(tap ? { payload: tap.payload } : {}) };
   const [outcome] = await handleCustomerMessages([e], repo, brain, NOW);
@@ -498,4 +498,30 @@ test("ficha de voz: desligada, nada muda; ligada, entra nas instruções, orient
     const voucher = all(await run("sem pedido", "oi", "logo", null, "aceita o vale refeição do ifood?"));
     assert.match(voucher, /Aceitamos sim! Vale-refeição e vale-alimentação de qualquer bandeira/);
   } finally { voiceTest.card = null; voiceTest.reply = "RESPOSTA DA IA"; }
+});
+
+test("comparação de voz de 28/12: 'tira um' diminui 1 e não esvazia o carrinho; quem chega perguntando não recebe o roteiro de boas-vindas", async () => {
+  const { withoutInvite } = await import("../src/server/wa-agent");
+  const all = (r: Awaited<ReturnType<typeof run>>) => [...r.texts, ...r.buttons.map((b) => b.body), ...r.ctaBodies].join("\n");
+  // carrinho em montagem tem S4 x2; a IA do teste devolve o que recebeu, então simulamos a pior resposta: carrinho vazio
+  try {
+    voiceTest.reply = "Pronto, tirei. Seu carrinho ficou sem pratos por enquanto.";
+    voiceTest.emptyCart = true;
+    const r = await run("carrinho em montagem", "oi", "logo", null, "na verdade tira um");
+    assert.equal(r.cart, "S4x1", "ficou 1, não zero");
+    assert.match(all(r), /Pronto, tirei um\. Ficou 1x .+ \(S4\)\./); assert.doesNotMatch(all(r), /sem pratos/);
+    // pedir para tirar o prato inteiro continua tirando
+    const whole = await run("carrinho em montagem", "oi", "logo", null, "tira o prato todo");
+    assert.equal(whole.cart, "vazio");
+  } finally { voiceTest.reply = "RESPOSTA DA IA"; voiceTest.emptyCart = false; }
+  const scripted = "Oi! Que bom ter você por aqui 😊 Você gostaria de fazer seu pedido? É só clicar no botão abaixo para ver o nosso cardápio ou, se preferir, me envie os nomes ou códigos dos pratos que eu tiro o seu pedido agora mesmo!\n\nEntregamos sim na Barra.";
+  assert.equal(withoutInvite(scripted), "Entregamos sim na Barra.");
+  assert.equal(withoutInvite("Entregamos sim! Me passa seu CEP."), "Entregamos sim! Me passa seu CEP.");
+  try {
+    voiceTest.reply = scripted;
+    const q = all(await run("sem pedido", "oi", "logo", null, "oi vcs entregam na barra?"));
+    assert.doesNotMatch(q, /Você gostaria de fazer seu pedido/); assert.match(q, /Entregamos sim/);
+  } finally { voiceTest.reply = "RESPOSTA DA IA"; }
+  // quem só cumprimenta continua recebendo a saudação inteira do Vinicius
+  assert.match((await run("sem pedido", "oi", "horas depois")).ctaBodies[0], /Você gostaria de fazer seu pedido\?/);
 });

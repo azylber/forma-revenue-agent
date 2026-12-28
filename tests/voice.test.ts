@@ -52,8 +52,8 @@ test("voz: 50 conversas de comparação, com ids únicos; e as rodadas de voz n�
   assert.equal(VOICE_CASES.length, 50); assert.equal(new Set(VOICE_CASES.map((c) => c.id)).size, 50);
   assert.ok(!LEVE_CASES.some((c) => c.id.startsWith("voz-")), "a bateria de regras não muda");
   const now = Date.parse("2026-12-28T23:00:00Z"); const at = new Date(now - 3_600_000).toISOString();
-  const battery = Array.from({ length: 11 }, (_, i) => ({ id: `b${i}`, created_at: at, finished_at: at, build: `old${i}` }));
+  const battery = Array.from({ length: 19 }, (_, i) => ({ id: `b${i}`, created_at: at, finished_at: at, build: `old${i}` }));
   const voice = Array.from({ length: 4 }, (_, i) => ({ id: `v${i}`, created_at: at, finished_at: at, build: `abc1234:voz-${i % 2 ? "on" : "off"}` }));
-  assert.deepEqual(autoPlan("abc1234", [...battery, ...voice], now), { kind: "start" }, "11 da bateria + 4 de voz: ainda cabe a 12ª");
-  assert.deepEqual(autoPlan("abc1234", [...battery, { id: "b11", created_at: at, finished_at: at, build: "old11" }, ...voice], now), { kind: "limit" });
+  assert.deepEqual(autoPlan("abc1234", [...battery, ...voice], now), { kind: "start" }, "19 da bateria + 4 de voz: ainda cabe a 20ª");
+  assert.deepEqual(autoPlan("abc1234", [...battery, { id: "b19", created_at: at, finished_at: at, build: "old19" }, ...voice], now), { kind: "limit" });
 });

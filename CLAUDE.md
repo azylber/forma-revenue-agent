@@ -36,4 +36,4 @@ Toda publicação que mexe no atendente dispara a bateria sozinha (`.github/work
 2. Se alguma resposta falhou, leia as respostas no banco (`wa_eval_runs`), corrija, registre no cérebro e publique de novo, antes de qualquer outra tarefa.
 3. Só diga "pronto" com o placar da bateria na versão que está no ar. Sem bateria inteira certa, o atendente não é liberado para clientes.
 
-Uma rodada custa cerca de US$ 0,20 com o Haiku 5.5 (estimativa) e há limite de 12 por dia.
+Uma rodada custa cerca de US$ 0,20 com o Haiku 5.5 (estimativa) e há limite de 20 por dia, contado nas últimas 24 horas.

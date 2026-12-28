@@ -147,8 +147,9 @@ test("bateria automática: uma rodada por versão publicada, sem rodar na versã
   assert.deepEqual(autoPlan("abc1234", [{ id: "r2", created_at: ago(3), finished_at: null, build: "abc1234" }], now), { kind: "continue", id: "r2" });
   assert.deepEqual(autoPlan("abc1234", [{ id: "r3", created_at: ago(90), finished_at: null, build: "abc1234" }], now), { kind: "start" }, "rodada parada há mais de 30 minutos é refeita");
   assert.deepEqual(autoPlan("new5678", [{ id: "r1", created_at: ago(5), finished_at: ago(2), build: "abc1234" }], now), { kind: "start" }, "versão nova, rodada nova");
-  const many = Array.from({ length: 12 }, (_, i) => ({ id: `x${i}`, created_at: ago(10 + i), finished_at: ago(5 + i), build: `old${i}` }));
+  const many = Array.from({ length: 20 }, (_, i) => ({ id: `x${i}`, created_at: ago(10 + i), finished_at: ago(5 + i), build: `old${i}` }));
   assert.deepEqual(autoPlan("new5678", many, now), { kind: "limit" });
+  assert.deepEqual(autoPlan("new5678", many.slice(0, 19), now), { kind: "start" }, "limite de 20 por dia desde 28/12/2026");
   // o servidor não roda nada quando quem chama espera outra versão, nem com workspace inválido
   const old = { fetch: globalThis.fetch, url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY, sha: process.env.VERCEL_GIT_COMMIT_SHA };
   process.env.SUPABASE_URL = "https://db.test"; process.env.SUPABASE_SERVICE_ROLE_KEY = "service"; process.env.VERCEL_GIT_COMMIT_SHA = "abc1234def";

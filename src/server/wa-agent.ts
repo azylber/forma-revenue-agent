@@ -338,6 +338,9 @@ export const HOT_ASK = /prato(s)? (pronto|quente)|quentinh|marmita quente|comida
 const HOT_OPEN = "Prato pronto para agora eu não vendo por aqui: aqui são só os congelados, com entrega em até 2 dias úteis.";
 const HOT_CLOSED = "Para prato pronto, agora estamos fora do horário de atendimento.";
 const WEEKEND_NOTE = "No fim de semana a área de entrega é reduzida.";
+const TAKE_ONE = /\b(tira|tirar|tire|remove|remover|retira|retirar|menos)\s+(s[oó]\s+)?(um|uma|1)\b/i;
+/** O convite completo de boas-vindas é para quem só cumprimenta: sai da resposta a quem chegou perguntando ou pedindo. */
+export const withoutInvite = (text: string) => text.replace(/\s*Voc[eê] gostaria de fazer (o )?seu pedido\?\s*É só clicar no bot[aã]o abaixo para ver o nosso card[aá]pio[^.!?\n]*[.!?]+/gi, "").replace(/^\s*(Oi|Ol[aá])!?\s*Que bom ter voc[eê] por aqui\s*(😊)?\s*(?=\S)/i, "").trim();
 export const VOUCHER_ASK = (t: string) => /\b(ifood|swile|caju|flash|alelo|sodexo|pluxee|ticket|vr|green ?card|ben visa|up brasil)\b/i.test(t) && /aceit|pag|vale|cart[aã]o|benef[ií]cio|bandeira|refei[cç][aã]o|alimenta[cç][aã]o|passa/i.test(t);
 export const VOUCHER_NOTE = "Aceitamos sim! Vale-refeição e vale-alimentação de qualquer bandeira, inclusive iFood Benefícios, Swile, Caju e Flash, são aceitos na entrega, na maquininha.";
 /** Tira do texto a frase que nega a forma de pagamento ("Não temos essa opção.", "Não aceitamos o vale do iFood."). */
@@ -642,7 +645,8 @@ export function systemPrompt(menu: MenuItem[], s: Pick<WaSettings, "catalogClien
 ${lam ? "Muitas clientes são mulheres e há bastante gente mais velha: seja acolhedor e delicado (\"que bom ter você por aqui\", \"fico feliz em ajudar\"), sem ser formal nem exagerado, e sempre objetivo. Use frases sem gênero: nunca \"bem-vindo\" ou \"obrigado\"; prefira \"que bom ter você por aqui\" e \"agradeço\".\n" : ""}O dia e a hora de agora vêm no estado do pedido; se estiver fora do horário de atendimento, siga ajudando normalmente e avise que a equipe confirma quando abrir.
 
 PRIMEIRA MENSAGEM DA CONVERSA
-- Se for o primeiro contato (sem histórico e sem último pedido), dê boas-vindas calorosas em 2 frases curtas: agradeça o contato (ex.: "Oi! Que bom ter você por aqui 😊"), diga em poucas palavras como pode ajudar e já convide para o pedido com estas palavras: "Você gostaria de fazer seu pedido? É só clicar no botão abaixo para ver o nosso cardápio ou, se preferir, me envie os nomes ou códigos dos pratos que eu tiro o seu pedido agora mesmo!" (marque ask_category=true para o botão ir junto). Não seja seco.
+- Se for o primeiro contato (sem histórico e sem último pedido), dê boas-vindas calorosas em 2 frases curtas: agradeça o contato (ex.: "Oi! Que bom ter você por aqui 😊"), diga em poucas palavras como pode ajudar e já convide para o pedido com estas palavras: "Você gostaria de fazer seu pedido? É só clicar no botão abaixo para ver o nosso cardápio ou, se preferir, me envie os nomes ou códigos dos pratos que eu tiro o seu pedido agora mesmo!" (marque ask_category=true para o botão ir junto). Não seja seco. Isso vale quando o cliente só cumprimenta. Se a primeira mensagem já for uma pergunta ou um pedido, responda primeiro o que ele perguntou ou pediu, com no máximo uma frase curta de boas-vindas, e não use o convite acima.
+- Quando o cliente pedir para tirar UMA unidade de um prato ("tira um", "menos um"), diminua a quantidade em 1. O prato só sai do carrinho se a quantidade chegar a zero ou se ele pedir para tirar o prato inteiro.
 
 REGRAS
 - Use só as informações abaixo. Nunca invente prato, preço, prazo, desconto, cupom ou regra.
@@ -1288,6 +1292,17 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // Só sinais da decisão (sem texto do cliente), para entender o comportamento em produção.
   // Prato pronto para agora (C3): dentro do horário o cliente recebe o contato, pelo sistema. Em 28/12 a IA explicou
   // os congelados e não ofereceu o contato; a regra não pode depender dela.
+  // "Tira um" de um prato com 2 ou mais: a quantidade cai em 1, o prato não some. Em 28/12, numa conversa simulada, a
+  // IA esvaziou o carrinho e respondeu "Pronto, tirei". O sistema refaz a conta e a frase.
+  if (lam && !e.payload && TAKE_ONE.test(e.text) && !/\b(tudo|todos|todas|os dois|as duas|o prato)\b/i.test(e.text)) {
+    const prevLines = c.orderData?.lines ?? [], nowCart = turn.cart ?? [];
+    const gone = prevLines.filter((l) => l.qty >= 2 && !nowCart.some((x) => x.id === l.id));
+    const restSame = prevLines.filter((l) => !gone.includes(l)).every((l) => nowCart.some((x) => x.id === l.id && x.qty === l.qty));
+    if (gone.length === 1 && restSame && nowCart.length === prevLines.length - 1) {
+      const l = gone[0];
+      turn = { ...turn, cart: [...nowCart, { id: l.id, qty: l.qty - 1 }], reply: `Pronto, tirei um. Ficou ${l.qty - 1}x ${l.name} (${l.id}).${prevLines.length > 1 ? " O resto continua igual." : ""}` };
+    }
+  }
   const hotAsk = lam && !e.payload && HOT_ASK.test(e.text);
   const hotOpen = hotAsk ? openStatus(hoursOf(s) ?? LEVE_HOURS, now) : null;
   // A frase também é do sistema: em 28/12 a IA escreveu "Temos sim, mas por aqui trabalhamos só com congelados… Quer que
@@ -1363,7 +1378,9 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const cepStreet = cepArea && cepArea.ok && cepArea.kind === "cep" && cepArea.label && cepArea.label.includes(",") ? cepArea.label : null;
   const cepNote = cepStreet ? `Pelo CEP, o endereço é *${cepStreet}*. Se não for esse, é só me avisar.` : null;
   const cepKnown = lam && (cepNow ? (!!cepStreet || (!!placeNote && !/N[aã]o consegui (localizar|consultar)/.test(placeNote))) : history.filter((m) => m.author === "customer").slice(-8).some((m) => CEP.test(m.body)));
-  const said = cepKnown ? afterCep(said3) : said3;
+  const said4 = cepKnown ? afterCep(said3) : said3;
+  // Quem chegou perguntando ou pedindo recebe a resposta, não o roteiro de boas-vindas (defeito visto em 28/12).
+  const said = lam && !e.payload && !JUST_HELLO(heard) && withoutInvite(said4).length >= 2 ? withoutInvite(said4) : said4;
   // Avisos que não podem depender do modelo nem sumir quando a resposta vira cartões de pratos: vão pelo sistema.
   // O aviso entra sempre que o texto QUE VAI SER ENVIADO não o tiver: com cartões de pratos só a primeira frase do
   // atendente é enviada, então não adianta ele ter escrito o aviso mais abaixo.
