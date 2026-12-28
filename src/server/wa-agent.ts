@@ -330,6 +330,10 @@ export const CEP = /(?<!\d)\d{5}-?\d{3}(?!\d)/;
 export const afterCep = (text: string) => text
   .replace(/\b(?:o seu |o teu |seu |teu |o )?endere[cç]o completo(?:,? com (a )?rua, (o )?n[uú]mero, (o )?complemento e (o )?bairro| \((a )?rua, (o )?n[uú]mero, (o )?complemento e (o )?bairro\))?/gi, "o número e o complemento")
   .replace(/\b(a )?rua, (o )?n[uú]mero, (o )?complemento e (o )?bairro\b/gi, "o número e o complemento");
+/** Pedido de comida pronta para comer agora. */
+export const HOT_ASK = /prato(s)? (pronto|quente)|quentinh|marmita quente|comida pronta|(almo[cç]ar|jantar|comer|receber|pedir)\s+(pra|para)?\s*agora|pr(a|o) agora|para agora/i;
+const HOT_CLOSED = "Para prato pronto, agora estamos fora do horário de atendimento.";
+const WEEKEND_NOTE = "No fim de semana a área de entrega é reduzida.";
 export const VOUCHER_ASK = (t: string) => /\b(ifood|swile|caju|flash|alelo|sodexo|pluxee|ticket|vr|green ?card|ben visa|up brasil)\b/i.test(t) && /aceit|pag|vale|cart[aã]o|benef[ií]cio|bandeira|refei[cç][aã]o|alimenta[cç][aã]o|passa/i.test(t);
 export const VOUCHER_NOTE = "Aceitamos sim! Vale-refeição e vale-alimentação de qualquer bandeira, inclusive iFood Benefícios, Swile, Caju e Flash, são aceitos na entrega, na maquininha.";
 /** Tira do texto a frase que nega a forma de pagamento ("Não temos essa opção.", "Não aceitamos o vale do iFood."). */
@@ -1271,6 +1275,11 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   }
 
   // Só sinais da decisão (sem texto do cliente), para entender o comportamento em produção.
+  // Prato pronto para agora (C3): dentro do horário o cliente recebe o contato, pelo sistema. Em 28/12 a IA explicou
+  // os congelados e não ofereceu o contato; a regra não pode depender dela.
+  const hotAsk = lam && !e.payload && HOT_ASK.test(e.text);
+  const hotOpen = hotAsk ? openStatus(hoursOf(s) ?? LEVE_HOURS, now) : null;
+  if (hotOpen?.open && !turn.handoff) { turn.handoff = true; turn.handoff_reason = "cliente quer prato pronto para agora"; }
   console.info("[wa-agent] turn", JSON.stringify({ stage: turn.stage, handoff: !!turn.handoff, ask_category: turn.ask_category ?? null, photos: Array.isArray(turn.photos) ? turn.photos.length : null, cart: Array.isArray(turn.cart) ? turn.cart.length : null }));
   const freeFrom = freeFromOf(s);
   const priced = priceOrder(menu, Array.isArray(turn.cart) ? turn.cart : [], freeFrom, discountOf(s));
@@ -1356,6 +1365,8 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const notesFor = (sent: string) => [placeNote,
     voucherAsk && !/qualquer bandeira/i.test(sent) ? VOUCHER_NOTE : null,
     cepNote && !sent.includes(cepStreet!.split(",")[0]) ? cepNote : null,
+    hotOpen && !hotOpen.open && !/fechad|fora do hor[aá]rio|reabr/i.test(sent) ? HOT_CLOSED : null,
+    lam && !e.payload && !placeNote && /s[aá]bado|domingo|fim de semana|final de semana/i.test(heard) && /entreg/i.test(heard) && !/reduzida/i.test(sent) ? WEEKEND_NOTE : null,
     lam && !placeNote ? dayHoursNote(heard, sent, hoursOf(s) ?? LEVE_HOURS) : null,
     lam && !placeNote ? windowsNote(heard, sent, windowsOf(s)) : null,
     planTopic && !/plano alimentar/i.test(sent) ? PLAN_NOTE : null,

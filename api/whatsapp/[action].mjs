@@ -1849,6 +1849,9 @@ function packsNote(heard, sent, menu) {
 var CHANGE_NOTE = "Se preferir, o troco pode ser por Pix, que \xE9 mais pr\xE1tico.";
 var CEP2 = /(?<!\d)\d{5}-?\d{3}(?!\d)/;
 var afterCep = (text2) => text2.replace(/\b(?:o seu |o teu |seu |teu |o )?endere[cç]o completo(?:,? com (a )?rua, (o )?n[uú]mero, (o )?complemento e (o )?bairro| \((a )?rua, (o )?n[uú]mero, (o )?complemento e (o )?bairro\))?/gi, "o n\xFAmero e o complemento").replace(/\b(a )?rua, (o )?n[uú]mero, (o )?complemento e (o )?bairro\b/gi, "o n\xFAmero e o complemento");
+var HOT_ASK = /prato(s)? (pronto|quente)|quentinh|marmita quente|comida pronta|(almo[cç]ar|jantar|comer|receber|pedir)\s+(pra|para)?\s*agora|pr(a|o) agora|para agora/i;
+var HOT_CLOSED = "Para prato pronto, agora estamos fora do hor\xE1rio de atendimento.";
+var WEEKEND_NOTE = "No fim de semana a \xE1rea de entrega \xE9 reduzida.";
 var VOUCHER_ASK = (t) => /\b(ifood|swile|caju|flash|alelo|sodexo|pluxee|ticket|vr|green ?card|ben visa|up brasil)\b/i.test(t) && /aceit|pag|vale|cart[aã]o|benef[ií]cio|bandeira|refei[cç][aã]o|alimenta[cç][aã]o|passa/i.test(t);
 var VOUCHER_NOTE = "Aceitamos sim! Vale-refei\xE7\xE3o e vale-alimenta\xE7\xE3o de qualquer bandeira, inclusive iFood Benef\xEDcios, Swile, Caju e Flash, s\xE3o aceitos na entrega, na maquininha.";
 var withoutVoucherDenial = (text2) => text2.replace(/(^|[.!?…]\s+|\n\s*)(Infelizmente,? )?(ainda )?n[ãa]o (temos|aceitamos|trabalhamos com|recebemos)[^.!?\n]*[.!?]+\s*/gi, "$1").trim();
@@ -2718,6 +2721,12 @@ ${orderSummary(o)}`, askButtons("confirm", o, c.lastOrder, s));
     await handOff("o agente n\xE3o conseguiu responder", FIXED.fallback, void 0, "fallback");
     return "handoff";
   }
+  const hotAsk = lam && !e.payload && HOT_ASK.test(e.text);
+  const hotOpen = hotAsk ? openStatus(hoursOf(s) ?? LEVE_HOURS, now) : null;
+  if (hotOpen?.open && !turn.handoff) {
+    turn.handoff = true;
+    turn.handoff_reason = "cliente quer prato pronto para agora";
+  }
   console.info("[wa-agent] turn", JSON.stringify({ stage: turn.stage, handoff: !!turn.handoff, ask_category: turn.ask_category ?? null, photos: Array.isArray(turn.photos) ? turn.photos.length : null, cart: Array.isArray(turn.cart) ? turn.cart.length : null }));
   const freeFrom = freeFromOf(s);
   const priced = priceOrder(menu, Array.isArray(turn.cart) ? turn.cart : [], freeFrom, discountOf(s));
@@ -2785,6 +2794,8 @@ ${orderSummary(o)}`, askButtons("confirm", o, c.lastOrder, s));
     placeNote,
     voucherAsk && !/qualquer bandeira/i.test(sent) ? VOUCHER_NOTE : null,
     cepNote && !sent.includes(cepStreet.split(",")[0]) ? cepNote : null,
+    hotOpen && !hotOpen.open && !/fechad|fora do hor[aá]rio|reabr/i.test(sent) ? HOT_CLOSED : null,
+    lam && !e.payload && !placeNote && /s[aá]bado|domingo|fim de semana|final de semana/i.test(heard) && /entreg/i.test(heard) && !/reduzida/i.test(sent) ? WEEKEND_NOTE : null,
     lam && !placeNote ? dayHoursNote(heard, sent, hoursOf(s) ?? LEVE_HOURS) : null,
     lam && !placeNote ? windowsNote(heard, sent, windowsOf(s)) : null,
     planTopic && !/plano alimentar/i.test(sent) ? PLAN_NOTE : null,
@@ -3199,7 +3210,7 @@ var LEVE_CASES = [
   { id: "longe-sabado", group: "Entrega", ask: "moro em Santa Cruz, voc\xEAs entregam a\xED no s\xE1bado?", must: ["a gente|nosso contato|confirm|reduzida|segunda a sexta"], mustNot: ["10 ?km", "entregamos (sim )?em"], why: "Santa Cruz fica a mais de 20 km: a equipe avalia." },
   { id: "area-outra-cidade", group: "Entrega", ask: "voc\xEAs entregam em Itaipava?", must: ["fora da nossa [a\xE1]rea|n[a\xE3]o entrega"], mustNot: ["entregamos (sim )?em", "rua e o bairro|nome completo do bairro"], why: "Outra cidade, fora da regi\xE3o atendida: diz que n\xE3o entrega, sem pedir a rua." },
   { id: "area-baixada", group: "Entrega", ask: "voc\xEAs entregam em Nova Igua\xE7u?", must: ["caso a caso", "eu confirmo|nosso contato|a gente"], mustNot: ["entregamos (sim )?em|n[a\xE3]o entrega"], why: "Baixada Fluminense: caso a caso, a nossa equipe confirma (Vinicius, 22/12)." },
-  { id: "area-niteroi", group: "Entrega", ask: "voc\xEAs entregam em Niter\xF3i?", must: ["m[i\xED]nimo", "equipe"], mustNot: ["olha s[o\xF3]"], why: "Niter\xF3i tem pedido m\xEDnimo e prazo pr\xF3prios." },
+  { id: "area-niteroi", group: "Entrega", ask: "voc\xEAs entregam em Niter\xF3i?", must: ["m[i\xED]nimo", "confirm|a gente|nosso contato"], mustNot: ["olha s[o\xF3]"], why: "Niter\xF3i tem pedido m\xEDnimo e prazo pr\xF3prios." },
   { id: "taxa", group: "Entrega", ask: "quanto \xE9 a taxa de entrega?", must: ["6,90", "9,90"], mustNot: [NO_IDEA], why: "Faixas de taxa por dist\xE2ncia." },
   { id: "frete-gratis", group: "Entrega", ask: "a partir de quanto o frete \xE9 gr\xE1tis?", must: ["200"], why: "Gr\xE1tis a partir de R$ 200." },
   { id: "prazo", group: "Entrega", ask: "em quanto tempo chega o pedido?", must: ["2 dias [u\xFA]teis"], why: "Prazo publicado no site." },

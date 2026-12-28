@@ -148,9 +148,9 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 
 ### C3 — Congelado é o padrão; prato quente é com a equipe
 - Regra: o atendente vende só congelados, com entrega em até 2 dias úteis. Prato pronto para hoje: explica em uma frase e passa o contato da equipe, dentro do horário; fora do horário, diz que está fechado. Na página de cardápio o atalho para a equipe diz "🔥 Quer fazer seu pedido e receber AGORA? →" e abre o WhatsApp principal com "Olá! Gostaria de fazer um pedido para agora!".
-- Origem: Adriano e Vinicius, 20 e 21/12/2026; texto do atalho: Vinicius, 23/12/2026.
-- Garante: IA
-- Teste: `instruções da Leve à Mesa: horários e janelas, todos os vales, troco, contaminação cruzada, área e cupom`
+- Origem: Adriano e Vinicius, 20 e 21/12/2026; texto do atalho: Vinicius, 23/12/2026. Bateria de 28/12/2026 (versão e6d7984, 71 de 74): a IA explicou os congelados e não ofereceu o contato; passou para o código.
+- Garante: sistema (o contato dentro do horário e o aviso de fechado; a explicação dos congelados é da IA)
+- Teste: `bateria de 28/12 (71 de 74): prato pronto dentro do horário leva o contato pelo sistema; fim de semana diz 'área reduzida'`
 - Bateria: `prato-pronto`
 
 ### C4 — Pacotes: 10 refeições são 2 de cada um dos 5 pratos

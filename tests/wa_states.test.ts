@@ -448,3 +448,14 @@ test("Vinicius 28/12: 'nossa equipe' sai de tudo o que o atendente diz; o que a 
   const all = (r: Awaited<ReturnType<typeof run>>) => [...r.texts, ...r.buttons.map((b) => b.body), ...r.ctaBodies].join("\n");
   for (const ask of ["vocês entregam em Duque de Caxias?", "preciso que chegue exatamente às 14h30, dá?", "22245-070", "sigo um plano alimentar da minha nutri, fazem pratos personalizados?"]) assert.doesNotMatch(all(await run("sem pedido", "oi", "logo", null, ask)), /equipe/i, ask);
 });
+
+test("bateria de 28/12 (71 de 74): prato pronto dentro do horário leva o contato pelo sistema; fim de semana diz 'área reduzida'", async () => {
+  const { HOT_ASK } = await import("../src/server/wa-agent");
+  for (const t of ["quero um almoço quentinho pra agora, vocês têm prato pronto?", "tem prato quente?", "quero almoçar agora", "dá pra pedir para agora?"]) assert.ok(HOT_ASK.test(t), t);
+  for (const t of ["quero dois do C7", "agora quero pagar", "vocês entregam no sábado?"]) assert.ok(!HOT_ASK.test(t), t);
+  const all = (r: Awaited<ReturnType<typeof run>>) => [...r.texts, ...r.buttons.map((b) => b.body), ...r.ctaBodies].join("\n");
+  // a IA do teste nunca passa o contato: quem garante é o sistema (NOW do teste é dentro do horário)
+  const hot = await run("sem pedido", "oi", "logo", null, "quero um almoço quentinho pra agora, vocês têm prato pronto?");
+  assert.equal(hot.outcome, "handoff"); assert.match(all(hot), /falar com a gente no WhatsApp principal/); assert.doesNotMatch(all(hot), /equipe/i);
+  assert.match(all(await run("sem pedido", "oi", "logo", null, "vocês entregam no sábado?")), /área de entrega (é )?reduzida/);
+});
