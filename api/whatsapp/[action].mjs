@@ -2766,7 +2766,11 @@ ${orderSummary(o)}`, askButtons("confirm", o, c.lastOrder, s));
   const voucherAsk = lam && !e.payload && VOUCHER_ASK(heard);
   const said2 = lam ? neutral(couponContext ? said1 : withoutCouponPitch(said1)) : said1;
   const said3 = voucherAsk ? withoutVoucherDenial(said2) : said2;
-  const cepKnown = lam && (CEP2.test(heard) || history.filter((m) => m.author === "customer").slice(-8).some((m) => CEP2.test(m.body))) && !/N[aã]o consegui (localizar|consultar)/.test(placeNote ?? "");
+  const cepNow = lam && !e.payload ? CEP2.exec(heard)?.[0] ?? null : null;
+  const cepArea = cepNow && !placeNote && repo.locateArea ? await repo.locateArea(cepNow).catch(() => null) : null;
+  const cepStreet = cepArea && cepArea.ok && cepArea.kind === "cep" && cepArea.label && cepArea.label.includes(",") ? cepArea.label : null;
+  const cepNote = cepStreet ? `Pelo CEP, o endere\xE7o \xE9 *${cepStreet}*. Se n\xE3o for esse, \xE9 s\xF3 me avisar.` : null;
+  const cepKnown = lam && (cepNow ? !!cepStreet || !!placeNote && !/N[aã]o consegui (localizar|consultar)/.test(placeNote) : history.filter((m) => m.author === "customer").slice(-8).some((m) => CEP2.test(m.body)));
   const said = cepKnown ? afterCep(said3) : said3;
   const crossWanted = lam && (ALLERGEN.test(heard) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
   const hasCross = (t) => /contamina[cç][aã]o cruzada/i.test(t);
@@ -2776,6 +2780,7 @@ ${orderSummary(o)}`, askButtons("confirm", o, c.lastOrder, s));
   const notesFor = (sent) => [
     placeNote,
     voucherAsk && !/qualquer bandeira/i.test(sent) ? VOUCHER_NOTE : null,
+    cepNote && !sent.includes(cepStreet.split(",")[0]) ? cepNote : null,
     lam && !placeNote ? dayHoursNote(heard, sent, hoursOf(s) ?? LEVE_HOURS) : null,
     lam && !placeNote ? windowsNote(heard, sent, windowsOf(s)) : null,
     planTopic && !/plano alimentar/i.test(sent) ? PLAN_NOTE : null,

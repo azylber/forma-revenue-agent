@@ -418,3 +418,14 @@ test("Vinicius 28/12: com o CEP já informado, o atendente pede só número e co
   const out = all(await run("sem pedido", "oi", "logo", null, "22245-070"));
   assert.doesNotMatch(out, /rua, n[uú]mero, complemento e bairro|endere[cç]o completo/);
 });
+
+test("28/12: CEP no meio da mensagem — o sistema diz a rua e o bairro que achou, e o atendente pede só número e complemento", async () => {
+  const all = (r: Awaited<ReturnType<typeof run>>) => [...r.texts, ...r.buttons.map((b) => b.body), ...r.ctaBodies].join("\n");
+  const out = all(await run("sem pedido", "oi", "logo", null, "queria saber se vocês conseguem entregar ainda hoje, meu cep é 22245-070 e eu quero dois pratos de frango para o almoço"));
+  assert.match(out, /Pelo CEP, o endereço é \*Rua General Cristóvão Barcelos, Laranjeiras, Rio de Janeiro\*\. Se não for esse, é só me avisar\./);
+  assert.doesNotMatch(out, /rua, n[uú]mero, complemento e bairro|endere[cç]o completo/);
+  // mensagem que é só o CEP: a resposta do sistema sobre a entrega já traz a rua; a frase não é repetida
+  const only = all(await run("sem pedido", "oi", "logo", null, "22245-070"));
+  assert.match(only, /Entregamos sim em \*22245-070 \(Rua General Cristóvão Barcelos, Laranjeiras, Rio de Janeiro\)\*/);
+  assert.doesNotMatch(only, /Pelo CEP, o endereço é/);
+});

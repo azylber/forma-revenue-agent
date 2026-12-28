@@ -1310,7 +1310,13 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // Pergunta sobre vale de uma bandeira: a resposta é sempre "aceitamos" (dita pelo sistema); a negativa da IA sai.
   const said3 = voucherAsk ? withoutVoucherDenial(said2) : said2;
   // CEP já informado (nesta mensagem ou nas últimas do cliente) e localizado: pede só número e complemento.
-  const cepKnown = lam && (CEP.test(heard) || history.filter((m) => m.author === "customer").slice(-8).some((m) => CEP.test(m.body))) && !/N[aã]o consegui (localizar|consultar)/.test(placeNote ?? "");
+  // CEP nesta mensagem que o sistema ainda não respondeu: busca a rua e o bairro para dizer ao cliente o que achou
+  // (Adriano, 28/12/2026). CEP sem rua (cidade pequena) não entra: aí o endereço completo continua sendo pedido.
+  const cepNow = lam && !e.payload ? CEP.exec(heard)?.[0] ?? null : null;
+  const cepArea = cepNow && !placeNote && repo.locateArea ? await repo.locateArea(cepNow).catch(() => null) : null;
+  const cepStreet = cepArea && cepArea.ok && cepArea.kind === "cep" && cepArea.label && cepArea.label.includes(",") ? cepArea.label : null;
+  const cepNote = cepStreet ? `Pelo CEP, o endereço é *${cepStreet}*. Se não for esse, é só me avisar.` : null;
+  const cepKnown = lam && (cepNow ? (!!cepStreet || (!!placeNote && !/N[aã]o consegui (localizar|consultar)/.test(placeNote))) : history.filter((m) => m.author === "customer").slice(-8).some((m) => CEP.test(m.body)));
   const said = cepKnown ? afterCep(said3) : said3;
   // Avisos que não podem depender do modelo nem sumir quando a resposta vira cartões de pratos: vão pelo sistema.
   // O aviso entra sempre que o texto QUE VAI SER ENVIADO não o tiver: com cartões de pratos só a primeira frase do
@@ -1329,6 +1335,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const goalWanted = goalTopic;
   const notesFor = (sent: string) => [placeNote,
     voucherAsk && !/qualquer bandeira/i.test(sent) ? VOUCHER_NOTE : null,
+    cepNote && !sent.includes(cepStreet!.split(",")[0]) ? cepNote : null,
     lam && !placeNote ? dayHoursNote(heard, sent, hoursOf(s) ?? LEVE_HOURS) : null,
     lam && !placeNote ? windowsNote(heard, sent, windowsOf(s)) : null,
     planTopic && !/plano alimentar/i.test(sent) ? PLAN_NOTE : null,

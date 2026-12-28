@@ -306,8 +306,8 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Bateria: `entrega-hoje`, `hora-exata`
 
 ### E7 — Com o CEP informado, só número e complemento
-- Regra: depois que o cliente informa o CEP (nesta mensagem ou nas últimas), o atendente não pede rua nem bairro de novo: pede só o número e o complemento. O sistema troca "endereço completo com rua, número, complemento e bairro" por "o número e o complemento" no texto que sai, e a IA é instruída. Não vale quando o sistema não conseguiu localizar o CEP.
-- Origem: Vinicius, 28/12/2026 ("o cliente ja passou o cep, em tese ja temos o bairro e rua").
+- Regra: depois que o cliente informa o CEP (nesta mensagem ou nas últimas), o atendente não pede rua nem bairro de novo: pede só o número e o complemento. O sistema troca "endereço completo com rua, número, complemento e bairro" por "o número e o complemento" no texto que sai, e a IA é instruída. Quando o CEP vem no meio de uma mensagem, o sistema busca a rua e o bairro e diz ao cliente: "Pelo CEP, o endereço é *<rua, bairro, cidade>*. Se não for esse, é só me avisar." (quando a mensagem é só o CEP, a resposta do sistema sobre a entrega já traz a rua). Não vale quando o sistema não conseguiu localizar o CEP nem quando o CEP não tem rua: aí o endereço completo continua sendo pedido.
+- Origem: Vinicius, 28/12/2026 ("o cliente ja passou o cep, em tese ja temos o bairro e rua"); Adriano, 28/12/2026 ("Sim, pode fazer", sobre repetir a rua e o bairro achados).
 - Garante: sistema
 - Teste: `Vinicius 28/12: com o CEP já informado, o atendente pede só número e complemento`
 - Bateria: `cep-so-numero`
@@ -322,5 +322,4 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Integração com o Consumer: fora da V1 (Adriano, 22/12/2026).
 - Respostas sobre pedido mínimo ainda citam "até 10 km" e "de 10 a 20 km" (é a regra, não a distância do cliente): confirmar com o Vinicius se também quer tirar.
 - "Tirar nossa equipe de tudo" (Vinicius, 28/12/2026): feito nas frases em que o atendente diz que vai conferir (T4). Falta ele dizer se vale também para "quem confirma a entrega é a nossa equipe", "a nossa equipe envia o link" e os botões de falar com a equipe.
-- Depois do CEP o atendente pede número e complemento, mas não repete a rua e o bairro encontrados para o cliente conferir; CEP de cidade pequena, sem rua, cairia no mesmo texto.
 - Vinicius sugeriu abrir o atendente para amigos e alguns clientes testarem (28/12/2026): decisão do Adriano; hoje está em modo teste com 4 números.
