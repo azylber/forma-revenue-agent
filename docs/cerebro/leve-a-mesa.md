@@ -202,6 +202,7 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Garante: sistema
 - Teste: `Vinicius 28/12: vale do iFood, Swile e Caju são aceitos; a negativa da IA sai e o sistema responde`
 - Bateria: `green-card`, `vale-ifood`, `vale-swile-caju`
+- Nota: na bateria de 28/12 (versão 948a85e, 72 de 73) o caso `vale-swile-caju` falhou com a resposta certa ("Pode, sim! Aceitamos todos os vales… incluindo Swile e Caju"), porque a expectativa exigia as palavras "aceitamos sim". A expectativa foi corrigida; a resposta não precisou mudar.
 
 ### N6 — Pratos personalizados e sem troca de ingrediente
 - Regra: pratos personalizados existem: o cliente envia o plano alimentar à equipe, que retorna em até 24 horas. Nos pratos do cardápio não há troca de ingrediente. Quando o cliente pergunta por prato personalizado ou pela dieta da nutricionista, o sistema garante a frase do plano alimentar e não põe o lembrete de nutricionista (não é sugestão do atendente).
