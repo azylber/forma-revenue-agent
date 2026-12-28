@@ -378,6 +378,8 @@ export const btn = {
   danger: "inline-flex shrink-0 whitespace-nowrap h-10 items-center justify-center gap-2 rounded-xl border border-r-bad/50 bg-r-bad/10 px-3.5 text-[14px] font-medium text-r-bad transition hover:bg-r-bad/20 disabled:opacity-40",
 };
 export const field = "h-10 w-full min-w-0 rounded-xl border border-r-line bg-r-bg px-3 text-[14px] text-r-text placeholder:text-r-muted/60 outline-none focus:border-r-accent";
+/** Same look for a short field with its own width: `field` carries w-full, which wins over a width class added beside it. */
+export const fieldNarrow = field.replace("w-full min-w-0 ", "flex-none ");
 export function Panel({ children, className, ...rest }: { children: ReactNode; className?: string; "data-testid"?: string }) {
   return <section className={cx("min-w-0 rounded-2xl border border-r-line bg-r-surface", className)} {...rest}>{children}</section>;
 }
