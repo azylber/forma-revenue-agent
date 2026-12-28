@@ -118,6 +118,12 @@
 - Onde: `docs/portal.md`
 - Teste: `MRR is kept per currency and costs separate measured / estimated / customer-paid`
 
+### PL12 — Ficha de voz por empresa e por agente
+- Regra: como um agente fala fica numa ficha separada das regras (tabela `agent_voice`, uma linha por empresa e agente, desligada por padrão): nome, formalidade, simpatia, humor, emojis, tamanho, proatividade de venda, região, palavras preferidas e proibidas, como agir em reclamação e objeção, e exemplos aprovados. A ficha entra em três pontos: no fim das instruções da IA, numa orientação por mensagem conforme o humor do cliente (pressa, irritado, indeciso, achou caro, pesquisando, decidido, brincando) e num filtro que ajusta só o texto que a IA escreveu (frase proibida, saudação repetida, excesso de emoji e de exclamação). A ficha nunca muda preço, prazo, regra nem texto combinado com o cliente da Forma; textos fixos e avisos do sistema não passam pelo filtro, e os avisos combinados como "sempre" (nutricionista, contaminação cruzada) continuam saindo sempre. O agente tem nome, mas diz que é assistente virtual quando perguntam e nunca finge ser pessoa. Sem ficha ligada, o agente fala como sempre falou.
+- Origem: Adriano, 28/12/2026 (pedido de naturalidade, com o caso da Sierra como referência; "pode fazer as etapas 1 e 2"; o atendente da Leve à Mesa "se chama Leo").
+- Onde: `src/domain/voice.ts`
+- Teste: `ficha de voz: desligada, nada muda; ligada, entra nas instruções, orienta o tom e ajusta só o texto da IA`
+
 ## Clientes (estado em 23/12/2026)
 
 ### CL1 — Leve à Mesa
@@ -146,6 +152,7 @@
 - Onde: `docs/cerebro/README.md`
 
 ## Em aberto
+- Ficha de voz (PL12), estado em 28/12/2026: código pronto no ramo `voz/etapas-1-2`, não publicado; tabela criada em produção com a ficha do Leo gravada e desligada. Falta: tela da ficha no painel, divisão de resposta longa em duas mensagens, a comparação antes e depois em 50 conversas simuladas (precisa da versão no ar, com a ficha ainda desligada para os clientes) e a decisão do Adriano de ligar. Diagnóstico das conversas reais da Leve à Mesa (6 dias, 74 respostas): resposta 6,6 vezes maior que a mensagem do cliente; 42% das perguntas curtas receberam resposta longa; 22% com "Que bom ter você por aqui".
 
 - treg: conta do Adriano (aberta fora desta conversa). Em 28/12/2026 ele criou uma chave própria para a Forma e a colocou na Vercel como `TREG_TOKEN` (produção, sensível). Uso atual: busca na web do Ivo (`docs/cerebro/rights.md`, R20). O saldo e os limites da conta ficam com ele no painel do treg.
 - `GOOGLE_MAPS_API_KEY`: falta o Adriano criar e colocar na Vercel (sem ela a localização usa o OpenStreetMap).
