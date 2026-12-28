@@ -10,9 +10,9 @@ import type { Found } from "../agents/providers";
 type FetchFn = typeof fetch;
 export const webSearchVia = (): "treg" | "brave" | null => (process.env.TREG_TOKEN ? "treg" : process.env.BRAVE_SEARCH_API_KEY ? "brave" : null);
 export const webSearchReady = () => webSearchVia() !== null;
-/** Estimate used for the budget check before the call: treg lists about US$ 0.0005 per search, Brave US$ 0.005.
+/** Estimate used for the budget check before the call: treg charged US$ 0.001 for a 20-result search (measured 28/12/2026), Brave US$ 0.005.
  *  With treg the real cost of each call comes back in a header and replaces the estimate. */
-export const webSearchUnitUsd = () => { const v = Number(process.env.WEB_SEARCH_USD_PER_QUERY); return Number.isFinite(v) && v >= 0 ? v : webSearchVia() === "treg" ? 0.0005 : 0.005; };
+export const webSearchUnitUsd = () => { const v = Number(process.env.WEB_SEARCH_USD_PER_QUERY); return Number.isFinite(v) && v >= 0 ? v : webSearchVia() === "treg" ? 0.001 : 0.005; };
 
 export interface WebSearchRun { found: Found[]; via: "treg" | "brave"; costUsd: number | null; shape?: string }
 const clean = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/<[^>]+>/g, "").slice(0, n) : undefined);

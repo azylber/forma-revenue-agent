@@ -14,7 +14,7 @@ const res = (body: unknown, status = 200, headers: Record<string, string> = {}) 
 test("treg: quem está configurado decide o caminho da busca na web e a estimativa de custo", async () => {
   await withEnv({ TREG_TOKEN: undefined, BRAVE_SEARCH_API_KEY: undefined, WEB_SEARCH_USD_PER_QUERY: undefined }, async () => { assert.equal(webSearchVia(), null); assert.equal(webSearchReady(), false); });
   await withEnv({ TREG_TOKEN: undefined, BRAVE_SEARCH_API_KEY: "b", WEB_SEARCH_USD_PER_QUERY: undefined }, async () => { assert.equal(webSearchVia(), "brave"); assert.equal(webSearchUnitUsd(), 0.005); });
-  await withEnv({ TREG_TOKEN: "t", BRAVE_SEARCH_API_KEY: "b", WEB_SEARCH_USD_PER_QUERY: undefined }, async () => { assert.equal(webSearchVia(), "treg"); assert.equal(webSearchReady(), true); assert.equal(webSearchUnitUsd(), 0.0005); });
+  await withEnv({ TREG_TOKEN: "t", BRAVE_SEARCH_API_KEY: "b", WEB_SEARCH_USD_PER_QUERY: undefined }, async () => { assert.equal(webSearchVia(), "treg"); assert.equal(webSearchReady(), true); assert.equal(webSearchUnitUsd(), 0.001); });
 });
 
 test("treg: a chamada leva a chave, o teto de custo, a etiqueta da empresa e a busca em português do Brasil", async () => {

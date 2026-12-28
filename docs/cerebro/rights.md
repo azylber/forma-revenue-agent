@@ -114,8 +114,8 @@
 - Onde: `src/ui/styles.css`
 
 ### R20 — Busca na web pelo treg
-- Regra: a busca na web por nome da marca usa o treg (resultados do Google, em português do Brasil) quando a chave `TREG_TOKEN` existe na Vercel; sem ela, usa o Brave, se houver chave. Cada chamada leva teto de US$ 0,02 e a etiqueta da empresa (para o gasto por cliente aparecer no treg). O custo registrado é o real, devolvido pelo treg em cada chamada; sem esse dado, vale a estimativa de US$ 0,0005. Falha (chave recusada, sem saldo, limite, resposta ilegível) aparece como erro, nunca como "zero resultados". Segue valendo o limite de gasto por empresa (R16) e o liga/desliga por marca.
-- Origem: Adriano, 28/12/2026 ("o treg nao consegue fazer isso pra gente?"; ele criou a chave e a colocou na Vercel).
+- Regra: a busca na web por nome da marca usa o treg (resultados do Google, em português do Brasil) quando a chave `TREG_TOKEN` existe na Vercel; sem ela, usa o Brave, se houver chave. Cada chamada leva teto de US$ 0,02 e a etiqueta da empresa (para o gasto por cliente aparecer no treg). O custo registrado é o real, devolvido pelo treg em cada chamada; sem esse dado, vale a estimativa de US$ 0,001. Falha (chave recusada, sem saldo, limite, resposta ilegível) aparece como erro, nunca como "zero resultados". Segue valendo o limite de gasto por empresa (R16) e o liga/desliga por marca.
+- Origem: Adriano, 28/12/2026 ("o treg nao consegue fazer isso pra gente?"; ele criou a chave e a colocou na Vercel). Conferido em produção no mesmo dia: busca "osklen outlet" na Osklen, 17 resultados, resposta lida em `output.results`, custo real de US$ 0,001 (o dobro da estimativa da tabela, por pedir 20 resultados).
 - Onde: `src/server/rights/websearch.ts`
 - Teste: `treg: a chamada leva a chave, o teto de custo, a etiqueta da empresa e a busca em português do Brasil`
 
@@ -123,7 +123,6 @@
 
 - Automação acima de 98% de semelhança; botão "Anexar print"; CLIP; busca no Mercado Livre (faltam `ML_CLIENT_ID` e `ML_CLIENT_SECRET`); contador na barra lateral; rótulos; catálogos em PDF; texto do modelo de e-mail.
 - Apify (`APIFY_TOKEN`, `APIFY_ACTORS`) e Voyage (`VOYAGE_API_KEY`): pagos ou com crédito, desligados até o Adriano aprovar e configurar.
-- Busca na web pelo treg (R20): publicada em 28/12/2026, ainda sem uma busca real conferida em produção (deste ambiente não dá para chamar o treg com a chave). A primeira busca feita no painel mostra se o formato da resposta foi lido certo; o formato lido fica gravado na busca (`summary.shape`).
 - Google Lens pelo treg (busca reversa de imagem, cerca de US$ 0,003 por imagem): não construído. Precisa de um endereço público da imagem e de uma fonte nova no banco.
 - Captura de tela da página inteira: não existe (a Vercel não traz navegador).
 - PDQ ainda não conferido contra os vetores oficiais da Meta.

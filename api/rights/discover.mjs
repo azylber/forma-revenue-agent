@@ -768,7 +768,7 @@ var webSearchVia = () => process.env.TREG_TOKEN ? "treg" : process.env.BRAVE_SEA
 var webSearchReady = () => webSearchVia() !== null;
 var webSearchUnitUsd = () => {
   const v = Number(process.env.WEB_SEARCH_USD_PER_QUERY);
-  return Number.isFinite(v) && v >= 0 ? v : webSearchVia() === "treg" ? 5e-4 : 5e-3;
+  return Number.isFinite(v) && v >= 0 ? v : webSearchVia() === "treg" ? 1e-3 : 5e-3;
 };
 var clean2 = (v, n) => typeof v === "string" ? v.replace(/<[^>]+>/g, "").slice(0, n) : void 0;
 function tregRows(body2) {
