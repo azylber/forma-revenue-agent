@@ -10,7 +10,8 @@ var providers = () => ({
   mercadolivre: Boolean(process.env.ML_CLIENT_ID && process.env.ML_CLIENT_SECRET),
   googleVision: Boolean(process.env.GOOGLE_VISION_API_KEY),
   apify: Boolean(process.env.APIFY_TOKEN),
-  webSearch: Boolean(process.env.BRAVE_SEARCH_API_KEY),
+  webSearch: Boolean(process.env.TREG_TOKEN || process.env.BRAVE_SEARCH_API_KEY),
+  webSearchVia: process.env.TREG_TOKEN ? "treg" : process.env.BRAVE_SEARCH_API_KEY ? "brave" : null,
   apifyMarketplaces: (() => {
     try {
       return Object.keys(JSON.parse(process.env.APIFY_ACTORS || "{}"));

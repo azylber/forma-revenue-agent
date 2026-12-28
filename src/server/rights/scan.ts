@@ -8,7 +8,7 @@ import { fetchRemoteImage, searchMercadoLivre, visionWebDetection, type Found } 
 import { apifyReady, apifySearch } from "./apify";
 import { applySuggestions, suggestionContext } from "./suggest";
 import { storeThumbs } from "./thumb";
-import { webSearch, webSearchReady, webSearchUnitUsd } from "./websearch";
+import { webSearchReady, webSearchRun, webSearchUnitUsd } from "./websearch";
 
 export interface Settings { weekly_scan: boolean; scan_weekday: number; images_per_scan: number; monthly_budget_usd: number; use_google_vision: boolean; use_apify: boolean; apify_marketplaces: string[]; cache_days: number; brand?: Record<string, unknown>; risk_weights?: Record<string, unknown>; use_web_search?: boolean; web_queries_per_scan?: number; scan_frequency?: "weekly" | "daily"; match_scope?: "strict" | "broad" }
 export const DEFAULT_SETTINGS: Settings = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7, brand: {}, risk_weights: {}, use_web_search: false, web_queries_per_scan: 5, scan_frequency: "weekly", match_scope: "broad" };
@@ -40,7 +40,7 @@ export interface ScanResult { runId: string; found: number; newCandidates: numbe
 export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): Promise<ScanResult> {
   if (inp.provider === "google_vision" && !s.use_google_vision) throw new HttpError(409, "Google Vision is turned off in scan settings");
   if (inp.provider === "apify" && (!s.use_apify || !apifyReady())) throw new HttpError(409, "Apify is not enabled or not configured");
-  if (inp.provider === "web_search" && !webSearchReady()) throw new HttpError(503, "web search is not configured (BRAVE_SEARCH_API_KEY)");
+  if (inp.provider === "web_search" && !webSearchReady()) throw new HttpError(503, "web search is not configured (TREG_TOKEN or BRAVE_SEARCH_API_KEY)");
   await checkDiscoveryBudget(db, ws);
   const kind = inp.provider !== "google_vision" ? "keywords" : inp.assetImage ? "asset_image" : inp.uploadPath ? "upload" : "image_url";
   let image: Uint8Array | null = null;
@@ -73,7 +73,7 @@ export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): 
   else {
     try {
       if (inp.provider === "mercadolivre") { found = await searchMercadoLivre(q); units = 1; }
-      else if (inp.provider === "web_search") { if (q.length < 2) throw new HttpError(400, "type what to search for"); found = await webSearch(q); units = 1; cost = webSearchUnitUsd(); summary = { query: q }; }
+      else if (inp.provider === "web_search") { if (q.length < 2) throw new HttpError(400, "type what to search for"); const r = await webSearchRun(q, fetch, { tag: ws }); found = r.found; units = 1; if (r.costUsd != null) { cost = r.costUsd; measured = true; } else cost = webSearchUnitUsd(); summary = { query: q, via: r.via, ...(r.shape ? { shape: r.shape } : {}) }; }
       else if (inp.provider === "apify") { const r = await apifySearch(inp.marketplace!, q); found = r.findings; units = 1; if (r.costUsd != null) { cost = r.costUsd; measured = true; } else cost = apifyEstimate(); summary = { marketplace: inp.marketplace, apifyRun: r.runId }; }
       else {
         // Logo detection on our OWN catalog image tells us nothing about infringements: only Web Detection there.

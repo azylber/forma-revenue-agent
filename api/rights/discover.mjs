@@ -764,11 +764,71 @@ async function storeThumbs(db, ws, ids, f = fetch, budgetMs = 12e3) {
 }
 
 // src/server/rights/websearch.ts
-var webSearchReady = () => Boolean(process.env.BRAVE_SEARCH_API_KEY);
+var webSearchVia = () => process.env.TREG_TOKEN ? "treg" : process.env.BRAVE_SEARCH_API_KEY ? "brave" : null;
+var webSearchReady = () => webSearchVia() !== null;
 var webSearchUnitUsd = () => {
   const v = Number(process.env.WEB_SEARCH_USD_PER_QUERY);
-  return Number.isFinite(v) && v >= 0 ? v : 5e-3;
+  return Number.isFinite(v) && v >= 0 ? v : webSearchVia() === "treg" ? 5e-4 : 5e-3;
 };
+var clean2 = (v, n) => typeof v === "string" ? v.replace(/<[^>]+>/g, "").slice(0, n) : void 0;
+function tregRows(body2) {
+  let best = [];
+  let shape = "";
+  const walk = (v, path, depth) => {
+    if (Array.isArray(v)) {
+      const rows = v.filter((x) => !!x && typeof x === "object" && (typeof x.url === "string" || typeof x.link === "string"));
+      if (rows.length > best.length) {
+        best = rows;
+        shape = path;
+      }
+      return;
+    }
+    if (v && typeof v === "object" && depth < 3) for (const [k, x] of Object.entries(v)) walk(x, path ? `${path}.${k}` : k, depth + 1);
+  };
+  walk(body2, "", 0);
+  return { rows: best, shape };
+}
+async function tregSearch(query, f = fetch, opts = {}) {
+  const key = process.env.TREG_TOKEN;
+  if (!key) throw new HttpError(503, "web search is not configured (TREG_TOKEN)");
+  const q = query.trim().slice(0, 200);
+  if (q.length < 2) throw new HttpError(400, "empty search");
+  const headers = { "content-type": "application/json", "X-Treg-Token": key, "X-Treg-Route-Max-Cost": "0.02" };
+  if (opts.tag && /^[A-Za-z0-9._:-]{1,128}$/.test(opts.tag)) headers["X-Treg-Meta"] = `workspace=${opts.tag}`;
+  let r;
+  try {
+    r = await f("https://treg.to/call/treg.google.serp.organic", { method: "POST", headers, body: JSON.stringify({ q, country: (opts.country ?? "BR").toLowerCase(), language: "pt", limit: Math.min(20, Math.max(1, opts.count ?? 20)) }), signal: AbortSignal.timeout(25e3) });
+  } catch (e) {
+    throw new HttpError(502, `web search failed: ${e instanceof Error ? e.message.slice(0, 120) : "network error"}`);
+  }
+  const code = r.headers.get("x-treg-error-code") ?? "";
+  if (r.status === 401 || r.status === 403 && !code) throw new HttpError(503, "web search key was refused by the provider");
+  if (r.status === 402 || code === "funds_required") throw new HttpError(503, `web search provider has no balance or the call is above the cost cap (${code || "402"})`);
+  if (r.status === 429) throw new HttpError(429, `web search provider limit reached (${code || "429"})`);
+  if (!r.ok) throw new HttpError(502, `web search failed: HTTP ${r.status}${code ? ` ${code}` : ""}`);
+  const data = await r.json().catch(() => null);
+  if (!data || typeof data !== "object") throw new HttpError(502, "web search returned an unreadable answer");
+  const { rows, shape } = tregRows(data);
+  const micro = Number(r.headers.get("x-treg-cost-micro"));
+  const found = [];
+  for (const x of rows) {
+    const url = typeof x.url === "string" ? x.url : typeof x.link === "string" ? x.link : "";
+    if (!/^https?:\/\//i.test(url)) continue;
+    const img = [x.imageUrl, x.thumbnail, x.thumbnailUrl, x.image].find((v) => typeof v === "string" && /^https:\/\//.test(v));
+    found.push({
+      url: url.slice(0, 600),
+      title: clean2(x.title, 300),
+      imageUrl: img?.slice(0, 600),
+      raw: { match: "page", kind: "web_search", query: q, snippet: clean2(x.snippet ?? x.description ?? x.excerpt, 400) }
+    });
+  }
+  if (!rows.length && !shape && !Object.keys(data).some((k) => /result|organic|output/i.test(k))) throw new HttpError(502, "web search answered in a format we could not read");
+  return { found, via: "treg", costUsd: r.headers.has("x-treg-cost-micro") && Number.isFinite(micro) ? micro / 1e6 : null, shape: shape || Object.keys(data).slice(0, 6).join(",") };
+}
+async function webSearchRun(query, f = fetch, opts = {}) {
+  if (webSearchVia() === "treg") return tregSearch(query, f, opts);
+  return { found: await webSearch(query, f, opts), via: "brave", costUsd: null };
+}
 async function webSearch(query, f = fetch, opts = {}) {
   const key = process.env.BRAVE_SEARCH_API_KEY;
   if (!key) throw new HttpError(503, "web search is not configured (BRAVE_SEARCH_API_KEY)");
@@ -826,7 +886,7 @@ var MATCH = /* @__PURE__ */ new Set(["full", "partial", "similar", "page"]);
 async function runScan(db, ws, s, inp) {
   if (inp.provider === "google_vision" && !s.use_google_vision) throw new HttpError(409, "Google Vision is turned off in scan settings");
   if (inp.provider === "apify" && (!s.use_apify || !apifyReady())) throw new HttpError(409, "Apify is not enabled or not configured");
-  if (inp.provider === "web_search" && !webSearchReady()) throw new HttpError(503, "web search is not configured (BRAVE_SEARCH_API_KEY)");
+  if (inp.provider === "web_search" && !webSearchReady()) throw new HttpError(503, "web search is not configured (TREG_TOKEN or BRAVE_SEARCH_API_KEY)");
   await checkDiscoveryBudget(db, ws);
   const kind = inp.provider !== "google_vision" ? "keywords" : inp.assetImage ? "asset_image" : inp.uploadPath ? "upload" : "image_url";
   let image = null;
@@ -878,10 +938,14 @@ async function runScan(db, ws, s, inp) {
         units = 1;
       } else if (inp.provider === "web_search") {
         if (q.length < 2) throw new HttpError(400, "type what to search for");
-        found = await webSearch(q);
+        const r = await webSearchRun(q, fetch, { tag: ws });
+        found = r.found;
         units = 1;
-        cost = webSearchUnitUsd();
-        summary = { query: q };
+        if (r.costUsd != null) {
+          cost = r.costUsd;
+          measured = true;
+        } else cost = webSearchUnitUsd();
+        summary = { query: q, via: r.via, ...r.shape ? { shape: r.shape } : {} };
       } else if (inp.provider === "apify") {
         const r = await apifySearch(inp.marketplace, q);
         found = r.findings;
