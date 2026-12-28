@@ -1073,9 +1073,9 @@ function brandQueries(b, products = [], max = 12) {
 }
 function cleanProfile(raw) {
   const r = raw && typeof raw === "object" ? raw : {};
-  const str2 = (v, n) => typeof v === "string" ? v.trim().slice(0, n) : "";
+  const str3 = (v, n) => typeof v === "string" ? v.trim().slice(0, n) : "";
   const list = (v, n = 20) => Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === "string").map((x) => x.trim().slice(0, 160)).filter(Boolean))].slice(0, n) : [];
-  return { name: str2(r.name, 80), website: str2(r.website, 200), description: str2(r.description, 1e3), alt_names: list(r.alt_names), keywords: list(r.keywords), socials: list(r.socials), marketplaces: list(r.marketplaces), resellers: list(r.resellers), countries: list(r.countries), auto_sync: r.auto_sync !== false };
+  return { name: str3(r.name, 80), website: str3(r.website, 200), description: str3(r.description, 1e3), alt_names: list(r.alt_names), keywords: list(r.keywords), socials: list(r.socials), marketplaces: list(r.marketplaces), resellers: list(r.resellers), countries: list(r.countries), auto_sync: r.auto_sync !== false };
 }
 
 // src/server/rights/page.ts
@@ -1337,19 +1337,20 @@ var webSearchUnitUsd = () => {
   return Number.isFinite(v) && v >= 0 ? v : webSearchVia() === "treg" ? 1e-3 : 5e-3;
 };
 var clean3 = (v, n) => typeof v === "string" ? v.replace(/<[^>]+>/g, "").slice(0, n) : void 0;
-function tregRows(body2) {
+var hasAddress = (x) => typeof x.url === "string" || typeof x.link === "string";
+function tregRows(body2, has = hasAddress, maxDepth = 3) {
   let best = [];
   let shape = "";
   const walk = (v, path, depth) => {
     if (Array.isArray(v)) {
-      const rows = v.filter((x) => !!x && typeof x === "object" && (typeof x.url === "string" || typeof x.link === "string"));
+      const rows = v.filter((x) => !!x && typeof x === "object" && !Array.isArray(x) && has(x));
       if (rows.length > best.length) {
         best = rows;
         shape = path;
       }
       return;
     }
-    if (v && typeof v === "object" && depth < 3) for (const [k, x] of Object.entries(v)) walk(x, path ? `${path}.${k}` : k, depth + 1);
+    if (v && typeof v === "object" && depth < maxDepth) for (const [k, x] of Object.entries(v)) walk(x, path ? `${path}.${k}` : k, depth + 1);
   };
   walk(body2, "", 0);
   return { rows: best, shape };
@@ -1432,6 +1433,164 @@ async function webSearch(query, f = fetch, opts = {}) {
   return out;
 }
 
+// src/server/rights/channels.ts
+var str2 = (v, n = 300) => typeof v === "string" && v.trim() ? v.replace(/<[^>]+>/g, "").trim().slice(0, n) : typeof v === "number" ? String(v) : void 0;
+var first2 = (x, keys) => {
+  for (const k of keys) {
+    let v = x;
+    for (const part of k.split(".")) v = v && typeof v === "object" ? v[part] : void 0;
+    if (v !== void 0 && v !== null && v !== "") return v;
+  }
+  return void 0;
+};
+var https3 = (v) => typeof v === "string" && /^https:\/\//i.test(v) ? v.slice(0, 600) : void 0;
+function readPrice(v) {
+  if (typeof v === "number" && Number.isFinite(v) && v > 0) return { price: v };
+  if (v && typeof v === "object") {
+    const o = v;
+    const inner = readPrice(o.value ?? o.amount ?? o.price ?? o.raw ?? o.extracted_value);
+    const cur = str2(o.currency ?? o.currency_code, 3);
+    return inner.price ? { price: inner.price, currency: cur ?? inner.currency } : {};
+  }
+  if (typeof v !== "string") return {};
+  const m = /(\d[\d.,]*)/.exec(v);
+  if (!m) return {};
+  const currency = /R\$/.test(v) ? "BRL" : /US\$|\$/.test(v) ? "USD" : /€/.test(v) ? "EUR" : /£/.test(v) ? "GBP" : void 0;
+  let n = m[1].replace(/[.,]$/, "");
+  const comma = n.lastIndexOf(","), dot = n.lastIndexOf(".");
+  if (comma > dot) n = n.replace(/\./g, "").replace(",", ".");
+  else if (dot > comma) {
+    n = n.replace(/,/g, "");
+    if (currency === "BRL" && /^\d{1,3}(\.\d{3})+$/.test(n)) n = n.replace(/\./g, "");
+  } else n = n.replace(/,/g, "");
+  const price = Number(n);
+  return Number.isFinite(price) && price > 0 ? { price, currency } : {};
+}
+async function tregCall(name, c, f, tag) {
+  const key2 = process.env.TREG_TOKEN;
+  if (!key2) throw new HttpError(503, `${name} is not configured (TREG_TOKEN)`);
+  const headers = { "X-Treg-Token": key2, "X-Treg-Route-Max-Cost": "0.05" };
+  if (tag && /^[A-Za-z0-9._:-]{1,128}$/.test(tag)) headers["X-Treg-Meta"] = `workspace=${tag}`;
+  let url = `https://treg.to/call/${c.endpoint}`;
+  let init;
+  if (c.method === "GET") {
+    url += `?${new URLSearchParams(Object.entries(c.input).map(([k, v]) => [k, String(v)])).toString()}`;
+    init = { method: "GET", headers };
+  } else init = { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(c.input) };
+  let r;
+  try {
+    r = await f(url, { ...init, signal: AbortSignal.timeout(4e4) });
+  } catch (e) {
+    throw new HttpError(502, `${name} failed: ${e instanceof Error ? e.message.slice(0, 120) : "network error"}`);
+  }
+  const code = r.headers.get("x-treg-error-code") ?? "";
+  if (r.status === 401 || r.status === 403 && !code) throw new HttpError(503, `${name}: the key was refused by the provider`);
+  if (r.status === 402 || code === "funds_required") throw new HttpError(503, `${name}: the provider has no balance or the call is above the cost cap (${code || "402"})`);
+  if (r.status === 429) throw new HttpError(429, `${name}: provider limit reached (${code || "429"})`);
+  if (!r.ok) throw new HttpError(502, `${name} failed: HTTP ${r.status}${code ? ` ${code}` : ""}`);
+  const data = await r.json().catch(() => null);
+  if (!data || typeof data !== "object") throw new HttpError(502, `${name} returned an unreadable answer`);
+  const micro = Number(r.headers.get("x-treg-cost-micro"));
+  return { data, costUsd: r.headers.has("x-treg-cost-micro") && Number.isFinite(micro) ? micro / 1e6 : null };
+}
+var assertReadable = (name, data, rows, emptyKeys) => {
+  if (rows.length) return;
+  const keys = (v, d) => v && typeof v === "object" && !Array.isArray(v) && d < 3 ? Object.entries(v).flatMap(([k, x]) => [k, ...keys(x, d + 1)]) : [];
+  if (!keys(data, 0).some((k) => emptyKeys.test(k))) throw new HttpError(502, `${name} answered in a format we could not read`);
+};
+var shapeOf = (shape, data) => shape || Object.keys(data).slice(0, 6).join(",");
+async function shopping(q, f, tag) {
+  const { data, costUsd } = await tregCall("Google Shopping", { endpoint: "serper.google.serp.shopping", input: { q, gl: "br", hl: "pt-br", num: 40 } }, f, tag);
+  const { rows, shape } = tregRows(data, (x) => typeof x.link === "string" || typeof x.url === "string" || typeof x.product_link === "string");
+  assertReadable("Google Shopping", data, rows, /^(shopping|results|products|searchParameters)$/i);
+  const found = [];
+  for (const x of rows) {
+    const url = str2(first2(x, ["link", "url", "product_link"]), 600);
+    if (!url || !/^https?:\/\//i.test(url)) continue;
+    found.push({ url, title: str2(x.title), seller: str2(first2(x, ["source", "seller", "merchant", "store"]), 120), ...readPrice(first2(x, ["price", "extracted_price"])), imageUrl: https3(first2(x, ["imageUrl", "thumbnail", "image"])), raw: { match: "listing", kind: "shopping", query: q } });
+  }
+  return { found, costUsd, shape: shapeOf(shape, data) };
+}
+async function metaAds(q, f, tag) {
+  const { data, costUsd } = await tregCall("Meta ads", { endpoint: "treg.meta-ads.library.search", input: { q, country: "BR" } }, f, tag);
+  const isAd = (x) => ["id", "ad_archive_id", "ad_id", "ad_snapshot_url", "page_name", "page_id", "url"].some((k) => typeof x[k] === "string" || typeof x[k] === "number");
+  const { rows, shape } = tregRows(data, isAd);
+  assertReadable("Meta ads", data, rows, /^(ads|results|data)$/i);
+  const found = [];
+  for (const x of rows) {
+    const id = str2(first2(x, ["ad_archive_id", "ad_id", "id"]), 40);
+    const lib = id && /^\d{5,}$/.test(id) ? `https://www.facebook.com/ads/library/?id=${id}` : void 0;
+    const given = str2(first2(x, ["url", "ad_library_url", "link"]), 600);
+    const url = lib ?? (given && /^https?:\/\//i.test(given) && !/access_token=/i.test(given) ? given : void 0);
+    if (!url) continue;
+    const bodies = first2(x, ["ad_creative_bodies", "body.text", "body", "text", "ad_text", "snapshot.body.text"]);
+    const text2 = str2(Array.isArray(bodies) ? bodies[0] : bodies, 400);
+    const page = str2(first2(x, ["page_name", "snapshot.page_name", "advertiser", "page.name"]), 120);
+    found.push({
+      url,
+      title: page ? `${page}${text2 ? `: ${text2.slice(0, 160)}` : ""}` : text2,
+      seller: page,
+      imageUrl: https3(first2(x, ["image_url", "snapshot.images.0.original_image_url", "thumbnail", "media.0.url", "images.0"])),
+      raw: { match: "listing", kind: "meta_ad", query: q, snippet: text2, landing: str2(first2(x, ["link_url", "snapshot.link_url", "landing_page", "cta_link"]), 300), started: str2(first2(x, ["ad_delivery_start_time", "start_date", "started_at"]), 40) }
+    });
+  }
+  return { found, costUsd, shape: shapeOf(shape, data) };
+}
+async function amazon(q, f, tag) {
+  const { data, costUsd } = await tregCall("Amazon", { endpoint: "treg.amazon.search.products", input: { q, country: "br" } }, f, tag);
+  const { rows, shape } = tregRows(data, (x) => typeof x.asin === "string" || typeof x.url === "string" || typeof x.link === "string");
+  assertReadable("Amazon", data, rows, /^(products|results|organic_results)$/i);
+  const found = [];
+  for (const x of rows) {
+    const asin = str2(x.asin, 20);
+    let url = str2(first2(x, ["url", "link", "product_url"]), 600);
+    if (url && url.startsWith("/")) url = `https://www.amazon.com.br${url}`;
+    if (!url && asin && /^[A-Z0-9]{10}$/.test(asin)) url = `https://www.amazon.com.br/dp/${asin}`;
+    if (!url || !/^https?:\/\//i.test(url)) continue;
+    found.push({ url: url.split("/ref=")[0], title: str2(x.title), seller: str2(first2(x, ["seller", "brand", "sold_by"]), 120), ...readPrice(first2(x, ["price", "extracted_price", "price_string"])), imageUrl: https3(first2(x, ["image", "thumbnail", "image_url", "imageUrl"])), raw: { match: "listing", kind: "amazon", query: q, asin, sponsored: x.sponsored === true || x.is_sponsored === true } });
+  }
+  return { found, costUsd, shape: shapeOf(shape, data) };
+}
+async function tiktokShop(q, f, tag) {
+  const { data, costUsd } = await tregCall("TikTok Shop", { endpoint: "tikhub.tiktok-shop-web-fetch-search-products-list-v2", method: "GET", input: { search_word: q, offset: 0, region: "BR" } }, f, tag);
+  const { rows, shape } = tregRows(data, (x) => ["product_id", "productId", "seo_url", "product_url"].some((k) => typeof x[k] === "string" || typeof x[k] === "number") && (typeof x.title === "string" || typeof x.product_name === "string" || typeof x.name === "string"), 5);
+  assertReadable("TikTok Shop", data, rows, /^(products|product_list|items|data)$/i);
+  const found = [];
+  for (const x of rows) {
+    const id = str2(first2(x, ["product_id", "productId"]), 40);
+    const given = str2(first2(x, ["product_url", "seo_url", "url"]), 600);
+    const url = given && /^https?:\/\//i.test(given) ? given : id && /^\d{6,}$/.test(id) ? `https://www.tiktok.com/view/product/${id}` : void 0;
+    if (!url) continue;
+    found.push({
+      url,
+      title: str2(first2(x, ["title", "product_name", "name"])),
+      seller: str2(first2(x, ["seller_info.shop_name", "shop_name", "seller.name", "shop.name"]), 120),
+      ...readPrice(first2(x, ["product_price_info.sale_price_format", "price.sale_price_format", "price_info.price", "format_price", "price"])),
+      imageUrl: https3(first2(x, ["image.url_list.0", "cover.url_list.0", "image_url", "cover", "images.0"])),
+      raw: { match: "listing", kind: "tiktok_shop", query: q }
+    });
+  }
+  return { found, costUsd, shape: shapeOf(shape, data) };
+}
+var viaGoogle = (site, kind) => async (q, f, tag) => {
+  const r = await tregSearch(`${q} site:${site}`.slice(0, 200), f, { tag, count: 20 });
+  return { found: r.found.map((x) => ({ ...x, raw: { ...x.raw, match: "listing", kind, query: q } })), costUsd: r.costUsd, shape: r.shape ?? "" };
+};
+var CHANNELS = [
+  { id: "google_shopping", label: "Google Shopping", estUsd: 2e-3, run: shopping },
+  { id: "meta_ads", label: "Meta ads", estUsd: 15e-4, run: metaAds },
+  { id: "amazon", label: "Amazon", estUsd: 4e-3, run: amazon },
+  { id: "tiktok_shop", label: "TikTok Shop", estUsd: 1e-3, run: tiktokShop },
+  { id: "shopee", label: "Shopee", viaGoogle: "shopee.com.br", estUsd: 1e-3, run: viaGoogle("shopee.com.br", "shopee") },
+  { id: "mercadolivre_web", label: "Mercado Livre", viaGoogle: "mercadolivre.com.br", estUsd: 1e-3, run: viaGoogle("mercadolivre.com.br", "mercadolivre") },
+  { id: "aliexpress", label: "AliExpress", viaGoogle: "aliexpress.com", estUsd: 1e-3, run: viaGoogle("aliexpress.com", "aliexpress") },
+  { id: "temu", label: "Temu", viaGoogle: "temu.com", estUsd: 1e-3, run: viaGoogle("temu.com", "temu") },
+  { id: "shein", label: "Shein", viaGoogle: "shein.com", estUsd: 1e-3, run: viaGoogle("shein.com", "shein") },
+  { id: "alibaba", label: "Alibaba", viaGoogle: "alibaba.com", estUsd: 1e-3, run: viaGoogle("alibaba.com", "alibaba") }
+];
+var channelById = (id) => CHANNELS.find((c) => c.id === id);
+var channelsReady = () => Boolean(process.env.TREG_TOKEN);
+
 // src/server/rights/lens.ts
 var lensReady = () => Boolean(process.env.TREG_TOKEN);
 var lensUnitUsd = () => {
@@ -1493,6 +1652,9 @@ async function runScan(db, ws, s, inp) {
   if (inp.provider === "apify" && (!s.use_apify || !apifyReady())) throw new HttpError(409, "Apify is not enabled or not configured");
   if (inp.provider === "web_search" && !webSearchReady()) throw new HttpError(503, "web search is not configured (TREG_TOKEN or BRAVE_SEARCH_API_KEY)");
   if (inp.provider === "google_lens" && (!s.use_google_lens || !lensReady())) throw new HttpError(409, "Google Lens is turned off in scan settings or not configured");
+  const channel = channelById(inp.provider);
+  if (!channel && !["google_vision", "google_lens", "mercadolivre", "apify", "web_search"].includes(inp.provider)) throw new HttpError(400, "unknown provider");
+  if (channel && (!channelsReady() || !(s.channels ?? []).includes(channel.id))) throw new HttpError(409, `${channel.label} is turned off in scan settings or not configured`);
   await checkDiscoveryBudget(db, ws);
   const byImage = inp.provider === "google_vision" || inp.provider === "google_lens";
   if (byImage && !inp.assetImage && !inp.uploadPath && !inp.imageUrl) throw new HttpError(400, "choose an image to search");
@@ -1511,7 +1673,7 @@ async function runScan(db, ws, s, inp) {
   const [hit] = await db.select(
     `rights_cache?workspace_id=eq.${ws}&provider=eq.${encodeURIComponent(cacheProvider)}&key=eq.${encodeURIComponent(cacheKey)}&fetched_at=gte.${new Date(Date.now() - s.cache_days * 864e5).toISOString()}&select=result,fetched_at`
   );
-  const estimate = hit ? 0 : inp.provider === "google_vision" ? visionUnitUsd() : inp.provider === "google_lens" ? lensUnitUsd() : inp.provider === "apify" ? apifyEstimate() : inp.provider === "web_search" ? webSearchUnitUsd() : 0;
+  const estimate = hit ? 0 : inp.provider === "google_vision" ? visionUnitUsd() : inp.provider === "google_lens" ? lensUnitUsd() : inp.provider === "apify" ? apifyEstimate() : inp.provider === "web_search" ? webSearchUnitUsd() : channel ? channel.estUsd : 0;
   if (estimate > 0) {
     const spent = await spentThisMonth(db, ws);
     if (spent + estimate > s.monthly_budget_usd) throw new HttpError(429, `monthly scan budget reached (US$ ${spent.toFixed(2)} of US$ ${s.monthly_budget_usd.toFixed(2)})`);
@@ -1564,6 +1726,16 @@ async function runScan(db, ws, s, inp) {
           measured = true;
         } else cost = apifyEstimate();
         summary = { marketplace: inp.marketplace, apifyRun: r.runId };
+      } else if (channel) {
+        if (q.length < 2) throw new HttpError(400, "type what to search for");
+        const r = await channel.run(q, fetch, ws);
+        found = r.found;
+        units = 1;
+        if (r.costUsd != null) {
+          cost = r.costUsd;
+          measured = true;
+        } else cost = channel.estUsd;
+        summary = { query: q, via: "treg", shape: r.shape, ...channel.viaGoogle ? { viaGoogle: channel.viaGoogle } : {} };
       } else if (inp.provider === "google_lens") {
         const path = inp.assetImage?.storage_path ?? inp.uploadPath;
         const r = await lensSearch(path ? await db.signedUrl(path, 900) : String(inp.imageUrl), fetch, { tag: ws });

@@ -146,6 +146,268 @@ async function body(req) {
   }
 }
 
+// src/server/rights/websearch.ts
+var webSearchVia = () => process.env.TREG_TOKEN ? "treg" : process.env.BRAVE_SEARCH_API_KEY ? "brave" : null;
+var webSearchReady = () => webSearchVia() !== null;
+var webSearchUnitUsd = () => {
+  const v = Number(process.env.WEB_SEARCH_USD_PER_QUERY);
+  return Number.isFinite(v) && v >= 0 ? v : webSearchVia() === "treg" ? 1e-3 : 5e-3;
+};
+var clean = (v, n) => typeof v === "string" ? v.replace(/<[^>]+>/g, "").slice(0, n) : void 0;
+var hasAddress = (x) => typeof x.url === "string" || typeof x.link === "string";
+function tregRows(body2, has = hasAddress, maxDepth = 3) {
+  let best = [];
+  let shape = "";
+  const walk = (v, path, depth) => {
+    if (Array.isArray(v)) {
+      const rows = v.filter((x) => !!x && typeof x === "object" && !Array.isArray(x) && has(x));
+      if (rows.length > best.length) {
+        best = rows;
+        shape = path;
+      }
+      return;
+    }
+    if (v && typeof v === "object" && depth < maxDepth) for (const [k, x] of Object.entries(v)) walk(x, path ? `${path}.${k}` : k, depth + 1);
+  };
+  walk(body2, "", 0);
+  return { rows: best, shape };
+}
+async function tregSearch(query, f = fetch, opts = {}) {
+  const key = process.env.TREG_TOKEN;
+  if (!key) throw new HttpError(503, "web search is not configured (TREG_TOKEN)");
+  const q = query.trim().slice(0, 200);
+  if (q.length < 2) throw new HttpError(400, "empty search");
+  const headers = { "content-type": "application/json", "X-Treg-Token": key, "X-Treg-Route-Max-Cost": "0.02" };
+  if (opts.tag && /^[A-Za-z0-9._:-]{1,128}$/.test(opts.tag)) headers["X-Treg-Meta"] = `workspace=${opts.tag}`;
+  let r;
+  try {
+    r = await f("https://treg.to/call/treg.google.serp.organic", { method: "POST", headers, body: JSON.stringify({ q, country: (opts.country ?? "BR").toLowerCase(), language: "pt", limit: Math.min(20, Math.max(1, opts.count ?? 20)) }), signal: AbortSignal.timeout(25e3) });
+  } catch (e) {
+    throw new HttpError(502, `web search failed: ${e instanceof Error ? e.message.slice(0, 120) : "network error"}`);
+  }
+  const code = r.headers.get("x-treg-error-code") ?? "";
+  if (r.status === 401 || r.status === 403 && !code) throw new HttpError(503, "web search key was refused by the provider");
+  if (r.status === 402 || code === "funds_required") throw new HttpError(503, `web search provider has no balance or the call is above the cost cap (${code || "402"})`);
+  if (r.status === 429) throw new HttpError(429, `web search provider limit reached (${code || "429"})`);
+  if (!r.ok) throw new HttpError(502, `web search failed: HTTP ${r.status}${code ? ` ${code}` : ""}`);
+  const data = await r.json().catch(() => null);
+  if (!data || typeof data !== "object") throw new HttpError(502, "web search returned an unreadable answer");
+  const { rows, shape } = tregRows(data);
+  const micro = Number(r.headers.get("x-treg-cost-micro"));
+  const found = [];
+  for (const x of rows) {
+    const url = typeof x.url === "string" ? x.url : typeof x.link === "string" ? x.link : "";
+    if (!/^https?:\/\//i.test(url)) continue;
+    const img = [x.imageUrl, x.thumbnail, x.thumbnailUrl, x.image].find((v) => typeof v === "string" && /^https:\/\//.test(v));
+    found.push({
+      url: url.slice(0, 600),
+      title: clean(x.title, 300),
+      imageUrl: img?.slice(0, 600),
+      raw: { match: "page", kind: "web_search", query: q, snippet: clean(x.snippet ?? x.description ?? x.excerpt, 400) }
+    });
+  }
+  if (!rows.length && !shape && !Object.keys(data).some((k) => /result|organic|output/i.test(k))) throw new HttpError(502, "web search answered in a format we could not read");
+  return { found, via: "treg", costUsd: r.headers.has("x-treg-cost-micro") && Number.isFinite(micro) ? micro / 1e6 : null, shape: shape || Object.keys(data).slice(0, 6).join(",") };
+}
+async function webSearchRun(query, f = fetch, opts = {}) {
+  if (webSearchVia() === "treg") return tregSearch(query, f, opts);
+  return { found: await webSearch(query, f, opts), via: "brave", costUsd: null };
+}
+async function webSearch(query, f = fetch, opts = {}) {
+  const key = process.env.BRAVE_SEARCH_API_KEY;
+  if (!key) throw new HttpError(503, "web search is not configured (BRAVE_SEARCH_API_KEY)");
+  const q = query.trim().slice(0, 200);
+  if (q.length < 2) throw new HttpError(400, "empty search");
+  const u = new URL("https://api.search.brave.com/res/v1/web/search");
+  u.searchParams.set("q", q);
+  u.searchParams.set("count", String(Math.min(20, Math.max(1, opts.count ?? 20))));
+  u.searchParams.set("country", opts.country ?? "BR");
+  u.searchParams.set("safesearch", "moderate");
+  let r;
+  try {
+    r = await f(u, { headers: { Accept: "application/json", "X-Subscription-Token": key }, signal: AbortSignal.timeout(2e4) });
+  } catch (e) {
+    throw new HttpError(502, `web search failed: ${e instanceof Error ? e.message.slice(0, 120) : "network error"}`);
+  }
+  if (r.status === 401 || r.status === 403) throw new HttpError(503, "web search key was refused by the provider");
+  if (r.status === 429) throw new HttpError(429, "web search provider rate limit or credit reached");
+  if (!r.ok) throw new HttpError(502, `web search failed: HTTP ${r.status}`);
+  const data = await r.json().catch(() => null);
+  if (!data || typeof data !== "object") throw new HttpError(502, "web search returned an unreadable answer");
+  const out = [];
+  for (const x of data.web?.results ?? []) {
+    const url = typeof x.url === "string" ? x.url : "";
+    if (!/^https?:\/\//i.test(url)) continue;
+    const thumb = x.thumbnail;
+    const img = typeof thumb?.original === "string" ? thumb.original : typeof thumb?.src === "string" ? thumb.src : void 0;
+    out.push({
+      url: url.slice(0, 600),
+      title: typeof x.title === "string" ? x.title.replace(/<[^>]+>/g, "").slice(0, 300) : void 0,
+      imageUrl: img && /^https:\/\//.test(img) ? img.slice(0, 600) : void 0,
+      raw: { match: "page", kind: "web_search", query: q, snippet: typeof x.description === "string" ? x.description.replace(/<[^>]+>/g, "").slice(0, 400) : void 0 }
+    });
+  }
+  return out;
+}
+
+// src/server/rights/channels.ts
+var str = (v, n = 300) => typeof v === "string" && v.trim() ? v.replace(/<[^>]+>/g, "").trim().slice(0, n) : typeof v === "number" ? String(v) : void 0;
+var first = (x, keys) => {
+  for (const k of keys) {
+    let v = x;
+    for (const part of k.split(".")) v = v && typeof v === "object" ? v[part] : void 0;
+    if (v !== void 0 && v !== null && v !== "") return v;
+  }
+  return void 0;
+};
+var https = (v) => typeof v === "string" && /^https:\/\//i.test(v) ? v.slice(0, 600) : void 0;
+function readPrice(v) {
+  if (typeof v === "number" && Number.isFinite(v) && v > 0) return { price: v };
+  if (v && typeof v === "object") {
+    const o = v;
+    const inner = readPrice(o.value ?? o.amount ?? o.price ?? o.raw ?? o.extracted_value);
+    const cur = str(o.currency ?? o.currency_code, 3);
+    return inner.price ? { price: inner.price, currency: cur ?? inner.currency } : {};
+  }
+  if (typeof v !== "string") return {};
+  const m = /(\d[\d.,]*)/.exec(v);
+  if (!m) return {};
+  const currency = /R\$/.test(v) ? "BRL" : /US\$|\$/.test(v) ? "USD" : /€/.test(v) ? "EUR" : /£/.test(v) ? "GBP" : void 0;
+  let n = m[1].replace(/[.,]$/, "");
+  const comma = n.lastIndexOf(","), dot = n.lastIndexOf(".");
+  if (comma > dot) n = n.replace(/\./g, "").replace(",", ".");
+  else if (dot > comma) {
+    n = n.replace(/,/g, "");
+    if (currency === "BRL" && /^\d{1,3}(\.\d{3})+$/.test(n)) n = n.replace(/\./g, "");
+  } else n = n.replace(/,/g, "");
+  const price = Number(n);
+  return Number.isFinite(price) && price > 0 ? { price, currency } : {};
+}
+async function tregCall(name, c, f, tag) {
+  const key = process.env.TREG_TOKEN;
+  if (!key) throw new HttpError(503, `${name} is not configured (TREG_TOKEN)`);
+  const headers = { "X-Treg-Token": key, "X-Treg-Route-Max-Cost": "0.05" };
+  if (tag && /^[A-Za-z0-9._:-]{1,128}$/.test(tag)) headers["X-Treg-Meta"] = `workspace=${tag}`;
+  let url = `https://treg.to/call/${c.endpoint}`;
+  let init;
+  if (c.method === "GET") {
+    url += `?${new URLSearchParams(Object.entries(c.input).map(([k, v]) => [k, String(v)])).toString()}`;
+    init = { method: "GET", headers };
+  } else init = { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(c.input) };
+  let r;
+  try {
+    r = await f(url, { ...init, signal: AbortSignal.timeout(4e4) });
+  } catch (e) {
+    throw new HttpError(502, `${name} failed: ${e instanceof Error ? e.message.slice(0, 120) : "network error"}`);
+  }
+  const code = r.headers.get("x-treg-error-code") ?? "";
+  if (r.status === 401 || r.status === 403 && !code) throw new HttpError(503, `${name}: the key was refused by the provider`);
+  if (r.status === 402 || code === "funds_required") throw new HttpError(503, `${name}: the provider has no balance or the call is above the cost cap (${code || "402"})`);
+  if (r.status === 429) throw new HttpError(429, `${name}: provider limit reached (${code || "429"})`);
+  if (!r.ok) throw new HttpError(502, `${name} failed: HTTP ${r.status}${code ? ` ${code}` : ""}`);
+  const data = await r.json().catch(() => null);
+  if (!data || typeof data !== "object") throw new HttpError(502, `${name} returned an unreadable answer`);
+  const micro = Number(r.headers.get("x-treg-cost-micro"));
+  return { data, costUsd: r.headers.has("x-treg-cost-micro") && Number.isFinite(micro) ? micro / 1e6 : null };
+}
+var assertReadable = (name, data, rows, emptyKeys) => {
+  if (rows.length) return;
+  const keys = (v, d) => v && typeof v === "object" && !Array.isArray(v) && d < 3 ? Object.entries(v).flatMap(([k, x]) => [k, ...keys(x, d + 1)]) : [];
+  if (!keys(data, 0).some((k) => emptyKeys.test(k))) throw new HttpError(502, `${name} answered in a format we could not read`);
+};
+var shapeOf = (shape, data) => shape || Object.keys(data).slice(0, 6).join(",");
+async function shopping(q, f, tag) {
+  const { data, costUsd } = await tregCall("Google Shopping", { endpoint: "serper.google.serp.shopping", input: { q, gl: "br", hl: "pt-br", num: 40 } }, f, tag);
+  const { rows, shape } = tregRows(data, (x) => typeof x.link === "string" || typeof x.url === "string" || typeof x.product_link === "string");
+  assertReadable("Google Shopping", data, rows, /^(shopping|results|products|searchParameters)$/i);
+  const found = [];
+  for (const x of rows) {
+    const url = str(first(x, ["link", "url", "product_link"]), 600);
+    if (!url || !/^https?:\/\//i.test(url)) continue;
+    found.push({ url, title: str(x.title), seller: str(first(x, ["source", "seller", "merchant", "store"]), 120), ...readPrice(first(x, ["price", "extracted_price"])), imageUrl: https(first(x, ["imageUrl", "thumbnail", "image"])), raw: { match: "listing", kind: "shopping", query: q } });
+  }
+  return { found, costUsd, shape: shapeOf(shape, data) };
+}
+async function metaAds(q, f, tag) {
+  const { data, costUsd } = await tregCall("Meta ads", { endpoint: "treg.meta-ads.library.search", input: { q, country: "BR" } }, f, tag);
+  const isAd = (x) => ["id", "ad_archive_id", "ad_id", "ad_snapshot_url", "page_name", "page_id", "url"].some((k) => typeof x[k] === "string" || typeof x[k] === "number");
+  const { rows, shape } = tregRows(data, isAd);
+  assertReadable("Meta ads", data, rows, /^(ads|results|data)$/i);
+  const found = [];
+  for (const x of rows) {
+    const id = str(first(x, ["ad_archive_id", "ad_id", "id"]), 40);
+    const lib = id && /^\d{5,}$/.test(id) ? `https://www.facebook.com/ads/library/?id=${id}` : void 0;
+    const given = str(first(x, ["url", "ad_library_url", "link"]), 600);
+    const url = lib ?? (given && /^https?:\/\//i.test(given) && !/access_token=/i.test(given) ? given : void 0);
+    if (!url) continue;
+    const bodies = first(x, ["ad_creative_bodies", "body.text", "body", "text", "ad_text", "snapshot.body.text"]);
+    const text2 = str(Array.isArray(bodies) ? bodies[0] : bodies, 400);
+    const page = str(first(x, ["page_name", "snapshot.page_name", "advertiser", "page.name"]), 120);
+    found.push({
+      url,
+      title: page ? `${page}${text2 ? `: ${text2.slice(0, 160)}` : ""}` : text2,
+      seller: page,
+      imageUrl: https(first(x, ["image_url", "snapshot.images.0.original_image_url", "thumbnail", "media.0.url", "images.0"])),
+      raw: { match: "listing", kind: "meta_ad", query: q, snippet: text2, landing: str(first(x, ["link_url", "snapshot.link_url", "landing_page", "cta_link"]), 300), started: str(first(x, ["ad_delivery_start_time", "start_date", "started_at"]), 40) }
+    });
+  }
+  return { found, costUsd, shape: shapeOf(shape, data) };
+}
+async function amazon(q, f, tag) {
+  const { data, costUsd } = await tregCall("Amazon", { endpoint: "treg.amazon.search.products", input: { q, country: "br" } }, f, tag);
+  const { rows, shape } = tregRows(data, (x) => typeof x.asin === "string" || typeof x.url === "string" || typeof x.link === "string");
+  assertReadable("Amazon", data, rows, /^(products|results|organic_results)$/i);
+  const found = [];
+  for (const x of rows) {
+    const asin = str(x.asin, 20);
+    let url = str(first(x, ["url", "link", "product_url"]), 600);
+    if (url && url.startsWith("/")) url = `https://www.amazon.com.br${url}`;
+    if (!url && asin && /^[A-Z0-9]{10}$/.test(asin)) url = `https://www.amazon.com.br/dp/${asin}`;
+    if (!url || !/^https?:\/\//i.test(url)) continue;
+    found.push({ url: url.split("/ref=")[0], title: str(x.title), seller: str(first(x, ["seller", "brand", "sold_by"]), 120), ...readPrice(first(x, ["price", "extracted_price", "price_string"])), imageUrl: https(first(x, ["image", "thumbnail", "image_url", "imageUrl"])), raw: { match: "listing", kind: "amazon", query: q, asin, sponsored: x.sponsored === true || x.is_sponsored === true } });
+  }
+  return { found, costUsd, shape: shapeOf(shape, data) };
+}
+async function tiktokShop(q, f, tag) {
+  const { data, costUsd } = await tregCall("TikTok Shop", { endpoint: "tikhub.tiktok-shop-web-fetch-search-products-list-v2", method: "GET", input: { search_word: q, offset: 0, region: "BR" } }, f, tag);
+  const { rows, shape } = tregRows(data, (x) => ["product_id", "productId", "seo_url", "product_url"].some((k) => typeof x[k] === "string" || typeof x[k] === "number") && (typeof x.title === "string" || typeof x.product_name === "string" || typeof x.name === "string"), 5);
+  assertReadable("TikTok Shop", data, rows, /^(products|product_list|items|data)$/i);
+  const found = [];
+  for (const x of rows) {
+    const id = str(first(x, ["product_id", "productId"]), 40);
+    const given = str(first(x, ["product_url", "seo_url", "url"]), 600);
+    const url = given && /^https?:\/\//i.test(given) ? given : id && /^\d{6,}$/.test(id) ? `https://www.tiktok.com/view/product/${id}` : void 0;
+    if (!url) continue;
+    found.push({
+      url,
+      title: str(first(x, ["title", "product_name", "name"])),
+      seller: str(first(x, ["seller_info.shop_name", "shop_name", "seller.name", "shop.name"]), 120),
+      ...readPrice(first(x, ["product_price_info.sale_price_format", "price.sale_price_format", "price_info.price", "format_price", "price"])),
+      imageUrl: https(first(x, ["image.url_list.0", "cover.url_list.0", "image_url", "cover", "images.0"])),
+      raw: { match: "listing", kind: "tiktok_shop", query: q }
+    });
+  }
+  return { found, costUsd, shape: shapeOf(shape, data) };
+}
+var viaGoogle = (site, kind) => async (q, f, tag) => {
+  const r = await tregSearch(`${q} site:${site}`.slice(0, 200), f, { tag, count: 20 });
+  return { found: r.found.map((x) => ({ ...x, raw: { ...x.raw, match: "listing", kind, query: q } })), costUsd: r.costUsd, shape: r.shape ?? "" };
+};
+var CHANNELS = [
+  { id: "google_shopping", label: "Google Shopping", estUsd: 2e-3, run: shopping },
+  { id: "meta_ads", label: "Meta ads", estUsd: 15e-4, run: metaAds },
+  { id: "amazon", label: "Amazon", estUsd: 4e-3, run: amazon },
+  { id: "tiktok_shop", label: "TikTok Shop", estUsd: 1e-3, run: tiktokShop },
+  { id: "shopee", label: "Shopee", viaGoogle: "shopee.com.br", estUsd: 1e-3, run: viaGoogle("shopee.com.br", "shopee") },
+  { id: "mercadolivre_web", label: "Mercado Livre", viaGoogle: "mercadolivre.com.br", estUsd: 1e-3, run: viaGoogle("mercadolivre.com.br", "mercadolivre") },
+  { id: "aliexpress", label: "AliExpress", viaGoogle: "aliexpress.com", estUsd: 1e-3, run: viaGoogle("aliexpress.com", "aliexpress") },
+  { id: "temu", label: "Temu", viaGoogle: "temu.com", estUsd: 1e-3, run: viaGoogle("temu.com", "temu") },
+  { id: "shein", label: "Shein", viaGoogle: "shein.com", estUsd: 1e-3, run: viaGoogle("shein.com", "shein") },
+  { id: "alibaba", label: "Alibaba", viaGoogle: "alibaba.com", estUsd: 1e-3, run: viaGoogle("alibaba.com", "alibaba") }
+];
+var channelById = (id) => CHANNELS.find((c) => c.id === id);
+var channelsReady = () => Boolean(process.env.TREG_TOKEN);
+
 // src/server/rights/scan.ts
 import { createHash } from "node:crypto";
 
@@ -198,8 +460,8 @@ async function visionAnnotate(image, features, f) {
   if (res?.error) throw new HttpError(502, `Google Vision: ${res.error.message.slice(0, 200)}`);
   return res ?? {};
 }
-var clean = (t) => t?.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim().slice(0, 200) || void 0;
-var https = (u) => u && /^https:\/\//i.test(u) ? u : void 0;
+var clean2 = (t) => t?.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim().slice(0, 200) || void 0;
+var https2 = (u) => u && /^https:\/\//i.test(u) ? u : void 0;
 var logosOf = (a) => (a ?? []).filter((x) => x.description).map((x) => ({ description: x.description.slice(0, 80), score: Math.round((x.score ?? 0) * 100) / 100 })).slice(0, 10);
 function mapWebDetection(w) {
   const out = [];
@@ -210,8 +472,8 @@ function mapWebDetection(w) {
     full2.concat(partial2).forEach((u) => onPages.add(u));
     out.push({
       url: p.url,
-      title: clean(p.pageTitle),
-      imageUrl: https(full2[0]) ?? https(partial2[0]),
+      title: clean2(p.pageTitle),
+      imageUrl: https2(full2[0]) ?? https2(partial2[0]),
       raw: { match: full2.length ? "full" : "partial", kind: "page", fullImages: full2.slice(0, 5), partialImages: partial2.slice(0, 5) }
     });
   }
@@ -220,7 +482,7 @@ function mapWebDetection(w) {
     for (const x of list ?? []) {
       if (n >= cap) break;
       if (!/^https?:\/\//i.test(x.url) || onPages.has(x.url)) continue;
-      out.push({ url: x.url, imageUrl: https(x.url), raw: { match, kind: "image" } });
+      out.push({ url: x.url, imageUrl: https2(x.url), raw: { match, kind: "image" } });
       n++;
     }
     return n;
@@ -601,10 +863,10 @@ var num = (v) => {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v.replace(/[^\d.,]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) : NaN;
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : void 0;
 };
-var first = (v) => Array.isArray(v) ? v[0] : v;
-var str = (v) => typeof v === "string" ? ent(v).slice(0, 300) : v && typeof v === "object" && typeof v.name === "string" ? ent(v.name).slice(0, 300) : void 0;
+var first2 = (v) => Array.isArray(v) ? v[0] : v;
+var str2 = (v) => typeof v === "string" ? ent(v).slice(0, 300) : v && typeof v === "object" && typeof v.name === "string" ? ent(v.name).slice(0, 300) : void 0;
 var imgOf = (v) => {
-  const x = first(v);
+  const x = first2(v);
   return typeof x === "string" ? x : x && typeof x === "object" && typeof x.url === "string" ? x.url : void 0;
 };
 function jsonLd(html) {
@@ -646,16 +908,16 @@ function pageMeta(html, base) {
   const items = jsonLd(html);
   const p = items.find((o) => isType(o, "Product"));
   const org = items.find((o) => isType(o, "Organization") || isType(o, "Store"));
-  const offer = p ? first(p.offers) : void 0;
+  const offer = p ? first2(p.offers) : void 0;
   const m = {
-    title: p && str(p.name) || metaTag(html, "og:title") || ent(html.match(/<title[^>]*>([^<]{1,300})<\/title>/i)?.[1] ?? "") || void 0,
-    description: p && str(p.description) || metaTag(html, "og:description") || metaTag(html, "description"),
+    title: p && str2(p.name) || metaTag(html, "og:title") || ent(html.match(/<title[^>]*>([^<]{1,300})<\/title>/i)?.[1] ?? "") || void 0,
+    description: p && str2(p.description) || metaTag(html, "og:description") || metaTag(html, "description"),
     image: abs(p && imgOf(p.image) || metaTag(html, "og:image")),
     price: num(offer?.price ?? offer?.lowPrice ?? metaTag(html, "product:price:amount") ?? metaTag(html, "og:price:amount")),
-    currency: (str(offer?.priceCurrency) || metaTag(html, "product:price:currency") || metaTag(html, "og:price:currency"))?.slice(0, 3).toUpperCase(),
-    seller: str(offer?.seller) || void 0,
-    brand: p && str(p.brand) || void 0,
-    sku: p && (str(p.sku) || str(p.mpn)) || void 0,
+    currency: (str2(offer?.priceCurrency) || metaTag(html, "product:price:currency") || metaTag(html, "og:price:currency"))?.slice(0, 3).toUpperCase(),
+    seller: str2(offer?.seller) || void 0,
+    brand: p && str2(p.brand) || void 0,
+    sku: p && (str2(p.sku) || str2(p.mpn)) || void 0,
     availability: typeof offer?.availability === "string" ? String(offer.availability).split("/").pop() : void 0,
     logo: abs(org ? imgOf(org.logo) : void 0)
   };
@@ -770,109 +1032,6 @@ async function storeThumbs(db, ws, ids, f = fetch, budgetMs = 12e3) {
   return n;
 }
 
-// src/server/rights/websearch.ts
-var webSearchVia = () => process.env.TREG_TOKEN ? "treg" : process.env.BRAVE_SEARCH_API_KEY ? "brave" : null;
-var webSearchReady = () => webSearchVia() !== null;
-var webSearchUnitUsd = () => {
-  const v = Number(process.env.WEB_SEARCH_USD_PER_QUERY);
-  return Number.isFinite(v) && v >= 0 ? v : webSearchVia() === "treg" ? 1e-3 : 5e-3;
-};
-var clean2 = (v, n) => typeof v === "string" ? v.replace(/<[^>]+>/g, "").slice(0, n) : void 0;
-function tregRows(body2) {
-  let best = [];
-  let shape = "";
-  const walk = (v, path, depth) => {
-    if (Array.isArray(v)) {
-      const rows = v.filter((x) => !!x && typeof x === "object" && (typeof x.url === "string" || typeof x.link === "string"));
-      if (rows.length > best.length) {
-        best = rows;
-        shape = path;
-      }
-      return;
-    }
-    if (v && typeof v === "object" && depth < 3) for (const [k, x] of Object.entries(v)) walk(x, path ? `${path}.${k}` : k, depth + 1);
-  };
-  walk(body2, "", 0);
-  return { rows: best, shape };
-}
-async function tregSearch(query, f = fetch, opts = {}) {
-  const key = process.env.TREG_TOKEN;
-  if (!key) throw new HttpError(503, "web search is not configured (TREG_TOKEN)");
-  const q = query.trim().slice(0, 200);
-  if (q.length < 2) throw new HttpError(400, "empty search");
-  const headers = { "content-type": "application/json", "X-Treg-Token": key, "X-Treg-Route-Max-Cost": "0.02" };
-  if (opts.tag && /^[A-Za-z0-9._:-]{1,128}$/.test(opts.tag)) headers["X-Treg-Meta"] = `workspace=${opts.tag}`;
-  let r;
-  try {
-    r = await f("https://treg.to/call/treg.google.serp.organic", { method: "POST", headers, body: JSON.stringify({ q, country: (opts.country ?? "BR").toLowerCase(), language: "pt", limit: Math.min(20, Math.max(1, opts.count ?? 20)) }), signal: AbortSignal.timeout(25e3) });
-  } catch (e) {
-    throw new HttpError(502, `web search failed: ${e instanceof Error ? e.message.slice(0, 120) : "network error"}`);
-  }
-  const code = r.headers.get("x-treg-error-code") ?? "";
-  if (r.status === 401 || r.status === 403 && !code) throw new HttpError(503, "web search key was refused by the provider");
-  if (r.status === 402 || code === "funds_required") throw new HttpError(503, `web search provider has no balance or the call is above the cost cap (${code || "402"})`);
-  if (r.status === 429) throw new HttpError(429, `web search provider limit reached (${code || "429"})`);
-  if (!r.ok) throw new HttpError(502, `web search failed: HTTP ${r.status}${code ? ` ${code}` : ""}`);
-  const data = await r.json().catch(() => null);
-  if (!data || typeof data !== "object") throw new HttpError(502, "web search returned an unreadable answer");
-  const { rows, shape } = tregRows(data);
-  const micro = Number(r.headers.get("x-treg-cost-micro"));
-  const found = [];
-  for (const x of rows) {
-    const url = typeof x.url === "string" ? x.url : typeof x.link === "string" ? x.link : "";
-    if (!/^https?:\/\//i.test(url)) continue;
-    const img = [x.imageUrl, x.thumbnail, x.thumbnailUrl, x.image].find((v) => typeof v === "string" && /^https:\/\//.test(v));
-    found.push({
-      url: url.slice(0, 600),
-      title: clean2(x.title, 300),
-      imageUrl: img?.slice(0, 600),
-      raw: { match: "page", kind: "web_search", query: q, snippet: clean2(x.snippet ?? x.description ?? x.excerpt, 400) }
-    });
-  }
-  if (!rows.length && !shape && !Object.keys(data).some((k) => /result|organic|output/i.test(k))) throw new HttpError(502, "web search answered in a format we could not read");
-  return { found, via: "treg", costUsd: r.headers.has("x-treg-cost-micro") && Number.isFinite(micro) ? micro / 1e6 : null, shape: shape || Object.keys(data).slice(0, 6).join(",") };
-}
-async function webSearchRun(query, f = fetch, opts = {}) {
-  if (webSearchVia() === "treg") return tregSearch(query, f, opts);
-  return { found: await webSearch(query, f, opts), via: "brave", costUsd: null };
-}
-async function webSearch(query, f = fetch, opts = {}) {
-  const key = process.env.BRAVE_SEARCH_API_KEY;
-  if (!key) throw new HttpError(503, "web search is not configured (BRAVE_SEARCH_API_KEY)");
-  const q = query.trim().slice(0, 200);
-  if (q.length < 2) throw new HttpError(400, "empty search");
-  const u = new URL("https://api.search.brave.com/res/v1/web/search");
-  u.searchParams.set("q", q);
-  u.searchParams.set("count", String(Math.min(20, Math.max(1, opts.count ?? 20))));
-  u.searchParams.set("country", opts.country ?? "BR");
-  u.searchParams.set("safesearch", "moderate");
-  let r;
-  try {
-    r = await f(u, { headers: { Accept: "application/json", "X-Subscription-Token": key }, signal: AbortSignal.timeout(2e4) });
-  } catch (e) {
-    throw new HttpError(502, `web search failed: ${e instanceof Error ? e.message.slice(0, 120) : "network error"}`);
-  }
-  if (r.status === 401 || r.status === 403) throw new HttpError(503, "web search key was refused by the provider");
-  if (r.status === 429) throw new HttpError(429, "web search provider rate limit or credit reached");
-  if (!r.ok) throw new HttpError(502, `web search failed: HTTP ${r.status}`);
-  const data = await r.json().catch(() => null);
-  if (!data || typeof data !== "object") throw new HttpError(502, "web search returned an unreadable answer");
-  const out = [];
-  for (const x of data.web?.results ?? []) {
-    const url = typeof x.url === "string" ? x.url : "";
-    if (!/^https?:\/\//i.test(url)) continue;
-    const thumb = x.thumbnail;
-    const img = typeof thumb?.original === "string" ? thumb.original : typeof thumb?.src === "string" ? thumb.src : void 0;
-    out.push({
-      url: url.slice(0, 600),
-      title: typeof x.title === "string" ? x.title.replace(/<[^>]+>/g, "").slice(0, 300) : void 0,
-      imageUrl: img && /^https:\/\//.test(img) ? img.slice(0, 600) : void 0,
-      raw: { match: "page", kind: "web_search", query: q, snippet: typeof x.description === "string" ? x.description.replace(/<[^>]+>/g, "").slice(0, 400) : void 0 }
-    });
-  }
-  return out;
-}
-
 // src/server/rights/lens.ts
 var lensReady = () => Boolean(process.env.TREG_TOKEN);
 var lensUnitUsd = () => {
@@ -934,6 +1093,9 @@ async function runScan(db, ws, s, inp) {
   if (inp.provider === "apify" && (!s.use_apify || !apifyReady())) throw new HttpError(409, "Apify is not enabled or not configured");
   if (inp.provider === "web_search" && !webSearchReady()) throw new HttpError(503, "web search is not configured (TREG_TOKEN or BRAVE_SEARCH_API_KEY)");
   if (inp.provider === "google_lens" && (!s.use_google_lens || !lensReady())) throw new HttpError(409, "Google Lens is turned off in scan settings or not configured");
+  const channel = channelById(inp.provider);
+  if (!channel && !["google_vision", "google_lens", "mercadolivre", "apify", "web_search"].includes(inp.provider)) throw new HttpError(400, "unknown provider");
+  if (channel && (!channelsReady() || !(s.channels ?? []).includes(channel.id))) throw new HttpError(409, `${channel.label} is turned off in scan settings or not configured`);
   await checkDiscoveryBudget(db, ws);
   const byImage = inp.provider === "google_vision" || inp.provider === "google_lens";
   if (byImage && !inp.assetImage && !inp.uploadPath && !inp.imageUrl) throw new HttpError(400, "choose an image to search");
@@ -952,7 +1114,7 @@ async function runScan(db, ws, s, inp) {
   const [hit] = await db.select(
     `rights_cache?workspace_id=eq.${ws}&provider=eq.${encodeURIComponent(cacheProvider)}&key=eq.${encodeURIComponent(cacheKey)}&fetched_at=gte.${new Date(Date.now() - s.cache_days * 864e5).toISOString()}&select=result,fetched_at`
   );
-  const estimate = hit ? 0 : inp.provider === "google_vision" ? visionUnitUsd() : inp.provider === "google_lens" ? lensUnitUsd() : inp.provider === "apify" ? apifyEstimate() : inp.provider === "web_search" ? webSearchUnitUsd() : 0;
+  const estimate = hit ? 0 : inp.provider === "google_vision" ? visionUnitUsd() : inp.provider === "google_lens" ? lensUnitUsd() : inp.provider === "apify" ? apifyEstimate() : inp.provider === "web_search" ? webSearchUnitUsd() : channel ? channel.estUsd : 0;
   if (estimate > 0) {
     const spent = await spentThisMonth(db, ws);
     if (spent + estimate > s.monthly_budget_usd) throw new HttpError(429, `monthly scan budget reached (US$ ${spent.toFixed(2)} of US$ ${s.monthly_budget_usd.toFixed(2)})`);
@@ -1005,6 +1167,16 @@ async function runScan(db, ws, s, inp) {
           measured = true;
         } else cost = apifyEstimate();
         summary = { marketplace: inp.marketplace, apifyRun: r.runId };
+      } else if (channel) {
+        if (q.length < 2) throw new HttpError(400, "type what to search for");
+        const r = await channel.run(q, fetch, ws);
+        found = r.found;
+        units = 1;
+        if (r.costUsd != null) {
+          cost = r.costUsd;
+          measured = true;
+        } else cost = channel.estUsd;
+        summary = { query: q, via: "treg", shape: r.shape, ...channel.viaGoogle ? { viaGoogle: channel.viaGoogle } : {} };
       } else if (inp.provider === "google_lens") {
         const path = inp.assetImage?.storage_path ?? inp.uploadPath;
         const r = await lensSearch(path ? await db.signedUrl(path, 900) : String(inp.imageUrl), fetch, { tag: ws });
@@ -1088,7 +1260,7 @@ async function POST(req) {
   return handle(async () => {
     const b = await body(req);
     const ctx = await authorize(req, b.workspaceId, "rights", true);
-    if (b.provider !== "mercadolivre" && b.provider !== "google_vision" && b.provider !== "google_lens" && b.provider !== "apify" && b.provider !== "web_search") throw new HttpError(400, "unknown provider");
+    if (b.provider !== "mercadolivre" && b.provider !== "google_vision" && b.provider !== "google_lens" && b.provider !== "apify" && b.provider !== "web_search" && !channelById(String(b.provider ?? ""))) throw new HttpError(400, "unknown provider");
     let assetImage;
     if (b.provider === "google_vision" || b.provider === "google_lens") {
       if (b.assetImageId) {
@@ -1101,7 +1273,7 @@ async function POST(req) {
     } else if (String(b.query ?? "").trim().length < 2) throw new HttpError(400, "search query is too short");
     if (b.provider === "apify" && !/^[a-z0-9_-]{2,30}$/.test(b.marketplace ?? "")) throw new HttpError(400, "choose a marketplace");
     const s = await settingsFor(ctx.db, ctx.ws);
-    const r = await runScan(ctx.db, ctx.ws, s, { provider: b.provider, trigger: "manual", userId: ctx.userId, assetImage, uploadPath: b.uploadPath, imageUrl: b.imageUrl, query: b.query, marketplace: b.marketplace, scope: b.scope === "strict" || b.scope === "broad" ? b.scope : void 0 });
+    const r = await runScan(ctx.db, ctx.ws, s, { provider: String(b.provider), trigger: "manual", userId: ctx.userId, assetImage, uploadPath: b.uploadPath, imageUrl: b.imageUrl, query: b.query, marketplace: b.marketplace, scope: b.scope === "strict" || b.scope === "broad" ? b.scope : void 0 });
     return json(r);
   });
 }

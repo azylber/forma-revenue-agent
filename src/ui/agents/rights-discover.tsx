@@ -1,5 +1,6 @@
 // Descobrir — on-demand searches through authorized providers only. Methods without a working provider are shown
 // as unavailable with the reason. Every search states its cost in provider requests before it runs.
+import { CHANNEL_INFO } from "../../rights/channels-info";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { extOf, tx } from "../../agents/client";
 import { Icon, type IconName } from "../icons";
@@ -12,15 +13,15 @@ import { RunRow } from "./rights-overview";
 import { brandQueries } from "../../rights/queries";
 import { passesCut, SIM_MAX, SIM_MIN, simBand } from "../../agents/rights-queue";
 
-type Method = "catalog" | "batch" | "upload" | "image_url" | "marketplace" | "brand" | "keywords";
-interface DiscoverResult { /** Second search of the same image (Google Lens), shown together with the first. */ pairedRunId?: string; runId: string; found: number; newCandidates: number; seenAgain: number; units: number; cached?: boolean; costUsd?: number; summary?: { leftOutSimilar?: number; scope?: string } }
+type Method = "catalog" | "batch" | "upload" | "image_url" | "marketplace" | "brand" | "channels" | "keywords";
+interface DiscoverResult { /** Other searches made in the same click (Google Lens, other marketplaces), shown together with the first. */ alsoRunIds?: string[]; runId: string; found: number; newCandidates: number; seenAgain: number; units: number; cached?: boolean; costUsd?: number; summary?: { leftOutSimilar?: number; scope?: string } }
 
 export function Discover({ imageId }: { imageId?: string }) {
   const s = useStore();
   const p = s.c.providers;
   const [method, setMethod] = useState<Method>(p.googleVision ? "catalog" : p.mercadolivre ? "keywords" : "catalog");
   const [runId, setRunId] = useState<string | null>(null);
-  const [paired, setPaired] = useState<[string, string] | null>(null);
+  const [paired, setPaired] = useState<{ main: string; also: string[] } | null>(null);
   const methods: { id: Method; icon: IconName; title: string; sub: string; ok: boolean; why?: string }[] = [
     { id: "catalog", icon: "shield", title: tx("Produto do catálogo", "Catalog product"), sub: tx("Busca na web uma imagem oficial já cadastrada.", "Searches the web for an official image you already added."), ok: p.googleVision, why: tx("Google Vision não configurado", "Google Vision not configured") },
     { id: "batch", icon: "layers", title: tx("Catálogo por prioridade", "Catalog by priority"), sub: tx("Varre agora os produtos mais importantes, como a varredura semanal.", "Scans the most important products now, like the weekly scan."), ok: p.googleVision && s.settings.use_google_vision, why: tx("Google Vision não configurado", "Google Vision not configured") },
@@ -28,6 +29,7 @@ export function Discover({ imageId }: { imageId?: string }) {
     { id: "image_url", icon: "image", title: tx("URL de imagem", "Image URL"), sub: tx("Busca uma imagem pública pelo endereço (https).", "Searches a public image by its address (https)."), ok: p.googleVision, why: tx("Google Vision não configurado", "Google Vision not configured") },
     { id: "keywords", icon: "search", title: tx("Palavras-chave", "Keywords"), sub: tx("Busca anúncios pela API oficial do Mercado Livre.", "Searches listings through Mercado Livre's official API."), ok: p.mercadolivre, why: tx("Mercado Livre não conectado", "Mercado Livre not connected") },
     { id: "marketplace", icon: "store", title: tx("Marketplaces (Apify)", "Marketplaces (Apify)"), sub: tx("Busca anúncios em marketplaces por palavras-chave, com robôs do Apify.", "Searches marketplace listings by keywords, with Apify actors."), ok: Boolean(p.apify && (p.apifyMarketplaces?.length ?? 0) > 0 && s.settings.use_apify), why: !p.apify || !(p.apifyMarketplaces?.length) ? tx("Apify não configurado", "Apify not configured") : tx("Desligado nas configurações", "Turned off in settings") },
+    { id: "channels", icon: "store", title: tx("Marketplaces e anúncios", "Marketplaces and ads"), sub: tx("Busca por palavra-chave no Google Shopping, anúncios da Meta, Amazon, TikTok Shop, Shopee, Mercado Livre, AliExpress, Temu, Shein e Alibaba.", "Keyword search on Google Shopping, Meta ads, Amazon, TikTok Shop, Shopee, Mercado Livre, AliExpress, Temu, Shein and Alibaba."), ok: Boolean(p.channels && (s.settings.channels ?? []).length > 0), why: p.channels ? tx("Ligue as fontes em Configurações", "Turn the sources on in Settings") : tx("treg não configurado", "treg not configured") },
     { id: "brand", icon: "tag", title: tx("Marca na web", "Brand on the web"), sub: tx("Busca páginas que usam o nome da marca: outlets, promoções, lojas que se dizem oficiais.", "Searches pages that use the brand name: outlets, promotions, stores claiming to be official."), ok: Boolean(p.webSearch), why: tx("Busca na web não configurada (chave do provedor)", "Web search not configured (provider key)") },
   ];
   useEffect(() => { if (imageId) setMethod("catalog"); }, [imageId]);
@@ -48,12 +50,12 @@ export function Discover({ imageId }: { imageId?: string }) {
       <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Panel className="p-5" data-testid="search-form">
           {!canWrite(s.c) ? <Note>{tx("Seu papel neste workspace é somente leitura.", "Your role in this workspace is read-only.")}</Note>
-            : methods.find((m) => m.id === method)?.ok ? <SearchForm method={method} imageId={imageId} onDone={(r) => { setRunId(r.runId); setPaired(r.pairedRunId ? [r.runId, r.pairedRunId] : null); }} />
+            : methods.find((m) => m.id === method)?.ok ? <SearchForm method={method} imageId={imageId} onDone={(r) => { setRunId(r.runId); setPaired(r.alsoRunIds?.length ? { main: r.runId, also: r.alsoRunIds } : null); }} />
             : <Note>{tx("Escolha um método disponível.", "Choose an available method.")}</Note>}
         </Panel>
         <Limits />
       </div>
-      <Results runId={shownRun} also={paired && paired[0] === shownRun ? paired[1] : undefined} onPick={setRunId} />
+      <Results runId={shownRun} also={paired && paired.main === shownRun ? paired.also : undefined} onPick={setRunId} />
     </div>
   );
 }
@@ -113,18 +115,23 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
   const [engine, setEngine] = useState<"both" | "google_vision" | "google_lens">("both");
   const eng = lensOn ? engine : "google_vision";
   const engines: ("google_vision" | "google_lens")[] = eng === "both" ? ["google_vision", "google_lens"] : [eng];
-  const scans = method === "catalog" || method === "batch" || method === "upload" || method === "image_url" ? engines.length : 1;
+  const onChannels = CHANNEL_INFO.filter((c) => (s.settings.channels ?? []).includes(c.id));
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const chosen = onChannels.filter((c) => (picked ?? onChannels.map((x) => x.id)).includes(c.id));
+  const scansImg = method === "catalog" || method === "batch" || method === "upload" || method === "image_url" ? engines.length : 1;
+  const scans = method === "channels" ? chosen.length : scansImg;
   const [url, setUrl] = useState(""); const [q, setQ] = useState("");
   useEffect(() => { if (pre) { setAssetId(pre.asset_id); setImg(pre.id); } }, [pre?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const imgs = s.images.filter((i) => i.asset_id === assetId);
   useEffect(() => { if (!imgs.some((i) => i.id === img)) setImg(imgs[0]?.id ?? ""); }, [assetId]); // eslint-disable-line react-hooks/exhaustive-deps
   const suggested = brandQueries({ ...s.settings.brand, name: s.settings.brand?.name || s.assets.find((x) => x.brand)?.brand || s.c.wsName || "" }, s.assets.filter((x) => !x.archived_at).slice(0, 6).map((x) => x.name), 10);
   const byImage = method === "catalog" || method === "batch" || method === "upload" || method === "image_url";
-  const units = method === "keywords" || method === "brand" || method === "catalog" || method === "marketplace" || (byImage && eng === "google_lens") ? 1 : byImage && eng === "both" ? (method === "catalog" || method === "batch" ? 2 : 3) : 2;
+  const unitsBase = method === "keywords" || method === "brand" || method === "catalog" || method === "marketplace" || (byImage && eng === "google_lens") ? 1 : byImage && eng === "both" ? (method === "catalog" || method === "batch" ? 2 : 3) : 2;
+  const units = method === "channels" ? chosen.length : unitsBase;
   const [market, setMarket] = useState(s.settings.apify_marketplaces[0] ?? s.c.providers.apifyMarketplaces?.[0] ?? "");
   const [prog, setProg] = useState<{ done: number; total: number; found: number; fresh: number; errors: string[] } | null>(null);
   const queue = s.assets.filter((x) => !x.archived_at).sort((x, y) => (x.priority === "high" ? 0 : x.priority === "normal" ? 1 : 2) - (y.priority === "high" ? 0 : y.priority === "normal" ? 1 : 2) || (x.last_scanned_at ?? "").localeCompare(y.last_scanned_at ?? "")).map((x) => s.images.find((i) => i.asset_id === x.id)).filter((i): i is NonNullable<typeof i> => !!i).slice(0, s.settings.images_per_scan);
-  const ready = method === "batch" ? queue.length > 0 : method === "marketplace" ? q.trim().length >= 2 && Boolean(market) : method === "catalog" ? Boolean(img) : method === "upload" ? Boolean(file) : method === "image_url" ? /^https:\/\/\S+$/i.test(url.trim()) : q.trim().length >= 2;
+  const ready = method === "channels" ? q.trim().length >= 2 && chosen.length > 0 : method === "batch" ? queue.length > 0 : method === "marketplace" ? q.trim().length >= 2 && Boolean(market) : method === "catalog" ? Boolean(img) : method === "upload" ? Boolean(file) : method === "image_url" ? /^https:\/\/\S+$/i.test(url.trim()) : q.trim().length >= 2;
   const over = s.usage ? s.usage.runs >= s.usage.run_limit : false;
   const batch = () => a.run(async () => {
     const st = { done: 0, total: queue.length, found: 0, fresh: 0, errors: [] as string[] }; setProg({ ...st });
@@ -132,7 +139,7 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
     for (const i of queue) {
       let stop = false; let first: DiscoverResult | null = null;
       for (const provider of engines) {
-        try { const r = await s.c.client.post<DiscoverResult>("/api/rights/discover", { provider, assetImageId: i.id }); st.found += r.found; st.fresh += r.newCandidates; last = first ? { ...first, pairedRunId: r.runId } : r; first = first ?? r; }
+        try { const r = await s.c.client.post<DiscoverResult>("/api/rights/discover", { provider, assetImageId: i.id }); st.found += r.found; st.fresh += r.newCandidates; last = first ? { ...first, alsoRunIds: [r.runId] } : r; first = first ?? r; }
         catch (e) { const m = e instanceof Error ? e.message : String(e); st.errors.push(m); if (/budget|limit/i.test(m)) { stop = true; break; } }
       }
       if (stop) { st.done++; setProg({ ...st }); break; }
@@ -141,7 +148,21 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
     await s.refresh(); if (last) onDone(last);
     a.setMsg(tx(`${st.done} produtos varridos · ${st.found} resultados · ${st.fresh} novos.`, `${st.done} products scanned · ${st.found} results · ${st.fresh} new.`));
   });
-  const go = () => method === "batch" ? batch() : a.run(async () => {
+  // One paid search per chosen source, one after the other. A source that fails is reported by name and the others go on.
+  const sweep = () => a.run(async () => {
+    const st = { done: 0, total: chosen.length, found: 0, fresh: 0, errors: [] as string[] }; setProg({ ...st });
+    const ok: DiscoverResult[] = [];
+    for (const c of chosen) {
+      try { const r = await s.c.client.post<DiscoverResult>("/api/rights/discover", { provider: c.id, query: q.trim() }); ok.push(r); st.found += r.found; st.fresh += r.newCandidates; }
+      catch (e) { const m = e instanceof Error ? e.message : String(e); st.errors.push(`${c.label}: ${m}`); if (/budget|monthly/i.test(m)) { st.done++; setProg({ ...st }); break; } }
+      st.done++; setProg({ ...st });
+    }
+    await s.refresh();
+    if (ok.length) onDone({ ...ok[0], alsoRunIds: ok.slice(1).map((r) => r.runId) });
+    if (!ok.length) throw new Error(st.errors.join(" · "));
+    a.setMsg(tx(`${ok.length} de ${chosen.length} fontes responderam · ${st.found} resultados · ${st.fresh} novos.${st.errors.length ? ` Falharam: ${st.errors.join(" · ")}` : ""}`, `${ok.length} of ${chosen.length} sources answered · ${st.found} results · ${st.fresh} new.${st.errors.length ? ` Failed: ${st.errors.join(" · ")}` : ""}`));
+  });
+  const go = () => method === "channels" ? sweep() : method === "batch" ? batch() : a.run(async () => {
     let payload: Record<string, unknown>;
     if (method === "catalog") payload = { assetImageId: img };
     else if (method === "upload") {
@@ -157,7 +178,7 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
       try { r = await s.c.client.post<DiscoverResult>("/api/rights/discover", { ...payload, provider: engines[0] }); }
       catch (e) { throw new Error(imageError(e instanceof Error ? e.message : String(e))); }
       if (engines[1]) {
-        try { const r2 = await s.c.client.post<DiscoverResult>("/api/rights/discover", { ...payload, provider: engines[1] }); r = { ...r, pairedRunId: r2.runId, found: r.found + r2.found, newCandidates: r.newCandidates + r2.newCandidates, seenAgain: r.seenAgain + r2.seenAgain, cached: Boolean(r.cached && r2.cached) }; }
+        try { const r2 = await s.c.client.post<DiscoverResult>("/api/rights/discover", { ...payload, provider: engines[1] }); r = { ...r, alsoRunIds: [r2.runId], found: r.found + r2.found, newCandidates: r.newCandidates + r2.newCandidates, seenAgain: r.seenAgain + r2.seenAgain, cached: Boolean(r.cached && r2.cached) }; }
         catch (e) { lensError = imageError(e instanceof Error ? e.message : String(e)); }
       }
     } else r = await s.c.client.post<DiscoverResult>("/api/rights/discover", payload);
@@ -212,6 +233,13 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
         {suggested.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{suggested.map((x) => <button key={x} type="button" onClick={() => setQ(x)} className="rounded-full border border-r-line px-2.5 py-1 text-[12.5px] text-r-muted hover:border-r-accent/60 hover:text-r-text" data-testid="web-suggestion">{x}</button>)}</div>}
         <p className="mt-2 text-[12.5px] text-r-muted">{tx("Sugestões montadas com o nome da marca e dos produtos do catálogo. Cada busca é uma requisição paga ao provedor; se ela falhar, aparece como erro, nunca como “nada encontrado”.", "Suggestions built from the brand name and the catalog's product names. Each search is one paid request to the provider; if it fails it shows as an error, never as “nothing found”.")}</p>
       </div>}
+      {method === "channels" && <div data-testid="channels-search">
+        <label className="block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("O que buscar", "What to search for")}</span><input className={field} placeholder={tx("Ex.: nome da marca + produto", "e.g. brand name + product")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="channels-query" /></label>
+        {suggested.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{suggested.map((x) => x.replace(/\s+-site:\S+/g, "").trim()).filter((x, i, l) => x && l.indexOf(x) === i).map((x) => <button key={x} type="button" onClick={() => setQ(x)} className="rounded-full border border-r-line px-2.5 py-1 text-[12.5px] text-r-muted hover:border-r-accent/60 hover:text-r-text" data-testid="channels-suggestion">{x}</button>)}</div>}
+        <p className="mb-1.5 mt-4 text-[12.5px] text-r-muted">{tx("Onde buscar", "Where to search")}</p>
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[13px]">{onChannels.map((c) => <label key={c.id} className="inline-flex items-center gap-1.5"><input type="checkbox" className="accent-r-accent" checked={chosen.some((x) => x.id === c.id)} onChange={(e) => setPicked(e.target.checked ? [...chosen.map((x) => x.id), c.id] : chosen.map((x) => x.id).filter((x) => x !== c.id))} data-testid={`pick-channel-${c.id}`} />{c.label}{c.viaGoogle ? <span className="text-r-muted">{tx(" (pelo Google)", " (through Google)")}</span> : null}</label>)}</div>
+        <p className="mt-2 text-[12.5px] text-r-muted">{tx(`Cada fonte marcada é uma busca paga (cerca de US$ ${chosen.reduce((n, c) => n + c.estUsd, 0).toFixed(3)} no total). As marcadas "pelo Google" enxergam só o que o Google indexou naquele site. Fonte que falhar aparece como erro, nunca como "nada encontrado".`, `Each checked source is one paid search (about US$ ${chosen.reduce((n, c) => n + c.estUsd, 0).toFixed(3)} in total). Those marked "through Google" only see what Google indexed on that site. A source that fails shows as an error, never as "nothing found".`)}</p>
+      </div>}
       {method === "keywords" && <label className="block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Palavras-chave", "Keywords")}</span><input className={field} placeholder={tx("Ex.: bolsa linha verão", "e.g. summer line bag")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="ml-query" /></label>}
       <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-r-line pt-4">
         <button className={btn.primary} disabled={a.busy || !ready || over} onClick={go} data-testid="run-search">{a.busy ? tx("Buscando…", "Searching…") : <><Icon name="scan" size={16} /> {tx("Buscar", "Search")}</>}</button>
@@ -223,7 +251,7 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
 }
 
 type View = "grid" | "list";
-function Results({ runId, also, onPick }: { runId: string | null; also?: string; onPick: (id: string) => void }) {
+function Results({ runId, also, onPick }: { runId: string | null; also?: string[]; onPick: (id: string) => void }) {
   const s = useStore();
   const rows = useEnriched();
   const [view, setView] = useState<View>("grid");
@@ -235,7 +263,7 @@ function Results({ runId, also, onPick }: { runId: string | null; also?: string;
   const min = cut ?? s.settings.min_similarity ?? SIM_MIN;
   const cutAct = useAction();
   const saveCut = () => cutAct.run(async () => { const { updated_at: _u, ...row } = s.settings; void _u; await s.c.client.upsert("rights_settings", { ...row, min_similarity: min }, "workspace_id"); await s.refresh(); setCut(null); }, tx("Corte salvo como padrão desta marca", "Cut saved as this brand's default"));
-  const inRun = useMemo(() => rows.filter((r) => (r.f.discovery_run_id === runId || (!!also && r.f.discovery_run_id === also)) && (type === "all" || r.cls === type) && (status === "all" || r.f.status === status)), [rows, runId, also, type, status]);
+  const inRun = useMemo(() => rows.filter((r) => (r.f.discovery_run_id === runId || (!!also && !!r.f.discovery_run_id && also.includes(r.f.discovery_run_id))) && (type === "all" || r.cls === type) && (status === "all" || r.f.status === status)), [rows, runId, also, type, status]);
   const list = useMemo(() => inRun.filter((r) => below || passesCut({ sim: r.sim, match_type: r.f.match_type }, min)), [inRun, below, min]);
   const pending = useMeasure(useMemo(() => inRun.map((r) => r.f), [inRun]));
   const hidden = inRun.length - inRun.filter((r) => passesCut({ sim: r.sim, match_type: r.f.match_type }, min)).length;
@@ -257,7 +285,7 @@ function Results({ runId, also, onPick }: { runId: string | null; also?: string;
         </div>
       </div>
       {run && <RunSummary run={run} />}
-      {also && runs.some((r) => r.id === also) && <p className="mt-2 text-[13px] text-r-muted" data-testid="paired-run">{tx(`Mostrando junto a busca do Google Lens na mesma imagem (${runs.find((r) => r.id === also)?.results ?? 0} resultados).`, `Also showing the Google Lens search of the same image (${runs.find((r) => r.id === also)?.results ?? 0} results).`)}</p>}
+      {also && also.length > 0 && <p className="mt-2 text-[13px] text-r-muted" data-testid="paired-run">{tx("Mostrando junto as outras buscas feitas no mesmo clique: ", "Also showing the other searches made in the same click: ")}{runs.filter((r) => also.includes(r.id)).map((r) => `${sourceLabel(r.provider)} (${r.status === "error" ? tx("erro", "error") : r.results})`).join(" · ")}</p>}
       {inRun.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-r-line bg-r-surface px-4 py-2.5" data-testid="dsim-cut">
           <label htmlFor="dsim-range" className="text-[13.5px] font-medium">{tx("Semelhança mínima da imagem", "Minimum image similarity")}</label>

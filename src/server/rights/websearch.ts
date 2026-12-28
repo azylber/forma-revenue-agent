@@ -19,15 +19,16 @@ const clean = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/<[^
 
 /** Result rows of a treg answer. The body is the provider's own answer, sometimes wrapped in {output, raw}: the rows
  *  are the largest list of objects that carry an address, wherever it sits (up to three levels down). */
-export function tregRows(body: unknown): { rows: Record<string, unknown>[]; shape: string } {
+const hasAddress = (x: Record<string, unknown>) => typeof x.url === "string" || typeof x.link === "string";
+export function tregRows(body: unknown, has: (x: Record<string, unknown>) => boolean = hasAddress, maxDepth = 3): { rows: Record<string, unknown>[]; shape: string } {
   let best: Record<string, unknown>[] = []; let shape = "";
   const walk = (v: unknown, path: string, depth: number) => {
     if (Array.isArray(v)) {
-      const rows = v.filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && (typeof (x as Record<string, unknown>).url === "string" || typeof (x as Record<string, unknown>).link === "string"));
+      const rows = v.filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x) && has(x as Record<string, unknown>));
       if (rows.length > best.length) { best = rows; shape = path; }
       return;
     }
-    if (v && typeof v === "object" && depth < 3) for (const [k, x] of Object.entries(v as Record<string, unknown>)) walk(x, path ? `${path}.${k}` : k, depth + 1);
+    if (v && typeof v === "object" && depth < maxDepth) for (const [k, x] of Object.entries(v as Record<string, unknown>)) walk(x, path ? `${path}.${k}` : k, depth + 1);
   };
   walk(body, "", 0);
   return { rows: best, shape };

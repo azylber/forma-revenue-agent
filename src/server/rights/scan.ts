@@ -8,10 +8,11 @@ import { fetchRemoteImage, searchMercadoLivre, visionWebDetection, type Found } 
 import { apifyReady, apifySearch } from "./apify";
 import { applySuggestions, suggestionContext } from "./suggest";
 import { storeThumbs } from "./thumb";
+import { channelById, channelsReady } from "./channels";
 import { lensReady, lensSearch, lensUnitUsd } from "./lens";
 import { webSearchReady, webSearchRun, webSearchUnitUsd } from "./websearch";
 
-export interface Settings { weekly_scan: boolean; scan_weekday: number; images_per_scan: number; monthly_budget_usd: number; use_google_vision: boolean; use_apify: boolean; apify_marketplaces: string[]; cache_days: number; brand?: Record<string, unknown>; risk_weights?: Record<string, unknown>; use_google_lens?: boolean; use_web_search?: boolean; web_queries_per_scan?: number; scan_frequency?: "weekly" | "daily"; match_scope?: "strict" | "broad" }
+export interface Settings { weekly_scan: boolean; scan_weekday: number; images_per_scan: number; monthly_budget_usd: number; use_google_vision: boolean; use_apify: boolean; apify_marketplaces: string[]; cache_days: number; brand?: Record<string, unknown>; risk_weights?: Record<string, unknown>; channels?: string[]; use_google_lens?: boolean; use_web_search?: boolean; web_queries_per_scan?: number; scan_frequency?: "weekly" | "daily"; match_scope?: "strict" | "broad" }
 export const DEFAULT_SETTINGS: Settings = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7, brand: {}, risk_weights: {}, use_web_search: false, web_queries_per_scan: 5, scan_frequency: "weekly", match_scope: "broad" };
 export async function settingsFor(db: Db, ws: string): Promise<Settings> {
   const [row] = await db.select<Settings>(`rights_settings?workspace_id=eq.${ws}&select=*`);
@@ -28,7 +29,8 @@ const apifyEstimate = () => Number(process.env.APIFY_EST_USD_PER_RUN ?? 0.1) || 
 const MATCH = new Set(["full", "partial", "similar", "page"]);
 
 export interface ScanInput {
-  provider: "google_vision" | "google_lens" | "mercadolivre" | "apify" | "web_search";
+  /** A fixed provider or the id of a marketplace/ad channel (see channels.ts). */
+  provider: "google_vision" | "google_lens" | "mercadolivre" | "apify" | "web_search" | (string & {});
   trigger: "manual" | "scheduled";
   userId: string | null;
   assetImage?: { id: string; asset_id: string; storage_path: string };
@@ -43,6 +45,9 @@ export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): 
   if (inp.provider === "apify" && (!s.use_apify || !apifyReady())) throw new HttpError(409, "Apify is not enabled or not configured");
   if (inp.provider === "web_search" && !webSearchReady()) throw new HttpError(503, "web search is not configured (TREG_TOKEN or BRAVE_SEARCH_API_KEY)");
   if (inp.provider === "google_lens" && (!s.use_google_lens || !lensReady())) throw new HttpError(409, "Google Lens is turned off in scan settings or not configured");
+  const channel = channelById(inp.provider);
+  if (!channel && !["google_vision", "google_lens", "mercadolivre", "apify", "web_search"].includes(inp.provider)) throw new HttpError(400, "unknown provider");
+  if (channel && (!channelsReady() || !(s.channels ?? []).includes(channel.id))) throw new HttpError(409, `${channel.label} is turned off in scan settings or not configured`);
   await checkDiscoveryBudget(db, ws);
   const byImage = inp.provider === "google_vision" || inp.provider === "google_lens";
   if (byImage && !inp.assetImage && !inp.uploadPath && !inp.imageUrl) throw new HttpError(400, "choose an image to search");
@@ -62,7 +67,7 @@ export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): 
   const [hit] = await db.select<{ result: { findings: Found[]; summary: Record<string, unknown> }; fetched_at: string }>(
     `rights_cache?workspace_id=eq.${ws}&provider=eq.${encodeURIComponent(cacheProvider)}&key=eq.${encodeURIComponent(cacheKey)}&fetched_at=gte.${new Date(Date.now() - s.cache_days * 864e5).toISOString()}&select=result,fetched_at`);
 
-  const estimate = hit ? 0 : inp.provider === "google_vision" ? visionUnitUsd() : inp.provider === "google_lens" ? lensUnitUsd() : inp.provider === "apify" ? apifyEstimate() : inp.provider === "web_search" ? webSearchUnitUsd() : 0;
+  const estimate = hit ? 0 : inp.provider === "google_vision" ? visionUnitUsd() : inp.provider === "google_lens" ? lensUnitUsd() : inp.provider === "apify" ? apifyEstimate() : inp.provider === "web_search" ? webSearchUnitUsd() : channel ? channel.estUsd : 0;
   if (estimate > 0) {
     const spent = await spentThisMonth(db, ws);
     if (spent + estimate > s.monthly_budget_usd) throw new HttpError(429, `monthly scan budget reached (US$ ${spent.toFixed(2)} of US$ ${s.monthly_budget_usd.toFixed(2)})`);
@@ -81,6 +86,11 @@ export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): 
       if (inp.provider === "mercadolivre") { found = await searchMercadoLivre(q); units = 1; }
       else if (inp.provider === "web_search") { if (q.length < 2) throw new HttpError(400, "type what to search for"); const r = await webSearchRun(q, fetch, { tag: ws }); found = r.found; units = 1; if (r.costUsd != null) { cost = r.costUsd; measured = true; } else cost = webSearchUnitUsd(); summary = { query: q, via: r.via, ...(r.shape ? { shape: r.shape } : {}) }; }
       else if (inp.provider === "apify") { const r = await apifySearch(inp.marketplace!, q); found = r.findings; units = 1; if (r.costUsd != null) { cost = r.costUsd; measured = true; } else cost = apifyEstimate(); summary = { marketplace: inp.marketplace, apifyRun: r.runId }; }
+      else if (channel) {
+        if (q.length < 2) throw new HttpError(400, "type what to search for");
+        const r = await channel.run(q, fetch, ws);
+        found = r.found; units = 1; if (r.costUsd != null) { cost = r.costUsd; measured = true; } else cost = channel.estUsd; summary = { query: q, via: "treg", shape: r.shape, ...(channel.viaGoogle ? { viaGoogle: channel.viaGoogle } : {}) };
+      }
       else if (inp.provider === "google_lens") {
         const path = inp.assetImage?.storage_path ?? inp.uploadPath;
         const r = await lensSearch(path ? await db.signedUrl(path, 900) : String(inp.imageUrl), fetch, { tag: ws });
