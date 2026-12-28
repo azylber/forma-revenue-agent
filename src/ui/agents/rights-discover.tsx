@@ -124,8 +124,11 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
   const [words, setWords] = useState<string | null>(null);
   const brandName = (s.settings.brand?.name || s.assets.find((x) => x.brand)?.brand || "").trim();
   const full = (method === "catalog" || method === "upload" || method === "image_url") && withChannels && chosen.length > 0;
+  /** Catalog sweep: every product instead of the first ones by priority, and the same full search per product. */
+  const [whole, setWhole] = useState(false);
+  const fullBatch = method === "batch" && withChannels && chosen.length > 0;
   const scansImg = method === "catalog" || method === "batch" || method === "upload" || method === "image_url" ? engines.length : 1;
-  const scans = method === "channels" ? chosen.length : scansImg + (full ? chosen.length : 0);
+  const scans = method === "channels" ? chosen.length : scansImg + (full || fullBatch ? chosen.length : 0);
   const [url, setUrl] = useState(""); const [q, setQ] = useState("");
   useEffect(() => { if (pre) { setAssetId(pre.asset_id); setImg(pre.id); } }, [pre?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const imgs = s.images.filter((i) => i.asset_id === assetId);
@@ -136,25 +139,34 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
   const suggested = brandQueries({ ...s.settings.brand, name: s.settings.brand?.name || s.assets.find((x) => x.brand)?.brand || s.c.wsName || "" }, s.assets.filter((x) => !x.archived_at).slice(0, 6).map((x) => x.name), 10);
   const byImage = method === "catalog" || method === "batch" || method === "upload" || method === "image_url";
   const unitsBase = method === "keywords" || method === "brand" || method === "catalog" || method === "marketplace" || (byImage && eng === "google_lens") ? 1 : byImage && eng === "both" ? (method === "catalog" || method === "batch" ? 2 : 3) : 2;
-  const units = method === "channels" ? chosen.length : unitsBase + (full ? chosen.length : 0);
+  const units = method === "channels" ? chosen.length : unitsBase + (full || fullBatch ? chosen.length : 0);
   const [market, setMarket] = useState(s.settings.apify_marketplaces[0] ?? s.c.providers.apifyMarketplaces?.[0] ?? "");
   const [prog, setProg] = useState<{ done: number; total: number; found: number; fresh: number; errors: string[] } | null>(null);
-  const queue = s.assets.filter((x) => !x.archived_at).sort((x, y) => (x.priority === "high" ? 0 : x.priority === "normal" ? 1 : 2) - (y.priority === "high" ? 0 : y.priority === "normal" ? 1 : 2) || (x.last_scanned_at ?? "").localeCompare(y.last_scanned_at ?? "")).map((x) => s.images.find((i) => i.asset_id === x.id)).filter((i): i is NonNullable<typeof i> => !!i).slice(0, s.settings.images_per_scan);
+  const queue = s.assets.filter((x) => !x.archived_at).sort((x, y) => (x.priority === "high" ? 0 : x.priority === "normal" ? 1 : 2) - (y.priority === "high" ? 0 : y.priority === "normal" ? 1 : 2) || (x.last_scanned_at ?? "").localeCompare(y.last_scanned_at ?? "")).map((x) => s.images.find((i) => i.asset_id === x.id)).filter((i): i is NonNullable<typeof i> => !!i).slice(0, whole ? 5000 : s.settings.images_per_scan);
   const ready = method === "channels" ? q.trim().length >= 2 && chosen.length > 0 : method === "batch" ? queue.length > 0 : method === "marketplace" ? q.trim().length >= 2 && Boolean(market) : method === "catalog" ? Boolean(img) : method === "upload" ? Boolean(file) : method === "image_url" ? /^https:\/\/\S+$/i.test(url.trim()) : q.trim().length >= 2;
   const over = s.usage ? s.usage.runs >= s.usage.run_limit : false;
   const batch = () => a.run(async () => {
     const st = { done: 0, total: queue.length, found: 0, fresh: 0, errors: [] as string[] }; setProg({ ...st });
-    let last: DiscoverResult | null = null;
+    let last: DiscoverResult | null = null; const ids: string[] = [];
     for (const i of queue) {
       let stop = false; let first: DiscoverResult | null = null;
       for (const provider of engines) {
-        try { const r = await s.c.client.post<DiscoverResult>("/api/rights/discover", { provider, assetImageId: i.id }); st.found += r.found; st.fresh += r.newCandidates; last = first ? { ...first, alsoRunIds: [r.runId] } : r; first = first ?? r; }
+        try { const r = await s.c.client.post<DiscoverResult>("/api/rights/discover", { provider, assetImageId: i.id }); st.found += r.found; st.fresh += r.newCandidates; ids.push(r.runId); last = first ? { ...first, alsoRunIds: [r.runId] } : r; first = first ?? r; }
         catch (e) { const m = e instanceof Error ? e.message : String(e); st.errors.push(m); if (/budget|limit/i.test(m)) { stop = true; break; } }
       }
       if (stop) { st.done++; setProg({ ...st }); break; }
+      if (fullBatch) {
+        const name = (s.assets.find((x) => x.id === i.asset_id)?.name ?? "").trim();
+        const w = (brandName && !name.toLowerCase().startsWith(brandName.toLowerCase()) ? `${brandName} ${name}` : name).trim().slice(0, 120);
+        if (w.length >= 2) for (const c of chosen) {
+          try { const r = await s.c.client.post<DiscoverResult>("/api/rights/discover", { provider: c.id, query: w }); st.found += r.found; st.fresh += r.newCandidates; ids.push(r.runId); }
+          catch (e) { const m = e instanceof Error ? e.message : String(e); st.errors.push(`${c.label}: ${m}`); if (/budget|monthly/i.test(m)) { stop = true; break; } }
+        }
+        if (stop) { st.done++; setProg({ ...st }); break; }
+      }
       st.done++; setProg({ ...st });
     }
-    await s.refresh(); if (last) onDone(last);
+    await s.refresh(); if (last && ids.length) onDone({ ...last, runId: ids[0], alsoRunIds: ids.slice(1) });
     a.setMsg(tx(`${st.done} produtos varridos · ${st.found} resultados · ${st.fresh} novos.`, `${st.done} products scanned · ${st.found} results · ${st.fresh} new.`));
   });
   // One paid search per chosen source, one after the other. A source that fails is reported by name and the others go on.
@@ -231,6 +243,7 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
         </>)}
       {method === "batch" && <div data-testid="batch">
         <p className="text-[13.5px]">{queue.length ? tx(`Vai varrer ${queue.length} produtos (prioridade alta primeiro, depois os varridos há mais tempo). Resultados em cache não são cobrados de novo.`, `Will scan ${queue.length} products (high priority first, then the least recently scanned). Cached results are not charged again.`) : tx("Nenhum produto com imagem oficial.", "No product with an official image.")}</p>
+        <label className="mt-3 flex items-center gap-2 text-[13.5px]"><input type="checkbox" className="accent-r-accent" checked={whole} onChange={(e) => setWhole(e.target.checked)} data-testid="batch-whole" />{tx(`Catálogo inteiro (${s.assets.filter((x) => !x.archived_at && s.images.some((i) => i.asset_id === x.id)).length} produtos), não só os ${s.settings.images_per_scan} primeiros`, `Whole catalog (${s.assets.filter((x) => !x.archived_at && s.images.some((i) => i.asset_id === x.id)).length} products), not only the first ${s.settings.images_per_scan}`)}</label>
         {prog && <div className="mt-3"><div className="h-2 overflow-hidden rounded-full bg-r-bg" role="progressbar" aria-valuemin={0} aria-valuemax={prog.total} aria-valuenow={prog.done}><div className="h-full bg-r-accent" style={{ width: `${(prog.done / Math.max(1, prog.total)) * 100}%` }} /></div>
           <p className="mt-1 text-[12.5px] text-r-muted">{prog.done}/{prog.total} · {prog.found} {tx("resultados", "results")} · {prog.fresh} {tx("novos", "new")}{prog.errors.length ? ` · ${prog.errors.length} ${tx("erros", "errors")}: ${prog.errors[prog.errors.length - 1]}` : ""}</p></div>}
       </div>}
@@ -259,13 +272,13 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
         <p className="mt-2 text-[12.5px] text-r-muted">{tx(`Cada fonte marcada é uma busca paga (cerca de US$ ${chosen.reduce((n, c) => n + c.estUsd, 0).toFixed(3)} no total). As marcadas "pelo Google" enxergam só o que o Google indexou naquele site. Fonte que falhar aparece como erro, nunca como "nada encontrado".`, `Each checked source is one paid search (about US$ ${chosen.reduce((n, c) => n + c.estUsd, 0).toFixed(3)} in total). Those marked "through Google" only see what Google indexed on that site. A source that fails shows as an error, never as "nothing found".`)}</p>
       </div>}
       {method === "keywords" && <label className="block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Palavras-chave", "Keywords")}</span><input className={field} placeholder={tx("Ex.: bolsa linha verão", "e.g. summer line bag")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="ml-query" /></label>}
-      {(method === "catalog" || method === "upload" || method === "image_url") && onChannels.length > 0 && (
+      {(method === "catalog" || method === "batch" || method === "upload" || method === "image_url") && onChannels.length > 0 && (
         <div className="mt-5 rounded-xl border border-r-line bg-r-bg/50 p-3" data-testid="full-search">
           <label className="flex items-center gap-2 text-[13.5px] font-medium"><input type="checkbox" className="accent-r-accent" checked={withChannels} onChange={(e) => setWithChannels(e.target.checked)} data-testid="full-toggle" />{tx("Buscar também em marketplaces e anúncios, pelo nome do produto", "Also search marketplaces and ads, by the product's name")}</label>
           {withChannels && <>
-            <label className="mt-3 block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Palavras do produto", "Product words")}</span><input className={field} placeholder={method === "catalog" ? "" : tx("Em branco: uso a marca e o que o Google Vision reconhecer na foto", "Blank: I use the brand and what Google Vision recognises in the picture")} value={words ?? autoWords} onChange={(e) => setWords(e.target.value)} data-testid="full-words" /></label>
+            {method === "batch" ? <p className="mt-2 text-[12.5px] text-r-muted">{tx("Para cada produto, as palavras são a marca mais o nome do produto.", "For each product, the words are the brand plus the product's name.")}</p> : <label className="mt-3 block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Palavras do produto", "Product words")}</span><input className={field} placeholder={method === "catalog" ? "" : tx("Em branco: uso a marca e o que o Google Vision reconhecer na foto", "Blank: I use the brand and what Google Vision recognises in the picture")} value={words ?? autoWords} onChange={(e) => setWords(e.target.value)} data-testid="full-words" /></label>}
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-[13px]">{onChannels.map((c) => <label key={c.id} className="inline-flex items-center gap-1.5"><input type="checkbox" className="accent-r-accent" checked={chosen.some((x) => x.id === c.id)} onChange={(e) => setPicked(e.target.checked ? [...chosen.map((x) => x.id), c.id] : chosen.map((x) => x.id).filter((x) => x !== c.id))} />{c.label}{c.viaGoogle ? <span className="text-r-muted">{tx(" (pelo Google)", " (through Google)")}</span> : null}</label>)}</div>
-            <p className="mt-2 text-[12.5px] text-r-muted">{tx(`Cada fonte marcada é uma busca paga a mais (cerca de US$ ${chosen.reduce((n, c) => n + c.estUsd, 0).toFixed(3)}). Os resultados de todas as fontes aparecem juntos, do mais parecido e arriscado para o menos.`, `Each checked source is one more paid search (about US$ ${chosen.reduce((n, c) => n + c.estUsd, 0).toFixed(3)}). Results from every source show together, from most similar and risky to least.`)}</p>
+            <p className="mt-2 text-[12.5px] text-r-muted">{tx(`Cada fonte marcada é uma busca paga a mais${method === "batch" ? " por produto" : ""} (cerca de US$ ${chosen.reduce((n, c) => n + c.estUsd, 0).toFixed(3)}${method === "batch" ? `, ou US$ ${(queue.length * (chosen.reduce((n, c) => n + c.estUsd, 0) + 0.0065)).toFixed(2)} para os ${queue.length} produtos com imagem` : ""}). Os resultados de todas as fontes aparecem juntos, do mais parecido e arriscado para o menos.`, `Each checked source is one more paid search (about US$ ${chosen.reduce((n, c) => n + c.estUsd, 0).toFixed(3)}). Results from every source show together, from most similar and risky to least.`)}</p>
           </>}
         </div>
       )}
