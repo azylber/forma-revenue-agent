@@ -225,9 +225,9 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Teste: `regras do atendente não se contradizem: horários por dia, janelas e troca em pacote`
 - Bateria: `troca-pacote`
 
-### N9 — Modo teste
-- Regra: o atendente está em modo teste: só os números de teste cadastrados recebem resposta. Sai do teste quando o Adriano definir o número definitivo e mandar ligar para todos.
-- Origem: Adriano, 22/12/2026.
+### N9 — Aberto para qualquer número
+- Regra: desde 28/12/2026, 13h40, o atendente responde a qualquer número que escrever para o número dele (modo "live"). Os 4 números de teste continuam cadastrados, sem efeito. Para voltar ao teste ou desligar, mudar o modo em `wa_agent_settings` (test ou off). O número é o atual do atendente, que ninguém tem: o Vinicius distribui para amigos e alguns clientes; o número definitivo segue em aberto.
+- Origem: Adriano, 22/12/2026 (modo teste); Vinicius, 28/12/2026 ("eu sugiro abrir o numero pra todo mundo. ninguem tem o numero mesmo") e Adriano, 28/12/2026 ("Sim").
 - Garante: sistema
 - Teste: `modo: números de teste válidos e obrigatórios no modo teste`
 
@@ -299,7 +299,7 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Bateria: `saudacao`
 
 ### T4 — "Nossa equipe" fora de tudo: o atendente fala na primeira pessoa
-- Regra: nada do que vai para o cliente cita a equipe. O que a equipe faria é dito na primeira pessoa ("eu verifico a possibilidade de entregar ainda hoje", "eu confirmo a entrega", "eu envio o link", "eu vejo a melhor maneira de atender"); o contato humano vira "falar com a gente" e "o nosso contato"; o pedido "chega para a gente". Por dentro nada muda: o atendente continua passando para uma pessoa quando precisa. Um filtro único no envio (`noTeam`) faz a troca em todo texto, fixo ou da IA; os textos fixos foram reescritos; a IA é instruída. Erro de serviço: "Vou conferir isso e já te respondo por aqui, só um instante. 🙏".
+- Regra: nada do que vai para o cliente cita a equipe. O que a equipe faria é dito na primeira pessoa ("eu verifico a possibilidade de entregar ainda hoje", "eu confirmo a entrega", "eu envio o link", "eu vejo a melhor maneira de atender"); o contato humano vira "falar com a gente" e "o nosso contato"; o pedido "chega para a gente". Por dentro nada muda: o atendente continua passando para uma pessoa quando precisa. Um filtro único no envio (`noTeam`) faz a troca em todo texto, fixo ou da IA; os textos fixos foram reescritos; a IA é instruída. Erro de serviço: "Vou conferir isso e já te respondo por aqui, só um instante. 🙏". Os botões são "Enviar pedido" e "Falar com a gente" (Adriano, 28/12/2026: "Sim"); pedido enviado com o rótulo antigo, "Enviar para a equipe", continua reconhecido.
 - Origem: Vinicius, 28/12/2026 ("acho que pode tirar nossa equipe desse texto"; "da pra tirar de tudo na verdade. ele joga pra gente mas nao precisa falar pro cliente"; e, perguntado se valia para tudo: "eu quis dizer tirar o nossa equipe de tudo. ele pode dizer que ele vai conferir e na verdade joga pra algum humano responder").
 - Garante: sistema
 - Teste: `Vinicius 28/12: 'nossa equipe' sai de tudo o que o atendente diz; o que a equipe faria vira primeira pessoa`
@@ -321,5 +321,4 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Composição dos pacotes para recalcular troca de prato; base de clientes para o cupom PEDIDO1; número definitivo do atendente.
 - Integração com o Consumer: fora da V1 (Adriano, 22/12/2026).
 - Respostas sobre pedido mínimo ainda citam "até 10 km" e "de 10 a 20 km" (é a regra, não a distância do cliente): confirmar com o Vinicius se também quer tirar.
-- T4: os rótulos dos botões "Enviar para a equipe" e "Falar com a equipe" ainda citam a equipe (o sistema reconhece o envio do pedido por esse rótulo; trocar exige cuidado). Aguardando o Adriano dizer os nomes novos. Depois de "eu confirmo", quem responde é uma pessoa pelo WhatsApp principal (o cliente toca no botão): o atendente não volta sozinho com a resposta.
-- Abrir o atendente para qualquer número: o Vinicius pediu em 28/12/2026 ("eu sugiro abrir o numero pra todo mundo. ninguem tem o numero mesmo"). Aguardando o ok do Adriano; hoje está em modo teste com 4 números.
+- Depois de "eu confirmo", quem responde é uma pessoa pelo WhatsApp principal (o cliente toca no botão): o atendente não volta sozinho com a resposta.

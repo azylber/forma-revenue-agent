@@ -605,7 +605,7 @@ export function systemRules(s: Pick<WaSettings, "catalogClient" | "flow">): Fact
     out.push({ topic: "Cupom PEDIDO1", body: "15% na primeira compra. Número de WhatsApp que já fez pedido pelo atendente não usa de novo; nos outros casos a equipe confere. O atendente não oferece o cupom por conta própria: só fala dele quando o cliente pergunta (o sistema tira a oferta da resposta nos outros casos)." });
     out.push({ topic: "Valor do pedido", body: "Quando o cliente pergunta quanto deu o pedido, o sistema responde com a conta discriminada: itens, desconto, subtotal, entrega e total." });
     out.push({ topic: "Pix", body: "O código é enviado na hora quando o total já é final; com cupom a conferir ou entrega a confirmar, quem envia é a equipe." });
-    out.push({ topic: "Pedido enviado à equipe", body: "O pedido só chega à equipe quando o cliente toca em \"Enviar para a equipe\". Pedido confirmado e não enviado é oferecido para finalizar na conversa seguinte; não vira \"o de sempre\" nem conta como primeira compra." });
+    out.push({ topic: "Pedido enviado à equipe", body: "O pedido só chega à equipe quando o cliente toca em \"Enviar pedido\". Pedido confirmado e não enviado é oferecido para finalizar na conversa seguinte; não vira \"o de sempre\" nem conta como primeira compra." });
     out.push({ topic: "\"Vocês entregam em…?\"", body: "Quem responde é o sistema, com a distância, a taxa e o pedido mínimo, a partir do bairro, CEP ou endereço. Apelidos de bairro (Barra, Recreio, Copa) são reconhecidos." });
     out.push({ topic: "Mudar algo no pedido", body: "Quando o cliente toca em \"Mudar algo\", o sistema pergunta o que ele quer mudar, com os botões Pratos, Endereço e Forma de pagamento. Pratos abre o cardápio com o pedido já marcado; Endereço pede o novo endereço; Forma de pagamento mostra as opções de pagamento. Vale também logo depois de confirmar, enquanto o pedido não foi enviado para a equipe. O lembrete de nutricionista só acompanha respostas em que o cliente fala de um objetivo de saúde ou em que o atendente sugere pratos para esse objetivo." });
     out.push({ topic: "Fechamento por botões", body: "Depois de um toque em Mesmo endereço, Outro endereço ou em uma forma de pagamento, o próximo passo é do sistema: pede o endereço, o nome ou a forma de pagamento que faltar e, com tudo preenchido, mostra o resumo com os botões Confirmar pedido e Mudar algo. A pergunta \"mesmo endereço?\" mostra qual é o endereço do último pedido. Todo prato que entra no pedido sai com o nome, não só com o código." });
@@ -1089,7 +1089,9 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       const business = typeof s.flow?.params?.businessName === "string" && s.flow.params.businessName.trim() ? s.flow.params.businessName.trim() : s.catalogClient === "leveamesa" ? BUSINESS.name : null;
       const prefill = `${forwardedTag(business)}\n${order ? orderHandoffText(order, ref) : personHandoffText(ref, kind === "person" ? reason : null, c.orderData?.name ?? c.contactName)}${pix ? `\nPix: código copia e cola de ${brl(orderTotal(order!) ?? order!.subtotal)} já enviado ao cliente pelo atendente virtual` : ""}`;
       const ctaBody = kind === "order" ? FIXED.orderLink : kind === "fallback" ? FIXED.fallbackLink : body === FIXED.file ? body : extra ? `${extra}\n\n${FIXED.personLink}`.slice(0, 1024) : FIXED.personLink;
-      const label = kind === "order" ? "Enviar para a equipe" : "Falar com a equipe";
+      // Leve à Mesa: os botões também não citam a equipe (Vinicius e Adriano, 28/12/2026).
+      const noTeamLabels = s.catalogClient === "leveamesa" && !s.flow?.params;
+      const label = kind === "order" ? (noTeamLabels ? "Enviar pedido" : "Enviar para a equipe") : (noTeamLabels ? "Falar com a gente" : "Falar com a equipe");
       const direct = waLink(human, prefill);
       const url = (trackable ? await repo.trackOrderLink!(c.id, direct).catch(() => null) : null) ?? direct;
       if (trackable && url === direct) await repo.update(c.id, { order_sent_at: now.toISOString() }).catch(() => undefined); // sem rastreio, não dá para cobrar o envio
@@ -1249,7 +1251,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     } catch (err) { console.error("[wa-agent] greeting", err instanceof Error ? err.message : "erro"); }
   }
   // O botão de enviar à equipe acabou de sair (última meia hora): a IA não deve cobrar o envio de novo.
-  const justSent = c.orderSent === false && history.some((m) => m.author === "system" && /\[botão: Enviar para a equipe/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 30 * 60_000));
+  const justSent = c.orderSent === false && history.some((m) => m.author === "system" && /\[botão: (Enviar para a equipe|Enviar pedido)/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 30 * 60_000));
 
   // Pedido antigo não enviado e o cliente chega pedindo ou perguntando outra coisa (sem falar desse pedido): a IA nem fica
   // sabendo do pedido antigo nesta resposta. Em 23/12 ela mesma repetiu "quer finalizar ou começar outro?" no lugar de
@@ -1385,7 +1387,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // o cliente escreveu outra coisa depois (ex.: agradeceu ou fez uma pergunta). Se algo mudou, vai o pedido atualizado.
   // "Já foi" = o botão de enviar este mesmo pedido saiu nas últimas duas horas desta conversa. Depois disso, repetir
   // o mesmo pedido é um pedido novo e segue o caminho normal.
-  const sentLately = history.some((m) => m.author === "system" && /\[botão: Enviar para a equipe/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 2 * 3600_000));
+  const sentLately = history.some((m) => m.author === "system" && /\[botão: (Enviar para a equipe|Enviar pedido)/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 2 * 3600_000));
   const alreadySent = sentLately && !!c.lastOrder && sameCart(c.lastOrder.lines, order.lines)
     && (c.lastOrder.name ?? "") === (order.name ?? "") && (c.lastOrder.address ?? "") === (order.address ?? "") && c.lastOrder.payment === order.payment && (c.lastOrder.notes ?? "") === (order.notes ?? "");
   if (turn.stage === "confirmado" && orderComplete(order) && !alreadySent) {

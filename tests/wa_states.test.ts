@@ -136,7 +136,7 @@ test("estados: 'pode finalizar' escrito fecha o pedido pendente; logo depois de 
   for (const idle of ["logo", "horas depois"] as const) {
     const r = await run("confirmado e não enviado", "finalizar", idle);
     assert.equal(r.outcome, "order", idle);
-    assert.ok(r.ctas.includes("Enviar para a equipe"), `${idle}: o botão de enviar vai de novo`);
+    assert.ok(r.ctas.includes("Enviar pedido"), `${idle}: o botão de enviar vai de novo`);
     assert.equal(r.ai, false);
   }
   // sem pedido pendente, "pode finalizar" é conversa normal
@@ -458,4 +458,12 @@ test("bateria de 28/12 (71 de 74): prato pronto dentro do horário leva o contat
   const hot = await run("sem pedido", "oi", "logo", null, "quero um almoço quentinho pra agora, vocês têm prato pronto?");
   assert.equal(hot.outcome, "handoff"); assert.match(all(hot), /falar com a gente no WhatsApp principal/); assert.doesNotMatch(all(hot), /equipe/i);
   assert.match(all(await run("sem pedido", "oi", "logo", null, "vocês entregam no sábado?")), /área de entrega (é )?reduzida/);
+});
+
+test("28/12: botões da Leve à Mesa sem citar a equipe ('Enviar pedido', 'Falar com a gente'); pedido enviado com o rótulo antigo continua reconhecido", async () => {
+  const person = await run("sem pedido", "oi", "logo", null, "quero um almoço quentinho pra agora, vocês têm prato pronto?");
+  assert.deepEqual(person.ctas, ["Falar com a gente"]);
+  // "acabou de fechar" tem no histórico o botão com o rótulo antigo: o sistema ainda entende que o envio acabou de sair
+  const closed = await run("acabou de fechar", "oi", "logo", null, "obrigado!");
+  assert.ok(!closed.ctas.includes("Enviar pedido") && !closed.ctas.includes("Enviar para a equipe"), "não repete o botão de enviar");
 });

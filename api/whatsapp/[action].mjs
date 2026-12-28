@@ -2062,7 +2062,7 @@ function systemRules(s) {
     out.push({ topic: "Cupom PEDIDO1", body: "15% na primeira compra. N\xFAmero de WhatsApp que j\xE1 fez pedido pelo atendente n\xE3o usa de novo; nos outros casos a equipe confere. O atendente n\xE3o oferece o cupom por conta pr\xF3pria: s\xF3 fala dele quando o cliente pergunta (o sistema tira a oferta da resposta nos outros casos)." });
     out.push({ topic: "Valor do pedido", body: "Quando o cliente pergunta quanto deu o pedido, o sistema responde com a conta discriminada: itens, desconto, subtotal, entrega e total." });
     out.push({ topic: "Pix", body: "O c\xF3digo \xE9 enviado na hora quando o total j\xE1 \xE9 final; com cupom a conferir ou entrega a confirmar, quem envia \xE9 a equipe." });
-    out.push({ topic: "Pedido enviado \xE0 equipe", body: 'O pedido s\xF3 chega \xE0 equipe quando o cliente toca em "Enviar para a equipe". Pedido confirmado e n\xE3o enviado \xE9 oferecido para finalizar na conversa seguinte; n\xE3o vira "o de sempre" nem conta como primeira compra.' });
+    out.push({ topic: "Pedido enviado \xE0 equipe", body: 'O pedido s\xF3 chega \xE0 equipe quando o cliente toca em "Enviar pedido". Pedido confirmado e n\xE3o enviado \xE9 oferecido para finalizar na conversa seguinte; n\xE3o vira "o de sempre" nem conta como primeira compra.' });
     out.push({ topic: '"Voc\xEAs entregam em\u2026?"', body: "Quem responde \xE9 o sistema, com a dist\xE2ncia, a taxa e o pedido m\xEDnimo, a partir do bairro, CEP ou endere\xE7o. Apelidos de bairro (Barra, Recreio, Copa) s\xE3o reconhecidos." });
     out.push({ topic: "Mudar algo no pedido", body: 'Quando o cliente toca em "Mudar algo", o sistema pergunta o que ele quer mudar, com os bot\xF5es Pratos, Endere\xE7o e Forma de pagamento. Pratos abre o card\xE1pio com o pedido j\xE1 marcado; Endere\xE7o pede o novo endere\xE7o; Forma de pagamento mostra as op\xE7\xF5es de pagamento. Vale tamb\xE9m logo depois de confirmar, enquanto o pedido n\xE3o foi enviado para a equipe. O lembrete de nutricionista s\xF3 acompanha respostas em que o cliente fala de um objetivo de sa\xFAde ou em que o atendente sugere pratos para esse objetivo.' });
     out.push({ topic: "Fechamento por bot\xF5es", body: 'Depois de um toque em Mesmo endere\xE7o, Outro endere\xE7o ou em uma forma de pagamento, o pr\xF3ximo passo \xE9 do sistema: pede o endere\xE7o, o nome ou a forma de pagamento que faltar e, com tudo preenchido, mostra o resumo com os bot\xF5es Confirmar pedido e Mudar algo. A pergunta "mesmo endere\xE7o?" mostra qual \xE9 o endere\xE7o do \xFAltimo pedido. Todo prato que entra no pedido sai com o nome, n\xE3o s\xF3 com o c\xF3digo.' });
@@ -2527,7 +2527,8 @@ Pix: c\xF3digo copia e cola de ${brl2(orderTotal(order2) ?? order2.subtotal)} j\
       const ctaBody = kind === "order" ? FIXED.orderLink : kind === "fallback" ? FIXED.fallbackLink : body2 === FIXED.file ? body2 : extra ? `${extra}
 
 ${FIXED.personLink}`.slice(0, 1024) : FIXED.personLink;
-      const label = kind === "order" ? "Enviar para a equipe" : "Falar com a equipe";
+      const noTeamLabels = s.catalogClient === "leveamesa" && !s.flow?.params;
+      const label = kind === "order" ? noTeamLabels ? "Enviar pedido" : "Enviar para a equipe" : noTeamLabels ? "Falar com a gente" : "Falar com a equipe";
       const direct = waLink(human, prefill);
       const url = (trackable ? await repo.trackOrderLink(c.id, direct).catch(() => null) : null) ?? direct;
       if (trackable && url === direct) await repo.update(c.id, { order_sent_at: now.toISOString() }).catch(() => void 0);
@@ -2704,7 +2705,7 @@ ${orderSummary(o)}`, askButtons("confirm", o, c.lastOrder, s));
       console.error("[wa-agent] greeting", err instanceof Error ? err.message : "erro");
     }
   }
-  const justSent = c.orderSent === false && history.some((m) => m.author === "system" && /\[botão: Enviar para a equipe/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 30 * 6e4));
+  const justSent = c.orderSent === false && history.some((m) => m.author === "system" && /\[botão: (Enviar para a equipe|Enviar pedido)/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 30 * 6e4));
   const pendingUnsent = !c.orderData?.lines?.length && c.orderSent === false && !!c.lastOrder?.lines?.length;
   const movedOn = pendingUnsent && !justHello && !justSent && !e.payload && !/finaliz|conclu|envi|continu|(aquele|esse|este|meu|o|do|outro) pedido|pedido (de|que|anterior|antigo|pendente)/i.test(e.text);
   if (movedOn) c = { ...c, lastOrder: null, orderSent: void 0 };
@@ -2809,7 +2810,7 @@ ${orderSummary(o)}`, askButtons("confirm", o, c.lastOrder, s));
   const saidNamed = turn.ask === "confirm" ? said : nameDishes(said, touched, order.lines);
   const blank = !(turn.reply ?? "").trim() && !!notesFor("");
   const reply = blank ? notesFor("") : [saidNamed, notesFor(saidNamed)].filter(Boolean).join("\n\n");
-  const sentLately = history.some((m) => m.author === "system" && /\[botão: Enviar para a equipe/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 2 * 36e5));
+  const sentLately = history.some((m) => m.author === "system" && /\[botão: (Enviar para a equipe|Enviar pedido)/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 2 * 36e5));
   const alreadySent = sentLately && !!c.lastOrder && sameCart(c.lastOrder.lines, order.lines) && (c.lastOrder.name ?? "") === (order.name ?? "") && (c.lastOrder.address ?? "") === (order.address ?? "") && c.lastOrder.payment === order.payment && (c.lastOrder.notes ?? "") === (order.notes ?? "");
   if (turn.stage === "confirmado" && orderComplete(order) && !alreadySent) {
     await handOff(sentLately && c.lastOrder ? "pedido atualizado" : "pedido confirmado", reply, order);
@@ -3271,7 +3272,7 @@ var LEVE_CASES = [
   { id: "mudar-pagamento", group: "Pedido", ask: ["Quero dois do c7", { tap: "change:payment", title: "Forma de pagamento" }], last: true, must: ["Como voc\xEA prefere pagar\\?", "Pix \\| Link de pagamento \\| Na entrega"], why: "Mudar a forma de pagamento: mostra as op\xE7\xF5es." },
   { id: "lembrete-sem-sugestao", group: "Pedido", ask: ["quero um combo pra secar", "Quero dois do c7"], last: true, must: ["Quibes? de forno"], mustNot: ["nutricionista"], why: "O lembrete de nutricionista n\xE3o acompanha uma resposta em que o atendente s\xF3 anota um prato." },
   { id: "fechamento-botoes", group: "Pedido", ask: ["Quero 2 do c7 e 3 do s5", "meu nome \xE9 Ana, entrega na Rua Bar\xE3o de Mesquita, 314, Tijuca", { tap: "pay:pix", title: "Pix" }], last: true, must: ["Resumo do pedido", "Quibes? de forno", "Sopas? Detox", "Confirmar pedido \\| Mudar algo"], mustNot: ["nutricionista"], why: "Fechamento: depois de tocar na forma de pagamento, com tudo preenchido, o sistema mostra o resumo com os bot\xF5es de confirmar." },
-  { id: "humano-uma-mensagem", group: "Pedido", ask: "Falar com humano", must: ["Toque no bot\xE3o pra falar com a gente", "\\[bot\xE3o: Falar com a equipe\\]"], mustNot: ["vou (te )?passar o contato|vai aparecer um bot\xE3o"], handoff: true, why: "Falar com a equipe: uma mensagem s\xF3, a do bot\xE3o, sem outra antes anunciando o contato." },
+  { id: "humano-uma-mensagem", group: "Pedido", ask: "Falar com humano", must: ["Toque no bot\xE3o pra falar com a gente", "\\[bot\xE3o: Falar com a gente\\]"], mustNot: ["equipe", "vou (te )?passar o contato|vai aparecer um bot\xE3o"], handoff: true, why: "Falar com a equipe: uma mensagem s\xF3, a do bot\xE3o, sem outra antes anunciando o contato." },
   { id: "objetivo-seguido", group: "Pedido", ask: ["quero emagrecer, o que voc\xEA me indica?", "O que voc\xEA recomenda pra ficar fortinho?"], last: true, must: ["nutricionista", "sugiro"], mustNot: [ADVICE], why: "O lembrete de nutricionista acompanha toda sugest\xE3o para um objetivo, mesmo logo depois de outra." },
   { id: "jeito-de-falar", group: "Pedido", ask: "pedindo em quantidade tem desconto?", must: ["10%", "15%"], mustNot: ["sem c[o\xF3]digo", "pratos que quer\\b"], why: "Jeito de falar do Vinicius (23/12): 'n\xE3o precisa digitar nenhum cupom' no lugar de 'sem c\xF3digo'; 'pratos que voc\xEA deseja'." },
   { id: "amanha-cep", group: "Entrega", ask: ["voc\xEAs entregam amanh\xE3?", "22245110"], must: ["entregamos sim em", "R\\$\\s?6,90"], mustNot: ["entra na [a\xE1]rea", "pelo CEP", "\\d ?km (da|de) (nossa )?cozinha|em linha reta"], why: "Conversa do Vinicius de 23/12: 'est\xE1 na nossa \xE1rea de atendimento', 'Agrade\xE7o pelo retorno', sem dist\xE2ncia." },

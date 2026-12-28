@@ -300,7 +300,7 @@ test("atendimento humano pelo WhatsApp principal: pedido fechado manda botão co
   const bOk = brainOf({ reply: "Pedido anotado, Ana! 😊", cart: [{ id: "P2", qty: 2 }], name: "Ana", address: "Rua A, 1", payment: "cartao_entrega", stage: "confirmado" });
   assert.deepEqual(await handleCustomerMessages([msg("então manda 2")], repo, bOk.brain, NOW), ["order"]);
   assert.equal(ctas.length, 1);
-  assert.equal(ctas[0].label, "Enviar para a equipe");
+  assert.equal(ctas[0].label, "Enviar pedido");
   const u = new URL(ctas[0].url);
   assert.equal(u.origin + u.pathname, "https://wa.me/5521968757990", "WhatsApp principal da Leve à Mesa");
   const text = u.searchParams.get("text")!;
@@ -331,7 +331,7 @@ test("atendimento humano pelo WhatsApp principal: pedido de pessoa leva o assunt
   assert.deepEqual(await handleCustomerMessages([msg("quero falar com alguém")], a.repo, b.brain, NOW), ["handoff"]);
   assert.deepEqual(a.st.sent, [], "uma mensagem só: a do botão (a frase que só anuncia o contato não vai separada)");
   assert.equal(a.ctas[0].body, FIXED.personLink);
-  assert.equal(a.ctas[0].label, "Falar com a equipe");
+  assert.equal(a.ctas[0].label, "Falar com a gente");
   assert.equal(new URL(a.ctas[0].url).searchParams.get("text"), "🤖 *Encaminhado pelo atendente virtual da Leve à Mesa*\nOlá! Vim do atendimento automático e preciso falar com alguém da equipe (#C1). Assunto: quer trocar um prato do pedido de ontem. Nome: Ana.");
   assert.equal(a.st.conv.status, "bot");
 
@@ -559,7 +559,7 @@ test("arquivo ou foto (ex.: plano alimentar): leva direto à equipe com botão, 
   assert.deepEqual(await handleCustomerMessages([msg("[document]", undefined, { kind: "document" })], repo, b.brain, NOW), ["handoff"]);
   assert.equal(st.sent.length, 0, "uma mensagem só: a do botão");
   assert.equal(ctas[0].body, FIXED.file);
-  assert.equal(ctas[0].label, "Falar com a equipe");
+  assert.equal(ctas[0].label, "Falar com a gente");
   assert.match(new URL(ctas[0].url).searchParams.get("text")!, /plano alimentar/);
   assert.equal(b.calls.length, 0);
 });
@@ -1172,14 +1172,14 @@ test("revisão 22/12: pedido já fechado e sem mudança não repete o Pix nem o 
     { reply: "Atualizei: sem cebola nas observações.", ...base, stage: "confirmado", notes: "sem cebola" });
   await handleCustomerMessages([msg("10 do P1, Ana, Rua A 1 Tijuca, pix", "h1")], repo, b.brain, NOW);
   assert.deepEqual(await handleCustomerMessages([msg("pode confirmar", "h2")], repo, b.brain, NOW), ["order"]);
-  const sends = ctas.filter((x) => x.startsWith("Enviar para a equipe")).length;
+  const sends = ctas.filter((x) => x.startsWith("Enviar pedido")).length;
   assert.equal(sends, 1);
   assert.deepEqual(await handleCustomerMessages([msg("obrigada!", "h3")], repo, b.brain, NOW), ["replied"]);
   assert.deepEqual(await handleCustomerMessages([msg("valeu", "h4")], repo, b.brain, NOW), ["replied"], "nem na segunda vez seguida");
-  assert.equal(ctas.filter((x) => x.startsWith("Enviar para a equipe")).length, sends, "sem botão repetido");
+  assert.equal(ctas.filter((x) => x.startsWith("Enviar pedido")).length, sends, "sem botão repetido");
   assert.equal(st.sent.at(-1), "De nada!");
   assert.deepEqual(await handleCustomerMessages([msg("anota aí: sem cebola", "h5")], repo, b.brain, NOW), ["order"], "mudou: o pedido atualizado é reenviado");
-  assert.equal(ctas.filter((x) => x.startsWith("Enviar para a equipe")).length, sends + 1);
+  assert.equal(ctas.filter((x) => x.startsWith("Enviar pedido")).length, sends + 1);
 });
 
 test("revisão 22/12 (4ª): mensagens entregues juntas, 'pare' seguido de outra mensagem, pergunta de preço de prato, palavra 'definir'", async () => {
