@@ -83,3 +83,41 @@ test("lens na varredura: desligado não chama ninguém; ligado manda um link tem
     await withEnv({ TREG_TOKEN: undefined }, async () => { await assert.rejects(() => runScan(db, "ws", { ...DEFAULT_SETTINGS, use_google_lens: true }, input), /turned off in scan settings or not configured/); });
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("busca por endereço de imagem guarda a foto buscada como referência, e as outras buscas do mesmo clique apontam para ela", async () => {
+  const { runScan, DEFAULT_SETTINGS } = await import("../src/server/rights/scan");
+  const uploads: string[] = []; const updates: Record<string, unknown>[] = []; const runs: Record<string, unknown>[] = []; const inserted: Record<string, unknown>[] = [];
+  const db = {
+    rpc: async () => [{ runs: 0, units: 0, run_limit: 100, spent_usd: 0, budget_usd: 30 }], one: async () => ({}), select: async () => [],
+    insert: async (t: string, rows: unknown) => { const list = (Array.isArray(rows) ? rows : [rows]) as Record<string, unknown>[]; if (t === "rights_discovery_runs") runs.push(...list); if (t === "rights_candidates") inserted.push(...list); return t === "rights_discovery_runs" ? [{ id: `run${runs.length}` }] : list.map((_, i) => ({ id: `c${i}` })); },
+    update: async (_t: string, _w: string, patch: Record<string, unknown>) => { updates.push(patch); },
+    upload: async (path: string) => { uploads.push(path); }, download: async () => ({ bytes: new Uint8Array([1]) }),
+  } as never;
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => {
+    const u = String(url);
+    if (u.startsWith("https://fotos.exemplo/")) return new Response(png, { status: 200, headers: { "content-type": "image/png" } });
+    if (u.includes("vision.googleapis.com")) return new Response(JSON.stringify({ responses: [{ webDetection: { pagesWithMatchingImages: [{ url: "https://copia.exemplo/p", fullMatchingImages: [{ url: "https://copia.exemplo/i.png" }] }], bestGuessLabels: [{ label: "short esportivo" }] } }] }), { status: 200 });
+    if (u.startsWith("https://treg.to/")) return res({ shopping: [{ title: "Short", source: "Loja", link: "https://loja.exemplo/s", price: "R$ 99,00" }] });
+    throw new Error("sem rede no teste");
+  }) as never;
+  try {
+    await withEnv({ TREG_TOKEN: "t", GOOGLE_VISION_API_KEY: "k" }, async () => {
+      const r = await runScan(db, "ws", DEFAULT_SETTINGS, { provider: "google_vision", trigger: "manual", userId: null, imageUrl: "https://fotos.exemplo/short.png" });
+      assert.equal(uploads.length, 1); assert.match(uploads[0], /^ws\/rights\/ref-[0-9a-f]{32}\.png$/);
+      assert.equal(r.refPath, uploads[0]);
+      assert.equal((updates.find((u) => u.status === "done")!.summary as Record<string, unknown>).upload_path, uploads[0]);
+      // a busca por palavras do mesmo clique aponta para a mesma foto, sem dizer que o achado é cópia dela
+      updates.length = 0; inserted.length = 0;
+      await runScan(db, "ws", { ...DEFAULT_SETTINGS, channels: ["google_shopping"] }, { provider: "google_shopping", trigger: "manual", userId: null, query: "marca short", refPath: uploads[0] });
+      assert.equal((updates.find((u) => u.status === "done")!.summary as Record<string, unknown>).upload_path, uploads[0]);
+      assert.equal(inserted[0].asset_image_id, null);
+      // produto do catálogo: a busca por palavras guarda de qual imagem ela é, mas o achado não é ligado ao produto
+      updates.length = 0; inserted.length = 0; runs.length = 0;
+      await runScan(db, "ws", { ...DEFAULT_SETTINGS, channels: ["google_shopping"] }, { provider: "google_shopping", trigger: "manual", userId: null, query: "marca short 2", refAssetImage: { id: "img1", asset_id: "a1" } });
+      assert.equal(runs[0].asset_image_id, "img1"); assert.equal(runs[0].asset_id, "a1");
+      assert.equal(inserted[0].asset_image_id, null); assert.equal(inserted[0].asset_id, null);
+    });
+  } finally { globalThis.fetch = realFetch; }
+});

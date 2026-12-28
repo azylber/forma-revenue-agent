@@ -1101,11 +1101,26 @@ async function runScan(db, ws, s, inp) {
   if (byImage && !inp.assetImage && !inp.uploadPath && !inp.imageUrl) throw new HttpError(400, "choose an image to search");
   const kind = !byImage ? "keywords" : inp.assetImage ? "asset_image" : inp.uploadPath ? "upload" : "image_url";
   let image = null;
+  let refPath = inp.uploadPath ?? inp.refPath;
   if (inp.provider === "google_vision") {
     if (inp.assetImage) image = (await db.download(inp.assetImage.storage_path)).bytes;
     else if (inp.uploadPath) image = (await db.download(inp.uploadPath)).bytes;
-    else if (inp.imageUrl) image = (await fetchRemoteImage(inp.imageUrl)).bytes;
-    else throw new HttpError(400, "choose an image to search");
+    else if (inp.imageUrl) {
+      const got = await fetchRemoteImage(inp.imageUrl);
+      image = got.bytes;
+      const ext = got.type === "image/png" ? "png" : got.type === "image/webp" ? "webp" : got.type === "image/gif" ? "gif" : "jpg";
+      const path = `${ws}/rights/ref-${createHash("sha256").update(image).digest("hex").slice(0, 32)}.${ext}`;
+      try {
+        await db.upload(path, image, got.type);
+        refPath = path;
+      } catch {
+        try {
+          await db.download(path);
+          refPath = path;
+        } catch {
+        }
+      }
+    } else throw new HttpError(400, "choose an image to search");
   }
   const q = (inp.query ?? "").trim().slice(0, 120);
   const lensRef = inp.provider === "google_lens" ? inp.assetImage ? `asset:${inp.assetImage.id}` : inp.uploadPath ? `upload:${inp.uploadPath}` : `url:${inp.imageUrl}` : "";
@@ -1123,8 +1138,8 @@ async function runScan(db, ws, s, inp) {
     workspace_id: ws,
     provider: inp.provider,
     query: kind === "keywords" ? q : kind === "image_url" ? String(inp.imageUrl).slice(0, 300) : null,
-    asset_image_id: inp.assetImage?.id ?? null,
-    asset_id: inp.assetImage?.asset_id ?? null,
+    asset_image_id: inp.assetImage?.id ?? inp.refAssetImage?.id ?? null,
+    asset_id: inp.assetImage?.asset_id ?? inp.refAssetImage?.asset_id ?? null,
     source_kind: kind,
     started_by: inp.userId,
     units: 0,
@@ -1248,11 +1263,11 @@ async function runScan(db, ws, s, inp) {
     cost_usd: Math.round(cost * 1e4) / 1e4,
     cost_measured: measured,
     // A one-off upload is not in the catalog: keep where it is, so results are shown beside the image searched for.
-    summary: { ...summary, ...inp.uploadPath ? { upload_path: inp.uploadPath } : {}, ...inp.provider === "google_vision" ? { scope, leftOutSimilar: leftOut } : {}, newFindings: inserted.length, seenAgain },
+    summary: { ...summary, ...refPath ? { upload_path: refPath } : {}, ...inp.provider === "google_vision" ? { scope, leftOutSimilar: leftOut } : {}, newFindings: inserted.length, seenAgain },
     finished_at: (/* @__PURE__ */ new Date()).toISOString()
   });
   if (inp.assetImage) await db.update("rights_assets", `id=eq.${inp.assetImage.asset_id}&workspace_id=eq.${ws}`, { last_scanned_at: (/* @__PURE__ */ new Date()).toISOString() }).catch(() => void 0);
-  return { runId: run.id, found: found.length, newCandidates: inserted.length, seenAgain, units, cached: !!hit, costUsd: cost, summary: { ...summary, ...inp.provider === "google_vision" ? { scope, leftOutSimilar: leftOut } : {} } };
+  return { refPath, runId: run.id, found: found.length, newCandidates: inserted.length, seenAgain, units, cached: !!hit, costUsd: cost, summary: { ...summary, ...inp.provider === "google_vision" ? { scope, leftOutSimilar: leftOut } : {} } };
 }
 
 // src/api/rights/discover.ts
@@ -1271,9 +1286,16 @@ async function POST(req) {
       else if (!b.imageUrl) throw new HttpError(400, "choose an image to search");
       else if (b.provider === "google_lens" && !/^https:\/\/\S+$/i.test(b.imageUrl)) throw new HttpError(400, "use a public https image address");
     } else if (String(b.query ?? "").trim().length < 2) throw new HttpError(400, "search query is too short");
+    let refAssetImage;
+    const byImage = b.provider === "google_vision" || b.provider === "google_lens";
+    if (!byImage && b.assetImageId) {
+      if (!isUuid(b.assetImageId)) throw new HttpError(400, "invalid asset image");
+      refAssetImage = await ctx.db.one(`rights_asset_images?id=eq.${b.assetImageId}&workspace_id=eq.${ctx.ws}&select=id,asset_id`);
+    }
+    if (b.refUploadPath) assertPath(b.refUploadPath, ctx.ws, "rights");
     if (b.provider === "apify" && !/^[a-z0-9_-]{2,30}$/.test(b.marketplace ?? "")) throw new HttpError(400, "choose a marketplace");
     const s = await settingsFor(ctx.db, ctx.ws);
-    const r = await runScan(ctx.db, ctx.ws, s, { provider: String(b.provider), trigger: "manual", userId: ctx.userId, assetImage, uploadPath: b.uploadPath, imageUrl: b.imageUrl, query: b.query, marketplace: b.marketplace, scope: b.scope === "strict" || b.scope === "broad" ? b.scope : void 0 });
+    const r = await runScan(ctx.db, ctx.ws, s, { provider: String(b.provider), trigger: "manual", userId: ctx.userId, assetImage, uploadPath: b.uploadPath, imageUrl: b.imageUrl, query: b.query, marketplace: b.marketplace, refPath: b.refUploadPath, refAssetImage, scope: b.scope === "strict" || b.scope === "broad" ? b.scope : void 0 });
     return json(r);
   });
 }

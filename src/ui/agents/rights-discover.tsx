@@ -1,5 +1,6 @@
 // Descobrir — on-demand searches through authorized providers only. Methods without a working provider are shown
 // as unavailable with the reason. Every search states its cost in provider requests before it runs.
+import { similarityPct } from "../../agents/rights-queue";
 import { CHANNEL_INFO } from "../../rights/channels-info";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { extOf, tx } from "../../agents/client";
@@ -7,14 +8,14 @@ import { Icon, type IconName } from "../icons";
 import { cx } from "../ui";
 import {
   ACCEPT, assetImage, Badge, base, btn, canWrite, CLS, Empty, ExtLink, field, FindingImg, fmtDate, Img, MAX_IMAGE, money, Note, PageHead, Panel, Seg, STATUS, useAction, useEnriched, useStore,
-  type Enriched, type Run, uploadImage, useMeasure, sourceLabel,
+  type Enriched, type Run, uploadImage, useMeasure, sourceLabel, useRefBits, bitDistance,
 } from "./rights-shared";
 import { RunRow } from "./rights-overview";
 import { brandQueries } from "../../rights/queries";
 import { passesCut, SIM_MAX, SIM_MIN, simBand } from "../../agents/rights-queue";
 
 type Method = "catalog" | "batch" | "upload" | "image_url" | "marketplace" | "brand" | "channels" | "keywords";
-interface DiscoverResult { /** Other searches made in the same click (Google Lens, other marketplaces), shown together with the first. */ alsoRunIds?: string[]; runId: string; found: number; newCandidates: number; seenAgain: number; units: number; cached?: boolean; costUsd?: number; summary?: { leftOutSimilar?: number; scope?: string; bestGuess?: string[] } }
+interface DiscoverResult { refPath?: string; /** Other searches made in the same click (Google Lens, other marketplaces), shown together with the first. */ alsoRunIds?: string[]; runId: string; found: number; newCandidates: number; seenAgain: number; units: number; cached?: boolean; costUsd?: number; summary?: { leftOutSimilar?: number; scope?: string; bestGuess?: string[] } }
 
 export function Discover({ imageId }: { imageId?: string }) {
   const s = useStore();
@@ -159,7 +160,7 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
         const name = (s.assets.find((x) => x.id === i.asset_id)?.name ?? "").trim();
         const w = (brandName && !name.toLowerCase().startsWith(brandName.toLowerCase()) ? `${brandName} ${name}` : name).trim().slice(0, 120);
         if (w.length >= 2) for (const c of chosen) {
-          try { const r = await s.c.client.post<DiscoverResult>("/api/rights/discover", { provider: c.id, query: w }); st.found += r.found; st.fresh += r.newCandidates; ids.push(r.runId); }
+          try { const r = await s.c.client.post<DiscoverResult>("/api/rights/discover", { provider: c.id, query: w, assetImageId: i.id }); st.found += r.found; st.fresh += r.newCandidates; ids.push(r.runId); }
           catch (e) { const m = e instanceof Error ? e.message : String(e); st.errors.push(`${c.label}: ${m}`); if (/budget|monthly/i.test(m)) { stop = true; break; } }
         }
         if (stop) { st.done++; setProg({ ...st }); break; }
@@ -199,7 +200,7 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
       try { r = await s.c.client.post<DiscoverResult>("/api/rights/discover", { ...payload, provider: engines[0] }); }
       catch (e) { throw new Error(imageError(e instanceof Error ? e.message : String(e))); }
       if (engines[1]) {
-        try { const r2 = await s.c.client.post<DiscoverResult>("/api/rights/discover", { ...payload, provider: engines[1] }); r = { ...r, alsoRunIds: [r2.runId], found: r.found + r2.found, newCandidates: r.newCandidates + r2.newCandidates, seenAgain: r.seenAgain + r2.seenAgain, cached: Boolean(r.cached && r2.cached) }; }
+        try { const r2 = await s.c.client.post<DiscoverResult>("/api/rights/discover", { ...payload, provider: engines[1], ...(r.refPath && !payload.assetImageId ? { refUploadPath: r.refPath } : {}) }); r = { ...r, alsoRunIds: [r2.runId], found: r.found + r2.found, newCandidates: r.newCandidates + r2.newCandidates, seenAgain: r.seenAgain + r2.seenAgain, cached: Boolean(r.cached && r2.cached) }; }
         catch (e) { lensError = imageError(e instanceof Error ? e.message : String(e)); }
       }
     } else r = await s.c.client.post<DiscoverResult>("/api/rights/discover", payload);
@@ -208,7 +209,7 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
       // Words: what the person typed; else brand + product name; else brand + what Google Vision thinks the picture is.
       usedWords = ((words ?? autoWords).trim() || [brandName, r.summary?.bestGuess?.[0]].filter(Boolean).join(" ").trim()).slice(0, 120);
       if (usedWords.length >= 2) for (const c of chosen) {
-        try { const rc = await s.c.client.post<DiscoverResult>("/api/rights/discover", { provider: c.id, query: usedWords }); chDone++; r = { ...r, alsoRunIds: [...(r.alsoRunIds ?? []), rc.runId], found: r.found + rc.found, newCandidates: r.newCandidates + rc.newCandidates, seenAgain: r.seenAgain + rc.seenAgain, cached: Boolean(r.cached && rc.cached) }; }
+        try { const rc = await s.c.client.post<DiscoverResult>("/api/rights/discover", { provider: c.id, query: usedWords, ...(payload.assetImageId ? { assetImageId: payload.assetImageId } : r.refPath ? { refUploadPath: r.refPath } : {}) }); chDone++; r = { ...r, alsoRunIds: [...(r.alsoRunIds ?? []), rc.runId], found: r.found + rc.found, newCandidates: r.newCandidates + rc.newCandidates, seenAgain: r.seenAgain + rc.seenAgain, cached: Boolean(r.cached && rc.cached) }; }
         catch (e) { const m = e instanceof Error ? e.message : String(e); chErrors.push(`${c.label}: ${m}`); if (/budget|monthly/i.test(m)) break; }
       }
     }
@@ -304,9 +305,22 @@ function Results({ runId, also, onPick }: { runId: string | null; also?: string[
   const min = cut ?? s.settings.min_similarity ?? SIM_MIN;
   const cutAct = useAction();
   const saveCut = () => cutAct.run(async () => { const { updated_at: _u, ...row } = s.settings; void _u; await s.c.client.upsert("rights_settings", { ...row, min_similarity: min }, "workspace_id"); await s.refresh(); setCut(null); }, tx("Corte salvo como padrão desta marca", "Cut saved as this brand's default"));
-  const inRun = useMemo(() => rows.filter((r) => (r.f.discovery_run_id === runId || (!!also && !!r.f.discovery_run_id && also.includes(r.f.discovery_run_id))) && (type === "all" || r.cls === type) && (status === "all" || r.f.status === status)), [rows, runId, also, type, status]);
+  // "My image is always my image" (Adriano, 28/12/2026): each result is shown beside, and measured against, the image
+  // its search was about, not whichever catalog image happens to look closest.
+  const runById = useMemo(() => new Map(runs.map((r) => [r.id, r])), [runs]);
+  const refOf = (r: Enriched): { key: string; load: () => Promise<Blob> } | null => {
+    const rn = runById.get(r.f.discovery_run_id ?? "");
+    const up = typeof rn?.summary?.upload_path === "string" ? rn.summary.upload_path : null;
+    if (up) return { key: `u:${up}`, load: uploadImage(s.c, up) };
+    const img = s.images.find((i) => i.id === (rn?.asset_image_id ?? r.f.asset_image_id));
+    return img ? { key: `a:${img.id}`, load: assetImage(s.c, img) } : null;
+  };
+  const shown = useMemo(() => rows.filter((r) => r.f.discovery_run_id === runId || (!!also && !!r.f.discovery_run_id && also.includes(r.f.discovery_run_id))), [rows, runId, also]);
+  const bits = useRefBits(useMemo(() => { const m = new Map<string, { key: string; load: () => Promise<Blob> }>(); for (const r of shown) { const x = refOf(r); if (x) m.set(x.key, x); } return [...m.values()]; }, [shown])); // eslint-disable-line react-hooks/exhaustive-deps
+  const measured = shown.map((r) => { const x = refOf(r); if (!x) return r; const b = bits.get(x.key); const d = b && r.f.pdq ? bitDistance(b, r.f.pdq) : null; return { ...r, ref: x, sim: similarityPct(d) }; });
+  const inRun = useMemo(() => measured.filter((r) => (type === "all" || r.cls === type) && (status === "all" || r.f.status === status)), [measured.map((r) => `${r.f.id}:${r.sim}`).join(","), type, status]); // eslint-disable-line react-hooks/exhaustive-deps
   // One list for every source, most similar first; without a measured similarity, the riskiest first.
-  const list = useMemo(() => inRun.filter((r) => below || passesCut({ sim: r.sim, match_type: r.f.match_type }, min)).sort((x, y) => (y.sim ?? -1) - (x.sim ?? -1) || y.prio - x.prio), [inRun, below, min]);
+  const list = useMemo(() => inRun.filter((r) => below || passesCut({ sim: r.sim, match_type: r.f.match_type }, min)).sort((x, y) => (y.sim ?? -1) - (x.sim ?? -1) || y.risk.score - x.risk.score), [inRun, below, min]);
   const pending = useMeasure(useMemo(() => inRun.map((r) => r.f), [inRun]));
   const hidden = inRun.length - inRun.filter((r) => passesCut({ sim: r.sim, match_type: r.f.match_type }, min)).length;
   if (!runs.length) return null;
@@ -367,8 +381,9 @@ function RunSummary({ run }: { run: Run }) {
 }
 const Fact = ({ title, children }: { title: string; children: ReactNode }) => <div className="min-w-0"><p className="text-[11.5px] uppercase tracking-[0.1em] text-r-muted">{title}</p><p className="mt-1 break-words text-r-text">{children}</p></div>;
 
-function RefImg({ r, className }: { r: Enriched; className?: string }) {
+function RefImg({ r, className }: { r: Enriched & { ref?: { key: string; load: () => Promise<Blob> } }; className?: string }) {
   const s = useStore();
+  if (r.ref) return <Img load={r.ref.load} k={r.ref.key} className={className} />;
   const img = s.images.find((i) => i.id === r.evidence.originalId);
   if (!img && r.uploadRef) return <Img load={uploadImage(s.c, r.uploadRef)} k={r.uploadRef} className={className} />;
   return img ? <Img load={assetImage(s.c, img)} k={img.id} className={className} /> : <span className={cx("grid place-items-center bg-r-elev text-center text-[11px] text-r-muted", className)}>{tx("Sem referência", "No reference")}</span>;
@@ -376,7 +391,7 @@ function RefImg({ r, className }: { r: Enriched; className?: string }) {
 
 const SimBadge = ({ sim }: { sim: number | null }) => <span data-testid="card-sim"><Badge tone={sim == null ? "muted" : sim >= 88 ? "bad" : sim >= 75 ? "warn" : "muted"} title={tx("Semelhança entre a imagem encontrada e a mais próxima do seu catálogo. Não é probabilidade de infração.", "Similarity between the found image and the closest one in your catalog. Not a probability of infringement.")}>{sim == null ? tx("Semelhança: sem medida", "Similarity: not measured") : tx(`Semelhança ${sim}%`, `Similarity ${sim}%`)}</Badge></span>;
 
-function ResultCard({ r }: { r: Enriched }) {
+function ResultCard({ r }: { r: Enriched & { ref?: { key: string; load: () => Promise<Blob> } } }) {
   const s = useStore();
   const f = r.f;
   return (
@@ -395,7 +410,7 @@ function ResultCard({ r }: { r: Enriched }) {
     </li>
   );
 }
-function ResultLine({ r }: { r: Enriched }) {
+function ResultLine({ r }: { r: Enriched & { ref?: { key: string; load: () => Promise<Blob> } } }) {
   const s = useStore();
   const f = r.f;
   return (

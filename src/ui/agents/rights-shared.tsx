@@ -166,6 +166,21 @@ async function hashFound(s: Store, f: Finding, blob: Blob, quiet = false) {
 /** Measures the findings that have an image but no fingerprint yet, a few at a time, without waiting for each
  *  picture to scroll into view: the similarity cut needs the number for the whole list. Returns how many are left. */
 let measuring = false;
+const refBits = new Map<string, string | null>();
+/** Fingerprints of the searched images (one-off or catalog), computed in the browser once each, to measure every
+ *  result of a search against the image that was searched. */
+export function useRefBits(refs: { key: string; load: () => Promise<Blob> }[]): Map<string, string | null> {
+  const [, tick] = useState(0);
+  const key = refs.map((r) => r.key).join(",");
+  useEffect(() => {
+    let live = true;
+    for (const r of refs) if (!refBits.has(r.key)) { refBits.set(r.key, null); void r.load().then(hashImage).then((h) => { refBits.set(r.key, h.bitstring); }).catch(() => undefined).finally(() => { if (live) tick((n) => n + 1); }); }
+    return () => { live = false; };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return refBits;
+}
+export const bitDistance = (a: string, b: string): number | null => { if (a.length !== 256 || b.length !== 256) return null; let n = 0; for (let i = 0; i < 256; i++) if (a[i] !== b[i]) n++; return n; };
+
 export function useMeasure(list: Finding[]) {
   const s = useStore();
   const todo = list.filter((f) => !f.pdq && f.image_url && !hashed.has(f.id));
@@ -308,7 +323,9 @@ export function useEnriched() {
       const near = s.best.get(f.id);
       const best = near && MATCHING.has(near.verdict) ? near : undefined;
       const run = runs.get(f.discovery_run_id ?? "");
-      const uploadRef = !f.asset_image_id && !best && typeof run?.summary?.upload_path === "string" ? run.summary.upload_path : null;
+      // A search made with a one-off picture (upload or address) is about that picture: it is the reference, even
+      // when some catalog image happens to look close.
+      const uploadRef = !f.asset_image_id && typeof run?.summary?.upload_path === "string" ? run.summary.upload_path : null;
       const evidence = evidenceOf(f, best?.asset_image_id ?? null, runs.get(f.discovery_run_id ?? "")?.asset_image_id ?? null, imageIds);
       const asset = assets.get(f.asset_id ?? best?.asset_id ?? "") ?? null;
       const { cls, layers } = classify(f, best, asset);

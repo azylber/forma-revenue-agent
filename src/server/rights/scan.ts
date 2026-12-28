@@ -35,10 +35,13 @@ export interface ScanInput {
   userId: string | null;
   assetImage?: { id: string; asset_id: string; storage_path: string };
   uploadPath?: string; imageUrl?: string; query?: string; marketplace?: string;
+  /** The image this search is about, when the search itself is by words or by address (full search): results are
+   *  shown and compared against it. It does not claim the findings are copies of it. */
+  refPath?: string; refAssetImage?: { id: string; asset_id: string };
   /** Overrides the brand setting for this one scan. */
   scope?: "strict" | "broad";
 }
-export interface ScanResult { runId: string; found: number; newCandidates: number; seenAgain: number; units: number; cached: boolean; costUsd: number; summary: Record<string, unknown> }
+export interface ScanResult { /** Where the searched image is kept, so the other searches of the same click can point at it. */ refPath?: string; runId: string; found: number; newCandidates: number; seenAgain: number; units: number; cached: boolean; costUsd: number; summary: Record<string, unknown> }
 
 export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): Promise<ScanResult> {
   if (inp.provider === "google_vision" && !s.use_google_vision) throw new HttpError(409, "Google Vision is turned off in scan settings");
@@ -52,11 +55,19 @@ export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): 
   const byImage = inp.provider === "google_vision" || inp.provider === "google_lens";
   if (byImage && !inp.assetImage && !inp.uploadPath && !inp.imageUrl) throw new HttpError(400, "choose an image to search");
   const kind = !byImage ? "keywords" : inp.assetImage ? "asset_image" : inp.uploadPath ? "upload" : "image_url";
-  let image: Uint8Array | null = null;
+  let image: Uint8Array | null = null; let refPath: string | undefined = inp.uploadPath ?? inp.refPath;
   if (inp.provider === "google_vision") {
     if (inp.assetImage) image = (await db.download(inp.assetImage.storage_path)).bytes;
     else if (inp.uploadPath) image = (await db.download(inp.uploadPath)).bytes;
-    else if (inp.imageUrl) image = (await fetchRemoteImage(inp.imageUrl)).bytes;
+    else if (inp.imageUrl) {
+      const got = await fetchRemoteImage(inp.imageUrl); image = got.bytes;
+      // Keep the searched picture, so results can be shown and measured against it ("my image is always my image").
+      const ext = got.type === "image/png" ? "png" : got.type === "image/webp" ? "webp" : got.type === "image/gif" ? "gif" : "jpg";
+      const path = `${ws}/rights/ref-${createHash("sha256").update(image).digest("hex").slice(0, 32)}.${ext}`;
+      // Best effort: an image that is already stored (same bytes) is reused; a storage failure never stops the search.
+      try { await db.upload(path, image, got.type); refPath = path; }
+      catch { try { await db.download(path); refPath = path; } catch { /* no stored reference */ } }
+    }
     else throw new HttpError(400, "choose an image to search");
   }
   const q = (inp.query ?? "").trim().slice(0, 120);
@@ -74,7 +85,7 @@ export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): 
   }
   const [run] = await db.insert<{ id: string }>("rights_discovery_runs", {
     workspace_id: ws, provider: inp.provider, query: kind === "keywords" ? q : kind === "image_url" ? String(inp.imageUrl).slice(0, 300) : null,
-    asset_image_id: inp.assetImage?.id ?? null, asset_id: inp.assetImage?.asset_id ?? null, source_kind: kind, started_by: inp.userId, units: 0,
+    asset_image_id: inp.assetImage?.id ?? inp.refAssetImage?.id ?? null, asset_id: inp.assetImage?.asset_id ?? inp.refAssetImage?.asset_id ?? null, source_kind: kind, started_by: inp.userId, units: 0,
     trigger_kind: inp.trigger, cached: !!hit,
   });
   const fail = async (e: unknown) => { await db.update("rights_discovery_runs", `id=eq.${run.id}`, { status: "error", error: e instanceof Error ? e.message.slice(0, 300) : "error", finished_at: new Date().toISOString() }); return e; };
@@ -140,10 +151,10 @@ export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): 
   await db.update("rights_discovery_runs", `id=eq.${run.id}`, {
     status: "done", results: found.length, units, cost_usd: Math.round(cost * 10000) / 10000, cost_measured: measured,
     // A one-off upload is not in the catalog: keep where it is, so results are shown beside the image searched for.
-    summary: { ...summary, ...(inp.uploadPath ? { upload_path: inp.uploadPath } : {}), ...(inp.provider === "google_vision" ? { scope, leftOutSimilar: leftOut } : {}), newFindings: inserted.length, seenAgain }, finished_at: new Date().toISOString(),
+    summary: { ...summary, ...(refPath ? { upload_path: refPath } : {}), ...(inp.provider === "google_vision" ? { scope, leftOutSimilar: leftOut } : {}), newFindings: inserted.length, seenAgain }, finished_at: new Date().toISOString(),
   });
   if (inp.assetImage) await db.update("rights_assets", `id=eq.${inp.assetImage.asset_id}&workspace_id=eq.${ws}`, { last_scanned_at: new Date().toISOString() }).catch(() => undefined);
-  return { runId: run.id, found: found.length, newCandidates: inserted.length, seenAgain, units, cached: !!hit, costUsd: cost, summary: { ...summary, ...(inp.provider === "google_vision" ? { scope, leftOutSimilar: leftOut } : {}) } };
+  return { refPath, runId: run.id, found: found.length, newCandidates: inserted.length, seenAgain, units, cached: !!hit, costUsd: cost, summary: { ...summary, ...(inp.provider === "google_vision" ? { scope, leftOutSimilar: leftOut } : {}) } };
 }
 
 /** Weekly plan: high-priority products first, then products with confirmed violations, then least recently scanned. */
