@@ -324,12 +324,18 @@ export function packsNote(heard: string, sent: string, menu: MenuItem[]): string
 const CHANGE_NOTE = "Se preferir, o troco pode ser por Pix, que é mais prático.";
 /** Vale de bandeira nova (iFood, Swile, Caju, Flash…): passa na maquininha como crédito e é aceito como qualquer vale
  *  (Vinicius, 28/12/2026). Em 28/12 o atendente respondeu "Não temos essa opção" para o vale do iFood. */
+/** Com o CEP já informado, rua e bairro não são pedidos de novo: o atendente pede só número e complemento
+ *  (Vinicius, 28/12/2026: "o cliente já passou o cep, em tese já temos o bairro e rua"). */
+export const CEP = /(?<!\d)\d{5}-?\d{3}(?!\d)/;
+export const afterCep = (text: string) => text
+  .replace(/\b(?:o seu |o teu |seu |teu |o )?endere[cç]o completo(?:,? com (a )?rua, (o )?n[uú]mero, (o )?complemento e (o )?bairro| \((a )?rua, (o )?n[uú]mero, (o )?complemento e (o )?bairro\))?/gi, "o número e o complemento")
+  .replace(/\b(a )?rua, (o )?n[uú]mero, (o )?complemento e (o )?bairro\b/gi, "o número e o complemento");
 export const VOUCHER_ASK = (t: string) => /\b(ifood|swile|caju|flash|alelo|sodexo|pluxee|ticket|vr|green ?card|ben visa|up brasil)\b/i.test(t) && /aceit|pag|vale|cart[aã]o|benef[ií]cio|bandeira|refei[cç][aã]o|alimenta[cç][aã]o|passa/i.test(t);
 export const VOUCHER_NOTE = "Aceitamos sim! Vale-refeição e vale-alimentação de qualquer bandeira, inclusive iFood Benefícios, Swile, Caju e Flash, são aceitos na entrega, na maquininha.";
 /** Tira do texto a frase que nega a forma de pagamento ("Não temos essa opção.", "Não aceitamos o vale do iFood."). */
 export const withoutVoucherDenial = (text: string) => text.replace(/(^|[.!?…]\s+|\n\s*)(Infelizmente,? )?(ainda )?n[ãa]o (temos|aceitamos|trabalhamos com|recebemos)[^.!?\n]*[.!?]+\s*/gi, "$1").trim();
 const EXACT_ASK = /exatamente|\bexat[oa]\b|pontualmente|em ponto|sem atras|n[aã]o pode (atrasar|passar)|no m[aá]ximo (até )?[àa]s|at[eé] [àa]s \d/i;
-const EXACT_NOTE = "Como você precisa de um horário mais exato que a janela, eu vejo com a nossa equipe a melhor maneira de atender.";
+const EXACT_NOTE = "Como você precisa de um horário mais exato que a janela, eu vejo a melhor maneira de atender.";
 const PLAN_ASK = /personalizad|plano alimentar|(dieta|card[aá]pio|plano) d[ao] (minha |meu )?nutri/i;
 const PLAN_NOTE = "Para pratos personalizados, é só enviar o seu plano alimentar para a nossa equipe, que retorna em até 24h.";
 /** "a equipe" vira "a nossa equipe" no que vai para o cliente (Vinicius, 21/12/2026). */
@@ -338,8 +344,9 @@ export const leveWording = (text: string) => text
   .replace(/,?\s+sem (precisar de )?(c[oó]digo|cupom)(?=\s*[:.,;!)]|\s*$)/gi, " (não precisa digitar nenhum cupom)")
   .replace(/\bentra na (nossa )?[aá]rea( de (entrega|atendimento))?\b/gi, "está na nossa área de atendimento")
   .replace(/\b(Agrade[cç]o|Obrigad[oa]|Valeu) pelo CEP\b/g, "Agradeço pelo retorno")
-  // Entrega para hoje: "eu verifico a possibilidade", sem citar a equipe (Vinicius, 28/12/2026).
-  .replace(/\b(verific[oa]|vej[oa]|confir[oa]|consult[oa]|chec[oa])(mos)? com a (nossa )?equipe (a possibilidade|se (d[aá]|[eé] poss[ií]vel|conseguimos|consigo))/gi, "$1$2 $4")
+  // Quando o atendente diz que vai conferir algo, não cita a equipe: "eu verifico a possibilidade…", "eu vejo a melhor
+  // maneira…" (Vinicius, 28/12/2026: "ele joga pra gente mas não precisa falar pro cliente").
+  .replace(/\b(verific[oa]|vej[oa]|confir[oa]|confirm[oa]|consult[oa]|chec[oa])(mos)? com a (nossa )?equipe\b/gi, "$1$2")
   // No meio da frase ("…no botão, ou me manda os códigos…") a troca entra em minúscula.
   .replace(/\b[Mm]e (manda|mande|envia|envie|passa|passe)( aqui)? os c[oó]digos ou (os )?nomes dos pratos que (voc[eê] )?(quer|quiser|deseja)\b/g,
     (_m, _a, _b, _c, _d, _e, at: number, all: string) => `${/(^|[.!?…:]\s*|\n\s*)$/.test(all.slice(0, at)) ? "É" : "é"} só me passar os códigos ou nomes dos pratos que você deseja`)
@@ -507,7 +514,7 @@ export async function placeAnswer(placeRaw: string, s: Pick<WaSettings, "catalog
     const free = freeFromOf(s);
     const weekend = rule.weekendMaxKm != null && q.kind === "fee" && q.km > rule.weekendMaxKm ? " Só um detalhe: aos fins de semana a área de entrega é reduzida e não chega até aí, então para lá a entrega é de segunda a sexta." : "";
     if (q.kind === "fee" && q.beyond) return `Entregamos sim em *${label}*! Para essa região o pedido mínimo é de ${brl(q.minOrder ?? 0)}${q.fee ? `, com taxa de entrega de ${brl(q.fee)}` : ", e a entrega não tem taxa"}.${weekend}`;
-    if (q.kind === "fee") return `Entregamos sim em *${label}*! A taxa de entrega é de ${brl(q.fee)}${free != null ? ` (grátis em pedidos a partir de ${brl(free)})` : ""}.${q.minOrder ? ` E o pedido mínimo é de ${brl(q.minOrder)}.` : ""}${approx ? " Com o endereço completo eu confirmo o valor certinho." : ""}`;
+    if (q.kind === "fee") return `Entregamos sim em *${label}*! A taxa de entrega é de ${brl(q.fee)}${free != null ? ` (grátis em pedidos a partir de ${brl(free)})` : ""}.${q.minOrder ? ` E o pedido mínimo é de ${brl(q.minOrder)}.` : ""}${approx ? (isCep ? " Com o número e o complemento eu confirmo o valor certinho." : " Com o endereço completo eu confirmo o valor certinho.") : ""}`;
     if (q.kind === "team" && q.reason === "far") return `Para *${label}* quem vê a entrega é a nossa equipe, caso a caso. ${team}`;
     return `Não achei *${place}* aqui no mapa. Me manda o nome completo do bairro ou a rua, que eu vejo pra você?`;
   } catch (e) { console.error("[wa-agent] place", e instanceof Error ? e.message : "erro"); return "Não consegui consultar a distância agora. Me manda o endereço completo que eu vejo de novo, ou a nossa equipe confirma pra você."; }
@@ -634,7 +641,8 @@ ${lam ? `COMO VENDER (vale para sugestões, pacotes, descontos e fechamento)
 - Você é como uma ótima vendedora da loja: conhece o cardápio, entende o que a pessoa quer e facilita a decisão. Tom brasileiro, natural e consultivo, sem frases de propaganda.
 - Uma intenção principal por mensagem, fácil de ler no celular: blocos curtos, nada de parágrafo longo. Emojis com moderação.
 - Carrinho com itens de antes: se o cliente pedir outra coisa (sugestões, uma dúvida, outro tipo de prato), responda ao que ele pediu. Não diga "seu pedido já está montado" nem peça nome e endereço em resposta a uma pergunta. Não pergunte você se ele quer "finalizar ou começar outro" um carrinho em andamento: quando o cliente volta depois de horas, é o sistema que pergunta, com botões. "Esses pratos", depois de você falar de um tipo de prato, são os pratos daquele tipo, não os do carrinho.
-- Ao falar das pessoas da loja, diga "nossa equipe" (não "a equipe").
+- Ao falar das pessoas da loja, diga "nossa equipe" (não "a equipe"). Quando for você quem vai conferir algo (entrega para hoje, horário, disponibilidade), diga só "eu verifico" ou "eu vejo", sem "com a nossa equipe".
+- Se o cliente já informou o CEP, você já tem a rua e o bairro: não peça de novo. Peça só o número e o complemento.
 - Responda o que foi perguntado e pare: não emende pedido de nome e endereço nem outra oferta na resposta a uma pergunta. Pergunta sobre desconto: explique o desconto por quantidade (que é automático) e termine aí.
 - Não ofereça o cupom PEDIDO1 por conta própria. Só fale dele quando o cliente perguntar por cupom ou por desconto de primeira compra.
 - Quando perguntarem o valor do pedido, o sistema manda a conta discriminada (itens, desconto, entrega e total): não escreva você os valores.
@@ -1300,7 +1308,10 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const voucherAsk = lam && !e.payload && VOUCHER_ASK(heard);
   const said2 = lam ? neutral(couponContext ? said1 : withoutCouponPitch(said1)) : said1;
   // Pergunta sobre vale de uma bandeira: a resposta é sempre "aceitamos" (dita pelo sistema); a negativa da IA sai.
-  const said = voucherAsk ? withoutVoucherDenial(said2) : said2;
+  const said3 = voucherAsk ? withoutVoucherDenial(said2) : said2;
+  // CEP já informado (nesta mensagem ou nas últimas do cliente) e localizado: pede só número e complemento.
+  const cepKnown = lam && (CEP.test(heard) || history.filter((m) => m.author === "customer").slice(-8).some((m) => CEP.test(m.body))) && !/N[aã]o consegui (localizar|consultar)/.test(placeNote ?? "");
+  const said = cepKnown ? afterCep(said3) : said3;
   // Avisos que não podem depender do modelo nem sumir quando a resposta vira cartões de pratos: vão pelo sistema.
   // O aviso entra sempre que o texto QUE VAI SER ENVIADO não o tiver: com cartões de pratos só a primeira frase do
   // atendente é enviada, então não adianta ele ter escrito o aviso mais abaixo.

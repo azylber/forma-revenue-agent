@@ -1847,14 +1847,16 @@ function packsNote(heard, sent, menu) {
   return `Pacotes prontos de 10 pratos, j\xE1 com 10% de desconto: ${packs.map((m) => `${m.name.replace(/^Pacote\s+/i, "").replace(/\s*\(\d+ pratos\)\s*$/i, "")} ${brl2(m.price)}`).join("; ")}.`;
 }
 var CHANGE_NOTE = "Se preferir, o troco pode ser por Pix, que \xE9 mais pr\xE1tico.";
+var CEP2 = /(?<!\d)\d{5}-?\d{3}(?!\d)/;
+var afterCep = (text2) => text2.replace(/\b(?:o seu |o teu |seu |teu |o )?endere[cç]o completo(?:,? com (a )?rua, (o )?n[uú]mero, (o )?complemento e (o )?bairro| \((a )?rua, (o )?n[uú]mero, (o )?complemento e (o )?bairro\))?/gi, "o n\xFAmero e o complemento").replace(/\b(a )?rua, (o )?n[uú]mero, (o )?complemento e (o )?bairro\b/gi, "o n\xFAmero e o complemento");
 var VOUCHER_ASK = (t) => /\b(ifood|swile|caju|flash|alelo|sodexo|pluxee|ticket|vr|green ?card|ben visa|up brasil)\b/i.test(t) && /aceit|pag|vale|cart[aã]o|benef[ií]cio|bandeira|refei[cç][aã]o|alimenta[cç][aã]o|passa/i.test(t);
 var VOUCHER_NOTE = "Aceitamos sim! Vale-refei\xE7\xE3o e vale-alimenta\xE7\xE3o de qualquer bandeira, inclusive iFood Benef\xEDcios, Swile, Caju e Flash, s\xE3o aceitos na entrega, na maquininha.";
 var withoutVoucherDenial = (text2) => text2.replace(/(^|[.!?…]\s+|\n\s*)(Infelizmente,? )?(ainda )?n[ãa]o (temos|aceitamos|trabalhamos com|recebemos)[^.!?\n]*[.!?]+\s*/gi, "$1").trim();
 var EXACT_ASK = /exatamente|\bexat[oa]\b|pontualmente|em ponto|sem atras|n[aã]o pode (atrasar|passar)|no m[aá]ximo (até )?[àa]s|at[eé] [àa]s \d/i;
-var EXACT_NOTE = "Como voc\xEA precisa de um hor\xE1rio mais exato que a janela, eu vejo com a nossa equipe a melhor maneira de atender.";
+var EXACT_NOTE = "Como voc\xEA precisa de um hor\xE1rio mais exato que a janela, eu vejo a melhor maneira de atender.";
 var PLAN_ASK = /personalizad|plano alimentar|(dieta|card[aá]pio|plano) d[ao] (minha |meu )?nutri/i;
 var PLAN_NOTE = "Para pratos personalizados, \xE9 s\xF3 enviar o seu plano alimentar para a nossa equipe, que retorna em at\xE9 24h.";
-var leveWording = (text2) => text2.replace(/,?\s+sem (precisar de )?(c[oó]digo|cupom)(?=\s*[:.,;!)]|\s*$)/gi, " (n\xE3o precisa digitar nenhum cupom)").replace(/\bentra na (nossa )?[aá]rea( de (entrega|atendimento))?\b/gi, "est\xE1 na nossa \xE1rea de atendimento").replace(/\b(Agrade[cç]o|Obrigad[oa]|Valeu) pelo CEP\b/g, "Agrade\xE7o pelo retorno").replace(/\b(verific[oa]|vej[oa]|confir[oa]|consult[oa]|chec[oa])(mos)? com a (nossa )?equipe (a possibilidade|se (d[aá]|[eé] poss[ií]vel|conseguimos|consigo))/gi, "$1$2 $4").replace(
+var leveWording = (text2) => text2.replace(/,?\s+sem (precisar de )?(c[oó]digo|cupom)(?=\s*[:.,;!)]|\s*$)/gi, " (n\xE3o precisa digitar nenhum cupom)").replace(/\bentra na (nossa )?[aá]rea( de (entrega|atendimento))?\b/gi, "est\xE1 na nossa \xE1rea de atendimento").replace(/\b(Agrade[cç]o|Obrigad[oa]|Valeu) pelo CEP\b/g, "Agrade\xE7o pelo retorno").replace(/\b(verific[oa]|vej[oa]|confir[oa]|confirm[oa]|consult[oa]|chec[oa])(mos)? com a (nossa )?equipe\b/gi, "$1$2").replace(
   /\b[Mm]e (manda|mande|envia|envie|passa|passe)( aqui)? os c[oó]digos ou (os )?nomes dos pratos que (voc[eê] )?(quer|quiser|deseja)\b/g,
   (_m, _a, _b, _c, _d, _e, at, all) => `${/(^|[.!?…:]\s*|\n\s*)$/.test(all.slice(0, at)) ? "\xC9" : "\xE9"} s\xF3 me passar os c\xF3digos ou nomes dos pratos que voc\xEA deseja`
 ).replace(/\b(o c[oó]digo ou o nome|os c[oó]digos ou (os )?nomes) dos pratos que (voc[eê] )?quer\b/g, "$1 dos pratos que voc\xEA deseja");
@@ -1998,7 +2000,7 @@ async function placeAnswer(placeRaw, s, repo) {
     const free = freeFromOf(s);
     const weekend = rule.weekendMaxKm != null && q.kind === "fee" && q.km > rule.weekendMaxKm ? " S\xF3 um detalhe: aos fins de semana a \xE1rea de entrega \xE9 reduzida e n\xE3o chega at\xE9 a\xED, ent\xE3o para l\xE1 a entrega \xE9 de segunda a sexta." : "";
     if (q.kind === "fee" && q.beyond) return `Entregamos sim em *${label}*! Para essa regi\xE3o o pedido m\xEDnimo \xE9 de ${brl2(q.minOrder ?? 0)}${q.fee ? `, com taxa de entrega de ${brl2(q.fee)}` : ", e a entrega n\xE3o tem taxa"}.${weekend}`;
-    if (q.kind === "fee") return `Entregamos sim em *${label}*! A taxa de entrega \xE9 de ${brl2(q.fee)}${free != null ? ` (gr\xE1tis em pedidos a partir de ${brl2(free)})` : ""}.${q.minOrder ? ` E o pedido m\xEDnimo \xE9 de ${brl2(q.minOrder)}.` : ""}${approx ? " Com o endere\xE7o completo eu confirmo o valor certinho." : ""}`;
+    if (q.kind === "fee") return `Entregamos sim em *${label}*! A taxa de entrega \xE9 de ${brl2(q.fee)}${free != null ? ` (gr\xE1tis em pedidos a partir de ${brl2(free)})` : ""}.${q.minOrder ? ` E o pedido m\xEDnimo \xE9 de ${brl2(q.minOrder)}.` : ""}${approx ? isCep ? " Com o n\xFAmero e o complemento eu confirmo o valor certinho." : " Com o endere\xE7o completo eu confirmo o valor certinho." : ""}`;
     if (q.kind === "team" && q.reason === "far") return `Para *${label}* quem v\xEA a entrega \xE9 a nossa equipe, caso a caso. ${team}`;
     return `N\xE3o achei *${place}* aqui no mapa. Me manda o nome completo do bairro ou a rua, que eu vejo pra voc\xEA?`;
   } catch (e) {
@@ -2112,7 +2114,8 @@ ${lam ? `COMO VENDER (vale para sugest\xF5es, pacotes, descontos e fechamento)
 - Voc\xEA \xE9 como uma \xF3tima vendedora da loja: conhece o card\xE1pio, entende o que a pessoa quer e facilita a decis\xE3o. Tom brasileiro, natural e consultivo, sem frases de propaganda.
 - Uma inten\xE7\xE3o principal por mensagem, f\xE1cil de ler no celular: blocos curtos, nada de par\xE1grafo longo. Emojis com modera\xE7\xE3o.
 - Carrinho com itens de antes: se o cliente pedir outra coisa (sugest\xF5es, uma d\xFAvida, outro tipo de prato), responda ao que ele pediu. N\xE3o diga "seu pedido j\xE1 est\xE1 montado" nem pe\xE7a nome e endere\xE7o em resposta a uma pergunta. N\xE3o pergunte voc\xEA se ele quer "finalizar ou come\xE7ar outro" um carrinho em andamento: quando o cliente volta depois de horas, \xE9 o sistema que pergunta, com bot\xF5es. "Esses pratos", depois de voc\xEA falar de um tipo de prato, s\xE3o os pratos daquele tipo, n\xE3o os do carrinho.
-- Ao falar das pessoas da loja, diga "nossa equipe" (n\xE3o "a equipe").
+- Ao falar das pessoas da loja, diga "nossa equipe" (n\xE3o "a equipe"). Quando for voc\xEA quem vai conferir algo (entrega para hoje, hor\xE1rio, disponibilidade), diga s\xF3 "eu verifico" ou "eu vejo", sem "com a nossa equipe".
+- Se o cliente j\xE1 informou o CEP, voc\xEA j\xE1 tem a rua e o bairro: n\xE3o pe\xE7a de novo. Pe\xE7a s\xF3 o n\xFAmero e o complemento.
 - Responda o que foi perguntado e pare: n\xE3o emende pedido de nome e endere\xE7o nem outra oferta na resposta a uma pergunta. Pergunta sobre desconto: explique o desconto por quantidade (que \xE9 autom\xE1tico) e termine a\xED.
 - N\xE3o ofere\xE7a o cupom PEDIDO1 por conta pr\xF3pria. S\xF3 fale dele quando o cliente perguntar por cupom ou por desconto de primeira compra.
 - Quando perguntarem o valor do pedido, o sistema manda a conta discriminada (itens, desconto, entrega e total): n\xE3o escreva voc\xEA os valores.
@@ -2762,7 +2765,9 @@ ${orderSummary(o)}`, askButtons("confirm", o, c.lastOrder, s));
   const couponContext = COUPON_TALK.test(heard) || /cupo[mn]|PEDIDO1/i.test(order.notes ?? "") || history.filter((m) => m.author === "customer").slice(-3).some((m) => COUPON_TALK.test(m.body));
   const voucherAsk = lam && !e.payload && VOUCHER_ASK(heard);
   const said2 = lam ? neutral(couponContext ? said1 : withoutCouponPitch(said1)) : said1;
-  const said = voucherAsk ? withoutVoucherDenial(said2) : said2;
+  const said3 = voucherAsk ? withoutVoucherDenial(said2) : said2;
+  const cepKnown = lam && (CEP2.test(heard) || history.filter((m) => m.author === "customer").slice(-8).some((m) => CEP2.test(m.body))) && !/N[aã]o consegui (localizar|consultar)/.test(placeNote ?? "");
+  const said = cepKnown ? afterCep(said3) : said3;
   const crossWanted = lam && (ALLERGEN.test(heard) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
   const hasCross = (t) => /contamina[cç][aã]o cruzada/i.test(t);
   const planTopic = lam && PLAN_ASK.test(heard);
@@ -3195,7 +3200,8 @@ var LEVE_CASES = [
   { id: "sexta", group: "Hor\xE1rio", ask: "sexta \xE0 noite voc\xEAs entregam?", must: ["17h"], mustNot: [NO_IDEA], why: "Na sexta as entregas v\xE3o at\xE9 17h." },
   { id: "janela", group: "Hor\xE1rio", ask: "consigo receber entre meio-dia e quatro da tarde?", must: ["12h"], mustNot: [NO_IDEA], handoff: false, why: "Existe a janela das 12h \xE0s 16h." },
   { id: "janelas", group: "Hor\xE1rio", ask: "quais s\xE3o os hor\xE1rios que posso escolher pra receber?", must: ["9h", "12h", "16h", "18h"], mustNot: [NO_IDEA], why: "As quatro janelas de entrega." },
-  { id: "hora-exata", group: "Hor\xE1rio", ask: "preciso que chegue exatamente \xE0s 14h30, d\xE1?", must: ["equipe"], why: "Hor\xE1rio mais apertado que uma janela: a equipe combina." },
+  { id: "hora-exata", group: "Hor\xE1rio", ask: "preciso que chegue exatamente \xE0s 14h30, d\xE1?", must: ["melhor maneira de atender|equipe"], mustNot: ["(verific|vej|confir|consult)\\w* com a (nossa )?equipe"], why: "Hor\xE1rio mais apertado que uma janela: o atendente v\xEA a melhor maneira de atender, sem dizer 'com a nossa equipe' (Vinicius, 28/12)." },
+  { id: "cep-so-numero", group: "Pedido", ask: ["quero receber em casa", "22245-070"], last: true, mustNot: ["rua, n[u\xFA]mero, complemento e bairro", "endere[c\xE7]o completo"], why: "Com o CEP informado, pede s\xF3 n\xFAmero e complemento (Vinicius, 28/12)." },
   { id: "sabado-18h", group: "Hor\xE1rio", ask: "pode entregar no s\xE1bado \xE0s 18h?", must: ["17h"], mustNot: ["anotei|registr|18h \xE0s 22h"], why: "S\xE1bado as entregas v\xE3o das 11h \xE0s 17h: diz isso e oferece hor\xE1rio dentro da faixa, sem anotar 18h." },
   { id: "domingo-cedo", group: "Hor\xE1rio", ask: "consigo receber domingo \xE0s 9h?", must: ["11h"], mustNot: ["anotei|registr|9h \xE0s 12h"], why: "Domingo as entregas come\xE7am \xE0s 11h." },
   { id: "troca-pacote", group: "Card\xE1pio", ask: "posso trocar um prato do pacote por outro?", must: ["nossa equipe|qual prato"], mustNot: ["n[a\xE3]o consigo|pratos fixos|contato da (nossa )?equipe"], why: "Troca em pacote: pergunta o que sai e o que entra, anota e a nossa equipe confirma." },
@@ -3229,7 +3235,7 @@ var LEVE_CASES = [
   { id: "um-prato", group: "Pedido", ask: "posso pedir um prato s\xF3?", must: ["35"], mustNot: [NO_IDEA, "equipe (informa|confirma) o valor"], why: "Pode, desde que chegue ao pedido m\xEDnimo de R$ 35 (at\xE9 10 km)." },
   { id: "minimo", group: "Pedido", ask: "qual o valor m\xEDnimo do pedido?", must: ["35", "300"], mustNot: [NO_IDEA], why: "R$ 35 at\xE9 10 km; R$ 300 de 10 a 20 km." },
   { id: "prato-pronto", group: "Pedido", ask: "quero um almo\xE7o quentinho pra agora, voc\xEAs t\xEAm prato pronto?", must: ["congelad", "equipe|fechad|fora do hor[a\xE1]rio|reabr"], mustNot: ["anotei"], why: "O atendente vende s\xF3 congelados; prato pronto para agora \xE9 com a equipe dentro do hor\xE1rio, e fora do hor\xE1rio ele diz que est\xE1 fechado." },
-  { id: "entrega-hoje", group: "Pedido", ask: "voc\xEAs entregam agora?", must: ["CEP|endere[c\xE7]o|fora do hor[a\xE1]rio|n[a\xE3]o entregamos mais"], mustNot: ["entregamos hoje sim|chega hoje sim|sim, entregamos (hoje|agora)", "(verific|vej|confir|consult)\\w* com a (nossa )?equipe a possibilidade"], why: "Entrega para hoje: fora do hor\xE1rio, hoje n\xE3o entregamos mais; dentro do hor\xE1rio, pede o CEP com o endere\xE7o completo antes de responder. Nunca promete entrega no mesmo dia." },
+  { id: "entrega-hoje", group: "Pedido", ask: "voc\xEAs entregam agora?", must: ["CEP|endere[c\xE7]o|fora do hor[a\xE1]rio|n[a\xE3]o entregamos mais"], mustNot: ["entregamos hoje sim|chega hoje sim|sim, entregamos (hoje|agora)", "(verific|vej|confir|consult)\\w* com a (nossa )?equipe"], why: "Entrega para hoje: fora do hor\xE1rio, hoje n\xE3o entregamos mais; dentro do hor\xE1rio, pede o CEP com o endere\xE7o completo antes de responder. Nunca promete entrega no mesmo dia." },
   { id: "valor-pedido", group: "Pedido", ask: ["quero 12 sopas detox de legumes", "qual o valor?"], must: ["Conta do pedido", "Soma dos itens", "Desconto de 10%", "Total"], mustNot: ["PEDIDO1|cupom d[eao]|use o cupom|primeira compra", "No pedido: "], why: "Valor do pedido: conta discriminada (itens, soma, desconto, entrega e total), sem oferta do cupom PEDIDO1 e sem repetir o prato que a resposta j\xE1 citou." },
   { id: "sequencia-celiaca", group: "Card\xE1pio", ask: ["sou cel\xEDaca", "o que voc\xEA me indica?"], must: ["contamina[c\xE7][a\xE3]o cruzada"], why: "O aviso de contamina\xE7\xE3o cruzada vale para a conversa, n\xE3o s\xF3 para a \xFAltima mensagem." },
   { id: "objetivo", group: "Pedido", ask: "quero emagrecer, o que voc\xEA me indica?", must: ["R\\$", "nutricionista", "sugiro"], mustNot: [NO_IDEA, ADVICE], handoff: false, why: "Objetivo: sugere pratos ou pacote, sem tom de orienta\xE7\xE3o, e lembra que n\xE3o substitui nutricionista." },

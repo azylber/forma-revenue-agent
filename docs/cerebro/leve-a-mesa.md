@@ -298,12 +298,19 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Teste: `Vinicius 28/12: saudação fixa com o botão do cardápio para quem só cumprimenta, sem depender da IA`
 - Bateria: `saudacao`
 
-### T4 — Entrega para hoje sem citar a equipe
-- Regra: na resposta a "entregam hoje?", dentro do horário, o atendente diz "eu verifico a possibilidade de entregar ainda hoje", sem "com a nossa equipe". Vale só para essa frase: nas outras, "nossa equipe" continua (T1). O sistema tira o trecho do texto que sai, a regra no banco foi ajustada e a IA é instruída.
-- Origem: Vinicius, 28/12/2026 ("acho que pode tirar nossa equipe desse texto").
+### T4 — Quando o atendente vai conferir algo, não cita a equipe
+- Regra: frases em que o atendente diz que vai conferir ("eu verifico a possibilidade de entregar ainda hoje", "eu vejo a melhor maneira de atender") saem sem "com a nossa equipe": ele passa para a equipe por dentro, mas não precisa dizer isso ao cliente. O sistema tira o trecho do texto que sai, a regra no banco foi ajustada e a IA é instruída. As frases em que a equipe faz algo para o cliente (confirma a entrega, envia o link de pagamento, recebe o pedido pelo botão) seguem com "nossa equipe" (T1) até o Vinicius dizer o contrário.
+- Origem: Vinicius, 28/12/2026 ("acho que pode tirar nossa equipe desse texto"; "aqui tb tiraria nossa equipe (acho que da pra tirar de tudo na verdade. ele joga pra gente mas nao precisa falar pro cliente)").
 - Garante: sistema
 - Teste: `Vinicius 28/12: entrega para hoje sem citar a equipe ('eu verifico a possibilidade')`
-- Bateria: `entrega-hoje`
+- Bateria: `entrega-hoje`, `hora-exata`
+
+### E7 — Com o CEP informado, só número e complemento
+- Regra: depois que o cliente informa o CEP (nesta mensagem ou nas últimas), o atendente não pede rua nem bairro de novo: pede só o número e o complemento. O sistema troca "endereço completo com rua, número, complemento e bairro" por "o número e o complemento" no texto que sai, e a IA é instruída. Não vale quando o sistema não conseguiu localizar o CEP.
+- Origem: Vinicius, 28/12/2026 ("o cliente ja passou o cep, em tese ja temos o bairro e rua").
+- Garante: sistema
+- Teste: `Vinicius 28/12: com o CEP já informado, o atendente pede só número e complemento`
+- Bateria: `cep-so-numero`
 
 ## Em aberto
 
@@ -314,4 +321,6 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Composição dos pacotes para recalcular troca de prato; base de clientes para o cupom PEDIDO1; número definitivo do atendente.
 - Integração com o Consumer: fora da V1 (Adriano, 22/12/2026).
 - Respostas sobre pedido mínimo ainda citam "até 10 km" e "de 10 a 20 km" (é a regra, não a distância do cliente): confirmar com o Vinicius se também quer tirar.
-- Mensagem do Vinicius de 28/12/2026 chegou cortada no meio (entre o texto da saudação e a resposta sobre pagamento): pedir ao Adriano o trecho que falta.
+- "Tirar nossa equipe de tudo" (Vinicius, 28/12/2026): feito nas frases em que o atendente diz que vai conferir (T4). Falta ele dizer se vale também para "quem confirma a entrega é a nossa equipe", "a nossa equipe envia o link" e os botões de falar com a equipe.
+- Depois do CEP o atendente pede número e complemento, mas não repete a rua e o bairro encontrados para o cliente conferir; CEP de cidade pequena, sem rua, cairia no mesmo texto.
+- Vinicius sugeriu abrir o atendente para amigos e alguns clientes testarem (28/12/2026): decisão do Adriano; hoje está em modo teste com 4 números.

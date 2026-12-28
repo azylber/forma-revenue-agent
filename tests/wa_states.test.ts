@@ -337,7 +337,7 @@ test("bateria automática de 24/12: pacotes com preço, horário exato vai para 
   assert.equal(nameDishes("Anotei 12 Sopas Detox de legumes. Qual o seu nome?", [sopa]), "Anotei 12 Sopas Detox de legumes. Qual o seu nome?");
   // horário exato: o sistema diz que vê com a equipe
   const all = (r: Awaited<ReturnType<typeof run>>) => [...r.texts, ...r.buttons.map((b) => b.body)].join("\n");
-  assert.match(all(await run("sem pedido", "oi", "logo", null, "preciso que chegue exatamente às 14h30, dá?")), /eu vejo com a nossa equipe a melhor maneira de atender/);
+  assert.match(all(await run("sem pedido", "oi", "logo", null, "preciso que chegue exatamente às 14h30, dá?")), /eu vejo a melhor maneira de atender/); // sem citar a equipe desde 28/12 (Vinicius)
   assert.doesNotMatch(all(await run("sem pedido", "oi", "logo", null, "pode ser às 14h30?")), /melhor maneira de atender/);
 });
 
@@ -398,7 +398,23 @@ test("Vinicius 28/12: entrega para hoje sem citar a equipe ('eu verifico a possi
   const said = "Entregamos sim, Vinicius! Para ver se o seu endereço está na nossa área de atendimento para hoje, me manda o CEP com o endereço completo, por favor 😊 Assim que você mandar, eu verifico com a equipe a possibilidade de entregar ainda hoje.";
   assert.equal(leveWording(ourTeam(said)), "Entregamos sim, Vinicius! Para ver se o seu endereço está na nossa área de atendimento para hoje, me manda o CEP com o endereço completo, por favor 😊 Assim que você mandar, eu verifico a possibilidade de entregar ainda hoje.");
   assert.equal(leveWording("Vejo com a nossa equipe se dá para entregar hoje."), "Vejo se dá para entregar hoje.");
-  // as outras frases com a equipe continuam como combinado (T1, E5)
-  assert.equal(leveWording("Como você precisa de um horário mais exato que a janela, eu vejo com a nossa equipe a melhor maneira de atender."), "Como você precisa de um horário mais exato que a janela, eu vejo com a nossa equipe a melhor maneira de atender.");
+  // frases em que a equipe faz algo (confirma, envia o link) continuam como combinado (T1)
+  // "acho que dá pra tirar de tudo": toda frase em que o atendente diz que vai conferir sai sem a equipe
+  assert.equal(leveWording("Como você precisa de um horário mais exato que a janela, eu vejo com a nossa equipe a melhor maneira de atender."), "Como você precisa de um horário mais exato que a janela, eu vejo a melhor maneira de atender.");
+  assert.equal(leveWording(ourTeam("Ótimo, Vinicius! Agora me manda o endereço completo com rua, número, complemento e bairro, por favor 😊 Assim eu verifico com a equipe a possibilidade de entregar ainda hoje.")), "Ótimo, Vinicius! Agora me manda o endereço completo com rua, número, complemento e bairro, por favor 😊 Assim eu verifico a possibilidade de entregar ainda hoje.");
   assert.equal(leveWording("Quem confirma o dia da entrega é a nossa equipe."), "Quem confirma o dia da entrega é a nossa equipe.");
+});
+
+test("Vinicius 28/12: com o CEP já informado, o atendente pede só número e complemento", async () => {
+  const { afterCep, CEP } = await import("../src/server/wa-agent");
+  assert.equal(afterCep("Ótimo, Vinicius! Agora me manda o endereço completo com rua, número, complemento e bairro, por favor 😊"), "Ótimo, Vinicius! Agora me manda o número e o complemento, por favor 😊");
+  assert.equal(afterCep("Me envie o seu endereço completo (rua, número, complemento e bairro)."), "Me envie o número e o complemento.");
+  assert.equal(afterCep("Qual a rua, número, complemento e bairro?"), "Qual o número e o complemento?");
+  assert.ok(CEP.test("meu cep é 22245-070") && CEP.test("22245070") && !CEP.test("pedido 123456789") && !CEP.test("21 99999-0000"));
+  const all = (r: Awaited<ReturnType<typeof run>>) => [...r.texts, ...r.buttons.map((b) => b.body), ...r.ctaBodies].join("\n");
+  // o caso exato de 28/12: o cliente manda o CEP e a IA, na pior resposta, pede rua e bairro de novo
+  const worst = "RESPOSTA: me manda o endereço completo com rua, número, complemento e bairro";
+  assert.equal(afterCep(worst), "RESPOSTA: me manda o número e o complemento");
+  const out = all(await run("sem pedido", "oi", "logo", null, "22245-070"));
+  assert.doesNotMatch(out, /rua, n[uú]mero, complemento e bairro|endere[cç]o completo/);
 });
