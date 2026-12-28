@@ -101,7 +101,7 @@ test("estados: quem volta horas depois só cumprimentando, com pedido confirmado
   const r = await run("confirmado e não enviado", "oi", "horas depois");
   assert.equal(r.ai, false);
   assert.deepEqual(r.buttons[0]?.titles, ["Finalizar pedido", "Começar outro"]);
-  assert.equal(r.buttons[0].body, "Oi, Ana! Seu pedido de 3 Carne com abobrinha ficou pronto por aqui, mas ainda não foi enviado para a nossa equipe. Quer finalizar esse pedido ou começar outro?");
+  assert.equal(r.buttons[0].body, "Oi, Ana! Seu pedido de 3 Carne com abobrinha ficou pronto por aqui, mas ainda não foi enviado. Quer finalizar esse pedido ou começar outro?");
   for (const s of ["enviado", "deixado de lado", "sem pedido"] as const) for (const ev of ["oi", "pergunta"] as const) {
     const q = await run(s, ev, "horas depois");
     assert.equal(q.buttons.length, 0, `${s} / ${ev}`);
@@ -290,7 +290,7 @@ test("bateria de 24/12: desconto não perde os 10% e 15%; sábado, janelas e pra
   assert.equal(dayHoursNote("tem prato vegano?", "", LEVE_HOURS), null);
   // "quais são os horários que posso escolher pra receber?"
   const w = windowsNote("quais são os horários que posso escolher pra receber?", "As entregas são de segunda a quinta, das 9h às 22h.", LEVE_WINDOWS);
-  assert.equal(w, "De segunda a quinta você escolhe entre estas janelas: 9h às 12h, 12h às 16h, 16h às 18h ou 18h às 22h (depende da localização: a nossa equipe confirma). Sexta, sábado e domingo as janelas ficam dentro do horário de entrega do dia.");
+  assert.equal(w, "De segunda a quinta você escolhe entre estas janelas: 9h às 12h, 12h às 16h, 16h às 18h ou 18h às 22h (depende da localização: eu confirmo com você). Sexta, sábado e domingo as janelas ficam dentro do horário de entrega do dia.");
   assert.equal(windowsNote("qual o horário de vocês?", "", LEVE_WINDOWS), null);
   assert.equal(windowsNote("quais as janelas de entrega?", "9h às 12h, 12h às 16h…", LEVE_WINDOWS), null);
   // na conversa: a IA responde qualquer coisa (e marca objetivo de saúde em tudo) e o sistema completa
@@ -298,7 +298,7 @@ test("bateria de 24/12: desconto não perde os 10% e 15%; sábado, janelas e pra
   assert.match(all(await run("sem pedido", "oi", "logo", null, "vocês entregam no sábado?")), /Aos sábados as entregas vão das 11h às 17h, com área de entrega reduzida\./);
   assert.match(all(await run("sem pedido", "oi", "logo", null, "quais são os horários que posso escolher pra receber?")), /12h às 16h, 16h às 18h ou 18h às 22h/);
   const plan = all(await run("sem pedido", "oi", "logo", null, "vocês fazem marmita personalizada seguindo a dieta da minha nutri?"));
-  assert.match(plan, /é só enviar o seu plano alimentar para a nossa equipe, que retorna em até 24h/);
+  assert.match(plan, /é só enviar o seu plano alimentar para a gente, que retorna em até 24h/);
   assert.doesNotMatch(plan, /nutricionista/, "pedido de prato personalizado não é sugestão: sem o lembrete");
 });
 
@@ -428,4 +428,23 @@ test("28/12: CEP no meio da mensagem — o sistema diz a rua e o bairro que acho
   const only = all(await run("sem pedido", "oi", "logo", null, "22245-070"));
   assert.match(only, /Entregamos sim em \*22245-070 \(Rua General Cristóvão Barcelos, Laranjeiras, Rio de Janeiro\)\*/);
   assert.doesNotMatch(only, /Pelo CEP, o endereço é/);
+});
+
+test("Vinicius 28/12: 'nossa equipe' sai de tudo o que o atendente diz; o que a equipe faria vira primeira pessoa", async () => {
+  const { noTeam, ourTeam, FIXED } = await import("../src/server/wa-agent");
+  const say = (t: string) => noTeam(ourTeam(t));
+  assert.equal(say("Quem confirma o dia da entrega é a nossa equipe."), "Eu confirmo o dia da entrega.");
+  assert.equal(say("A equipe entra em contato para confirmar o dia."), "Eu entro em contato para confirmar o dia.");
+  assert.equal(say("Aceitamos Pix ou link de pagamento no crédito ou débito (a nossa equipe envia o link)."), "Aceitamos Pix ou link de pagamento no crédito ou débito (eu envio o link).");
+  assert.equal(say("Em *Caxias* a entrega é caso a caso: quem confirma se dá para entregar é a nossa equipe. Quer que eu te passe o contato da nossa equipe?"), "Em *Caxias* a entrega é caso a caso: eu confirmo se dá para entregar. Quer que eu te passe o nosso contato?");
+  assert.equal(say("O Pix deste pedido quem envia é a nossa equipe, depois de conferir o cupom."), "O Pix deste pedido eu envio, depois de conferir o cupom.");
+  assert.equal(say("Claro, vou te passar o contato da equipe 😊"), "Claro, vou te passar o nosso contato 😊");
+  assert.equal(say("Eu verifico com a equipe a possibilidade de entregar ainda hoje."), "Eu verifico a possibilidade de entregar ainda hoje.");
+  assert.equal(say("Pode falar com a nossa equipe pelo botão."), "Pode falar com a gente pelo botão.");
+  // nenhum texto fixo do sistema cita a equipe
+  for (const t of Object.values(FIXED as Record<string, string>)) assert.doesNotMatch(say(t), /equipe/i, t);
+  assert.equal(FIXED.fallback, "Vou conferir isso e já te respondo por aqui, só um instante. 🙏");
+  // conversa inteira, com a pior resposta da IA
+  const all = (r: Awaited<ReturnType<typeof run>>) => [...r.texts, ...r.buttons.map((b) => b.body), ...r.ctaBodies].join("\n");
+  for (const ask of ["vocês entregam em Duque de Caxias?", "preciso que chegue exatamente às 14h30, dá?", "22245-070", "sigo um plano alimentar da minha nutri, fazem pratos personalizados?"]) assert.doesNotMatch(all(await run("sem pedido", "oi", "logo", null, ask)), /equipe/i, ask);
 });

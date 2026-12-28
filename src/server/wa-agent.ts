@@ -118,11 +118,11 @@ export type Brain = (input: { system: string; messages: { role: "user" | "assist
 export const FIXED = {
   optout: "Combinado, não vou mais te mandar mensagens por aqui. Se quiser fazer um pedido depois, é só escrever. 🙂",
   media: "Por enquanto eu só consigo ler mensagens de texto 🙂 Pode me escrever o que você precisa?",
-  file: "Recebi seu arquivo, mas por aqui eu não consigo abrir anexos 🙂 Toque no botão abaixo e envie o arquivo direto pra nossa equipe, que responde por lá.",
-  fallback: "Vou chamar alguém da nossa equipe para te responder por aqui, só um instante. 🙏",
-  fallbackLink: "Tive um probleminha aqui e não consegui te responder 😕 Pra não te deixar esperando, toque no botão e fale com a nossa equipe no WhatsApp principal.",
-  orderLink: "Falta só um passo: toque no botão abaixo e envie a mensagem que já está pronta. É assim que o pedido chega à nossa equipe, que confirma o dia da entrega com você.",
-  personLink: "Toque no botão pra falar com a nossa equipe no WhatsApp principal. A mensagem já vai com o resumo da conversa.",
+  file: "Recebi seu arquivo, mas por aqui eu não consigo abrir anexos 🙂 Toque no botão abaixo e envie o arquivo direto para a gente, que responde por lá.",
+  fallback: "Vou conferir isso e já te respondo por aqui, só um instante. 🙏",
+  fallbackLink: "Tive um probleminha aqui e não consegui te responder 😕 Pra não te deixar esperando, toque no botão e fale com a gente no WhatsApp principal.",
+  orderLink: "Falta só um passo: toque no botão abaixo e envie a mensagem que já está pronta. É assim que o pedido chega para a gente, que confirma o dia da entrega com você.",
+  personLink: "Toque no botão pra falar com a gente no WhatsApp principal. A mensagem já vai com o resumo da conversa.",
 };
 
 const STRICT_OPT_OUT = new Set(["sair", "parar", "stop", "descadastrar", "unsubscribe", "parar promocoes", "parar mensagens"]);
@@ -250,7 +250,7 @@ export const PAY_LINK_NOTE = "Pagar por link de pagamento (crédito/débito) —
 /** Janelas de entrega dos congelados da Leve à Mesa (Vinicius, 19/12/2026). A última depende da localização. */
 export const LEVE_WINDOWS: { id: string; title: string; note?: string }[] = [
   { id: "9-12", title: "9h às 12h" }, { id: "12-16", title: "12h às 16h" }, { id: "16-18", title: "16h às 18h" },
-  { id: "18-22", title: "18h às 22h", note: "Depende da localização: a nossa equipe confirma" },
+  { id: "18-22", title: "18h às 22h", note: "Depende da localização: eu confirmo com você" },
 ];
 export const windowsOf = (s: Pick<WaSettings, "catalogClient" | "flow">) => (!s.flow && s.catalogClient === "leveamesa" ? LEVE_WINDOWS : null);
 /** As janelas que cabem no horário de um dia: sábado (11h às 17h) fica com 11h às 12h, 12h às 16h e 16h às 17h. */
@@ -351,6 +351,26 @@ export const leveWording = (text: string) => text
   .replace(/\b[Mm]e (manda|mande|envia|envie|passa|passe)( aqui)? os c[oó]digos ou (os )?nomes dos pratos que (voc[eê] )?(quer|quiser|deseja)\b/g,
     (_m, _a, _b, _c, _d, _e, at: number, all: string) => `${/(^|[.!?…:]\s*|\n\s*)$/.test(all.slice(0, at)) ? "É" : "é"} só me passar os códigos ou nomes dos pratos que você deseja`)
   .replace(/\b(o c[oó]digo ou o nome|os c[oó]digos ou (os )?nomes) dos pratos que (voc[eê] )?quer\b/g, "$1 dos pratos que você deseja");
+/** O atendente não cita "a equipe" em nada do que diz ao cliente (Vinicius, 28/12/2026: "tirar o nossa equipe de tudo.
+ *  ele pode dizer que ele vai conferir e na verdade joga pra algum humano responder"). O que a equipe faria vira "eu";
+ *  o destino de uma mensagem ou de um contato vira "a gente" ou "nosso". Vale para texto fixo e para texto da IA. */
+const I: Record<string, string> = { confirma: "confirmo", envia: "envio", manda: "mando", retorna: "retorno", responde: "respondo", confere: "confiro", aplica: "aplico", combina: "combino", "vê": "vejo", ve: "vejo", verifica: "verifico", define: "defino", avisa: "aviso", informa: "informo", passa: "passo", resolve: "resolvo", cuida: "cuido", "entra em contato": "entro em contato", "vai": "vou", "pode": "posso", "consegue": "consigo", "faz": "faço", "atende": "atendo" };
+const VERBS = Object.keys(I).join("|");
+const cap = (m: string, to: string) => (/^[A-ZÀ-Ú]/.test(m) ? to[0].toUpperCase() + to.slice(1) : to);
+export const noTeam = (text: string) => text
+  .replace(/\b(verific[oa]|vej[oa]|confir[oa]|confirm[oa]|consult[oa]|chec[oa])(mos)? com (a |à )?(nossa )?equipe\b/gi, "$1$2")
+  .replace(new RegExp(`\\b(quem|Quem) (${VERBS})\\b([^.!?\\n]*?) [eé] (a |à )?(nossa )?equipe\\b(, caso a caso)?`, "g"), (_m, q: string, v: string, rest: string, _a, _b, cc?: string) => `${cap(q, "eu")} ${I[v]}${rest}${cc ?? ""}`)
+  .replace(new RegExp(`(^|[\\s(*_])(a|A) (nossa )?equipe (j[aá] |tamb[eé]m |ainda |depois )?(${VERBS})\\b`, "g"), (_m, pre: string, a: string, _n, adv: string | undefined, v: string) => `${pre}${a === "A" ? "Eu" : "eu"} ${adv ?? ""}${I[v]}`)
+  .replace(/\b(o|um) contato (da|de) (nossa )?equipe\b/gi, (m) => cap(m, "o nosso contato"))
+  .replace(/\balgu[eé]m (da|de) (nossa )?equipe\b/gi, (m) => cap(m, "alguém daqui"))
+  .replace(/\b(fal[ae]r?|falando|conversar|converse) com (a )?(nossa )?equipe\b/gi, "$1 com a gente")
+  .replace(/\b(chega|chegue|chegou|vai|foi|enviad[oa]|mandad[oa]|envie|envia|mande|manda|passe|passo|encaminh\w+)\b([^.!?\n]{0,40}?) (à|a|para a|pra|para|pra a) (nossa )?equipe\b/gi, "$1$2 para a gente")
+  .replace(/\b(direto )?(à|para a|pra|pra a) (nossa )?equipe\b/gi, "$1para a gente")
+  .replace(/\bcom (a )?(nossa )?equipe\b/gi, "com a gente")
+  .replace(/\b(da|de) (nossa )?equipe\b/g, "da gente")
+  .replace(/\bpela (nossa )?equipe\b/g, "pela gente")
+  .replace(/\bna (nossa )?equipe\b/g, "com a gente")
+  .replace(/(^|[\s(*_])(a|A) (nossa )?equipe\b/g, (_m, pre: string, a: string) => `${pre}${a === "A" ? "A gente" : "a gente"}`);
 export const ourTeam = (text: string) => text.replace(/(^|[\s(*_])(a|à|A|À|da|Da|na|pela|com a|para a|pra)\s+equipe\b/g, "$1$2 nossa equipe");
 /** Botões da pergunta de fechamento; null quando a pergunta não cabe no estado atual. */
 export function askButtons(ask: Turn["ask"], order: OrderData, last: OrderData | null | undefined, s: Pick<WaSettings, "flow">): { id: string; title: string }[] | null {
@@ -641,7 +661,7 @@ ${lam ? `COMO VENDER (vale para sugestões, pacotes, descontos e fechamento)
 - Você é como uma ótima vendedora da loja: conhece o cardápio, entende o que a pessoa quer e facilita a decisão. Tom brasileiro, natural e consultivo, sem frases de propaganda.
 - Uma intenção principal por mensagem, fácil de ler no celular: blocos curtos, nada de parágrafo longo. Emojis com moderação.
 - Carrinho com itens de antes: se o cliente pedir outra coisa (sugestões, uma dúvida, outro tipo de prato), responda ao que ele pediu. Não diga "seu pedido já está montado" nem peça nome e endereço em resposta a uma pergunta. Não pergunte você se ele quer "finalizar ou começar outro" um carrinho em andamento: quando o cliente volta depois de horas, é o sistema que pergunta, com botões. "Esses pratos", depois de você falar de um tipo de prato, são os pratos daquele tipo, não os do carrinho.
-- Ao falar das pessoas da loja, diga "nossa equipe" (não "a equipe"). Quando for você quem vai conferir algo (entrega para hoje, horário, disponibilidade), diga só "eu verifico" ou "eu vejo", sem "com a nossa equipe".
+- Não cite "a equipe" nem "nossa equipe" para o cliente (Vinicius, 28/12/2026). O que depender de uma pessoa da loja, diga na primeira pessoa: "eu verifico", "eu confirmo", "eu envio o link", "eu vejo a melhor maneira". Para o contato humano, diga "falar com a gente" ou "o nosso contato". Por dentro, continue marcando handoff=true quando precisar de uma pessoa.
 - Se o cliente já informou o CEP, você já tem a rua e o bairro: não peça de novo. Peça só o número e o complemento.
 - Responda o que foi perguntado e pare: não emende pedido de nome e endereço nem outra oferta na resposta a uma pergunta. Pergunta sobre desconto: explique o desconto por quantidade (que é automático) e termine aí.
 - Não ofereça o cupom PEDIDO1 por conta própria. Só fale dele quando o cliente perguntar por cupom ou por desconto de primeira compra.
@@ -991,11 +1011,11 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // Leve à Mesa: em tudo o que vai para o cliente, "a equipe" sai como "a nossa equipe" (rótulos de botão ficam como são).
   const sender: typeof sender0 = hoursOf(s) ? {
     ...sender0, afterCarouselMs: sender0.afterCarouselMs,
-    sendText: (to, body) => sender0.sendText(to, leveWording(ourTeam(body))),
-    ...(sender0.sendButtons ? { sendButtons: (to, body, b) => sender0.sendButtons!(to, leveWording(ourTeam(body)), b) } : {}),
-    ...(sender0.sendList ? { sendList: (to, body, label, rows) => sender0.sendList!(to, leveWording(ourTeam(body)), label, rows) } : {}),
-    ...(sender0.sendCta ? { sendCta: (to, body, label, url) => sender0.sendCta!(to, leveWording(ourTeam(body)), label, url) } : {}),
-    ...(sender0.sendCarousel ? { sendCarousel: (to, body, cards) => sender0.sendCarousel!(to, leveWording(ourTeam(body)), cards) } : {}),
+    sendText: (to, body) => sender0.sendText(to, leveWording(noTeam(ourTeam(body)))),
+    ...(sender0.sendButtons ? { sendButtons: (to, body, b) => sender0.sendButtons!(to, leveWording(noTeam(ourTeam(body))), b) } : {}),
+    ...(sender0.sendList ? { sendList: (to, body, label, rows) => sender0.sendList!(to, leveWording(noTeam(ourTeam(body))), label, rows) } : {}),
+    ...(sender0.sendCta ? { sendCta: (to, body, label, url) => sender0.sendCta!(to, leveWording(noTeam(ourTeam(body))), label, url) } : {}),
+    ...(sender0.sendCarousel ? { sendCarousel: (to, body, cards) => sender0.sendCarousel!(to, leveWording(noTeam(ourTeam(body))), cards) } : {}),
     ...(sender0.sendImage ? { sendImage: sender0.sendImage.bind(sender0) } : {}),
     ...(sender0.markReadTyping ? { markReadTyping: sender0.markReadTyping.bind(sender0) } : {}),
   } : sender0;
@@ -1206,7 +1226,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   if (justHello && !c.orderData?.lines?.length && c.orderSent === false && c.lastOrder?.lines?.length && idleMs > STALE_CART_MS && !e.payload && sender.sendButtons
     && repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s))) {
     const who = (c.lastOrder.name || c.contactName || "").split(" ")[0];
-    const body = `Oi${who ? `, ${who}` : ""}! Seu pedido de ${cartPhrase(c.lastOrder.lines)} ficou pronto por aqui, mas ainda não foi enviado para a nossa equipe. Quer finalizar esse pedido ou começar outro?`;
+    const body = `Oi${who ? `, ${who}` : ""}! Seu pedido de ${cartPhrase(c.lastOrder.lines)} ficou pronto por aqui, mas ainda não foi enviado. Quer finalizar esse pedido ou começar outro?`;
     try {
       const r = await sender.sendButtons(e.from, body, [{ id: "repeat:yes", title: "Finalizar pedido" }, { id: "repeat:change", title: "Começar outro" }]);
       await repo.logOutbound(c, "system", `${body}\n[botões: Finalizar pedido | Começar outro]`, r.wamid);

@@ -277,11 +277,11 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 
 ## Tom
 
-### T1 — "Nossa equipe", sem gênero, uma intenção por mensagem
-- Regra: sempre "a nossa equipe"; fala sem gênero ("obrigado/a" não); responde o que foi perguntado e para.
-- Origem: Vinicius, 21/12/2026; Adriano, 19/12/2026.
+### T1 — Sem citar a equipe, sem gênero, uma intenção por mensagem
+- Regra: o atendente não cita "a equipe" nem "nossa equipe" em nada do que diz ao cliente (ver T4, que substitui o "sempre nossa equipe" de 21/12/2026); fala sem gênero ("obrigado/a" não); responde o que foi perguntado e para.
+- Origem: Vinicius, 21/12/2026 e 28/12/2026; Adriano, 19/12/2026.
 - Garante: sistema
-- Teste: `revisão 22/12: remetente real do WhatsApp passa pelo ajuste de texto sem perder nenhum envio`
+- Teste: `Vinicius 28/12: 'nossa equipe' sai de tudo o que o atendente diz; o que a equipe faria vira primeira pessoa`
 - Bateria: `nossa-equipe`
 
 ### T2 — Jeito de falar pedido pelo Vinicius
@@ -298,12 +298,12 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Teste: `Vinicius 28/12: saudação fixa com o botão do cardápio para quem só cumprimenta, sem depender da IA`
 - Bateria: `saudacao`
 
-### T4 — Quando o atendente vai conferir algo, não cita a equipe
-- Regra: frases em que o atendente diz que vai conferir ("eu verifico a possibilidade de entregar ainda hoje", "eu vejo a melhor maneira de atender") saem sem "com a nossa equipe": ele passa para a equipe por dentro, mas não precisa dizer isso ao cliente. O sistema tira o trecho do texto que sai, a regra no banco foi ajustada e a IA é instruída. As frases em que a equipe faz algo para o cliente (confirma a entrega, envia o link de pagamento, recebe o pedido pelo botão) seguem com "nossa equipe" (T1) até o Vinicius dizer o contrário.
-- Origem: Vinicius, 28/12/2026 ("acho que pode tirar nossa equipe desse texto"; "aqui tb tiraria nossa equipe (acho que da pra tirar de tudo na verdade. ele joga pra gente mas nao precisa falar pro cliente)").
+### T4 — "Nossa equipe" fora de tudo: o atendente fala na primeira pessoa
+- Regra: nada do que vai para o cliente cita a equipe. O que a equipe faria é dito na primeira pessoa ("eu verifico a possibilidade de entregar ainda hoje", "eu confirmo a entrega", "eu envio o link", "eu vejo a melhor maneira de atender"); o contato humano vira "falar com a gente" e "o nosso contato"; o pedido "chega para a gente". Por dentro nada muda: o atendente continua passando para uma pessoa quando precisa. Um filtro único no envio (`noTeam`) faz a troca em todo texto, fixo ou da IA; os textos fixos foram reescritos; a IA é instruída. Erro de serviço: "Vou conferir isso e já te respondo por aqui, só um instante. 🙏".
+- Origem: Vinicius, 28/12/2026 ("acho que pode tirar nossa equipe desse texto"; "da pra tirar de tudo na verdade. ele joga pra gente mas nao precisa falar pro cliente"; e, perguntado se valia para tudo: "eu quis dizer tirar o nossa equipe de tudo. ele pode dizer que ele vai conferir e na verdade joga pra algum humano responder").
 - Garante: sistema
-- Teste: `Vinicius 28/12: entrega para hoje sem citar a equipe ('eu verifico a possibilidade')`
-- Bateria: `entrega-hoje`, `hora-exata`
+- Teste: `Vinicius 28/12: 'nossa equipe' sai de tudo o que o atendente diz; o que a equipe faria vira primeira pessoa`
+- Bateria: `entrega-hoje`, `hora-exata`, `nossa-equipe`, `area-longe`
 
 ### E7 — Com o CEP informado, só número e complemento
 - Regra: depois que o cliente informa o CEP (nesta mensagem ou nas últimas), o atendente não pede rua nem bairro de novo: pede só o número e o complemento. O sistema troca "endereço completo com rua, número, complemento e bairro" por "o número e o complemento" no texto que sai, e a IA é instruída. Quando o CEP vem no meio de uma mensagem, o sistema busca a rua e o bairro e diz ao cliente: "Pelo CEP, o endereço é *<rua, bairro, cidade>*. Se não for esse, é só me avisar." (quando a mensagem é só o CEP, a resposta do sistema sobre a entrega já traz a rua). Não vale quando o sistema não conseguiu localizar o CEP nem quando o CEP não tem rua: aí o endereço completo continua sendo pedido.
@@ -321,5 +321,5 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Composição dos pacotes para recalcular troca de prato; base de clientes para o cupom PEDIDO1; número definitivo do atendente.
 - Integração com o Consumer: fora da V1 (Adriano, 22/12/2026).
 - Respostas sobre pedido mínimo ainda citam "até 10 km" e "de 10 a 20 km" (é a regra, não a distância do cliente): confirmar com o Vinicius se também quer tirar.
-- "Tirar nossa equipe de tudo" (Vinicius, 28/12/2026): feito nas frases em que o atendente diz que vai conferir (T4). Falta ele dizer se vale também para "quem confirma a entrega é a nossa equipe", "a nossa equipe envia o link" e os botões de falar com a equipe.
-- Vinicius sugeriu abrir o atendente para amigos e alguns clientes testarem (28/12/2026): decisão do Adriano; hoje está em modo teste com 4 números.
+- T4: os rótulos dos botões "Enviar para a equipe" e "Falar com a equipe" ainda citam a equipe (o sistema reconhece o envio do pedido por esse rótulo; trocar exige cuidado). Aguardando o Adriano dizer os nomes novos. Depois de "eu confirmo", quem responde é uma pessoa pelo WhatsApp principal (o cliente toca no botão): o atendente não volta sozinho com a resposta.
+- Abrir o atendente para qualquer número: o Vinicius pediu em 28/12/2026 ("eu sugiro abrir o numero pra todo mundo. ninguem tem o numero mesmo"). Aguardando o ok do Adriano; hoje está em modo teste com 4 números.

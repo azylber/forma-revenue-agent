@@ -111,7 +111,7 @@ test("pedido confirmado e completo vai para a equipe, com aviso", async () => {
   assert.equal(st.conv.status, "human");
   assert.equal(st.conv.orderStatus, "handed_off");
   assert.match(st.sent[0], /Subtotal: \*R\$\s?160,00\*/);
-  assert.match(st.sent[0], /Entrega: a taxa depende do endereço; a nossa equipe confirma \(grátis a partir de R\$\s?200,00\)/, "R$ 160 fica abaixo do frete grátis de R$ 200");
+  assert.match(st.sent[0], /Entrega: a taxa depende do endereço; eu confirmo \(grátis a partir de R\$\s?200,00\)/, "R$ 160 fica abaixo do frete grátis de R$ 200");
   assert.match(st.notices[0], /Pedido de Ana/);
   assert.match(st.notices[0], /Pagamento: Pix/);
 });
@@ -835,7 +835,7 @@ test("o botão 'Enviar para a equipe' passa pelo nosso servidor: até o toque, o
   assert.match(ctas[0], /^https:\/\/app\.agentsbyforma\.com\/api\/whatsapp\/go\?c=c1&s=abc$/);
   assert.match(tracked[0], /^https:\/\/wa\.me\/\d+\?text=/);
   assert.equal(st.patches.find((p) => p.last_order)?.order_sent_at, null, "confirmado aqui, ainda não enviado");
-  assert.match(st.sent.join("\n"), /Falta só um passo: toque no botão abaixo e envie a mensagem que já está pronta\. É assim que o pedido chega à nossa equipe/);
+  assert.match(st.sent.join("\n"), /Falta só um passo: toque no botão abaixo e envie a mensagem que já está pronta\. É assim que o pedido chega para a gente/);
 });
 
 test("conselho de emagrecer ou perder barriga: o sistema lembra que não substitui nutricionista sempre que o objetivo aparece", async () => {
@@ -1028,7 +1028,7 @@ test("horário de entrega: janelas numa lista para tocar; a escolha chega clara 
   await handleCustomerMessages([msg("Podemos marcar a entrega para terça às 10h?", "j1")], repo, b.brain, NOW);
   assert.equal(lists.length, 1);
   assert.equal(lists[0].button, "Escolher horário");
-  assert.deepEqual(lists[0].rows, [{ id: "win:9-12", title: "9h às 12h" }, { id: "win:12-16", title: "12h às 16h" }, { id: "win:16-18", title: "16h às 18h" }, { id: "win:18-22", title: "18h às 22h", description: "Depende da localização: a nossa equipe confirma" }]);
+  assert.deepEqual(lists[0].rows, [{ id: "win:9-12", title: "9h às 12h" }, { id: "win:12-16", title: "12h às 16h" }, { id: "win:16-18", title: "16h às 18h" }, { id: "win:18-22", title: "18h às 22h", description: "Depende da localização: eu confirmo com você" }]);
   assert.ok(lists[0].rows.every((r) => r.title.length <= 24) && lists[0].button.length <= 20);
   await handleCustomerMessages([msg("9h às 12h", "j2", { kind: "interactive", payload: "win:9-12" })], repo, b.brain, NOW);
   assert.match(JSON.stringify(b.calls[1].messages), /Prefiro a entrega na janela das 9h às 12h/);
@@ -1109,7 +1109,7 @@ test("horário pedido fora do horário do dia; janelas do dia; conta com a soma 
   for (const t of [orderSummary(o), orderBill(o)]) assert.match(t.replace(/\u00a0/g, " "), /Soma dos itens: R\$ 666,00\nDesconto de 15% \(20 pratos\): −R\$ 99,90\nSubtotal: \*?R\$ 566,10/);
   // troca de prato em pacote: anota e a nossa equipe confirma
   const p = systemPrompt(MENU, st.settings);
-  for (const re of [/Troca de prato em pacote/, /Não diga que não consegue nem mande o cliente procurar a equipe/, /sábado e domingo, das 11h às 17h \(não há entrega antes das 11h nem depois das 17h\)/, /diga "nossa equipe"/]) assert.match(p, re);
+  for (const re of [/Troca de prato em pacote/, /Não diga que não consegue nem mande o cliente procurar a equipe/, /sábado e domingo, das 11h às 17h \(não há entrega antes das 11h nem depois das 17h\)/, /Não cite "a equipe" nem "nossa equipe" para o cliente/]) assert.match(p, re);
 });
 
 test("revisão 22/12: remetente real do WhatsApp passa pelo ajuste de texto sem perder nenhum envio", async () => {
@@ -1129,14 +1129,14 @@ test("revisão 22/12: remetente real do WhatsApp passa pelo ajuste de texto sem 
     { reply: "Abra o cardápio no botão.", ask_category: true },
   );
   assert.deepEqual(await handleCustomerMessages([msg("quem confirma o dia?", "r1")], repo, b.brain, NOW), ["replied"]);
-  assert.equal(posted.find((p) => p.type === "text")?.text?.body, "A nossa equipe confirma o dia da entrega com você.");
+  assert.equal(posted.find((p) => p.type === "text")?.text?.body, "Eu confirmo o dia da entrega com você.");
   assert.deepEqual(await handleCustomerMessages([msg("quero emagrecer", "r2")], repo, b.brain, NOW), ["replied"]);
   const kinds = () => posted.filter((p) => p.type === "interactive").map((p) => p.interactive!.type);
   assert.ok(kinds().includes("carousel"), "cartões enviados pela classe real");
   assert.ok(kinds().includes("button"), "botões dos pacotes enviados pela classe real");
   assert.deepEqual(await handleCustomerMessages([msg("pode ser na terça às 10h?", "r3")], repo, b.brain, NOW), ["replied"]);
   const list = posted.filter((p) => p.interactive?.type === "list").at(-1);
-  assert.match(list!.interactive!.body!.text, /com a nossa equipe/);
+  assert.match(list!.interactive!.body!.text, /com a gente/); assert.doesNotMatch(list!.interactive!.body!.text, /equipe/); // sem citar a equipe desde 28/12 (Vinicius)
   assert.deepEqual(await handleCustomerMessages([msg("quero ver o cardápio", "r4")], repo, b.brain, NOW), ["replied"]);
   assert.ok(kinds().includes("cta_url"), "botão do cardápio enviado pela classe real");
 });

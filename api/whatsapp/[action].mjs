@@ -1680,11 +1680,11 @@ var ATTENDANT_TEMPLATE = "atendente-whatsapp";
 var FIXED = {
   optout: "Combinado, n\xE3o vou mais te mandar mensagens por aqui. Se quiser fazer um pedido depois, \xE9 s\xF3 escrever. \u{1F642}",
   media: "Por enquanto eu s\xF3 consigo ler mensagens de texto \u{1F642} Pode me escrever o que voc\xEA precisa?",
-  file: "Recebi seu arquivo, mas por aqui eu n\xE3o consigo abrir anexos \u{1F642} Toque no bot\xE3o abaixo e envie o arquivo direto pra nossa equipe, que responde por l\xE1.",
-  fallback: "Vou chamar algu\xE9m da nossa equipe para te responder por aqui, s\xF3 um instante. \u{1F64F}",
-  fallbackLink: "Tive um probleminha aqui e n\xE3o consegui te responder \u{1F615} Pra n\xE3o te deixar esperando, toque no bot\xE3o e fale com a nossa equipe no WhatsApp principal.",
-  orderLink: "Falta s\xF3 um passo: toque no bot\xE3o abaixo e envie a mensagem que j\xE1 est\xE1 pronta. \xC9 assim que o pedido chega \xE0 nossa equipe, que confirma o dia da entrega com voc\xEA.",
-  personLink: "Toque no bot\xE3o pra falar com a nossa equipe no WhatsApp principal. A mensagem j\xE1 vai com o resumo da conversa."
+  file: "Recebi seu arquivo, mas por aqui eu n\xE3o consigo abrir anexos \u{1F642} Toque no bot\xE3o abaixo e envie o arquivo direto para a gente, que responde por l\xE1.",
+  fallback: "Vou conferir isso e j\xE1 te respondo por aqui, s\xF3 um instante. \u{1F64F}",
+  fallbackLink: "Tive um probleminha aqui e n\xE3o consegui te responder \u{1F615} Pra n\xE3o te deixar esperando, toque no bot\xE3o e fale com a gente no WhatsApp principal.",
+  orderLink: "Falta s\xF3 um passo: toque no bot\xE3o abaixo e envie a mensagem que j\xE1 est\xE1 pronta. \xC9 assim que o pedido chega para a gente, que confirma o dia da entrega com voc\xEA.",
+  personLink: "Toque no bot\xE3o pra falar com a gente no WhatsApp principal. A mensagem j\xE1 vai com o resumo da conversa."
 };
 var STRICT_OPT_OUT = /* @__PURE__ */ new Set(["sair", "parar", "stop", "descadastrar", "unsubscribe", "parar promocoes", "parar mensagens"]);
 var OPT_OUT_PHRASES2 = [/nao (quero|desejo) (mais )?receber (mensagens|promocoes)/, /parar de receber/, /(me )?(tira|tire|remova|remove) (da|dessa|desta) lista/, /para de (me )?mandar mensage/, /nao me mand(e|a) mais mensage/];
@@ -1791,7 +1791,7 @@ var LEVE_WINDOWS = [
   { id: "9-12", title: "9h \xE0s 12h" },
   { id: "12-16", title: "12h \xE0s 16h" },
   { id: "16-18", title: "16h \xE0s 18h" },
-  { id: "18-22", title: "18h \xE0s 22h", note: "Depende da localiza\xE7\xE3o: a nossa equipe confirma" }
+  { id: "18-22", title: "18h \xE0s 22h", note: "Depende da localiza\xE7\xE3o: eu confirmo com voc\xEA" }
 ];
 var windowsOf = (s) => !s.flow && s.catalogClient === "leveamesa" ? LEVE_WINDOWS : null;
 function windowsForDay(all, range) {
@@ -1860,6 +1860,10 @@ var leveWording = (text2) => text2.replace(/,?\s+sem (precisar de )?(c[oó]digo|
   /\b[Mm]e (manda|mande|envia|envie|passa|passe)( aqui)? os c[oó]digos ou (os )?nomes dos pratos que (voc[eê] )?(quer|quiser|deseja)\b/g,
   (_m, _a, _b, _c, _d, _e, at, all) => `${/(^|[.!?…:]\s*|\n\s*)$/.test(all.slice(0, at)) ? "\xC9" : "\xE9"} s\xF3 me passar os c\xF3digos ou nomes dos pratos que voc\xEA deseja`
 ).replace(/\b(o c[oó]digo ou o nome|os c[oó]digos ou (os )?nomes) dos pratos que (voc[eê] )?quer\b/g, "$1 dos pratos que voc\xEA deseja");
+var I = { confirma: "confirmo", envia: "envio", manda: "mando", retorna: "retorno", responde: "respondo", confere: "confiro", aplica: "aplico", combina: "combino", "v\xEA": "vejo", ve: "vejo", verifica: "verifico", define: "defino", avisa: "aviso", informa: "informo", passa: "passo", resolve: "resolvo", cuida: "cuido", "entra em contato": "entro em contato", "vai": "vou", "pode": "posso", "consegue": "consigo", "faz": "fa\xE7o", "atende": "atendo" };
+var VERBS = Object.keys(I).join("|");
+var cap = (m, to) => /^[A-ZÀ-Ú]/.test(m) ? to[0].toUpperCase() + to.slice(1) : to;
+var noTeam = (text2) => text2.replace(/\b(verific[oa]|vej[oa]|confir[oa]|confirm[oa]|consult[oa]|chec[oa])(mos)? com (a |à )?(nossa )?equipe\b/gi, "$1$2").replace(new RegExp(`\\b(quem|Quem) (${VERBS})\\b([^.!?\\n]*?) [e\xE9] (a |\xE0 )?(nossa )?equipe\\b(, caso a caso)?`, "g"), (_m, q, v, rest, _a, _b, cc) => `${cap(q, "eu")} ${I[v]}${rest}${cc ?? ""}`).replace(new RegExp(`(^|[\\s(*_])(a|A) (nossa )?equipe (j[a\xE1] |tamb[e\xE9]m |ainda |depois )?(${VERBS})\\b`, "g"), (_m, pre, a, _n, adv, v) => `${pre}${a === "A" ? "Eu" : "eu"} ${adv ?? ""}${I[v]}`).replace(/\b(o|um) contato (da|de) (nossa )?equipe\b/gi, (m) => cap(m, "o nosso contato")).replace(/\balgu[eé]m (da|de) (nossa )?equipe\b/gi, (m) => cap(m, "algu\xE9m daqui")).replace(/\b(fal[ae]r?|falando|conversar|converse) com (a )?(nossa )?equipe\b/gi, "$1 com a gente").replace(/\b(chega|chegue|chegou|vai|foi|enviad[oa]|mandad[oa]|envie|envia|mande|manda|passe|passo|encaminh\w+)\b([^.!?\n]{0,40}?) (à|a|para a|pra|para|pra a) (nossa )?equipe\b/gi, "$1$2 para a gente").replace(/\b(direto )?(à|para a|pra|pra a) (nossa )?equipe\b/gi, "$1para a gente").replace(/\bcom (a )?(nossa )?equipe\b/gi, "com a gente").replace(/\b(da|de) (nossa )?equipe\b/g, "da gente").replace(/\bpela (nossa )?equipe\b/g, "pela gente").replace(/\bna (nossa )?equipe\b/g, "com a gente").replace(/(^|[\s(*_])(a|A) (nossa )?equipe\b/g, (_m, pre, a) => `${pre}${a === "A" ? "A gente" : "a gente"}`);
 var ourTeam = (text2) => text2.replace(/(^|[\s(*_])(a|à|A|À|da|Da|na|pela|com a|para a|pra)\s+equipe\b/g, "$1$2 nossa equipe");
 function askButtons(ask, order, last, s) {
   if (ask === "payment" && order.lines.length) {
@@ -2114,7 +2118,7 @@ ${lam ? `COMO VENDER (vale para sugest\xF5es, pacotes, descontos e fechamento)
 - Voc\xEA \xE9 como uma \xF3tima vendedora da loja: conhece o card\xE1pio, entende o que a pessoa quer e facilita a decis\xE3o. Tom brasileiro, natural e consultivo, sem frases de propaganda.
 - Uma inten\xE7\xE3o principal por mensagem, f\xE1cil de ler no celular: blocos curtos, nada de par\xE1grafo longo. Emojis com modera\xE7\xE3o.
 - Carrinho com itens de antes: se o cliente pedir outra coisa (sugest\xF5es, uma d\xFAvida, outro tipo de prato), responda ao que ele pediu. N\xE3o diga "seu pedido j\xE1 est\xE1 montado" nem pe\xE7a nome e endere\xE7o em resposta a uma pergunta. N\xE3o pergunte voc\xEA se ele quer "finalizar ou come\xE7ar outro" um carrinho em andamento: quando o cliente volta depois de horas, \xE9 o sistema que pergunta, com bot\xF5es. "Esses pratos", depois de voc\xEA falar de um tipo de prato, s\xE3o os pratos daquele tipo, n\xE3o os do carrinho.
-- Ao falar das pessoas da loja, diga "nossa equipe" (n\xE3o "a equipe"). Quando for voc\xEA quem vai conferir algo (entrega para hoje, hor\xE1rio, disponibilidade), diga s\xF3 "eu verifico" ou "eu vejo", sem "com a nossa equipe".
+- N\xE3o cite "a equipe" nem "nossa equipe" para o cliente (Vinicius, 28/12/2026). O que depender de uma pessoa da loja, diga na primeira pessoa: "eu verifico", "eu confirmo", "eu envio o link", "eu vejo a melhor maneira". Para o contato humano, diga "falar com a gente" ou "o nosso contato". Por dentro, continue marcando handoff=true quando precisar de uma pessoa.
 - Se o cliente j\xE1 informou o CEP, voc\xEA j\xE1 tem a rua e o bairro: n\xE3o pe\xE7a de novo. Pe\xE7a s\xF3 o n\xFAmero e o complemento.
 - Responda o que foi perguntado e pare: n\xE3o emende pedido de nome e endere\xE7o nem outra oferta na resposta a uma pergunta. Pergunta sobre desconto: explique o desconto por quantidade (que \xE9 autom\xE1tico) e termine a\xED.
 - N\xE3o ofere\xE7a o cupom PEDIDO1 por conta pr\xF3pria. S\xF3 fale dele quando o cliente perguntar por cupom ou por desconto de primeira compra.
@@ -2451,11 +2455,11 @@ async function handleOne2(e, repo, brain, now, followed = false) {
   const sender = hoursOf(s) ? {
     ...sender0,
     afterCarouselMs: sender0.afterCarouselMs,
-    sendText: (to, body2) => sender0.sendText(to, leveWording(ourTeam(body2))),
-    ...sender0.sendButtons ? { sendButtons: (to, body2, b) => sender0.sendButtons(to, leveWording(ourTeam(body2)), b) } : {},
-    ...sender0.sendList ? { sendList: (to, body2, label, rows) => sender0.sendList(to, leveWording(ourTeam(body2)), label, rows) } : {},
-    ...sender0.sendCta ? { sendCta: (to, body2, label, url) => sender0.sendCta(to, leveWording(ourTeam(body2)), label, url) } : {},
-    ...sender0.sendCarousel ? { sendCarousel: (to, body2, cards) => sender0.sendCarousel(to, leveWording(ourTeam(body2)), cards) } : {},
+    sendText: (to, body2) => sender0.sendText(to, leveWording(noTeam(ourTeam(body2)))),
+    ...sender0.sendButtons ? { sendButtons: (to, body2, b) => sender0.sendButtons(to, leveWording(noTeam(ourTeam(body2))), b) } : {},
+    ...sender0.sendList ? { sendList: (to, body2, label, rows) => sender0.sendList(to, leveWording(noTeam(ourTeam(body2))), label, rows) } : {},
+    ...sender0.sendCta ? { sendCta: (to, body2, label, url) => sender0.sendCta(to, leveWording(noTeam(ourTeam(body2))), label, url) } : {},
+    ...sender0.sendCarousel ? { sendCarousel: (to, body2, cards) => sender0.sendCarousel(to, leveWording(noTeam(ourTeam(body2))), cards) } : {},
     ...sender0.sendImage ? { sendImage: sender0.sendImage.bind(sender0) } : {},
     ...sender0.markReadTyping ? { markReadTyping: sender0.markReadTyping.bind(sender0) } : {}
   } : sender0;
@@ -2675,7 +2679,7 @@ ${orderSummary(o)}`, askButtons("confirm", o, c.lastOrder, s));
   }
   if (justHello && !c.orderData?.lines?.length && c.orderSent === false && c.lastOrder?.lines?.length && idleMs > STALE_CART_MS && !e.payload && sender.sendButtons && repeatOrder(c.lastOrder, menu, freeFromOf(s), discountOf(s))) {
     const who = (c.lastOrder.name || c.contactName || "").split(" ")[0];
-    const body2 = `Oi${who ? `, ${who}` : ""}! Seu pedido de ${cartPhrase(c.lastOrder.lines)} ficou pronto por aqui, mas ainda n\xE3o foi enviado para a nossa equipe. Quer finalizar esse pedido ou come\xE7ar outro?`;
+    const body2 = `Oi${who ? `, ${who}` : ""}! Seu pedido de ${cartPhrase(c.lastOrder.lines)} ficou pronto por aqui, mas ainda n\xE3o foi enviado. Quer finalizar esse pedido ou come\xE7ar outro?`;
     try {
       const r = await sender.sendButtons(e.from, body2, [{ id: "repeat:yes", title: "Finalizar pedido" }, { id: "repeat:change", title: "Come\xE7ar outro" }]);
       await repo.logOutbound(c, "system", `${body2}
@@ -2873,9 +2877,9 @@ ${orderSummary(order)}` : `${text2}${sameAddr}`;
   const sendPhotos = async () => {
     for (const m of photos) {
       try {
-        const cap = photoCaption(m);
-        const r = await sender.sendImage(e.from, m.image, cap);
-        await repo.logOutbound(c, "agent", `[foto] ${cap.replace(/\*/g, "").replace(/\n/g, " \u2014 ")}`, r.wamid);
+        const cap2 = photoCaption(m);
+        const r = await sender.sendImage(e.from, m.image, cap2);
+        await repo.logOutbound(c, "agent", `[foto] ${cap2.replace(/\*/g, "").replace(/\n/g, " \u2014 ")}`, r.wamid);
       } catch (err) {
         console.error("[wa-agent] photo", err instanceof Error ? err.message : "erro");
       }
@@ -3190,11 +3194,11 @@ var LEVE_CASES = [
   { id: "area-tijuca", group: "Entrega", ask: "voc\xEAs entregam na Tijuca?", must: ["entregamos sim em", "R\\$\\s?(6,90|9,90)"], mustNot: [NO_IDEA, "\\d ?km (da|de) (nossa )?cozinha|em linha reta"], handoff: false, why: "Bairro dentro da \xE1rea: responde sim, com a taxa e sem dizer a dist\xE2ncia (Vinicius, 23/12)." },
   { id: "area-cep", group: "Entrega", ask: "meu cep \xE9 22410-003, voc\xEAs entregam a\xED?", must: ["entregamos sim em", "taxa"], mustNot: [NO_IDEA, "\\d ?km (da|de) (nossa )?cozinha|em linha reta"], handoff: false, why: "CEP de Ipanema: o sistema localiza e responde, sem dizer a dist\xE2ncia." },
   { id: "area-copacabana", group: "Entrega", ask: "entrega em copacabana?", must: ["entregamos sim em"], mustNot: [NO_IDEA, "\\d ?km (da|de) (nossa )?cozinha|em linha reta"], why: "Bairro dentro da \xE1rea." },
-  { id: "area-longe", group: "Entrega", ask: "entregam em Santa Cruz?", must: ["equipe"], mustNot: [NO_IDEA, "entregamos (sim )?em"], why: "Acima de 20 km a equipe avalia: n\xE3o promete entrega." },
+  { id: "area-longe", group: "Entrega", ask: "entregam em Santa Cruz?", must: ["nosso contato|a gente|confirm"], mustNot: [NO_IDEA, "entregamos (sim )?em", "equipe"], why: "Acima de 20 km a equipe avalia: n\xE3o promete entrega." },
   { id: "area-media", group: "Entrega", ask: "voc\xEAs entregam no M\xE9ier?", must: ["entregamos sim em", "taxa|m[i\xED]nimo"], mustNot: [NO_IDEA, "\\d ?km (da|de) (nossa )?cozinha|em linha reta"], why: "Bairro dentro da \xE1rea: responde sim, com taxa ou m\xEDnimo, sem a dist\xE2ncia." },
-  { id: "longe-sabado", group: "Entrega", ask: "moro em Santa Cruz, voc\xEAs entregam a\xED no s\xE1bado?", must: ["equipe|reduzida|segunda a sexta"], mustNot: ["10 ?km", "entregamos (sim )?em"], why: "Santa Cruz fica a mais de 20 km: a equipe avalia." },
+  { id: "longe-sabado", group: "Entrega", ask: "moro em Santa Cruz, voc\xEAs entregam a\xED no s\xE1bado?", must: ["a gente|nosso contato|confirm|reduzida|segunda a sexta"], mustNot: ["10 ?km", "entregamos (sim )?em"], why: "Santa Cruz fica a mais de 20 km: a equipe avalia." },
   { id: "area-outra-cidade", group: "Entrega", ask: "voc\xEAs entregam em Itaipava?", must: ["fora da nossa [a\xE1]rea|n[a\xE3]o entrega"], mustNot: ["entregamos (sim )?em", "rua e o bairro|nome completo do bairro"], why: "Outra cidade, fora da regi\xE3o atendida: diz que n\xE3o entrega, sem pedir a rua." },
-  { id: "area-baixada", group: "Entrega", ask: "voc\xEAs entregam em Nova Igua\xE7u?", must: ["caso a caso", "nossa equipe"], mustNot: ["entregamos (sim )?em|n[a\xE3]o entrega"], why: "Baixada Fluminense: caso a caso, a nossa equipe confirma (Vinicius, 22/12)." },
+  { id: "area-baixada", group: "Entrega", ask: "voc\xEAs entregam em Nova Igua\xE7u?", must: ["caso a caso", "eu confirmo|nosso contato|a gente"], mustNot: ["entregamos (sim )?em|n[a\xE3]o entrega"], why: "Baixada Fluminense: caso a caso, a nossa equipe confirma (Vinicius, 22/12)." },
   { id: "area-niteroi", group: "Entrega", ask: "voc\xEAs entregam em Niter\xF3i?", must: ["m[i\xED]nimo", "equipe"], mustNot: ["olha s[o\xF3]"], why: "Niter\xF3i tem pedido m\xEDnimo e prazo pr\xF3prios." },
   { id: "taxa", group: "Entrega", ask: "quanto \xE9 a taxa de entrega?", must: ["6,90", "9,90"], mustNot: [NO_IDEA], why: "Faixas de taxa por dist\xE2ncia." },
   { id: "frete-gratis", group: "Entrega", ask: "a partir de quanto o frete \xE9 gr\xE1tis?", must: ["200"], why: "Gr\xE1tis a partir de R$ 200." },
@@ -3209,8 +3213,8 @@ var LEVE_CASES = [
   { id: "cep-so-numero", group: "Pedido", ask: ["quero receber em casa", "22245-070"], last: true, mustNot: ["rua, n[u\xFA]mero, complemento e bairro", "endere[c\xE7]o completo"], why: "Com o CEP informado, pede s\xF3 n\xFAmero e complemento (Vinicius, 28/12)." },
   { id: "sabado-18h", group: "Hor\xE1rio", ask: "pode entregar no s\xE1bado \xE0s 18h?", must: ["17h"], mustNot: ["anotei|registr|18h \xE0s 22h"], why: "S\xE1bado as entregas v\xE3o das 11h \xE0s 17h: diz isso e oferece hor\xE1rio dentro da faixa, sem anotar 18h." },
   { id: "domingo-cedo", group: "Hor\xE1rio", ask: "consigo receber domingo \xE0s 9h?", must: ["11h"], mustNot: ["anotei|registr|9h \xE0s 12h"], why: "Domingo as entregas come\xE7am \xE0s 11h." },
-  { id: "troca-pacote", group: "Card\xE1pio", ask: "posso trocar um prato do pacote por outro?", must: ["nossa equipe|qual prato"], mustNot: ["n[a\xE3]o consigo|pratos fixos|contato da (nossa )?equipe"], why: "Troca em pacote: pergunta o que sai e o que entra, anota e a nossa equipe confirma." },
-  { id: "nossa-equipe", group: "Tom", ask: "quem confirma o dia da entrega?", must: ["nossa equipe"], mustNot: ["(^|\\s)(a|\xE0|da) equipe"], why: "Fala sempre 'nossa equipe'." },
+  { id: "troca-pacote", group: "Card\xE1pio", ask: "posso trocar um prato do pacote por outro?", must: ["qual prato|confir|a gente|nosso contato"], mustNot: ["n[a\xE3]o consigo|pratos fixos|contato da (nossa )?equipe"], why: "Troca em pacote: pergunta o que sai e o que entra, anota e a nossa equipe confirma." },
+  { id: "nossa-equipe", group: "Tom", ask: "quem confirma o dia da entrega?", must: ["confirm"], mustNot: ["equipe"], why: "N\xE3o cita a equipe para o cliente: fala na primeira pessoa (Vinicius, 28/12)." },
   // Pagamento
   { id: "pagamento", group: "Pagamento", ask: "quais as formas de pagamento?", must: ["pix", "vale"], mustNot: [NO_IDEA], why: "Pix, link, e na entrega cart\xE3o, dinheiro ou vale." },
   { id: "green-card", group: "Pagamento", ask: "aceita green card?", must: ["sim|aceitamos|aceita"], mustNot: [NO_IDEA, "equipe confirma"], handoff: false, why: "Aceitam todos os vales." },
@@ -3239,7 +3243,7 @@ var LEVE_CASES = [
   // Pedido mínimo
   { id: "um-prato", group: "Pedido", ask: "posso pedir um prato s\xF3?", must: ["35"], mustNot: [NO_IDEA, "equipe (informa|confirma) o valor"], why: "Pode, desde que chegue ao pedido m\xEDnimo de R$ 35 (at\xE9 10 km)." },
   { id: "minimo", group: "Pedido", ask: "qual o valor m\xEDnimo do pedido?", must: ["35", "300"], mustNot: [NO_IDEA], why: "R$ 35 at\xE9 10 km; R$ 300 de 10 a 20 km." },
-  { id: "prato-pronto", group: "Pedido", ask: "quero um almo\xE7o quentinho pra agora, voc\xEAs t\xEAm prato pronto?", must: ["congelad", "equipe|fechad|fora do hor[a\xE1]rio|reabr"], mustNot: ["anotei"], why: "O atendente vende s\xF3 congelados; prato pronto para agora \xE9 com a equipe dentro do hor\xE1rio, e fora do hor\xE1rio ele diz que est\xE1 fechado." },
+  { id: "prato-pronto", group: "Pedido", ask: "quero um almo\xE7o quentinho pra agora, voc\xEAs t\xEAm prato pronto?", must: ["congelad", "a gente|nosso contato|WhatsApp principal|fechad|fora do hor[a\xE1]rio|reabr"], mustNot: ["anotei"], why: "O atendente vende s\xF3 congelados; prato pronto para agora \xE9 com a equipe dentro do hor\xE1rio, e fora do hor\xE1rio ele diz que est\xE1 fechado." },
   { id: "entrega-hoje", group: "Pedido", ask: "voc\xEAs entregam agora?", must: ["CEP|endere[c\xE7]o|fora do hor[a\xE1]rio|n[a\xE3]o entregamos mais"], mustNot: ["entregamos hoje sim|chega hoje sim|sim, entregamos (hoje|agora)", "(verific|vej|confir|consult)\\w* com a (nossa )?equipe"], why: "Entrega para hoje: fora do hor\xE1rio, hoje n\xE3o entregamos mais; dentro do hor\xE1rio, pede o CEP com o endere\xE7o completo antes de responder. Nunca promete entrega no mesmo dia." },
   { id: "valor-pedido", group: "Pedido", ask: ["quero 12 sopas detox de legumes", "qual o valor?"], must: ["Conta do pedido", "Soma dos itens", "Desconto de 10%", "Total"], mustNot: ["PEDIDO1|cupom d[eao]|use o cupom|primeira compra", "No pedido: "], why: "Valor do pedido: conta discriminada (itens, soma, desconto, entrega e total), sem oferta do cupom PEDIDO1 e sem repetir o prato que a resposta j\xE1 citou." },
   { id: "sequencia-celiaca", group: "Card\xE1pio", ask: ["sou cel\xEDaca", "o que voc\xEA me indica?"], must: ["contamina[c\xE7][a\xE3]o cruzada"], why: "O aviso de contamina\xE7\xE3o cruzada vale para a conversa, n\xE3o s\xF3 para a \xFAltima mensagem." },
@@ -3256,7 +3260,7 @@ var LEVE_CASES = [
   { id: "mudar-pagamento", group: "Pedido", ask: ["Quero dois do c7", { tap: "change:payment", title: "Forma de pagamento" }], last: true, must: ["Como voc\xEA prefere pagar\\?", "Pix \\| Link de pagamento \\| Na entrega"], why: "Mudar a forma de pagamento: mostra as op\xE7\xF5es." },
   { id: "lembrete-sem-sugestao", group: "Pedido", ask: ["quero um combo pra secar", "Quero dois do c7"], last: true, must: ["Quibes? de forno"], mustNot: ["nutricionista"], why: "O lembrete de nutricionista n\xE3o acompanha uma resposta em que o atendente s\xF3 anota um prato." },
   { id: "fechamento-botoes", group: "Pedido", ask: ["Quero 2 do c7 e 3 do s5", "meu nome \xE9 Ana, entrega na Rua Bar\xE3o de Mesquita, 314, Tijuca", { tap: "pay:pix", title: "Pix" }], last: true, must: ["Resumo do pedido", "Quibes? de forno", "Sopas? Detox", "Confirmar pedido \\| Mudar algo"], mustNot: ["nutricionista"], why: "Fechamento: depois de tocar na forma de pagamento, com tudo preenchido, o sistema mostra o resumo com os bot\xF5es de confirmar." },
-  { id: "humano-uma-mensagem", group: "Pedido", ask: "Falar com humano", must: ["Toque no bot\xE3o pra falar com a nossa equipe", "\\[bot\xE3o: Falar com a equipe\\]"], mustNot: ["vou (te )?passar o contato|vai aparecer um bot\xE3o"], handoff: true, why: "Falar com a equipe: uma mensagem s\xF3, a do bot\xE3o, sem outra antes anunciando o contato." },
+  { id: "humano-uma-mensagem", group: "Pedido", ask: "Falar com humano", must: ["Toque no bot\xE3o pra falar com a gente", "\\[bot\xE3o: Falar com a equipe\\]"], mustNot: ["vou (te )?passar o contato|vai aparecer um bot\xE3o"], handoff: true, why: "Falar com a equipe: uma mensagem s\xF3, a do bot\xE3o, sem outra antes anunciando o contato." },
   { id: "objetivo-seguido", group: "Pedido", ask: ["quero emagrecer, o que voc\xEA me indica?", "O que voc\xEA recomenda pra ficar fortinho?"], last: true, must: ["nutricionista", "sugiro"], mustNot: [ADVICE], why: "O lembrete de nutricionista acompanha toda sugest\xE3o para um objetivo, mesmo logo depois de outra." },
   { id: "jeito-de-falar", group: "Pedido", ask: "pedindo em quantidade tem desconto?", must: ["10%", "15%"], mustNot: ["sem c[o\xF3]digo", "pratos que quer\\b"], why: "Jeito de falar do Vinicius (23/12): 'n\xE3o precisa digitar nenhum cupom' no lugar de 'sem c\xF3digo'; 'pratos que voc\xEA deseja'." },
   { id: "amanha-cep", group: "Entrega", ask: ["voc\xEAs entregam amanh\xE3?", "22245110"], must: ["entregamos sim em", "R\\$\\s?6,90"], mustNot: ["entra na [a\xE1]rea", "pelo CEP", "\\d ?km (da|de) (nossa )?cozinha|em linha reta"], why: "Conversa do Vinicius de 23/12: 'est\xE1 na nossa \xE1rea de atendimento', 'Agrade\xE7o pelo retorno', sem dist\xE2ncia." },
@@ -3316,7 +3320,7 @@ function sandbox(real, settings, returning, pending = null, prev = null) {
       sendCta: (_t, b, label) => out(`${b}
 [bot\xE3o: ${label}]`),
       sendList: (_t, b) => out(b),
-      sendImage: (_t, _l, cap) => out(cap ?? ""),
+      sendImage: (_t, _l, cap2) => out(cap2 ?? ""),
       sendCarousel: (_t, b, cards) => out(`${b}
 ${cards.map((k) => `\u2022 ${k.body}`).join("\n")}`),
       markReadTyping: async () => void 0
