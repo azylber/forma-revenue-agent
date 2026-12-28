@@ -9,7 +9,8 @@ import { mapTemplateStatus, MetaApiError, WhatsAppCloudClient } from "./whatsapp
 import { decryptSecret } from "./crypto";
 import { normalizeBrazilPhone } from "../domain/phone";
 import { attendantFlowOf, catalogClientOf, chunks, claudeBrain, LEVE_FACTS, orderLinkSig, systemRules, waRepoFromEnv, type ConvStatus } from "./wa-agent";
-import { casesFor, runBattery, type EvalResult } from "./wa-eval";
+import { casesFor, runBattery, VOICE_CASES, type EvalResult } from "./wa-eval";
+import { parseVoice } from "../domain/voice";
 import { parseMenu } from "../domain/flow-templates";
 import { copilotRepoFromEnv } from "./copilot";
 
@@ -126,7 +127,8 @@ export function autoPlan(build: string | null, runs: AutoRun[], now = Date.now()
   if (done) return { kind: "done", id: done.id };
   const open = mine.find((r) => now - Date.parse(r.created_at) < 30 * 60_000);
   if (open) return { kind: "continue", id: open.id };
-  return runs.filter((r) => now - Date.parse(r.created_at) < 24 * 3_600_000).length >= AUTO_RUNS_PER_DAY ? { kind: "limit" } : { kind: "start" };
+  // As rodadas de comparação de voz (versão terminada em ":voz-…") têm limite próprio e não gastam as da bateria.
+  return runs.filter((r) => !(r.build ?? "").includes(":voz-") && now - Date.parse(r.created_at) < 24 * 3_600_000).length >= AUTO_RUNS_PER_DAY ? { kind: "limit" } : { kind: "start" };
 }
 async function evalAuto(q: URLSearchParams): Promise<Response> {
   const ws = q.get("ws") ?? "";
@@ -148,11 +150,47 @@ async function evalAuto(q: URLSearchParams): Promise<Response> {
   return json({ build, run: run.id, total: run.total, done: run.done, passed: run.passed, finished: run.done >= run.total, failed: (run.results ?? []).filter((r) => !r.ok).map((r) => r.id) });
 }
 
+/** Comparação do jeito de falar: as mesmas 50 conversas simuladas com a ficha de voz desligada (mode=off) e ligada
+ *  (mode=on), sem tocar em conversa de cliente e sem ligar a ficha. Uma rodada de cada por versão publicada, em lotes;
+ *  no máximo 6 rodadas de voz por dia. Sem chave, como a bateria automática: só roda na versão que quem chama espera. */
+const VOICE_RUNS_PER_DAY = 6;
+async function evalVoice(q: URLSearchParams): Promise<Response> {
+  const ws = q.get("ws") ?? "", mode = q.get("mode") === "on" ? "on" : "off";
+  if (!UUID.test(ws)) throw new HttpError(403, "forbidden");
+  const e = env();
+  const db = new Db(e.url, e.service);
+  const build = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null;
+  if (!build) throw new HttpError(400, "versão publicada desconhecida");
+  const want = q.get("build");
+  if (!want || want.slice(0, 7) !== build) return json({ build, waiting: true }, 409);
+  const label = `${build}:voz-${mode}`;
+  const runs = await db.select<AutoRun>(`wa_eval_runs?workspace_id=eq.${ws}&select=id,created_at,finished_at,build&order=created_at.desc&limit=60`);
+  let run = (await db.select<EvalRun>(`wa_eval_runs?workspace_id=eq.${ws}&build=eq.${encodeURIComponent(label)}&select=${RUN_COLS}&order=created_at.desc&limit=1`))[0];
+  if (!run) {
+    if (runs.filter((r) => (r.build ?? "").includes(":voz-") && Date.now() - Date.parse(r.created_at) < 24 * 3_600_000).length >= VOICE_RUNS_PER_DAY) throw new HttpError(429, "limite de comparações de voz por dia atingido");
+    [run] = await db.insert<EvalRun>("wa_eval_runs", { workspace_id: ws, created_by: null, total: VOICE_CASES.length, build: label });
+  }
+  if (run.done < run.total) {
+    const repo = waRepoFromEnv(process.env);
+    const s0 = repo ? await repo.settings(ws) : null;
+    if (!repo || !s0) throw new HttpError(400, "O atendente do WhatsApp não está configurado neste workspace.");
+    const [row] = mode === "on" ? await db.select<{ card: unknown }>(`agent_voice?workspace_id=eq.${ws}&agent_id=eq.sales&select=card&limit=1`) : [];
+    const voice = mode === "on" ? parseVoice(row?.card) : null;
+    if (mode === "on" && !voice) throw new HttpError(400, "Não há ficha de voz gravada para este atendente.");
+    const fresh = await runBattery(VOICE_CASES.slice(run.done, run.done + 10), repo, { ...s0, voice }, claudeBrain, 5);
+    const results = [...(run.results ?? []), ...fresh];
+    await db.update("wa_eval_runs", `id=eq.${run.id}`, { results, done: results.length, passed: results.filter((r) => r.ok).length, ...(results.length >= run.total ? { finished_at: new Date().toISOString() } : {}) });
+    run = { ...run, results, done: results.length };
+  }
+  return json({ build, mode, run: run.id, total: run.total, done: run.done, finished: run.done >= run.total });
+}
+
 export function panelGET(req: Request, action: string): Promise<Response> {
   return handle(async () => {
     const q = new URL(req.url).searchParams;
     if (action === "eval-run") return evalByKey(q);
     if (action === "eval-auto") return evalAuto(q);
+    if (action === "eval-voice") return evalVoice(q);
     if (action === "go") return orderGo(q, req.headers.get("user-agent") ?? "");
     const c = await authorize(req, q.get("ws"), "sales", false);
     if (action === "facts") {
