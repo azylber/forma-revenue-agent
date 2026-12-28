@@ -119,11 +119,17 @@
 - Onde: `src/server/rights/websearch.ts`
 - Teste: `treg: a chamada leva a chave, o teto de custo, a etiqueta da empresa e a busca em português do Brasil`
 
+### R21 — Google Lens pelo treg
+- Regra: segunda busca reversa de imagem, ao lado do Google Vision, escolhida em "Buscar com" na tela Descobrir (produto do catálogo, catálogo por prioridade, imagem enviada ou URL). Só aparece com `TREG_TOKEN` na Vercel e com o Google Lens ligado na configuração da marca (desligado por padrão). A imagem do catálogo vai para o treg como link temporário de 15 minutos, e nada mais da empresa é enviado. Cada chamada leva teto de US$ 0,02 e a etiqueta da empresa; o custo registrado é o real (tabela: US$ 0,003 por imagem, cobrado mesmo sem resultado). Todo resultado entra como "semelhante": quem mede a proximidade é a impressão digital da imagem (R6) e o corte de semelhança da marca (R7). Falha aparece como erro, nunca como "zero resultados". Não entra na varredura automática. A comparação de fontes nos relatórios conta também Google Lens e busca na web.
+- Origem: Adriano, 28/12/2026 ("sim" à pergunta "Posso construir o Google Lens pelo treg agora?").
+- Onde: `src/server/rights/lens.ts`
+- Teste: `lens na varredura: desligado não chama ninguém; ligado manda um link temporário da imagem, grava custo real e salva como Google Lens`
+
 ## Em aberto
 
 - Automação acima de 98% de semelhança; botão "Anexar print"; CLIP; busca no Mercado Livre (faltam `ML_CLIENT_ID` e `ML_CLIENT_SECRET`); contador na barra lateral; rótulos; catálogos em PDF; texto do modelo de e-mail.
 - Apify (`APIFY_TOKEN`, `APIFY_ACTORS`) e Voyage (`VOYAGE_API_KEY`): pagos ou com crédito, desligados até o Adriano aprovar e configurar.
-- Google Lens pelo treg (busca reversa de imagem, cerca de US$ 0,003 por imagem): não construído. Precisa de um endereço público da imagem e de uma fonte nova no banco.
+- Google Lens (R21): publicado em 28/12/2026, ainda sem uma busca real conferida em produção. A primeira busca mostra se o Lens consegue abrir o link temporário da imagem e se a resposta foi lida certo (`summary.shape` na busca). Não entra na varredura automática; imagem WebP enviada avulsa pode ser recusada pelo Lens (ele pede JPG ou PNG; o catálogo da Osklen é todo JPG/PNG).
 - Captura de tela da página inteira: não existe (a Vercel não traz navegador).
 - PDQ ainda não conferido contra os vetores oficiais da Meta.
 - treg (treg.to), avaliado em 23/12/2026 a pedido do Adriano: é um intermediário de APIs pago por chamada, não uma ferramenta de proteção de marca. No catálogo há Google Lens por cerca de US$ 0,003 a chamada (Serper) e busca em Amazon, eBay, TikTok Shop e Lazada; a busca por Mercado Livre não devolveu nada e a de Shopee não mostrou a Shopee nos 15 primeiros de 41 resultados. Não contratado: decisão do Adriano. Antes disso, ligar a varredura semanal e rodar o acervo inteiro da Osklen (cerca de US$ 0,25), também aguardando ele.

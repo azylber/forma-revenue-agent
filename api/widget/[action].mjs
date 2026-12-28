@@ -62,6 +62,13 @@ var Db = class {
     });
     if (!r.ok) throw new HttpError(502, `storage upload failed (${r.status})`);
   }
+  /** Temporary link to one private file, for a provider that must open the image itself. */
+  async signedUrl(path, seconds) {
+    const r = await this.f(`${this.url}/storage/v1/object/sign/agent-files/${path.split("/").map(encodeURIComponent).join("/")}`, { method: "POST", headers: this.h({ "content-type": "application/json" }), body: JSON.stringify({ expiresIn: seconds }) });
+    const j = r.ok ? await r.json().catch(() => null) : null;
+    if (!j?.signedURL) throw new HttpError(502, `could not create a temporary link for the image (${r.status})`);
+    return `${this.url}/storage/v1${j.signedURL.startsWith("/") ? "" : "/"}${j.signedURL}`;
+  }
   async download(path) {
     const r = await this.f(`${this.url}/storage/v1/object/agent-files/${path.split("/").map(encodeURIComponent).join("/")}`, { headers: this.h() });
     if (!r.ok) throw new HttpError(404, "file not found");

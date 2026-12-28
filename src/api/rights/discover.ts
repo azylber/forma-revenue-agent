@@ -9,15 +9,16 @@ export async function POST(req: Request): Promise<Response> {
   return handle(async () => {
     const b = await body<Body>(req);
     const ctx = await authorize(req, b.workspaceId, "rights", true);
-    if (b.provider !== "mercadolivre" && b.provider !== "google_vision" && b.provider !== "apify" && b.provider !== "web_search") throw new HttpError(400, "unknown provider");
+    if (b.provider !== "mercadolivre" && b.provider !== "google_vision" && b.provider !== "google_lens" && b.provider !== "apify" && b.provider !== "web_search") throw new HttpError(400, "unknown provider");
     let assetImage: { id: string; asset_id: string; storage_path: string } | undefined;
-    if (b.provider === "google_vision") {
+    if (b.provider === "google_vision" || b.provider === "google_lens") {
       if (b.assetImageId) {
         if (!isUuid(b.assetImageId)) throw new HttpError(400, "invalid asset image");
         assetImage = await ctx.db.one<{ id: string; asset_id: string; storage_path: string }>(`rights_asset_images?id=eq.${b.assetImageId}&workspace_id=eq.${ctx.ws}&select=id,asset_id,storage_path`);
         assertPath(assetImage.storage_path, ctx.ws, "rights");
       } else if (b.uploadPath) assertPath(b.uploadPath, ctx.ws, "rights");
       else if (!b.imageUrl) throw new HttpError(400, "choose an image to search");
+      else if (b.provider === "google_lens" && !/^https:\/\/\S+$/i.test(b.imageUrl)) throw new HttpError(400, "use a public https image address");
     } else if (String(b.query ?? "").trim().length < 2) throw new HttpError(400, "search query is too short");
     if (b.provider === "apify" && !/^[a-z0-9_-]{2,30}$/.test(b.marketplace ?? "")) throw new HttpError(400, "choose a marketplace");
     const s = await settingsFor(ctx.db, ctx.ws);

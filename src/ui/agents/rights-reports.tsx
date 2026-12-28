@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { tx } from "../../agents/client";
 import { Icon } from "../icons";
 import { cx } from "../ui";
-import { AUTH_KIND, Badge, base, btn, canWrite, caseId, Empty, ENF, field, fmtDate, money, Note, PageHead, Panel, useAction, useEnriched, useStore, VT, type Settings } from "./rights-shared";
+import { AUTH_KIND, Badge, base, btn, canWrite, caseId, Empty, ENF, field, fmtDate, money, Note, PageHead, Panel, useAction, useEnriched, useStore, VT, type Settings, sourceLabel } from "./rights-shared";
 import { normalizeEntry, type AllowKind } from "../../rights/allow";
 import { cleanProfile } from "../../rights/queries";
 import { DEFAULT_WEIGHTS, weightsFrom, type Weights } from "../../rights/risk";
@@ -85,7 +85,7 @@ export function ProviderStats() {
       {!rows ? <p className="mt-3 text-r-muted">…</p> : !rows.length ? <p className="mt-3 text-[13.5px] text-r-muted">{tx("Sem dados ainda.", "No data yet.")}</p> : (
         <table className="mt-3 w-full min-w-[640px] text-left text-[13px]">
           <thead className="text-[11.5px] uppercase tracking-[0.08em] text-r-muted"><tr>{[tx("Fonte", "Source"), tx("Ocorrências", "Findings"), tx("Exclusivas", "Unique"), tx("Em comum", "Overlap"), tx("Decididas", "Decided"), tx("Precisão", "Precision"), tx("Custo", "Cost"), tx("Custo por confirmada", "Cost per confirmed")].map((h) => <th key={h} className="py-2 pr-3 font-medium">{h}</th>)}</tr></thead>
-          <tbody className="divide-y divide-r-line">{rows.map((r) => <tr key={r.provider}><td className="py-2 pr-3 font-medium">{r.provider}</td><td className="pr-3">{r.findings}</td><td className="pr-3">{r.unique_findings}</td><td className="pr-3">{r.overlap}</td><td className="pr-3">{r.decided}</td>
+          <tbody className="divide-y divide-r-line">{rows.map((r) => <tr key={r.provider}><td className="py-2 pr-3 font-medium">{sourceLabel(r.provider)}</td><td className="pr-3">{r.findings}</td><td className="pr-3">{r.unique_findings}</td><td className="pr-3">{r.overlap}</td><td className="pr-3">{r.decided}</td>
             <td className="pr-3">{r.precision_pct == null ? "—" : `${r.precision_pct}%`}</td><td className="pr-3">US$ {Number(r.cost_usd).toFixed(2)}</td><td className="pr-3">{r.cost_per_confirmed == null ? "—" : `US$ ${Number(r.cost_per_confirmed).toFixed(3)}`}</td></tr>)}</tbody>
         </table>
       )}
@@ -217,6 +217,7 @@ export function Settings() {
         <h2 className="serif text-[18px]">{tx("Fontes de detecção", "Detection sources")}</h2>
         <ul className="mt-3 grid grid-cols-1 gap-2">
           <Prov name="Google Cloud Vision · Web Detection" ok={p.googleVision} on={v.use_google_vision} admin={admin} onToggle={(x) => set("use_google_vision", x)} desc={tx("Busca reversa de imagem: páginas com a imagem completa, parcial ou semelhante. Fonte principal. ~US$ 3,50 por 1.000 imagens após a cota gratuita do Google.", "Reverse image search: pages with full, partial or similar matches. Primary source. ~US$ 3.50 per 1,000 images after Google's free tier.")} />
+          <Prov name={tx("Google Lens · busca por imagem", "Google Lens · image search")} ok={Boolean(p.googleLens)} on={Boolean(v.use_google_lens)} admin={admin} onToggle={(x) => set("use_google_lens", x)} desc={tx("Segunda busca reversa de imagem, feita pelo treg: acha páginas com a mesma foto ou parecida que o Google Vision não trouxe. Cerca de US$ 0,003 por imagem, cobrado mesmo sem resultado; o custo real é registrado a cada busca. A foto vai por um link temporário de 15 minutos. Usada nas buscas feitas na tela Descobrir; não entra na varredura automática.", "A second reverse image search, through treg: finds pages with the same or a similar picture that Google Vision missed. About US$ 0.003 per image, charged even with no result; the real cost is recorded per search. The picture goes as a 15-minute temporary link. Used in searches from the Discover screen; not part of the automatic scan.")} />
           <Prov name={tx("Busca na web por nome da marca", "Web search by brand name")} ok={Boolean(p.webSearch)} on={v.use_web_search} admin={admin} onToggle={(x) => set("use_web_search", x)} desc={tx("Encontra lojas e anúncios que usam o nome da marca (outlet, promoção, loja oficial). Feita pelo treg (resultados do Google, cerca de US$ 0,001 por busca, custo real registrado a cada busca) ou, sem ele, pela Brave Search API.", "Finds stores and listings that use the brand name (outlet, sale, official store). Runs through treg (Google results, about US$ 0.001 per search, real cost recorded per search) or, without it, the Brave Search API.")}>
             {p.webSearch && <label className="mt-2 inline-flex items-center gap-2 text-[13px]">{tx("Buscas por varredura automática", "Searches per automatic scan")} <input type="number" min={1} max={30} className={cx(field, "h-8 w-20")} value={v.web_queries_per_scan} disabled={!admin || !v.use_web_search} onChange={(e) => set("web_queries_per_scan", Math.max(1, Math.min(30, Math.round(Number(e.target.value) || 1))))} /></label>}
           </Prov>

@@ -83,6 +83,13 @@ var Db = class {
     });
     if (!r.ok) throw new HttpError(502, `storage upload failed (${r.status})`);
   }
+  /** Temporary link to one private file, for a provider that must open the image itself. */
+  async signedUrl(path, seconds) {
+    const r = await this.f(`${this.url}/storage/v1/object/sign/agent-files/${path.split("/").map(encodeURIComponent).join("/")}`, { method: "POST", headers: this.h({ "content-type": "application/json" }), body: JSON.stringify({ expiresIn: seconds }) });
+    const j = r.ok ? await r.json().catch(() => null) : null;
+    if (!j?.signedURL) throw new HttpError(502, `could not create a temporary link for the image (${r.status})`);
+    return `${this.url}/storage/v1${j.signedURL.startsWith("/") ? "" : "/"}${j.signedURL}`;
+  }
   async download(path) {
     const r = await this.f(`${this.url}/storage/v1/object/agent-files/${path.split("/").map(encodeURIComponent).join("/")}`, { headers: this.h() });
     if (!r.ok) throw new HttpError(404, "file not found");
@@ -529,8 +536,8 @@ async function fetchText(raw, f = fetch, opts = {}) {
     }
     const max = opts.maxBytes ?? 25e5;
     const buf = new Uint8Array(await r.arrayBuffer());
-    const text = new TextDecoder("utf-8", { fatal: false }).decode(buf.length > max ? buf.slice(0, max) : buf);
-    return { status: r.status, url: u.toString(), text, type: r.headers.get("content-type") ?? "" };
+    const text2 = new TextDecoder("utf-8", { fatal: false }).decode(buf.length > max ? buf.slice(0, max) : buf);
+    return { status: r.status, url: u.toString(), text: text2, type: r.headers.get("content-type") ?? "" };
   }
   throw new HttpError(502, "too many redirects");
 }
@@ -866,6 +873,45 @@ async function webSearch(query, f = fetch, opts = {}) {
   return out;
 }
 
+// src/server/rights/lens.ts
+var lensReady = () => Boolean(process.env.TREG_TOKEN);
+var lensUnitUsd = () => {
+  const v = Number(process.env.LENS_USD_PER_IMAGE);
+  return Number.isFinite(v) && v >= 0 ? v : 3e-3;
+};
+var text = (v, n) => typeof v === "string" ? v.replace(/<[^>]+>/g, "").slice(0, n) : void 0;
+async function lensSearch(imageUrl, f = fetch, opts = {}) {
+  const key = process.env.TREG_TOKEN;
+  if (!key) throw new HttpError(503, "Google Lens is not configured (TREG_TOKEN)");
+  if (!/^https:\/\/\S+$/i.test(imageUrl)) throw new HttpError(400, "Google Lens needs a public https image address");
+  const headers = { "content-type": "application/json", "X-Treg-Token": key, "X-Treg-Route-Max-Cost": "0.02" };
+  if (opts.tag && /^[A-Za-z0-9._:-]{1,128}$/.test(opts.tag)) headers["X-Treg-Meta"] = `workspace=${opts.tag}`;
+  let r;
+  try {
+    r = await f("https://treg.to/call/serper.google.serp.lens", { method: "POST", headers, body: JSON.stringify({ url: imageUrl, gl: (opts.country ?? "br").toLowerCase(), hl: "pt-br" }), signal: AbortSignal.timeout(4e4) });
+  } catch (e) {
+    throw new HttpError(502, `Google Lens failed: ${e instanceof Error ? e.message.slice(0, 120) : "network error"}`);
+  }
+  const code = r.headers.get("x-treg-error-code") ?? "";
+  if (r.status === 401 || r.status === 403 && !code) throw new HttpError(503, "Google Lens key was refused by the provider");
+  if (r.status === 402 || code === "funds_required") throw new HttpError(503, `Google Lens provider has no balance or the call is above the cost cap (${code || "402"})`);
+  if (r.status === 429) throw new HttpError(429, `Google Lens provider limit reached (${code || "429"})`);
+  if (!r.ok) throw new HttpError(502, `Google Lens failed: HTTP ${r.status}${code ? ` ${code}` : ""}`);
+  const data = await r.json().catch(() => null);
+  if (!data || typeof data !== "object") throw new HttpError(502, "Google Lens returned an unreadable answer");
+  const { rows, shape } = tregRows(data);
+  if (!rows.length && !Object.keys(data).some((k) => /organic|result|output|searchParameters/i.test(k))) throw new HttpError(502, "Google Lens answered in a format we could not read");
+  const micro = Number(r.headers.get("x-treg-cost-micro"));
+  const found = [];
+  for (const x of rows) {
+    const url = typeof x.link === "string" ? x.link : typeof x.url === "string" ? x.url : "";
+    if (!/^https?:\/\//i.test(url)) continue;
+    const img = [x.imageUrl, x.thumbnailUrl, x.thumbnail, x.image].find((v) => typeof v === "string" && /^https:\/\//.test(v));
+    found.push({ url: url.slice(0, 600), title: text(x.title, 300), seller: text(x.source, 120), imageUrl: img?.slice(0, 600), raw: { match: "similar", kind: "lens", site: text(x.source, 120) } });
+  }
+  return { found, costUsd: r.headers.has("x-treg-cost-micro") && Number.isFinite(micro) ? micro / 1e6 : null, shape: shape || Object.keys(data).slice(0, 6).join(",") };
+}
+
 // src/server/rights/scan.ts
 var DEFAULT_SETTINGS = { weekly_scan: false, scan_weekday: 1, images_per_scan: 20, monthly_budget_usd: 30, use_google_vision: true, use_apify: false, apify_marketplaces: [], cache_days: 7, brand: {}, risk_weights: {}, use_web_search: false, web_queries_per_scan: 5, scan_frequency: "weekly", match_scope: "broad" };
 async function settingsFor(db, ws) {
@@ -887,8 +933,11 @@ async function runScan(db, ws, s, inp) {
   if (inp.provider === "google_vision" && !s.use_google_vision) throw new HttpError(409, "Google Vision is turned off in scan settings");
   if (inp.provider === "apify" && (!s.use_apify || !apifyReady())) throw new HttpError(409, "Apify is not enabled or not configured");
   if (inp.provider === "web_search" && !webSearchReady()) throw new HttpError(503, "web search is not configured (TREG_TOKEN or BRAVE_SEARCH_API_KEY)");
+  if (inp.provider === "google_lens" && (!s.use_google_lens || !lensReady())) throw new HttpError(409, "Google Lens is turned off in scan settings or not configured");
   await checkDiscoveryBudget(db, ws);
-  const kind = inp.provider !== "google_vision" ? "keywords" : inp.assetImage ? "asset_image" : inp.uploadPath ? "upload" : "image_url";
+  const byImage = inp.provider === "google_vision" || inp.provider === "google_lens";
+  if (byImage && !inp.assetImage && !inp.uploadPath && !inp.imageUrl) throw new HttpError(400, "choose an image to search");
+  const kind = !byImage ? "keywords" : inp.assetImage ? "asset_image" : inp.uploadPath ? "upload" : "image_url";
   let image = null;
   if (inp.provider === "google_vision") {
     if (inp.assetImage) image = (await db.download(inp.assetImage.storage_path)).bytes;
@@ -897,12 +946,13 @@ async function runScan(db, ws, s, inp) {
     else throw new HttpError(400, "choose an image to search");
   }
   const q = (inp.query ?? "").trim().slice(0, 120);
-  const cacheKey = image ? createHash("sha256").update(image).digest("hex") : `${inp.marketplace ?? ""}:${q.toLowerCase()}`;
+  const lensRef = inp.provider === "google_lens" ? inp.assetImage ? `asset:${inp.assetImage.id}` : inp.uploadPath ? `upload:${inp.uploadPath}` : `url:${inp.imageUrl}` : "";
+  const cacheKey = image ? createHash("sha256").update(image).digest("hex") : lensRef ? createHash("sha256").update(lensRef).digest("hex") : `${inp.marketplace ?? ""}:${q.toLowerCase()}`;
   const cacheProvider = inp.provider === "apify" ? `apify:${inp.marketplace}` : inp.provider;
   const [hit] = await db.select(
     `rights_cache?workspace_id=eq.${ws}&provider=eq.${encodeURIComponent(cacheProvider)}&key=eq.${encodeURIComponent(cacheKey)}&fetched_at=gte.${new Date(Date.now() - s.cache_days * 864e5).toISOString()}&select=result,fetched_at`
   );
-  const estimate = hit ? 0 : inp.provider === "google_vision" ? visionUnitUsd() : inp.provider === "apify" ? apifyEstimate() : inp.provider === "web_search" ? webSearchUnitUsd() : 0;
+  const estimate = hit ? 0 : inp.provider === "google_vision" ? visionUnitUsd() : inp.provider === "google_lens" ? lensUnitUsd() : inp.provider === "apify" ? apifyEstimate() : inp.provider === "web_search" ? webSearchUnitUsd() : 0;
   if (estimate > 0) {
     const spent = await spentThisMonth(db, ws);
     if (spent + estimate > s.monthly_budget_usd) throw new HttpError(429, `monthly scan budget reached (US$ ${spent.toFixed(2)} of US$ ${s.monthly_budget_usd.toFixed(2)})`);
@@ -955,6 +1005,16 @@ async function runScan(db, ws, s, inp) {
           measured = true;
         } else cost = apifyEstimate();
         summary = { marketplace: inp.marketplace, apifyRun: r.runId };
+      } else if (inp.provider === "google_lens") {
+        const path = inp.assetImage?.storage_path ?? inp.uploadPath;
+        const r = await lensSearch(path ? await db.signedUrl(path, 900) : String(inp.imageUrl), fetch, { tag: ws });
+        found = r.found;
+        units = 1;
+        if (r.costUsd != null) {
+          cost = r.costUsd;
+          measured = true;
+        } else cost = lensUnitUsd();
+        summary = { via: "treg", shape: r.shape };
       } else {
         const r = await visionWebDetection(image, fetch, { logos: kind !== "asset_image" });
         found = r.findings;
@@ -998,7 +1058,7 @@ async function runScan(db, ws, s, inp) {
       discovery_run_id: run.id,
       created_by: inp.userId,
       last_seen_at: now,
-      match_type: inp.provider === "google_vision" ? MATCH.has(String(x.raw.match)) ? String(x.raw.match) : "page" : inp.provider === "web_search" ? "page" : "listing",
+      match_type: inp.provider === "google_vision" ? MATCH.has(String(x.raw.match)) ? String(x.raw.match) : "page" : inp.provider === "google_lens" ? "similar" : inp.provider === "web_search" ? "page" : "listing",
       asset_id: inp.assetImage?.asset_id ?? null,
       asset_image_id: inp.assetImage?.id ?? null
     }));
@@ -1028,15 +1088,16 @@ async function POST(req) {
   return handle(async () => {
     const b = await body(req);
     const ctx = await authorize(req, b.workspaceId, "rights", true);
-    if (b.provider !== "mercadolivre" && b.provider !== "google_vision" && b.provider !== "apify" && b.provider !== "web_search") throw new HttpError(400, "unknown provider");
+    if (b.provider !== "mercadolivre" && b.provider !== "google_vision" && b.provider !== "google_lens" && b.provider !== "apify" && b.provider !== "web_search") throw new HttpError(400, "unknown provider");
     let assetImage;
-    if (b.provider === "google_vision") {
+    if (b.provider === "google_vision" || b.provider === "google_lens") {
       if (b.assetImageId) {
         if (!isUuid(b.assetImageId)) throw new HttpError(400, "invalid asset image");
         assetImage = await ctx.db.one(`rights_asset_images?id=eq.${b.assetImageId}&workspace_id=eq.${ctx.ws}&select=id,asset_id,storage_path`);
         assertPath(assetImage.storage_path, ctx.ws, "rights");
       } else if (b.uploadPath) assertPath(b.uploadPath, ctx.ws, "rights");
       else if (!b.imageUrl) throw new HttpError(400, "choose an image to search");
+      else if (b.provider === "google_lens" && !/^https:\/\/\S+$/i.test(b.imageUrl)) throw new HttpError(400, "use a public https image address");
     } else if (String(b.query ?? "").trim().length < 2) throw new HttpError(400, "search query is too short");
     if (b.provider === "apify" && !/^[a-z0-9_-]{2,30}$/.test(b.marketplace ?? "")) throw new HttpError(400, "choose a marketplace");
     const s = await settingsFor(ctx.db, ctx.ws);

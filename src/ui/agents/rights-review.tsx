@@ -208,7 +208,7 @@ export function Review({ openId }: { openId?: string }) {
           <select className={sel9} value={vt} onChange={(e) => setVt(e.target.value)} aria-label={tx("Tipo de problema", "Problem type")} data-testid="filter-type">
             <option value="all">{tx("Todos os problemas", "All problem types")}</option>{Object.keys(VT).map((k) => <option key={k} value={k}>{VT[k].short()}</option>)}</select>
           <select className={sel9} value={src} onChange={(e) => setSrc(e.target.value)} aria-label={tx("Fonte", "Source")}>
-            <option value="all">{tx("Todas as fontes", "All sources")}</option>{["google_vision", "mercadolivre", "apify", "manual_link", "manual_upload"].map((k) => <option key={k} value={k}>{sourceLabel(k)}</option>)}</select>
+            <option value="all">{tx("Todas as fontes", "All sources")}</option>{["google_vision", "google_lens", "web_search", "mercadolivre", "apify", "manual_link", "manual_upload"].map((k) => <option key={k} value={k}>{sourceLabel(k)}</option>)}</select>
           <label className="inline-flex h-9 items-center gap-2 text-[13px] text-r-muted" title={tx("Mesma imagem, ou mesma página, vira uma linha só.", "The same image, or the same page, becomes one row.")}><input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} className="accent-r-accent" data-testid="group-toggle" /> {tx("Juntar repetidas", "Group repeats")}</label>
         </div>
       )}

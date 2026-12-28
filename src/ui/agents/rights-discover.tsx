@@ -95,12 +95,16 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
   const [assetId, setAssetId] = useState(pre?.asset_id ?? assets[0]?.id ?? "");
   const [img, setImg] = useState(pre?.id ?? "");
   const [file, setFile] = useState<File | null>(null);
+  const lensOn = Boolean(s.c.providers.googleLens && s.settings.use_google_lens);
+  const [engine, setEngine] = useState<"google_vision" | "google_lens">("google_vision");
+  const eng = lensOn ? engine : "google_vision";
   const [url, setUrl] = useState(""); const [q, setQ] = useState("");
   useEffect(() => { if (pre) { setAssetId(pre.asset_id); setImg(pre.id); } }, [pre?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const imgs = s.images.filter((i) => i.asset_id === assetId);
   useEffect(() => { if (!imgs.some((i) => i.id === img)) setImg(imgs[0]?.id ?? ""); }, [assetId]); // eslint-disable-line react-hooks/exhaustive-deps
   const suggested = brandQueries({ ...s.settings.brand, name: s.settings.brand?.name || s.assets.find((x) => x.brand)?.brand || s.c.wsName || "" }, s.assets.filter((x) => !x.archived_at).slice(0, 6).map((x) => x.name), 10);
-  const units = method === "keywords" || method === "brand" || method === "catalog" || method === "marketplace" ? 1 : 2;
+  const byImage = method === "catalog" || method === "batch" || method === "upload" || method === "image_url";
+  const units = method === "keywords" || method === "brand" || method === "catalog" || method === "marketplace" || (byImage && eng === "google_lens") ? 1 : 2;
   const [market, setMarket] = useState(s.settings.apify_marketplaces[0] ?? s.c.providers.apifyMarketplaces?.[0] ?? "");
   const [prog, setProg] = useState<{ done: number; total: number; found: number; fresh: number; errors: string[] } | null>(null);
   const queue = s.assets.filter((x) => !x.archived_at).sort((x, y) => (x.priority === "high" ? 0 : x.priority === "normal" ? 1 : 2) - (y.priority === "high" ? 0 : y.priority === "normal" ? 1 : 2) || (x.last_scanned_at ?? "").localeCompare(y.last_scanned_at ?? "")).map((x) => s.images.find((i) => i.asset_id === x.id)).filter((i): i is NonNullable<typeof i> => !!i).slice(0, s.settings.images_per_scan);
@@ -110,7 +114,7 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
     const st = { done: 0, total: queue.length, found: 0, fresh: 0, errors: [] as string[] }; setProg({ ...st });
     let last: DiscoverResult | null = null;
     for (const i of queue) {
-      try { last = await s.c.client.post<DiscoverResult>("/api/rights/discover", { provider: "google_vision", assetImageId: i.id }); st.found += last.found; st.fresh += last.newCandidates; }
+      try { last = await s.c.client.post<DiscoverResult>("/api/rights/discover", { provider: eng, assetImageId: i.id }); st.found += last.found; st.fresh += last.newCandidates; }
       catch (e) { const m = e instanceof Error ? e.message : String(e); st.errors.push(m); if (/budget|limit/i.test(m)) { st.done++; setProg({ ...st }); break; } }
       st.done++; setProg({ ...st });
     }
@@ -119,11 +123,11 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
   });
   const go = () => method === "batch" ? batch() : a.run(async () => {
     let payload: Record<string, unknown>;
-    if (method === "catalog") payload = { provider: "google_vision", assetImageId: img };
+    if (method === "catalog") payload = { provider: eng, assetImageId: img };
     else if (method === "upload") {
       if (!file || !ACCEPT.includes(file.type) || file.size > MAX_IMAGE) throw new Error(tx("Use JPG, PNG ou WebP de até 10 MB.", "Use JPG, PNG or WebP up to 10 MB."));
-      payload = { provider: "google_vision", uploadPath: await s.c.client.upload("rights", file, extOf(file)) };
-    } else if (method === "image_url") payload = { provider: "google_vision", imageUrl: url.trim() };
+      payload = { provider: eng, uploadPath: await s.c.client.upload("rights", file, extOf(file)) };
+    } else if (method === "image_url") payload = { provider: eng, imageUrl: url.trim() };
     else if (method === "marketplace") payload = { provider: "apify", query: q.trim(), marketplace: market };
     else if (method === "brand") payload = { provider: "web_search", query: q.trim() };
     else payload = { provider: "mercadolivre", query: q.trim() };
@@ -135,6 +139,13 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
   });
   return (
     <div>
+      {lensOn && byImage && (
+        <label className="mb-4 block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Buscar com", "Search with")}</span>
+          <select className={field} value={eng} onChange={(e) => setEngine(e.target.value === "google_lens" ? "google_lens" : "google_vision")} data-testid="pick-engine">
+            <option value="google_vision">Google Vision</option>
+            <option value="google_lens">{tx("Google Lens (cerca de US$ 0,003 por imagem, JPG ou PNG)", "Google Lens (about US$ 0.003 per image, JPG or PNG)")}</option>
+          </select></label>
+      )}
       {method === "catalog" && (!assets.length
         ? <Empty icon="shield" title={tx("Nenhum ativo com imagem", "No asset with images")} action={<a className={btn.line} href={`${base(s.c.ws)}/ativos`}>{tx("Ir para ativos", "Go to assets")}</a>}>{tx("Cadastre um ativo e envie ao menos uma imagem oficial.", "Add an asset and upload at least one official image.")}</Empty>
         : <>
