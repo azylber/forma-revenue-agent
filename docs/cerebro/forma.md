@@ -147,6 +147,7 @@
 
 ## Em aberto
 
+- treg: o Adriano informou em 28/12/2026 que a conta no treg já existe (aberta fora desta conversa; não há registro dela no repositório, no cérebro nem nas variáveis da Vercel deste projeto). Falta a chave entrar na Vercel como `TREG_TOKEN` e a integração do Ivo (busca na web e Google Lens) ser construída. Não pedir de novo para ele criar a conta.
 - `GOOGLE_MAPS_API_KEY`: falta o Adriano criar e colocar na Vercel (sem ela a localização usa o OpenStreetMap).
 - Token da Meta que apareceu em conversa (começa com EAAX) deve ser revogado por ele.
 - Webhook do WhatsApp responde depois de processar; a Meta recomenda confirmar primeiro. Mudar isso precisa do ok do Adriano.
