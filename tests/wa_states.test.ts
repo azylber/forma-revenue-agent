@@ -33,7 +33,7 @@ async function run(state: State, ev: Ev, idle: "logo" | "horas depois", tap?: { 
   const old = new Date(NOW.getTime() - (idle === "logo" ? 5 * 60_000 : 3 * 3600_000)).toISOString();
   const history: HistoryMsg[] = [{ author: "customer", body: "mensagem antiga", at: old }, { author: "agent", body: "resposta antiga", at: old },
     ...(state === "acabou de fechar" ? [{ author: "system" as const, body: "Falta só um passo…\n[botão: Enviar para a equipe → WhatsApp principal]", at: old }] : [])];
-  const buttons: { body: string; titles: string[] }[] = [], ctas: string[] = [], texts: string[] = [], patches: ConvPatch[] = [];
+  const buttons: { body: string; titles: string[] }[] = [], ctas: string[] = [], texts: string[] = [], patches: ConvPatch[] = []; const ctaBodies: string[] = [];
   const repo = {
     workspaceForPhoneNumber: async () => "ws",
     settings: async () => ({ workspaceId: "ws", mode: "live", testNumbers: [], catalogClient: "leveamesa", teamNote: null, teamPhone: "5521968757990" } as unknown as WaSettings),
@@ -46,7 +46,7 @@ async function run(state: State, ev: Ev, idle: "logo" | "horas depois", tap?: { 
     locate: async () => ({ ok: true as const, point: { lat: -22.913, lng: -43.213 }, label: "cozinha" }),
     locateArea: async () => ({ ok: true as const, point: { lat: -22.913 + 3 / 111.195, lng: -43.213 }, label: "Rua General Cristóvão Barcelos, Laranjeiras, Rio de Janeiro", kind: "cep" as const }),
     sender: async () => ({ sendText: async (_t: string, b: string) => { texts.push(b); return { wamid: "t" }; }, sendButtons: async (_t: string, b: string, bs: { title: string }[]) => { buttons.push({ body: b, titles: bs.map((x) => x.title) }); return { wamid: "b" }; },
-      sendCta: async (_t: string, _b: string, label: string) => { ctas.push(label); return { wamid: "u" }; } }),
+      sendCta: async (_t: string, b: string, label: string) => { ctas.push(label); ctaBodies.push(b); return { wamid: "u" }; } }),
     budgetOk: async () => true, recordUsage: async () => undefined, notifyTeam: async () => undefined,
   } as unknown as WaRepo;
   let seen = "";
@@ -59,7 +59,7 @@ async function run(state: State, ev: Ev, idle: "logo" | "horas depois", tap?: { 
   }) as unknown as Brain;
   const e: WebhookEvent = { type: "message", phoneNumberId: "PN1", from: "5521999990000", wamid: "m1", at: NOW.toISOString(), text: tap ? tap.title : say ?? EVENTS[ev], kind: tap ? "button" : "text", contactName: "Ana", ...(tap ? { payload: tap.payload } : {}) };
   const [outcome] = await handleCustomerMessages([e], repo, brain, NOW);
-  return { outcome, seen, buttons, ctas, texts, cart: conv.orderData?.lines?.map((l) => `${l.id}x${l.qty}`).join(",") || "vazio", dropped: !!conv.orderDropped, patches, ai: !!seen };
+  return { outcome, seen, buttons, ctas, ctaBodies, texts, cart: conv.orderData?.lines?.map((l) => `${l.id}x${l.qty}`).join(",") || "vazio", dropped: !!conv.orderDropped, patches, ai: !!seen };
 }
 
 const ALL_STATES = Object.keys(STATES) as State[], ALL_EVENTS = Object.keys(EVENTS) as Ev[];
@@ -358,4 +358,47 @@ test("troco: o sistema sugere o troco por Pix; a troca de frase no meio da sente
   assert.match(all(await run("sem pedido", "oi", "logo", null, "vou pagar em dinheiro, vocês levam troco pra 100?")), /Se preferir, o troco pode ser por Pix, que é mais prático\./);
   assert.equal(leveWording("Abra o cardápio no botão, ou me manda os códigos ou nomes dos pratos que você quer."), "Abra o cardápio no botão, ou é só me passar os códigos ou nomes dos pratos que você deseja.");
   assert.equal(leveWording("Quer montar o pedido? Me manda os códigos ou nomes dos pratos que quer."), "Quer montar o pedido? É só me passar os códigos ou nomes dos pratos que você deseja.");
+});
+
+test("Vinicius 28/12: saudação fixa com o botão do cardápio para quem só cumprimenta, sem depender da IA", async () => {
+  const { leveGreeting } = await import("../src/server/wa-agent");
+  const TEXT = "Que bom ter você por aqui 😊\nVocê gostaria de fazer seu pedido? É só clicar no botão abaixo para ver o nosso cardápio ou, se preferir, me envie os nomes ou códigos dos pratos que eu tiro o seu pedido agora mesmo!";
+  assert.equal(leveGreeting("bom dia", "vinicius", new Date("2026-12-28T15:16:00Z")), `Bom dia, Vinicius! ${TEXT}`);
+  assert.equal(leveGreeting("oi", "Ana", new Date("2026-12-28T15:16:00Z")), `Boa tarde, Ana! ${TEXT}`, "12h16 em Brasília");
+  assert.equal(leveGreeting("olá", "", new Date("2026-12-28T12:00:00Z")), `Bom dia! ${TEXT}`, "9h em Brasília, sem nome");
+  assert.equal(leveGreeting("oi", "🙂🙂", new Date("2026-12-28T23:30:00Z")), `Boa noite! ${TEXT}`, "nome que não é nome fica de fora");
+  // quem chega só cumprimentando, sem pedido montado nem pedido anterior: o sistema responde, com o botão
+  const r = await run("sem pedido", "oi", "horas depois");
+  assert.equal(r.ai, false, "a saudação não passa pela IA");
+  assert.deepEqual(r.ctas, ["Ver cardápio"]);
+  assert.match(r.ctaBodies[0], /^(Bom dia|Boa tarde|Boa noite), Ana! Que bom ter você por aqui 😊\nVocê gostaria de fazer seu pedido\? É só clicar no botão abaixo para ver o nosso cardápio ou, se preferir, me envie os nomes ou códigos dos pratos que eu tiro o seu pedido agora mesmo!$/);
+  assert.equal(r.texts.length, 0); assert.equal(r.buttons.length, 0);
+  assert.match((await run("sem pedido", "oi", "horas depois", null, "boa noite")).ctaBodies[0], /^Boa noite, Ana!/);
+  // no meio de uma conversa em andamento, "oi" segue com a IA; quem já chega pedindo não recebe a saudação
+  assert.equal((await run("sem pedido", "oi", "logo")).ai, true);
+  const asks = await run("sem pedido", "oi", "horas depois", null, "oi, quero dois do C7");
+  assert.equal(asks.ai, true); assert.ok(!asks.ctaBodies.some((b) => /Você gostaria de fazer seu pedido/.test(b)));
+});
+
+test("Vinicius 28/12: vale do iFood, Swile e Caju são aceitos; a negativa da IA sai e o sistema responde", async () => {
+  const { VOUCHER_ASK, VOUCHER_NOTE, withoutVoucherDenial } = await import("../src/server/wa-agent");
+  for (const t of ["aceita o vale refeição do ifood?", "posso pagar com swile?", "vcs aceitam caju?", "passa cartão flash?", "aceita VR?", "pagamento com ticket alimentação"]) assert.equal(VOUCHER_ASK(t), true, t);
+  for (const t of ["vocês estão no ifood?", "tem suco de caju?", "quero o prato flash", "oi"]) assert.equal(VOUCHER_ASK(t), false, t);
+  assert.equal(withoutVoucherDenial("Não temos essa opção, Vinicius. Aceitamos Pix, link de pagamento ou pagamento na entrega. Qual você prefere?"), "Aceitamos Pix, link de pagamento ou pagamento na entrega. Qual você prefere?");
+  assert.equal(withoutVoucherDenial("Oi! Infelizmente não aceitamos o vale do iFood. Aceitamos Pix."), "Oi! Aceitamos Pix.");
+  // o caso exato de 28/12, com a pior resposta da IA
+  const all = (r: Awaited<ReturnType<typeof run>>) => [...r.texts, ...r.buttons.map((b) => b.body), ...r.ctaBodies].join("\n");
+  const out = all(await run("sem pedido", "oi", "logo", null, "aceita o vale refeição do ifood?"));
+  assert.ok(out.includes(VOUCHER_NOTE), out);
+  assert.match(VOUCHER_NOTE, /Aceitamos sim!.*qualquer bandeira.*iFood Benefícios, Swile, Caju e Flash.*na entrega, na maquininha/);
+});
+
+test("Vinicius 28/12: entrega para hoje sem citar a equipe ('eu verifico a possibilidade')", async () => {
+  const { leveWording, ourTeam } = await import("../src/server/wa-agent");
+  const said = "Entregamos sim, Vinicius! Para ver se o seu endereço está na nossa área de atendimento para hoje, me manda o CEP com o endereço completo, por favor 😊 Assim que você mandar, eu verifico com a equipe a possibilidade de entregar ainda hoje.";
+  assert.equal(leveWording(ourTeam(said)), "Entregamos sim, Vinicius! Para ver se o seu endereço está na nossa área de atendimento para hoje, me manda o CEP com o endereço completo, por favor 😊 Assim que você mandar, eu verifico a possibilidade de entregar ainda hoje.");
+  assert.equal(leveWording("Vejo com a nossa equipe se dá para entregar hoje."), "Vejo se dá para entregar hoje.");
+  // as outras frases com a equipe continuam como combinado (T1, E5)
+  assert.equal(leveWording("Como você precisa de um horário mais exato que a janela, eu vejo com a nossa equipe a melhor maneira de atender."), "Como você precisa de um horário mais exato que a janela, eu vejo com a nossa equipe a melhor maneira de atender.");
+  assert.equal(leveWording("Quem confirma o dia da entrega é a nossa equipe."), "Quem confirma o dia da entrega é a nossa equipe.");
 });

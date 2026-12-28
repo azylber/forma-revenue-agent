@@ -197,11 +197,11 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Teste: `pix automático: só com Pix, entrega grátis, sem cupom e na Leve à Mesa`
 
 ### N5 — Formas de pagamento
-- Regra: Pix, link de pagamento (a equipe envia o link) ou na entrega (cartão na maquininha). Todos os vales-refeição e alimentação são aceitos, de qualquer bandeira, na entrega. Leva troco; o atendente sugere receber o troco por Pix (o sistema acrescenta a sugestão quando a IA esquece).
-- Origem: Vinicius, 19/12/2026; bateria de 24/12/2026.
-- Garante: IA
-- Teste: `instruções da Leve à Mesa: horários e janelas, todos os vales, troco, contaminação cruzada, área e cupom`
-- Bateria: `green-card`
+- Regra: Pix, link de pagamento (a equipe envia o link) ou na entrega (cartão na maquininha). Todos os vales-refeição e alimentação são aceitos, de qualquer bandeira, na entrega: Alelo, Sodexo/Pluxee, VR, Ticket, Green Card, Ben, ValeCard e também as bandeiras novas (iFood Benefícios, Swile, Caju, Flash), que passam na maquininha como crédito. O atendente nunca diz que não aceita um vale: quando o cliente pergunta por uma bandeira, o sistema responde "Aceitamos sim!…" e tira a frase de negativa da IA. Leva troco; o atendente sugere receber o troco por Pix (o sistema acrescenta a sugestão quando a IA esquece).
+- Origem: Vinicius, 19/12/2026; bateria de 24/12/2026; Vinicius, 28/12/2026 (o atendente respondeu "Não temos essa opção" para o vale do iFood: "o ifood tem um vale refeicao dele… surgiram umas bandeiras novas… swile, caju… tudo isso entra como credito mas sao vistos como vale alimentação").
+- Garante: sistema
+- Teste: `Vinicius 28/12: vale do iFood, Swile e Caju são aceitos; a negativa da IA sai e o sistema responde`
+- Bateria: `green-card`, `vale-ifood`, `vale-swile-caju`
 
 ### N6 — Pratos personalizados e sem troca de ingrediente
 - Regra: pratos personalizados existem: o cliente envia o plano alimentar à equipe, que retorna em até 24 horas. Nos pratos do cardápio não há troca de ingrediente. Quando o cliente pergunta por prato personalizado ou pela dieta da nutricionista, o sistema garante a frase do plano alimentar e não põe o lembrete de nutricionista (não é sugestão do atendente).
@@ -290,6 +290,20 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Teste: `jeito de falar do Vinicius (23/12): trocas fixas no texto e resposta de entrega sem a distância`
 - Bateria: `jeito-de-falar`
 
+### T3 — Saudação fixa com o botão do cardápio
+- Regra: quem só cumprimenta ("oi", "bom dia"), sem pedido montado, sem pedido anterior e fora de uma conversa em andamento (primeira mensagem ou mais de 2 horas parado), recebe do sistema, com o botão "Ver cardápio": "Bom dia, <nome>! Que bom ter você por aqui 😊" e, na linha de baixo, "Você gostaria de fazer seu pedido? É só clicar no botão abaixo para ver o nosso cardápio ou, se preferir, me envie os nomes ou códigos dos pratos que eu tiro o seu pedido agora mesmo!". O cumprimento repete o do cliente (bom dia, boa tarde, boa noite) ou segue o horário de Brasília. Quem tem pedido montado ou pedido não enviado continua recebendo as perguntas de F1; quem já pediu antes continua com a oferta de repetir (N7); quem chega pedindo ou perguntando não recebe a saudação.
+- Origem: Vinicius, 28/12/2026 (texto dele, no lugar de "Quer abrir o cardápio com fotos no botão ou me mandar o código ou o nome dos pratos que você deseja?").
+- Garante: sistema
+- Teste: `Vinicius 28/12: saudação fixa com o botão do cardápio para quem só cumprimenta, sem depender da IA`
+- Bateria: `saudacao`
+
+### T4 — Entrega para hoje sem citar a equipe
+- Regra: na resposta a "entregam hoje?", dentro do horário, o atendente diz "eu verifico a possibilidade de entregar ainda hoje", sem "com a nossa equipe". Vale só para essa frase: nas outras, "nossa equipe" continua (T1). O sistema tira o trecho do texto que sai, a regra no banco foi ajustada e a IA é instruída.
+- Origem: Vinicius, 28/12/2026 ("acho que pode tirar nossa equipe desse texto").
+- Garante: sistema
+- Teste: `Vinicius 28/12: entrega para hoje sem citar a equipe ('eu verifico a possibilidade')`
+- Bateria: `entrega-hoje`
+
 ## Em aberto
 
 - Rascunho curto no pedido vindo do cardápio (só códigos) e resposta só com o resumo: aguardando o Adriano (23/12/2026).
@@ -299,3 +313,4 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Composição dos pacotes para recalcular troca de prato; base de clientes para o cupom PEDIDO1; número definitivo do atendente.
 - Integração com o Consumer: fora da V1 (Adriano, 22/12/2026).
 - Respostas sobre pedido mínimo ainda citam "até 10 km" e "de 10 a 20 km" (é a regra, não a distância do cliente): confirmar com o Vinicius se também quer tirar.
+- Mensagem do Vinicius de 28/12/2026 chegou cortada no meio (entre o texto da saudação e a resposta sobre pagamento): pedir ao Adriano o trecho que falta.

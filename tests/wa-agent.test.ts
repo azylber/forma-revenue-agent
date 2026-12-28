@@ -337,7 +337,8 @@ test("atendimento humano pelo WhatsApp principal: pedido de pessoa leva o assunt
 
   const f = mk();
   const broken: Brain = async () => { throw new Error("AI provider error 400"); };
-  assert.deepEqual(await handleCustomerMessages([msg("oi")], f.repo, broken, NOW), ["handoff"]);
+  // (desde 28/12/2026 um "oi" sozinho recebe a saudação do sistema, sem IA; a falha é testada com um pedido)
+  assert.deepEqual(await handleCustomerMessages([msg("quero dois frangos")], f.repo, broken, NOW), ["handoff"]);
   assert.equal(f.st.sent.length, 0, "na falha vai só o botão");
   assert.equal(f.ctas[0].body, FIXED.fallbackLink);
   assert.doesNotMatch(new URL(f.ctas[0].url).searchParams.get("text")!, /Assunto/, "falha técnica não vira assunto");

@@ -322,6 +322,12 @@ export function packsNote(heard: string, sent: string, menu: MenuItem[]): string
   return `Pacotes prontos de 10 pratos, já com 10% de desconto: ${packs.map((m) => `${m.name.replace(/^Pacote\s+/i, "").replace(/\s*\(\d+ pratos\)\s*$/i, "")} ${brl(m.price)}`).join("; ")}.`;
 }
 const CHANGE_NOTE = "Se preferir, o troco pode ser por Pix, que é mais prático.";
+/** Vale de bandeira nova (iFood, Swile, Caju, Flash…): passa na maquininha como crédito e é aceito como qualquer vale
+ *  (Vinicius, 28/12/2026). Em 28/12 o atendente respondeu "Não temos essa opção" para o vale do iFood. */
+export const VOUCHER_ASK = (t: string) => /\b(ifood|swile|caju|flash|alelo|sodexo|pluxee|ticket|vr|green ?card|ben visa|up brasil)\b/i.test(t) && /aceit|pag|vale|cart[aã]o|benef[ií]cio|bandeira|refei[cç][aã]o|alimenta[cç][aã]o|passa/i.test(t);
+export const VOUCHER_NOTE = "Aceitamos sim! Vale-refeição e vale-alimentação de qualquer bandeira, inclusive iFood Benefícios, Swile, Caju e Flash, são aceitos na entrega, na maquininha.";
+/** Tira do texto a frase que nega a forma de pagamento ("Não temos essa opção.", "Não aceitamos o vale do iFood."). */
+export const withoutVoucherDenial = (text: string) => text.replace(/(^|[.!?…]\s+|\n\s*)(Infelizmente,? )?(ainda )?n[ãa]o (temos|aceitamos|trabalhamos com|recebemos)[^.!?\n]*[.!?]+\s*/gi, "$1").trim();
 const EXACT_ASK = /exatamente|\bexat[oa]\b|pontualmente|em ponto|sem atras|n[aã]o pode (atrasar|passar)|no m[aá]ximo (até )?[àa]s|at[eé] [àa]s \d/i;
 const EXACT_NOTE = "Como você precisa de um horário mais exato que a janela, eu vejo com a nossa equipe a melhor maneira de atender.";
 const PLAN_ASK = /personalizad|plano alimentar|(dieta|card[aá]pio|plano) d[ao] (minha |meu )?nutri/i;
@@ -332,6 +338,8 @@ export const leveWording = (text: string) => text
   .replace(/,?\s+sem (precisar de )?(c[oó]digo|cupom)(?=\s*[:.,;!)]|\s*$)/gi, " (não precisa digitar nenhum cupom)")
   .replace(/\bentra na (nossa )?[aá]rea( de (entrega|atendimento))?\b/gi, "está na nossa área de atendimento")
   .replace(/\b(Agrade[cç]o|Obrigad[oa]|Valeu) pelo CEP\b/g, "Agradeço pelo retorno")
+  // Entrega para hoje: "eu verifico a possibilidade", sem citar a equipe (Vinicius, 28/12/2026).
+  .replace(/\b(verific[oa]|vej[oa]|confir[oa]|consult[oa]|chec[oa])(mos)? com a (nossa )?equipe (a possibilidade|se (d[aá]|[eé] poss[ií]vel|conseguimos|consigo))/gi, "$1$2 $4")
   // No meio da frase ("…no botão, ou me manda os códigos…") a troca entra em minúscula.
   .replace(/\b[Mm]e (manda|mande|envia|envie|passa|passe)( aqui)? os c[oó]digos ou (os )?nomes dos pratos que (voc[eê] )?(quer|quiser|deseja)\b/g,
     (_m, _a, _b, _c, _d, _e, at: number, all: string) => `${/(^|[.!?…:]\s*|\n\s*)$/.test(all.slice(0, at)) ? "É" : "é"} só me passar os códigos ou nomes dos pratos que você deseja`)
@@ -537,7 +545,7 @@ export const LEVE_FACTS: Fact[] = [
     .replace("Entregamos em toda a cidade do Rio de Janeiro, em Niterói e na Baixada Fluminense. Para Niterói há pedido mínimo e um prazo diferente — vale confirmar com a equipe antes de fechar o pedido.", "Entregamos em toda a cidade do Rio de Janeiro e em Niterói. Para Niterói há pedido mínimo e um prazo diferente — vale confirmar com a nossa equipe antes de fechar o pedido. Na Baixada Fluminense a entrega é caso a caso: não diga que entregamos nem que não entregamos; a nossa equipe confirma. Quem responde se entregamos em um bairro, CEP ou endereço é o sistema (preencha check_place).")
     .replace("no horário que você escolher", 'na janela de horário que você escolher, dentro do horário de entrega daquele dia (regra "Janelas de entrega")')
     .replace("Para trocar algum prato do pacote, fale com a equipe no WhatsApp.", 'Troca de prato dentro de um pacote segue a regra "Troca de prato em pacote".') })),
-  {"topic": "Vales", "body": "Aceitamos TODOS os vales-refeição e vales-alimentação, de qualquer bandeira (Alelo, Sodexo/Pluxee, VR, Ticket, Green Card, Ben, ValeCard e os demais), sempre na entrega. Se perguntarem por uma bandeira, a resposta é sim: não diga que a equipe confirma.", "source": "Vinicius, 19/12/2026"},
+  {"topic": "Vales", "body": "Aceitamos TODOS os vales-refeição e vales-alimentação, de qualquer bandeira (Alelo, Sodexo/Pluxee, VR, Ticket, Green Card, Ben, ValeCard, iFood Benefícios, Swile, Caju, Flash e os demais), sempre na entrega, na maquininha. Se perguntarem por uma bandeira, a resposta é sim: não diga que não temos essa opção nem que a equipe confirma.", "source": "Vinicius, 19/12/2026 e 28/12/2026"},
   {"topic": "Troco", "body": "Levamos troco, sim. Sugira receber o troco por Pix, que é mais prático; se preferir em dinheiro, anote em notes \"dinheiro, troco para R$ X\".", "source": "Vinicius, 19/12/2026"},
   {"topic": "Horário das entregas", "body": "De segunda a quinta, das 9h às 22h; sexta, das 9h às 17h; sábado e domingo, das 11h às 17h. Quando perguntarem o horário de entrega sem dizer o dia, responda com a semana inteira (os três horários), nunca só o do dia de hoje. Aos sábados e domingos a área de entrega é reduzida (não cite distância em km).", "source": "Vinicius, 19/12/2026"},
   {"topic": "Janelas de entrega", "body": "As entregas dos congelados são por janela, sempre dentro do horário de entrega do dia (veja mais abaixo). De segunda a quinta são quatro janelas: 9h às 12h; 12h às 16h; 16h às 18h; 18h às 22h (esta última depende da localização: a nossa equipe confirma). Quando o cliente pedir um dia ou um horário (ex.: \"podemos marcar para amanhã 10h?\") ou na hora de fechar o pedido, NÃO diga que está marcado, anotado ou confirmado: diga que vai verificar essa possibilidade, explique em uma frase que as entregas são por janela, diga em qual janela o horário pedido cai e pergunte se essa faixa atende ou se ele tem alguma restrição; preencha ask=\"window\" para o sistema mostrar as janelas para ele tocar. Se ele tiver restrição de horário (precisa de um horário mais apertado que uma janela), diga que você vê com a equipe a melhor maneira de atender e anote em notes. Quando ele escolher, escreva em notes \"janela de entrega: 9h às 12h\" (e o dia preferido, se ele disser). As janelas valem dentro do horário de entrega de cada dia: de segunda a quinta, das 9h às 22h (todas as janelas); sexta, das 9h às 17h (não há entrega depois das 17h); sábado e domingo, das 11h às 17h (não há entrega antes das 11h nem depois das 17h). Quando o cliente disser o dia, ofereça só o que existe naquele dia; se ele pedir um horário fora do horário daquele dia (ex.: sábado às 18h), diga claramente que nesse dia as entregas vão só até aquele horário e ofereça um horário dentro da faixa ou outro dia. Nunca anote um horário em que não há entrega. O dia é confirmado pela nossa equipe, dentro de até 2 dias úteis. Ao responder sobre horário, fale só disso: não puxe pedido antigo nem ofereça retomar pedido.", "source": "Vinicius, 21/12/2026"},
@@ -545,7 +553,7 @@ export const LEVE_FACTS: Fact[] = [
   {"topic": "Fim de semana", "body": "Aos sábados e domingos a área de entrega é reduzida. Diga só isso, sem citar distância em km. Se o cliente quiser saber se o endereço dele entra no fim de semana, peça o bairro ou o CEP e preencha check_place: o sistema responde.", "source": "Vinicius, 19/12/2026"},
   {"topic": "Pratos prontos", "body": "Prato pronto para consumo imediato (quente, para comer na hora, almoço ou jantar de hoje): por aqui você vende só os congelados, com entrega em até 2 dias úteis. Se o cliente quiser prato pronto para agora, explique isso em uma frase e ofereça passar o contato da equipe, que vê o que tem disponível no dia; não monte pedido de prato pronto. Isso vale DENTRO do horário de atendimento (veja \"agora\", no estado informado pelo sistema). FORA do horário: diga que agora estamos fechados (o horário de hoje e quando reabre) e não ofereça o contato da equipe; ele pode pedir prato pronto quando reabrir ou deixar um pedido de congelados feito. Não prometa disponibilidade nem entrega imediata. Pergunta sobre entregar hoje ou agora segue a regra \"Entrega para hoje\".", "source": "Vinicius, 21/12/2026"},
   {"topic": "Troca de prato em pacote", "body": "O cliente pode pedir para trocar um prato de um pacote. Não diga que não consegue nem mande o cliente procurar a equipe: pergunte qual prato do pacote ele quer tirar e qual quer colocar no lugar, escreva em notes \"trocar <prato que sai> por <prato que entra> no <pacote>\" e diga que a nossa equipe confirma a troca junto com o pedido. O pacote continua no pedido como está; não mude o preço por conta própria.", "source": "Vinicius, 21/12/2026"},
-  {"topic": "Entrega para hoje", "body": "Quando o cliente perguntar se vocês entregam hoje ou agora (\"entregam agora?\", \"chega hoje?\", \"tem como receber hoje?\"), olhe em \"agora\", no estado informado pelo sistema, se está DENTRO ou FORA do horário de atendimento. FORA do horário: responda que hoje não entregamos mais, porque já estamos fora do horário de atendimento (diga o horário de hoje e quando reabre); não ofereça verificar entrega para hoje nem passar contato; diga que ele pode deixar o pedido feito e, para isso, peça o CEP com o endereço completo. DENTRO do horário: não confirme nem negue; peça primeiro o CEP com o endereço completo e diga que, sendo na área de atendimento, você verifica com a equipe a possibilidade de entregar ainda hoje. Quando ele mandar o CEP ou o endereço, preencha check_place: se o sistema disser que entregamos lá, marque handoff=true com handoff_reason \"cliente quer entrega hoje; endereço: …\" e avise que a equipe confirma; se disser que não entregamos, não passe para a equipe. Nunca prometa entrega no mesmo dia.", "source": "Vinicius, 21/12/2026"},
+  {"topic": "Entrega para hoje", "body": "Quando o cliente perguntar se vocês entregam hoje ou agora (\"entregam agora?\", \"chega hoje?\", \"tem como receber hoje?\"), olhe em \"agora\", no estado informado pelo sistema, se está DENTRO ou FORA do horário de atendimento. FORA do horário: responda que hoje não entregamos mais, porque já estamos fora do horário de atendimento (diga o horário de hoje e quando reabre); não ofereça verificar entrega para hoje nem passar contato; diga que ele pode deixar o pedido feito e, para isso, peça o CEP com o endereço completo. DENTRO do horário: não confirme nem negue; peça primeiro o CEP com o endereço completo e diga que, sendo na área de atendimento, você verifica a possibilidade de entregar ainda hoje (nesta frase não cite a equipe). Quando ele mandar o CEP ou o endereço, preencha check_place: se o sistema disser que entregamos lá, marque handoff=true com handoff_reason \"cliente quer entrega hoje; endereço: …\" e avise que a equipe confirma; se disser que não entregamos, não passe para a equipe. Nunca prometa entrega no mesmo dia.", "source": "Vinicius, 21/12/2026"},
 ];
 /** As regras que o sistema aplica com conta, escritas a partir da própria configuração (o texto não tem como
  *  divergir do que o atendente faz). Aparecem na fonte única só para leitura. */
@@ -594,7 +602,7 @@ export function systemPrompt(menu: MenuItem[], s: Pick<WaSettings, "catalogClien
 ${lam ? "Muitas clientes são mulheres e há bastante gente mais velha: seja acolhedor e delicado (\"que bom ter você por aqui\", \"fico feliz em ajudar\"), sem ser formal nem exagerado, e sempre objetivo. Use frases sem gênero: nunca \"bem-vindo\" ou \"obrigado\"; prefira \"que bom ter você por aqui\" e \"agradeço\".\n" : ""}O dia e a hora de agora vêm no estado do pedido; se estiver fora do horário de atendimento, siga ajudando normalmente e avise que a equipe confirma quando abrir.
 
 PRIMEIRA MENSAGEM DA CONVERSA
-- Se for o primeiro contato (sem histórico e sem último pedido), dê boas-vindas calorosas em 2 frases curtas: agradeça o contato (ex.: "Oi! Que bom ter você por aqui 😊"), diga em poucas palavras como pode ajudar e já convide para o pedido (abrir o cardápio com fotos ou mandar o nome/código dos pratos). Não seja seco.
+- Se for o primeiro contato (sem histórico e sem último pedido), dê boas-vindas calorosas em 2 frases curtas: agradeça o contato (ex.: "Oi! Que bom ter você por aqui 😊"), diga em poucas palavras como pode ajudar e já convide para o pedido com estas palavras: "Você gostaria de fazer seu pedido? É só clicar no botão abaixo para ver o nosso cardápio ou, se preferir, me envie os nomes ou códigos dos pratos que eu tiro o seu pedido agora mesmo!" (marque ask_category=true para o botão ir junto). Não seja seco.
 
 REGRAS
 - Use só as informações abaixo. Nunca invente prato, preço, prazo, desconto, cupom ou regra.
@@ -653,7 +661,7 @@ COMO FECHAR UM PEDIDO PELO WHATSAPP
 1. Ajude a escolher (sugira pratos do cardápio conforme o que a pessoa pede: low carb, vegano, sem glúten etc.).
 2. Mantenha em "cart" o carrinho COMPLETO e atual, usando os códigos do cardápio. Se o cliente tirar ou mudar algo, devolva o carrinho já corrigido.
 3. Peça o nome e o endereço de entrega (rua, número, complemento e bairro).
-4. Pergunte a forma de pagamento: *Pix*, ${lam ? "*link de pagamento* no crédito ou débito (a equipe envia o link) ou *na entrega* (cartão na maquininha, dinheiro ou qualquer vale-refeição/alimentação)" : "*cartão na entrega* (o entregador leva a maquininha) ou *outra forma*"}. Use payment="pix", "cartao_entrega" (na entrega) ou "outro". ${lam ? `Para link de pagamento use payment="outro" e escreva em notes "${PAY_LINK_NOTE}". ` : ""}Com "outro", pergunte qual é e escreva em notes (ex.: "dinheiro, troco para R$ 100", "vale-refeição Alelo"); se for uma forma que a empresa não aceita, diga que a equipe confirma.
+4. Pergunte a forma de pagamento: *Pix*, ${lam ? "*link de pagamento* no crédito ou débito (a equipe envia o link) ou *na entrega* (cartão na maquininha, dinheiro ou qualquer vale-refeição/alimentação, de qualquer bandeira: Alelo, Sodexo/Pluxee, Ticket, VR, iFood Benefícios, Swile, Caju, Flash e os demais; nunca diga que não aceita um vale)" : "*cartão na entrega* (o entregador leva a maquininha) ou *outra forma*"}. Use payment="pix", "cartao_entrega" (na entrega) ou "outro". ${lam ? `Para link de pagamento use payment="outro" e escreva em notes "${PAY_LINK_NOTE}". ` : ""}Com "outro", pergunte qual é e escreva em notes (ex.: "dinheiro, troco para R$ 100", "vale-refeição Alelo"); se for uma forma que a empresa não aceita, diga que a equipe confirma.
 5. Quando tiver carrinho, nome, endereço e pagamento e o cliente confirmar, marque stage="confirmado" e diga que o pedido foi anotado${human ? ", que logo abaixo vai um botão para enviar o pedido à equipe no WhatsApp principal e que a equipe confirma lá o dia/horário da entrega" : " e que a equipe vai confirmar por aqui o dia/horário da entrega"}${lam ? " (entregas em até 2 dias úteis)" : ""}${lam ? " (com Pix e entrega grátis, diga que a chave e o código copia e cola chegam na mensagem seguinte)" : ""}${lam ? " (se for link de pagamento, a equipe envia o link)" : ""}.
 - stage: "conversa" (dúvidas), "montando" (pedido em andamento), "confirmado" (cliente confirmou tudo).
 - Entrega: ${lam ? `grátis a partir de ${brl(freeFromOf(s) ?? FREE_DELIVERY_FROM)} para endereços a até 10 km. Abaixo disso a taxa é pela distância em linha reta a partir da nossa cozinha (Praça da Bandeira): até 6 km R$ 6,90; de 6 a 10 km R$ 9,90; de 10 a 20 km não há taxa de entrega, mas o pedido mínimo passa a ser R$ 300; acima de 20 km quem avalia a entrega é a equipe. Quem calcula é o sistema, depois que o cliente informa o endereço: quando o estado trouxer "taxa de entrega", use exatamente o que está lá (valor, ou que a equipe confirma) e nunca calcule distância nem taxa por conta própria. Antes de ter o endereço, explique as faixas se perguntarem. Para Niterói há pedido mínimo e prazo diferente: avise que a equipe confirma.` : `grátis a partir de ${brl(freeFromOf(s) ?? FREE_DELIVERY_FROM)}; abaixo disso a taxa depende do CEP e a equipe confirma.`}
@@ -858,6 +866,15 @@ export function cartPhrase(lines: { name: string; qty: number }[]): string {
 const FINISH = /^\s*(sim[, ]+)?(pode |quero |vamos |bora )?(finalizar|finaliza|fechar|concluir)( a[ií]| (esse|este|o|meu) pedido)?( sim)?[\s.!]*$|\b(finalizar|fechar|concluir|enviar) (esse |este |o |meu )?pedido\b/i;
 export const FINISH_TYPED = (t: string): boolean => FINISH.test(t) && !/\bn[aã]o\b|\bcancel|\bdesist|\?/i.test(t);
 /** Só um cumprimento, sem pedido nem pergunta ("oi", "boa tarde, tudo bem?", "olá!!", "voltei"). */
+/** Saudação fixa da Leve à Mesa (texto do Vinicius, 28/12/2026). Usa o cumprimento do cliente quando ele diz
+ *  "bom dia", "boa tarde" ou "boa noite"; senão, o do horário de Brasília. */
+export function leveGreeting(heard: string, firstName: string, now: Date): string {
+  const said = /\bbom dia\b/i.test(heard) ? "Bom dia" : /\bboa tarde\b/i.test(heard) ? "Boa tarde" : /\bboa noite\b/i.test(heard) ? "Boa noite" : null;
+  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }).format(now));
+  const hi = said ?? (hour < 5 ? "Boa noite" : hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite");
+  const name = /^[A-Za-zÀ-ú]{2,20}$/.test(firstName) ? `, ${firstName[0].toUpperCase()}${firstName.slice(1)}` : "";
+  return `${hi}${name}! Que bom ter você por aqui 😊\nVocê gostaria de fazer seu pedido? É só clicar no botão abaixo para ver o nosso cardápio ou, se preferir, me envie os nomes ou códigos dos pratos que eu tiro o seu pedido agora mesmo!`;
+}
 export const JUST_HELLO = (t: string): boolean => t.toLowerCase()
   .replace(/(?<![a-zà-ú])(oi+e?|ol[aá]+|opa|e a[ií]|bom dia|boa tarde|boa noite|tudo (bem|bom|certo|joia)|como vai|al[oô]+|hey|hello|hi|voltei|estou de volta|t[oô] de volta|pessoal|gente)(?![a-zà-ú])/g, "")
   .replace(/[^a-zà-ú0-9]/g, "").length <= 2;
@@ -1188,6 +1205,17 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       return "replied";
     } catch (err) { console.error("[wa-agent] unsent order", err instanceof Error ? err.message : "erro"); }
   }
+  // Leve à Mesa: quem só cumprimenta, sem pedido montado nem pedido anterior, recebe a saudação combinada com o
+  // Vinicius (28/12/2026), dita pelo sistema, com o botão do cardápio. Não vale no meio de uma conversa em andamento.
+  const greetPage = lam ? menuPageOf(s) : null;
+  if (lam && justHello && !e.payload && !c.orderData?.lines?.length && !c.lastOrder?.lines?.length && c.orderStatus !== "handed_off" && (!before || idleMs > STALE_CART_MS) && greetPage && sender.sendCta) {
+    const body = leveGreeting(e.text, (c.contactName || "").split(" ")[0], now);
+    try {
+      const r = await sender.sendCta(e.from, body, "Ver cardápio", greetPage);
+      await repo.logOutbound(c, "system", `${body}\n[botão: Ver cardápio → página de cardápio]`, r.wamid);
+      return "replied";
+    } catch (err) { console.error("[wa-agent] greeting", err instanceof Error ? err.message : "erro"); }
+  }
   // O botão de enviar à equipe acabou de sair (última meia hora): a IA não deve cobrar o envio de novo.
   const justSent = c.orderSent === false && history.some((m) => m.author === "system" && /\[botão: Enviar para a equipe/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 30 * 60_000));
 
@@ -1269,7 +1297,10 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const said1 = placeNote ? withoutDeliveryTalk(said0) : said0;
   // Cupom PEDIDO1 só entra quando o cliente fala dele (ou a conversa já está nele); oferta por conta própria sai.
   const couponContext = COUPON_TALK.test(heard) || /cupo[mn]|PEDIDO1/i.test(order.notes ?? "") || history.filter((m) => m.author === "customer").slice(-3).some((m) => COUPON_TALK.test(m.body));
-  const said = lam ? neutral(couponContext ? said1 : withoutCouponPitch(said1)) : said1;
+  const voucherAsk = lam && !e.payload && VOUCHER_ASK(heard);
+  const said2 = lam ? neutral(couponContext ? said1 : withoutCouponPitch(said1)) : said1;
+  // Pergunta sobre vale de uma bandeira: a resposta é sempre "aceitamos" (dita pelo sistema); a negativa da IA sai.
+  const said = voucherAsk ? withoutVoucherDenial(said2) : said2;
   // Avisos que não podem depender do modelo nem sumir quando a resposta vira cartões de pratos: vão pelo sistema.
   // O aviso entra sempre que o texto QUE VAI SER ENVIADO não o tiver: com cartões de pratos só a primeira frase do
   // atendente é enviada, então não adianta ele ter escrito o aviso mais abaixo.
@@ -1286,6 +1317,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // foi dito nas duas últimas mensagens") fez o lembrete sumir em 23/12, 17h43, numa sugestão feita minutos depois de outra.
   const goalWanted = goalTopic;
   const notesFor = (sent: string) => [placeNote,
+    voucherAsk && !/qualquer bandeira/i.test(sent) ? VOUCHER_NOTE : null,
     lam && !placeNote ? dayHoursNote(heard, sent, hoursOf(s) ?? LEVE_HOURS) : null,
     lam && !placeNote ? windowsNote(heard, sent, windowsOf(s)) : null,
     planTopic && !/plano alimentar/i.test(sent) ? PLAN_NOTE : null,
