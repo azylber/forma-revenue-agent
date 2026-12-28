@@ -250,7 +250,7 @@ export const PAY_LINK_NOTE = "Pagar por link de pagamento (crédito/débito) —
 /** Janelas de entrega dos congelados da Leve à Mesa (Vinicius, 19/12/2026). A última depende da localização. */
 export const LEVE_WINDOWS: { id: string; title: string; note?: string }[] = [
   { id: "9-12", title: "9h às 12h" }, { id: "12-16", title: "12h às 16h" }, { id: "16-18", title: "16h às 18h" },
-  { id: "18-22", title: "18h às 22h", note: "Depende da localização: eu confirmo com você" },
+  { id: "18-22", title: "18h às 22h", note: "Depende da localização: confirmo pelo WhatsApp principal" },
 ];
 export const windowsOf = (s: Pick<WaSettings, "catalogClient" | "flow">) => (!s.flow && s.catalogClient === "leveamesa" ? LEVE_WINDOWS : null);
 /** As janelas que cabem no horário de um dia: sábado (11h às 17h) fica com 11h às 12h, 12h às 16h e 16h às 17h. */
@@ -339,7 +339,7 @@ export const VOUCHER_NOTE = "Aceitamos sim! Vale-refeição e vale-alimentação
 /** Tira do texto a frase que nega a forma de pagamento ("Não temos essa opção.", "Não aceitamos o vale do iFood."). */
 export const withoutVoucherDenial = (text: string) => text.replace(/(^|[.!?…]\s+|\n\s*)(Infelizmente,? )?(ainda )?n[ãa]o (temos|aceitamos|trabalhamos com|recebemos)[^.!?\n]*[.!?]+\s*/gi, "$1").trim();
 const EXACT_ASK = /exatamente|\bexat[oa]\b|pontualmente|em ponto|sem atras|n[aã]o pode (atrasar|passar)|no m[aá]ximo (até )?[àa]s|at[eé] [àa]s \d/i;
-const EXACT_NOTE = "Como você precisa de um horário mais exato que a janela, eu vejo a melhor maneira de atender.";
+const EXACT_NOTE = "Como você precisa de um horário mais exato que a janela, eu vejo a melhor maneira de atender e te respondo pelo nosso WhatsApp principal.";
 const PLAN_ASK = /personalizad|plano alimentar|(dieta|card[aá]pio|plano) d[ao] (minha |meu )?nutri/i;
 const PLAN_NOTE = "Para pratos personalizados, é só enviar o seu plano alimentar para a nossa equipe, que retorna em até 24h.";
 /** "a equipe" vira "a nossa equipe" no que vai para o cliente (Vinicius, 21/12/2026). */
@@ -361,10 +361,15 @@ export const leveWording = (text: string) => text
 const I: Record<string, string> = { confirma: "confirmo", envia: "envio", manda: "mando", retorna: "retorno", responde: "respondo", confere: "confiro", aplica: "aplico", combina: "combino", "vê": "vejo", ve: "vejo", verifica: "verifico", define: "defino", avisa: "aviso", informa: "informo", passa: "passo", resolve: "resolvo", cuida: "cuido", "entra em contato": "entro em contato", "vai": "vou", "pode": "posso", "consegue": "consigo", "faz": "faço", "atende": "atendo" };
 const VERBS = Object.keys(I).join("|");
 const cap = (m: string, to: string) => (/^[A-ZÀ-Ú]/.test(m) ? to[0].toUpperCase() + to.slice(1) : to);
+/** Onde a resposta de uma pessoa chega: dito junto de toda promessa ("eu confirmo", "eu envio"), para o cliente não
+ *  ficar esperando por aqui (Adriano, 28/12/2026: preferiu "te envio pelo nosso WhatsApp principal"). */
+const VIA = "pelo nosso WhatsApp principal";
+const via = (clause: string) => (/WhatsApp principal/i.test(clause) ? "" : ` ${VIA}`);
 export const noTeam = (text: string) => text
-  .replace(/\b(verific[oa]|vej[oa]|confir[oa]|confirm[oa]|consult[oa]|chec[oa])(mos)? com (a |à )?(nossa )?equipe\b/gi, "$1$2")
-  .replace(new RegExp(`\\b(quem|Quem) (${VERBS})\\b([^.!?\\n]*?) [eé] (a |à )?(nossa )?equipe\\b(, caso a caso)?`, "g"), (_m, q: string, v: string, rest: string, _a, _b, cc?: string) => `${cap(q, "eu")} ${I[v]}${rest}${cc ?? ""}`)
-  .replace(new RegExp(`(^|[\\s(*_])(a|A) (nossa )?equipe (j[aá] |tamb[eé]m |ainda |depois )?(${VERBS})\\b`, "g"), (_m, pre: string, a: string, _n, adv: string | undefined, v: string) => `${pre}${a === "A" ? "Eu" : "eu"} ${adv ?? ""}${I[v]}`)
+  .replace(/\b(verific[oa]|vej[oa]|confir[oa]|confirm[oa]|consult[oa]|chec[oa])(mos)? com (a |à )?(nossa )?equipe\b([^.!?\n]*)/gi, (_m, v: string, pl: string | undefined, _a, _b, rest: string) => `${v}${pl ?? ""}${rest}${/WhatsApp principal/i.test(rest) ? "" : ` e te respondo ${VIA}`}`)
+  .replace(/\b(verifico a possibilidade de entregar ainda hoje)(?! e te respondo)(?![^.!?\n]*WhatsApp principal)/gi, `$1 e te respondo ${VIA}`)
+  .replace(new RegExp(`\\b(quem|Quem) (${VERBS})\\b([^.!?\\n]*?) [eé] (a |à )?(nossa )?equipe\\b(, caso a caso)?`, "g"), (_m, q: string, v: string, rest: string, _a, _b, cc?: string) => `${cap(q, "eu")} ${I[v]}${via(rest)}${rest}${cc ?? ""}`)
+  .replace(new RegExp(`(^|[\\s(*_])(a|A) (nossa )?equipe (j[aá] |tamb[eé]m |ainda |depois )?(${VERBS})\\b([^.,;:!?)\\n]*)`, "g"), (_m, pre: string, a: string, _n, adv: string | undefined, v: string, rest: string) => `${pre}${a === "A" ? "Eu" : "eu"} ${adv ?? ""}${I[v]}${/^(envia|manda|passa)$/.test(v) ? `${rest}${via(rest)}` : `${via(rest)}${rest}`}`)
   .replace(/\b(o|um) contato (da|de) (nossa )?equipe\b/gi, (m) => cap(m, "o nosso contato"))
   .replace(/\balgu[eé]m (da|de) (nossa )?equipe\b/gi, (m) => cap(m, "alguém daqui"))
   .replace(/\b(fal[ae]r?|falando|conversar|converse) com (a )?(nossa )?equipe\b/gi, "$1 com a gente")
@@ -665,7 +670,7 @@ ${lam ? `COMO VENDER (vale para sugestões, pacotes, descontos e fechamento)
 - Você é como uma ótima vendedora da loja: conhece o cardápio, entende o que a pessoa quer e facilita a decisão. Tom brasileiro, natural e consultivo, sem frases de propaganda.
 - Uma intenção principal por mensagem, fácil de ler no celular: blocos curtos, nada de parágrafo longo. Emojis com moderação.
 - Carrinho com itens de antes: se o cliente pedir outra coisa (sugestões, uma dúvida, outro tipo de prato), responda ao que ele pediu. Não diga "seu pedido já está montado" nem peça nome e endereço em resposta a uma pergunta. Não pergunte você se ele quer "finalizar ou começar outro" um carrinho em andamento: quando o cliente volta depois de horas, é o sistema que pergunta, com botões. "Esses pratos", depois de você falar de um tipo de prato, são os pratos daquele tipo, não os do carrinho.
-- Não cite "a equipe" nem "nossa equipe" para o cliente (Vinicius, 28/12/2026). O que depender de uma pessoa da loja, diga na primeira pessoa: "eu verifico", "eu confirmo", "eu envio o link", "eu vejo a melhor maneira". Para o contato humano, diga "falar com a gente" ou "o nosso contato". Por dentro, continue marcando handoff=true quando precisar de uma pessoa.
+- Não cite "a equipe" nem "nossa equipe" para o cliente (Vinicius, 28/12/2026). O que depender de uma pessoa da loja, diga na primeira pessoa: "eu verifico", "eu confirmo", "eu envio o link", "eu vejo a melhor maneira". Para o contato humano, diga "falar com a gente" ou "o nosso contato". Sempre que prometer conferir, confirmar ou enviar algo, diga por onde a resposta chega: "pelo nosso WhatsApp principal" (ex.: "eu envio o link pelo nosso WhatsApp principal"). Por dentro, continue marcando handoff=true quando precisar de uma pessoa.
 - Se o cliente já informou o CEP, você já tem a rua e o bairro: não peça de novo. Peça só o número e o complemento.
 - Responda o que foi perguntado e pare: não emende pedido de nome e endereço nem outra oferta na resposta a uma pergunta. Pergunta sobre desconto: explique o desconto por quantidade (que é automático) e termine aí.
 - Não ofereça o cupom PEDIDO1 por conta própria. Só fale dele quando o cliente perguntar por cupom ou por desconto de primeira compra.
