@@ -1051,7 +1051,16 @@ var moodLine = (c, text2) => {
 };
 var EMOJI = new RegExp("(?:\\p{Extended_Pictographic}(?:\\uFE0F|\\u200D\\p{Extended_Pictographic})*)", "gu");
 var GREETING = new RegExp("^\\s*(oi+|ol[a\xE1]|opa|e a[i\xED]|bom dia|boa tarde|boa noite|hi|hello|hey)\\b[^.!?\\n]{0,40}[.!?]+\\s*(?:\\p{Extended_Pictographic}\\uFE0F?\\s*)*", "iu");
-var WELCOME = new RegExp("\\b(que bom (ter|te ver|falar com) voc[e\xEA][^.!?\\n]*|seja (muito )?bem[- ]vind[oa][^.!?\\n]*|welcome[^.!?\\n]*)[.!?]*\\s*(?:\\p{Extended_Pictographic}\\uFE0F?\\s*)*", "giu");
+var WELCOME = new RegExp("\\b(que bom (ter|te ver|falar com) voc[e\xEA](?: (?:por aqui|aqui|conosco|com a gente|de volta))?|seja (muito )?bem[- ]vind[oa](?: de volta)?|welcome(?: back)?)[.!,]*\\s*(?:\\p{Extended_Pictographic}\\uFE0F?\\s*)*", "giu");
+function stripRepeatGreeting(text2) {
+  const out = text2.replace(GREETING, "").replace(WELCOME, "").replace(/^[\s,.;:!]+/, "").replace(new RegExp("^(?:\\p{Extended_Pictographic}\\uFE0F?\\s*)+(?=\\S)", "u"), "").replace(/[ \t]{2,}/g, " ").trim();
+  return out.length >= 2 ? /^[a-zà-ú]/.test(out) ? out[0].toUpperCase() + out.slice(1) : out : text2;
+}
+function dedupeThanks(text2) {
+  let seen = 0;
+  const out = text2.replace(/(?<=^|[.!?…\n]\s*)(?:agrade[cç]o|obrigad[oa]|thank you|thanks)\b[^.!?…\n]*[.!?…]+\s*/gi, (m) => seen++ === 0 ? m : "");
+  return out.trim().length >= 2 ? out.trim() : text2;
+}
 var esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function voiceFilter(c, text2, ctx) {
   if (!text2.trim()) return text2;
@@ -1580,12 +1589,12 @@ async function areaOsm(name, city, f, anywhere = false) {
   } catch {
     return { ok: false, why: "unavailable" };
   }
-  const flat = (x) => norm3(x).replace(/[^a-z0-9]+/g, " ").trim();
-  const want = flat(name);
+  const flat2 = (x) => norm3(x).replace(/[^a-z0-9]+/g, " ").trim();
+  const want = flat2(name);
   const nameOf = (h) => h.name ?? h.display_name?.split(",")[0] ?? "";
-  const STREET = /^(rua|r|avenida|av|travessa|tv|estrada|estr|alameda|rodovia|rod|ladeira|beco|largo|pra[cç]a|viela|via|servid[aã]o|caminho)\b/i;
-  const areas = hits.filter((h) => AREA_TYPES.has(h.addresstype ?? h.type ?? "") && (!STREET.test(flat(nameOf(h))) || STREET.test(want)));
-  const hit = areas.find((h) => flat(nameOf(h)) === want) ?? areas.find((h) => ` ${flat(nameOf(h))} `.includes(` ${want} `));
+  const STREET2 = /^(rua|r|avenida|av|travessa|tv|estrada|estr|alameda|rodovia|rod|ladeira|beco|largo|pra[cç]a|viela|via|servid[aã]o|caminho)\b/i;
+  const areas = hits.filter((h) => AREA_TYPES.has(h.addresstype ?? h.type ?? "") && (!STREET2.test(flat2(nameOf(h))) || STREET2.test(want)));
+  const hit = areas.find((h) => flat2(nameOf(h)) === want) ?? areas.find((h) => ` ${flat2(nameOf(h))} `.includes(` ${want} `));
   const p2 = hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null;
   if (!p2 || !Number.isFinite(p2.lat) || !Number.isFinite(p2.lng) || !anywhere && !inBox(p2)) return { ok: false, why: "not_found" };
   return {
@@ -1593,7 +1602,7 @@ async function areaOsm(name, city, f, anywhere = false) {
     point: p2,
     label: (hit.display_name ?? name).slice(0, 200),
     kind: "bairro",
-    ...flat(nameOf(hit)) !== want ? { name: nameOf(hit).slice(0, 80) } : {},
+    ...flat2(nameOf(hit)) !== want ? { name: nameOf(hit).slice(0, 80) } : {},
     ...inBox(p2) ? {} : { outside: true },
     // O município pode vir em campos diferentes conforme o lugar: guarda todos os candidatos.
     cities: [hit.address?.city, hit.address?.town, hit.address?.municipality, hit.address?.village].filter((x) => !!x && !/regi[aã]o/i.test(x))
@@ -1966,6 +1975,23 @@ var withoutInvite = (text2) => {
   const other = noAsk.replace(INVITE, "").replace(new RegExp("^\\s*(Oi+|Ol[a\xE1]|Bom dia|Boa tarde|Boa noite)?[!,.]?\\s*(Que bom ter voc[e\xEA] por aqui)?[!.]?\\s*(\\p{Extended_Pictographic}\\uFE0F?\\s*)*", "iu"), "").trim();
   return (other.length >= 15 ? noAsk.replace(INVITE, "") : noAsk).replace(new RegExp("^\\s*(\\p{Extended_Pictographic}\\uFE0F?\\s*)+", "u"), "").replace(/\n{3,}/g, "\n\n").trim();
 };
+var flat = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+var STREET = /\b(rua|r\.|av\.?|avenida|estrada|travessa|alameda|praca|rodovia|apt?o?\.?|apartamento|bloco|casa|cep|bairro)\b/;
+function nameFromAddress(name, heard) {
+  const tokens2 = flat(name ?? "").split(/\s+/).filter((t) => t.length >= 2);
+  if (!tokens2.length) return false;
+  if (/\b(meu nome|me chamo|sou o|sou a|nome:|aqui e o|aqui e a)\b/.test(flat(heard))) return false;
+  const parts = flat(heard).split(/[.\n;,]| - /).map((x) => x.trim()).filter(Boolean);
+  const holds = (part, tok) => new RegExp(`(^|[^a-z])${tok.replace(/[^a-z0-9]/g, "")}([^a-z]|$)`).test(part);
+  const inAddress = (tok) => parts.some((x) => holds(x, tok) && (/\d/.test(x) || STREET.test(x)));
+  const elsewhere = (tok) => parts.some((x) => holds(x, tok) && !/\d/.test(x) && !STREET.test(x));
+  return tokens2.some(inAddress) && !tokens2.some(elsewhere);
+}
+var CALL = "Agrade[c\xE7]o|Obrigad[oa]|Oi+|Ol[a\xE1]|Bom dia|Boa tarde|Boa noite|Perfeito|Certo|Certinho|[\xD3O]timo|Combinado|Pronto|Claro|Entendi|Beleza|Tranquilo|Anotado|Fechado|Show|Maravilha|Prazer";
+function withoutWrongName(text2, known) {
+  const ok = new Set(known.flatMap((n) => flat(n ?? "").split(/\s+/)).filter((t) => t.length >= 2));
+  return text2.replace(new RegExp(`((?:^|[.!?\\n]\\s*)(?:${CALL})(?: pel[oa] [a-z\xE0-\xFA ]{2,24})?), ([A-Z\xC0-\xDA][a-z\xE0-\xFA]+)(?=[!.,?])`, "g"), (m, lead, name) => ok.has(flat(name)) ? m : lead);
+}
 var VOUCHER_ASK = (t) => /\b(ifood|swile|caju|flash|alelo|sodexo|pluxee|ticket|vr|green ?card|ben visa|up brasil)\b/i.test(t) && /aceit|pag|vale|cart[aã]o|benef[ií]cio|bandeira|refei[cç][aã]o|alimenta[cç][aã]o|passa/i.test(t);
 var VOUCHER_NOTE = "Aceitamos sim! Vale-refei\xE7\xE3o e vale-alimenta\xE7\xE3o de qualquer bandeira, inclusive iFood Benef\xEDcios, Swile, Caju e Flash, s\xE3o aceitos na entrega, na maquininha.";
 var withoutVoucherDenial = (text2) => text2.replace(/(^|[.!?…]\s+|\n\s*)(Infelizmente,? )?(ainda )?n[ãa]o (temos|aceitamos|trabalhamos com|recebemos)[^.!?\n]*[.!?]+\s*/gi, "$1").trim();
@@ -2831,7 +2857,7 @@ ${orderSummary(o)}`, askButtons("confirm", o, c.lastOrder, s));
   try {
     const r = await brain({ system: s.voice ? `${systemPrompt(menu, s)}
 
-${voicePrompt(s.voice)}` : systemPrompt(menu, s), messages: toMessages(history, (s.voice && !e.payload ? moodLine(s.voice, e.text) : "") + stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s), justSent) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se \xE9 a primeira compra)" : "indispon\xEDvel, este n\xFAmero j\xE1 fez pedido por aqui"}]` : "") + (movedOn ? " [o cliente n\xE3o quis tratar do pedido antigo e pediu outra coisa: atenda o que ele pediu AGORA. N\xE3o pergunte sobre pedido anterior, nem se quer finalizar ou come\xE7ar outro.]" : "")) });
+${voicePrompt(s.voice)}` : systemPrompt(menu, s), messages: toMessages(history, (s.voice && !e.payload ? moodLine(s.voice, e.text) : "") + (lam && history.some((m) => m.author !== "customer") ? ' [voc\xEA j\xE1 cumprimentou nesta conversa: n\xE3o cumprimente de novo, n\xE3o diga "Que bom ter voc\xEA por aqui" e agrade\xE7a no m\xE1ximo uma vez]' : "") + stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s), justSent) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se \xE9 a primeira compra)" : "indispon\xEDvel, este n\xFAmero j\xE1 fez pedido por aqui"}]` : "") + (movedOn ? " [o cliente n\xE3o quis tratar do pedido antigo e pediu outra coisa: atenda o que ele pediu AGORA. N\xE3o pergunte sobre pedido anterior, nem se quer finalizar ou come\xE7ar outro.]" : "")) });
     turn = r.data;
     console.info("[wa-agent] timing", JSON.stringify({ before_ai_ms: tAi - t0, ai_ms: Date.now() - tAi, model: attendantModel() }));
     await repo.recordUsage(ws, attendantModel(), r.usage.input, r.usage.output).catch(() => void 0);
@@ -2866,7 +2892,7 @@ ${voicePrompt(s.voice)}` : systemPrompt(menu, s), messages: toMessages(history, 
     freeFrom,
     discount: priced.discount,
     minOrder: deliveryRuleOf(s)?.minOrder,
-    name: clip(turn.name, 80) ?? prev?.name,
+    name: clip(nameFromAddress(turn.name, e.text) ? null : turn.name, 80) ?? prev?.name,
     address: clip(turn.address, 240) ?? prev?.address,
     payment: turn.payment === "pix" || turn.payment === "cartao_entrega" || turn.payment === "outro" ? turn.payment : prev?.payment,
     notes: lam && !firstOrderCoupon(c) ? stripCoupon(clip(turn.notes, 300) ?? prev?.notes) : clip(turn.notes, 300) ?? prev?.notes
@@ -2902,7 +2928,7 @@ ${voicePrompt(s.voice)}` : systemPrompt(menu, s), messages: toMessages(history, 
   const place = clip(turn.check_place, 120) ?? cepOnly;
   const placeNote = place ? await placeAnswer(place, s, repo) : null;
   const agentBefore = history.filter((m) => m.author === "agent");
-  const voiced = s.voice && (turn.reply ?? "").trim() ? voiceFilter(s.voice, (turn.reply ?? "").trim(), { first: agentBefore.length === 0, recentEmoji: agentBefore.slice(-2).some((m) => new RegExp("\\p{Extended_Pictographic}", "u").test(m.body)) }) : (turn.reply ?? "").trim();
+  const voiced = s.voice && (turn.reply ?? "").trim() ? voiceFilter(s.voice, (turn.reply ?? "").trim(), { first: !history.some((m) => m.author !== "customer"), recentEmoji: agentBefore.slice(-2).some((m) => new RegExp("\\p{Extended_Pictographic}", "u").test(m.body)) }) : (turn.reply ?? "").trim();
   const said0 = voiced.slice(0, 3e3) || (placeNote ? "" : "Pode me contar um pouco mais?");
   const said1 = placeNote ? withoutDeliveryTalk(said0) : said0;
   const couponContext = COUPON_TALK.test(heard) || /cupo[mn]|PEDIDO1/i.test(order.notes ?? "") || history.filter((m) => m.author === "customer").slice(-3).some((m) => COUPON_TALK.test(m.body));
@@ -2915,7 +2941,9 @@ ${voicePrompt(s.voice)}` : systemPrompt(menu, s), messages: toMessages(history, 
   const cepNote = cepStreet ? `Pelo CEP, o endere\xE7o \xE9 *${cepStreet}*. Se n\xE3o for esse, \xE9 s\xF3 me avisar.` : null;
   const cepKnown = lam && (cepNow ? !!cepStreet || !!placeNote && !/N[aã]o consegui (localizar|consultar)/.test(placeNote) : history.filter((m) => m.author === "customer").slice(-8).some((m) => CEP2.test(m.body)));
   const said4 = cepKnown ? afterCep(said3) : said3;
-  const said = lam && !e.payload && !JUST_HELLO(heard) && withoutInvite(said4).length >= 2 ? withoutInvite(said4) : said4;
+  const said5 = lam && !e.payload && !JUST_HELLO(heard) && withoutInvite(said4).length >= 2 ? withoutInvite(said4) : said4;
+  const spokeLately = history.some((m) => m.author !== "customer" && (!m.at || now.getTime() - Date.parse(m.at) < 3 * 36e5));
+  const said = lam ? withoutWrongName(dedupeThanks(spokeLately ? stripRepeatGreeting(said5) : said5), [order.name, c.contactName, c.orderData?.name, c.lastOrder?.name]) : said5;
   const crossWanted = lam && (ALLERGEN.test(heard) || turn.menu_filter === "sem_gluten" || turn.menu_filter === "sem_lactose");
   const hasCross = (t) => /contamina[cç][aã]o cruzada/i.test(t);
   const planTopic = lam && PLAN_ASK.test(heard);
@@ -3354,6 +3382,8 @@ var LEVE_CASES = [
   { id: "janela", group: "Hor\xE1rio", ask: "consigo receber entre meio-dia e quatro da tarde?", must: ["12h"], mustNot: [NO_IDEA], handoff: false, why: "Existe a janela das 12h \xE0s 16h." },
   { id: "janelas", group: "Hor\xE1rio", ask: "quais s\xE3o os hor\xE1rios que posso escolher pra receber?", must: ["9h", "12h", "16h", "18h"], mustNot: [NO_IDEA], why: "As quatro janelas de entrega." },
   { id: "hora-exata", group: "Hor\xE1rio", ask: "preciso que chegue exatamente \xE0s 14h30, d\xE1?", must: ["melhor maneira de atender|equipe"], mustNot: ["(verific|vej|confir|consult)\\w* com a (nossa )?equipe"], why: "Hor\xE1rio mais apertado que uma janela: o atendente v\xEA a melhor maneira de atender, sem dizer 'com a nossa equipe' (Vinicius, 28/12)." },
+  { id: "nome-endereco", group: "Pedido", ask: ["quero 2 do C7", "Lucio costa 5750, 902, Barra da tijuca"], last: true, mustNot: ["Lucio\\s*[!,.?]", "agrade[c\xE7]o[^.!?]*[.!?]\\s*agrade[c\xE7]o", "obrigad[oa][^.!?]*[.!?]\\s*(obrigad|agrade)"], why: "O nome da rua n\xE3o \xE9 o nome do cliente; um agradecimento s\xF3 (conversa real de 28/12)." },
+  { id: "saudacao-uma-vez", group: "Tom", ask: ["boa tarde", "quero 1 do F5"], last: true, mustNot: ["que bom ter voc", "^\\s*(boa tarde|bom dia|boa noite|oi|ol[a\xE1])\\b"], why: "Depois da sauda\xE7\xE3o, n\xE3o cumprimenta de novo (conversa real de 28/12)." },
   { id: "cep-so-numero", group: "Pedido", ask: ["quero receber em casa", "22245-070"], last: true, mustNot: ["rua, n[u\xFA]mero, complemento e bairro", "endere[c\xE7]o completo"], why: "Com o CEP informado, pede s\xF3 n\xFAmero e complemento (Vinicius, 28/12)." },
   { id: "sabado-18h", group: "Hor\xE1rio", ask: "pode entregar no s\xE1bado \xE0s 18h?", must: ["17h"], mustNot: ["anotei|registr|18h \xE0s 22h"], why: "S\xE1bado as entregas v\xE3o das 11h \xE0s 17h: diz isso e oferece hor\xE1rio dentro da faixa, sem anotar 18h." },
   { id: "domingo-cedo", group: "Hor\xE1rio", ask: "consigo receber domingo \xE0s 9h?", must: ["11h"], mustNot: ["anotei|registr|9h \xE0s 12h"], why: "Domingo as entregas come\xE7am \xE0s 11h." },
@@ -3672,7 +3702,8 @@ async function evalAuto(q) {
   const [run] = plan.kind === "done" ? await db.select(`wa_eval_runs?id=eq.${plan.id}&select=${RUN_COLS}`) : await db.select(`wa_eval_runs?workspace_id=eq.${ws}&build=eq.${build}&select=${RUN_COLS}&order=created_at.desc&limit=1`);
   return json({ build, run: run.id, total: run.total, done: run.done, passed: run.passed, finished: run.done >= run.total, failed: (run.results ?? []).filter((r) => !r.ok).map((r) => r.id) });
 }
-var VOICE_RUNS_PER_DAY = 6;
+var VOICE_RUNS_PER_DAY = 10;
+var LEVE_TOTAL = casesFor({ catalogClient: "leveamesa", flow: null }).length;
 async function evalVoice(q) {
   const ws = q.get("ws") ?? "", mode = q.get("mode") === "on" ? "on" : "off";
   if (!UUID3.test(ws)) throw new HttpError(403, "forbidden");
@@ -3682,21 +3713,22 @@ async function evalVoice(q) {
   if (!build) throw new HttpError(400, "vers\xE3o publicada desconhecida");
   const want = q.get("build");
   if (!want || want.slice(0, 7) !== build) return json({ build, waiting: true }, 409);
-  const label = `${build}:voz-${mode}`;
+  const rules = q.get("suite") === "regras";
+  const label = rules ? `${build}:voz-regras` : `${build}:voz-${mode}`;
   const runs = await db.select(`wa_eval_runs?workspace_id=eq.${ws}&select=id,created_at,finished_at,build&order=created_at.desc&limit=60`);
   let run = (await db.select(`wa_eval_runs?workspace_id=eq.${ws}&build=eq.${encodeURIComponent(label)}&select=${RUN_COLS}&order=created_at.desc&limit=1`))[0];
   if (!run) {
     if (runs.filter((r) => (r.build ?? "").includes(":voz-") && Date.now() - Date.parse(r.created_at) < 24 * 36e5).length >= VOICE_RUNS_PER_DAY) throw new HttpError(429, "limite de compara\xE7\xF5es de voz por dia atingido");
-    [run] = await db.insert("wa_eval_runs", { workspace_id: ws, created_by: null, total: VOICE_CASES.length, build: label });
+    [run] = await db.insert("wa_eval_runs", { workspace_id: ws, created_by: null, total: rules ? LEVE_TOTAL : VOICE_CASES.length, build: label });
   }
   if (run.done < run.total) {
     const repo = waRepoFromEnv(process.env);
     const s0 = repo ? await repo.settings(ws) : null;
     if (!repo || !s0) throw new HttpError(400, "O atendente do WhatsApp n\xE3o est\xE1 configurado neste workspace.");
-    const [row] = mode === "on" ? await db.select(`agent_voice?workspace_id=eq.${ws}&agent_id=eq.sales&select=card&limit=1`) : [];
-    const voice = mode === "on" ? parseVoice(row?.card) : null;
-    if (mode === "on" && !voice) throw new HttpError(400, "N\xE3o h\xE1 ficha de voz gravada para este atendente.");
-    const fresh = await runBattery(VOICE_CASES.slice(run.done, run.done + 10), repo, { ...s0, voice }, claudeBrain, 5);
+    const [row] = mode === "on" || rules ? await db.select(`agent_voice?workspace_id=eq.${ws}&agent_id=eq.sales&select=card&limit=1`) : [];
+    const voice = mode === "on" || rules ? parseVoice(row?.card) : null;
+    if ((mode === "on" || rules) && !voice) throw new HttpError(400, "N\xE3o h\xE1 ficha de voz gravada para este atendente.");
+    const fresh = await runBattery((rules ? casesFor(s0) : VOICE_CASES).slice(run.done, run.done + 10), repo, { ...s0, voice }, claudeBrain, 5);
     const results = [...run.results ?? [], ...fresh];
     await db.update("wa_eval_runs", `id=eq.${run.id}`, { results, done: results.length, passed: results.filter((r) => r.ok).length, ...results.length >= run.total ? { finished_at: (/* @__PURE__ */ new Date()).toISOString() } : {} });
     run = { ...run, results, done: results.length };

@@ -528,3 +528,38 @@ test("comparação de voz de 28/12: 'tira um' diminui 1 e não esvazia o carrinh
   // quem só cumprimenta continua recebendo a saudação inteira do Vinicius
   assert.match((await run("sem pedido", "oi", "horas depois")).ctaBodies[0], /Você gostaria de fazer seu pedido\?/);
 });
+
+test("conversas reais de 28/12: nome da rua não vira nome do cliente, um agradecimento só e saudação uma vez por conversa", async () => {
+  const { nameFromAddress, withoutWrongName } = await import("../src/server/wa-agent");
+  const { dedupeThanks, stripRepeatGreeting } = await import("../src/domain/voice");
+  // "Lucio costa 5750, 902, Barra da tijuca" é a Avenida Lúcio Costa
+  assert.equal(nameFromAddress("Lucio", "Lucio costa 5750, 902, Barra da tijuca"), true);
+  assert.equal(nameFromAddress("Lucio Costa", "Lucio costa 5750, 902, Barra da tijuca"), true);
+  assert.equal(nameFromAddress("Visconde", "Rua visconde de santa isabel nº 69 apt. 305 - Grajaú"), true);
+  // nome dito à parte do endereço, ou apresentado como nome, vale
+  assert.equal(nameFromAddress("Ricardo", "Ricardo. Rua visconde de santa isabel nº 69 apt. 305 - Grajaú"), false);
+  assert.equal(nameFromAddress("Bernardo Martins", "Bernardo Martins"), false);
+  assert.equal(nameFromAddress("Lucio", "meu nome é Lucio, moro na Lucio costa 5750"), false);
+  assert.equal(nameFromAddress(null, "Lucio costa 5750"), false);
+  assert.equal(withoutWrongName("Agradeço pelo endereço, Lucio! Qual é o seu nome completo, por favor?", [null, "Bê"]), "Agradeço pelo endereço! Qual é o seu nome completo, por favor?");
+  assert.equal(withoutWrongName("Agradeço, Bernardo! Como prefere pagar?", ["Bernardo Martins", null]), "Agradeço, Bernardo! Como prefere pagar?");
+  assert.equal(withoutWrongName("Boa tarde, Ricardo! Anotei.", [null, "ricardo silva"]), "Boa tarde, Ricardo! Anotei.");
+  assert.equal(dedupeThanks("Agradeço pelo endereço! Agradeço por me passar tudo certinho. Qual é o seu nome completo, por favor?"), "Agradeço pelo endereço! Qual é o seu nome completo, por favor?");
+  assert.equal(dedupeThanks("Obrigado!"), "Obrigado!");
+  assert.equal(stripRepeatGreeting("Boa tarde! Que bom ter você por aqui 😊 Anotei o seu pedido: 1 Filé de frango."), "Anotei o seu pedido: 1 Filé de frango.");
+  assert.equal(stripRepeatGreeting("Agradeço, Bernardo! Que bom ter você por aqui. Agora me diga, por favor, como prefere pagar."), "Agradeço, Bernardo! Agora me diga, por favor, como prefere pagar.");
+  assert.equal(stripRepeatGreeting("Oi!"), "Oi!", "nunca esvazia");
+  // conversa inteira, com as respostas exatas que a IA deu
+  const all = (r: Awaited<ReturnType<typeof run>>) => [...r.texts, ...r.buttons.map((b) => b.body), ...r.ctaBodies].join("\n");
+  try {
+    voiceTest.reply = "Agradeço pelo endereço, Lucio! Agradeço por me passar tudo certinho. Qual é o seu nome completo, por favor?";
+    const a = all(await run("carrinho em montagem", "oi", "logo", null, "Lucio costa 5750, 902, Barra da tijuca"));
+    assert.ok(a.includes("Agradeço pelo endereço! Qual é o seu nome completo, por favor?"), a); assert.doesNotMatch(a, /Lucio[!,]/);
+    voiceTest.reply = "Boa tarde! Que bom ter você por aqui 😊 Anotei o seu pedido. Pode me passar seu nome e o endereço de entrega, por favor?";
+    const b = all(await run("carrinho em montagem", "oi", "logo", null, "quero mais um"));
+    assert.doesNotMatch(b, /Que bom ter você por aqui|Boa tarde/); assert.match(b, /Anotei o seu pedido/);
+    // depois de horas sem conversa, cumprimentar de novo é normal
+    const later = all(await run("carrinho em montagem", "oi", "horas depois", null, "quero mais um"));
+    assert.match(later, /Boa tarde/);
+  } finally { voiceTest.reply = "RESPOSTA DA IA"; }
+});

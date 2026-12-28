@@ -312,6 +312,13 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Teste: `Vinicius 28/12: com o CEP já informado, o atendente pede só número e complemento`
 - Bateria: `cep-so-numero`
 
+### T5 — Nome certo, um agradecimento, uma saudação por conversa
+- Regra: o atendente só chama o cliente por um nome que ele conhece (o do WhatsApp, o do pedido atual ou o do último pedido); um nome que a IA tire de um trecho de endereço é descartado, no texto e no pedido. Cada resposta tem no máximo um agradecimento. Saudação ("Boa tarde!") e "Que bom ter você por aqui" saem uma vez por conversa: se o atendente ou o sistema já falou nas últimas 3 horas, o sistema tira a repetição do texto da IA. Depois de horas sem conversa, cumprimentar de novo é normal. Vale com a ficha de voz ligada ou desligada.
+- Origem: Adriano, 28/12/2026, com dois prints de clientes reais: para o endereço "Lucio costa 5750, 902, Barra da tijuca" o atendente respondeu "Agradeço pelo endereço, Lucio! Agradeço por me passar tudo certinho."; e, logo depois da saudação do sistema, respondeu de novo "Boa tarde! Que bom ter você por aqui 😊". Causa do segundo: a IA não vê as mensagens escritas pelo sistema e achava que era o primeiro contato.
+- Garante: sistema
+- Teste: `conversas reais de 28/12: nome da rua não vira nome do cliente, um agradecimento só e saudação uma vez por conversa`
+- Bateria: `nome-endereco`, `saudacao-uma-vez`
+
 ## Em aberto
 
 - Rascunho curto no pedido vindo do cardápio (só códigos) e resposta só com o resumo: aguardando o Adriano (23/12/2026).

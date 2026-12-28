@@ -7,7 +7,7 @@
 // - só texto livre dentro da janela de 24h, que sempre está aberta aqui (respondemos a uma mensagem recebida);
 // - a Meta reenvia webhooks: cada mensagem é registrada pelo wamid e processada uma vez;
 // - orçamento mensal de IA por workspace; sem orçamento ou com erro, a conversa vai para a equipe.
-import { moodLine, parseVoice, voiceFilter, voicePrompt, type VoiceCard } from "../domain/voice";
+import { dedupeThanks, moodLine, parseVoice, stripRepeatGreeting, voiceFilter, voicePrompt, type VoiceCard } from "../domain/voice";
 import { LEVE_DISCOUNT } from "../domain/leveamesa";
 import { createHmac } from "node:crypto";
 import { normalizeBrazilPhone } from "../domain/phone";
@@ -348,6 +348,27 @@ export const withoutInvite = (text: string) => {
   const other = noAsk.replace(INVITE, "").replace(/^\s*(Oi+|Ol[aá]|Bom dia|Boa tarde|Boa noite)?[!,.]?\s*(Que bom ter voc[eê] por aqui)?[!.]?\s*(\p{Extended_Pictographic}\uFE0F?\s*)*/iu, "").trim();
   return (other.length >= 15 ? noAsk.replace(INVITE, "") : noAsk).replace(/^\s*(\p{Extended_Pictographic}\uFE0F?\s*)+/u, "").replace(/\n{3,}/g, "\n\n").trim();
 };
+const flat = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const STREET = /\b(rua|r\.|av\.?|avenida|estrada|travessa|alameda|praca|rodovia|apt?o?\.?|apartamento|bloco|casa|cep|bairro)\b/;
+/** O "nome" que a IA tirou de um pedaço de endereço. Em 28/12/2026 o cliente mandou "Lucio costa 5750, 902, Barra da
+ *  tijuca" (Avenida Lúcio Costa) e o atendente o chamou de Lucio. Um nome só vale se aparecer num trecho da mensagem
+ *  que não tem número nem palavra de rua, ou se o cliente disser que é o nome dele. */
+export function nameFromAddress(name: string | null | undefined, heard: string): boolean {
+  const tokens = flat(name ?? "").split(/\s+/).filter((t) => t.length >= 2);
+  if (!tokens.length) return false;
+  if (/\b(meu nome|me chamo|sou o|sou a|nome:|aqui e o|aqui e a)\b/.test(flat(heard))) return false;
+  const parts = flat(heard).split(/[.\n;,]| - /).map((x) => x.trim()).filter(Boolean);
+  const holds = (part: string, tok: string) => new RegExp(`(^|[^a-z])${tok.replace(/[^a-z0-9]/g, "")}([^a-z]|$)`).test(part);
+  const inAddress = (tok: string) => parts.some((x) => holds(x, tok) && (/\d/.test(x) || STREET.test(x)));
+  const elsewhere = (tok: string) => parts.some((x) => holds(x, tok) && !/\d/.test(x) && !STREET.test(x));
+  return tokens.some(inAddress) && !tokens.some(elsewhere);
+}
+const CALL = "Agrade[cç]o|Obrigad[oa]|Oi+|Ol[aá]|Bom dia|Boa tarde|Boa noite|Perfeito|Certo|Certinho|[ÓO]timo|Combinado|Pronto|Claro|Entendi|Beleza|Tranquilo|Anotado|Fechado|Show|Maravilha|Prazer";
+/** Tira o nome pelo qual a IA chamou o cliente quando ele não é o nome conhecido do cliente. */
+export function withoutWrongName(text: string, known: (string | null | undefined)[]): string {
+  const ok = new Set(known.flatMap((n) => flat(n ?? "").split(/\s+/)).filter((t) => t.length >= 2));
+  return text.replace(new RegExp(`((?:^|[.!?\\n]\\s*)(?:${CALL})(?: pel[oa] [a-zà-ú ]{2,24})?), ([A-ZÀ-Ú][a-zà-ú]+)(?=[!.,?])`, "g"), (m, lead: string, name: string) => (ok.has(flat(name)) ? m : lead));
+}
 export const VOUCHER_ASK = (t: string) => /\b(ifood|swile|caju|flash|alelo|sodexo|pluxee|ticket|vr|green ?card|ben visa|up brasil)\b/i.test(t) && /aceit|pag|vale|cart[aã]o|benef[ií]cio|bandeira|refei[cç][aã]o|alimenta[cç][aã]o|passa/i.test(t);
 export const VOUCHER_NOTE = "Aceitamos sim! Vale-refeição e vale-alimentação de qualquer bandeira, inclusive iFood Benefícios, Swile, Caju e Flash, são aceitos na entrega, na maquininha.";
 /** Tira do texto a frase que nega a forma de pagamento ("Não temos essa opção.", "Não aceitamos o vale do iFood."). */
@@ -1283,7 +1304,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   let turn: Turn;
   const tAi = Date.now();
   try {
-    const r = await brain({ system: s.voice ? `${systemPrompt(menu, s)}\n\n${voicePrompt(s.voice)}` : systemPrompt(menu, s), messages: toMessages(history, (s.voice && !e.payload ? moodLine(s.voice, e.text) : "") + stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s), justSent) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se é a primeira compra)" : "indisponível, este número já fez pedido por aqui"}]` : "") + (movedOn ? " [o cliente não quis tratar do pedido antigo e pediu outra coisa: atenda o que ele pediu AGORA. Não pergunte sobre pedido anterior, nem se quer finalizar ou começar outro.]" : "")) });
+    const r = await brain({ system: s.voice ? `${systemPrompt(menu, s)}\n\n${voicePrompt(s.voice)}` : systemPrompt(menu, s), messages: toMessages(history, (s.voice && !e.payload ? moodLine(s.voice, e.text) : "") + (lam && history.some((m) => m.author !== "customer") ? " [você já cumprimentou nesta conversa: não cumprimente de novo, não diga \"Que bom ter você por aqui\" e agradeça no máximo uma vez]" : "") + stateLine(c.orderData, menu, c.lastOrder, discountOf(s), c.orderSent !== false, hoursOf(s), justSent) + (lam ? ` [cupom PEDIDO1: ${firstOrderCoupon(c) ? "pode ser usado se o cliente pedir (a equipe confere se é a primeira compra)" : "indisponível, este número já fez pedido por aqui"}]` : "") + (movedOn ? " [o cliente não quis tratar do pedido antigo e pediu outra coisa: atenda o que ele pediu AGORA. Não pergunte sobre pedido anterior, nem se quer finalizar ou começar outro.]" : "")) });
     turn = r.data;
     console.info("[wa-agent] timing", JSON.stringify({ before_ai_ms: tAi - t0, ai_ms: Date.now() - tAi, model: attendantModel() }));
     await repo.recordUsage(ws, attendantModel(), r.usage.input, r.usage.output).catch(() => undefined);
@@ -1321,7 +1342,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const prev = c.orderData;
   let order: OrderData = await withDelivery({
     lines: priced.lines, subtotal: priced.subtotal, freeDelivery: priced.freeDelivery, freeFrom, discount: priced.discount, minOrder: deliveryRuleOf(s)?.minOrder,
-    name: clip(turn.name, 80) ?? prev?.name, address: clip(turn.address, 240) ?? prev?.address,
+    name: clip(nameFromAddress(turn.name, e.text) ? null : turn.name, 80) ?? prev?.name, address: clip(turn.address, 240) ?? prev?.address,
     payment: turn.payment === "pix" || turn.payment === "cartao_entrega" || turn.payment === "outro" ? turn.payment : prev?.payment,
     notes: lam && !firstOrderCoupon(c) ? stripCoupon(clip(turn.notes, 300) ?? prev?.notes) : clip(turn.notes, 300) ?? prev?.notes,
   }, prev?.delivery, s, repo);
@@ -1366,7 +1387,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   // Ficha de voz: ajusta só o texto que a IA escreveu (frase proibida, saudação repetida, excesso de emoji). Os textos
   // fixos e os avisos do sistema, combinados com o cliente da Forma, não passam por aqui.
   const agentBefore = history.filter((m) => m.author === "agent");
-  const voiced = s.voice && (turn.reply ?? "").trim() ? voiceFilter(s.voice, (turn.reply ?? "").trim(), { first: agentBefore.length === 0, recentEmoji: agentBefore.slice(-2).some((m) => /\p{Extended_Pictographic}/u.test(m.body)) }) : (turn.reply ?? "").trim();
+  const voiced = s.voice && (turn.reply ?? "").trim() ? voiceFilter(s.voice, (turn.reply ?? "").trim(), { first: !history.some((m) => m.author !== "customer"), recentEmoji: agentBefore.slice(-2).some((m) => /\p{Extended_Pictographic}/u.test(m.body)) }) : (turn.reply ?? "").trim();
   const said0 = voiced.slice(0, 3000) || (placeNote ? "" : "Pode me contar um pouco mais?");
   // Quando o sistema responde a área de entrega, o que o atendente escreveu sobre entrega, distância ou equipe sai:
   // ele não sabe a resposta, e duas respostas diferentes na mesma mensagem confundem o cliente.
@@ -1387,7 +1408,12 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   const cepKnown = lam && (cepNow ? (!!cepStreet || (!!placeNote && !/N[aã]o consegui (localizar|consultar)/.test(placeNote))) : history.filter((m) => m.author === "customer").slice(-8).some((m) => CEP.test(m.body)));
   const said4 = cepKnown ? afterCep(said3) : said3;
   // Quem chegou perguntando ou pedindo recebe a resposta, não o roteiro de boas-vindas (defeito visto em 28/12).
-  const said = lam && !e.payload && !JUST_HELLO(heard) && withoutInvite(said4).length >= 2 ? withoutInvite(said4) : said4;
+  const said5 = lam && !e.payload && !JUST_HELLO(heard) && withoutInvite(said4).length >= 2 ? withoutInvite(said4) : said4;
+  // Uma saudação por conversa, um agradecimento por resposta e só o nome certo (defeitos em conversas reais de 28/12:
+  // "Agradeço pelo endereço, Lucio! Agradeço por me passar tudo certinho." para o endereço "Lucio costa 5750", e
+  // "Que bom ter você por aqui" repetido logo depois da saudação do sistema).
+  const spokeLately = history.some((m) => m.author !== "customer" && (!m.at || now.getTime() - Date.parse(m.at) < 3 * 3600_000));
+  const said = lam ? withoutWrongName(dedupeThanks(spokeLately ? stripRepeatGreeting(said5) : said5), [order.name, c.contactName, c.orderData?.name, c.lastOrder?.name]) : said5;
   // Avisos que não podem depender do modelo nem sumir quando a resposta vira cartões de pratos: vão pelo sistema.
   // O aviso entra sempre que o texto QUE VAI SER ENVIADO não o tiver: com cartões de pratos só a primeira frase do
   // atendente é enviada, então não adianta ele ter escrito o aviso mais abaixo.

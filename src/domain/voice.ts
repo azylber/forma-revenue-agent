@@ -115,7 +115,19 @@ export const moodLine = (c: VoiceCard, text: string): string => { const m = mood
 
 const EMOJI = /(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)/gu;
 const GREETING = /^\s*(oi+|ol[aá]|opa|e a[ií]|bom dia|boa tarde|boa noite|hi|hello|hey)\b[^.!?\n]{0,40}[.!?]+\s*(?:\p{Extended_Pictographic}\uFE0F?\s*)*/iu;
-const WELCOME = /\b(que bom (ter|te ver|falar com) voc[eê][^.!?\n]*|seja (muito )?bem[- ]vind[oa][^.!?\n]*|welcome[^.!?\n]*)[.!?]*\s*(?:\p{Extended_Pictographic}\uFE0F?\s*)*/giu;
+const WELCOME = /\b(que bom (ter|te ver|falar com) voc[eê](?: (?:por aqui|aqui|conosco|com a gente|de volta))?|seja (muito )?bem[- ]vind[oa](?: de volta)?|welcome(?: back)?)[.!,]*\s*(?:\p{Extended_Pictographic}\uFE0F?\s*)*/giu;
+/** Tira a saudação e o "que bom ter você por aqui" de uma resposta que não é a primeira da conversa. Se sobrar
+ *  menos que uma palavra, devolve o texto como veio. */
+export function stripRepeatGreeting(text: string): string {
+  const out = text.replace(GREETING, "").replace(WELCOME, "").replace(/^[\s,.;:!]+/, "").replace(/^(?:\p{Extended_Pictographic}\uFE0F?\s*)+(?=\S)/u, "").replace(/[ \t]{2,}/g, " ").trim();
+  return out.length >= 2 ? (/^[a-zà-ú]/.test(out) ? out[0].toUpperCase() + out.slice(1) : out) : text;
+}
+/** Um agradecimento por resposta: a segunda frase que só agradece de novo sai. */
+export function dedupeThanks(text: string): string {
+  let seen = 0;
+  const out = text.replace(/(?<=^|[.!?…\n]\s*)(?:agrade[cç]o|obrigad[oa]|thank you|thanks)\b[^.!?…\n]*[.!?…]+\s*/gi, (m) => (seen++ === 0 ? m : ""));
+  return out.trim().length >= 2 ? out.trim() : text;
+}
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Ajuste do texto que a IA escreveu (nunca dos textos fixos nem dos avisos do sistema): tira as frases proibidas, a
  *  saudação repetida depois da primeira resposta e o excesso de emoji e de exclamação. Se o ajuste esvaziar o texto,

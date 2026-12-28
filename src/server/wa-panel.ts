@@ -154,7 +154,8 @@ async function evalAuto(q: URLSearchParams): Promise<Response> {
 /** Comparação do jeito de falar: as mesmas 50 conversas simuladas com a ficha de voz desligada (mode=off) e ligada
  *  (mode=on), sem tocar em conversa de cliente e sem ligar a ficha. Uma rodada de cada por versão publicada, em lotes;
  *  no máximo 6 rodadas de voz por dia. Sem chave, como a bateria automática: só roda na versão que quem chama espera. */
-const VOICE_RUNS_PER_DAY = 6;
+const VOICE_RUNS_PER_DAY = 10;
+const LEVE_TOTAL = casesFor({ catalogClient: "leveamesa", flow: null } as never).length;
 async function evalVoice(q: URLSearchParams): Promise<Response> {
   const ws = q.get("ws") ?? "", mode = q.get("mode") === "on" ? "on" : "off";
   if (!UUID.test(ws)) throw new HttpError(403, "forbidden");
@@ -164,21 +165,23 @@ async function evalVoice(q: URLSearchParams): Promise<Response> {
   if (!build) throw new HttpError(400, "versão publicada desconhecida");
   const want = q.get("build");
   if (!want || want.slice(0, 7) !== build) return json({ build, waiting: true }, 409);
-  const label = `${build}:voz-${mode}`;
+  // suite=regras: a bateria de regras inteira com a ficha de voz ligada, antes de ligar a ficha para os clientes.
+  const rules = q.get("suite") === "regras";
+  const label = rules ? `${build}:voz-regras` : `${build}:voz-${mode}`;
   const runs = await db.select<AutoRun>(`wa_eval_runs?workspace_id=eq.${ws}&select=id,created_at,finished_at,build&order=created_at.desc&limit=60`);
   let run = (await db.select<EvalRun>(`wa_eval_runs?workspace_id=eq.${ws}&build=eq.${encodeURIComponent(label)}&select=${RUN_COLS}&order=created_at.desc&limit=1`))[0];
   if (!run) {
     if (runs.filter((r) => (r.build ?? "").includes(":voz-") && Date.now() - Date.parse(r.created_at) < 24 * 3_600_000).length >= VOICE_RUNS_PER_DAY) throw new HttpError(429, "limite de comparações de voz por dia atingido");
-    [run] = await db.insert<EvalRun>("wa_eval_runs", { workspace_id: ws, created_by: null, total: VOICE_CASES.length, build: label });
+    [run] = await db.insert<EvalRun>("wa_eval_runs", { workspace_id: ws, created_by: null, total: rules ? LEVE_TOTAL : VOICE_CASES.length, build: label });
   }
   if (run.done < run.total) {
     const repo = waRepoFromEnv(process.env);
     const s0 = repo ? await repo.settings(ws) : null;
     if (!repo || !s0) throw new HttpError(400, "O atendente do WhatsApp não está configurado neste workspace.");
-    const [row] = mode === "on" ? await db.select<{ card: unknown }>(`agent_voice?workspace_id=eq.${ws}&agent_id=eq.sales&select=card&limit=1`) : [];
-    const voice = mode === "on" ? parseVoice(row?.card) : null;
-    if (mode === "on" && !voice) throw new HttpError(400, "Não há ficha de voz gravada para este atendente.");
-    const fresh = await runBattery(VOICE_CASES.slice(run.done, run.done + 10), repo, { ...s0, voice }, claudeBrain, 5);
+    const [row] = mode === "on" || rules ? await db.select<{ card: unknown }>(`agent_voice?workspace_id=eq.${ws}&agent_id=eq.sales&select=card&limit=1`) : [];
+    const voice = mode === "on" || rules ? parseVoice(row?.card) : null;
+    if ((mode === "on" || rules) && !voice) throw new HttpError(400, "Não há ficha de voz gravada para este atendente.");
+    const fresh = await runBattery((rules ? casesFor(s0) : VOICE_CASES).slice(run.done, run.done + 10), repo, { ...s0, voice }, claudeBrain, 5);
     const results = [...(run.results ?? []), ...fresh];
     await db.update("wa_eval_runs", `id=eq.${run.id}`, { results, done: results.length, passed: results.filter((r) => r.ok).length, ...(results.length >= run.total ? { finished_at: new Date().toISOString() } : {}) });
     run = { ...run, results, done: results.length };
