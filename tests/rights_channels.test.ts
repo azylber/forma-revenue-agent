@@ -121,3 +121,15 @@ test("canais: a lista das telas é a mesma do servidor (ids, custo estimado e qu
   const { CHANNEL_INFO } = await import("../src/rights/channels-info");
   assert.deepEqual(CHANNEL_INFO.map((c) => [c.id, c.estUsd, c.viaGoogle ?? null]), CHANNELS.map((c) => [c.id, c.estUsd, c.viaGoogle ?? null]));
 });
+
+test("canais: resposta sem resultado guarda só o esqueleto (nomes de campos e tamanhos), para diferenciar 'não há' de 'li errado'", async () => {
+  const { sketch } = await import("../src/server/rights/channels");
+  assert.equal(sketch({ code: 200, message: "ok", data: { total: 0, products: [], more: { a: { b: { c: 1 } } } } }), "{code,message,data{total,products[0],more{a{b{…}}}}}");
+  assert.equal(sketch({ output: { ads: [{ id: "1", body: { text: "segredo" } }] } }), "{output{ads[1:{id,body{…}}]}}");
+  await withEnv({ TREG_TOKEN: "t" }, async () => {
+    const r = await channelById("tiktok_shop")!.run("osklen", spy({ code: 200, message: "segredo", data: { products: [] } }).f);
+    assert.deepEqual(r.found, []); assert.equal(r.sketch, "{code,message,data{products[0]}}"); assert.ok(!String(r.sketch).includes("segredo"));
+    const ok = await channelById("google_shopping")!.run("osklen", spy({ shopping: [{ title: "x", link: "https://a.exemplo/p" }] }).f);
+    assert.equal(ok.sketch, undefined);
+  });
+});

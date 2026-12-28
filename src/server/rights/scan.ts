@@ -101,7 +101,7 @@ export async function runScan(db: Db, ws: string, s: Settings, inp: ScanInput): 
       else if (channel) {
         if (q.length < 2) throw new HttpError(400, "type what to search for");
         const r = await channel.run(q, fetch, ws);
-        found = r.found; units = 1; if (r.costUsd != null) { cost = r.costUsd; measured = true; } else cost = channel.estUsd; summary = { query: q, via: "treg", shape: r.shape, ...(channel.viaGoogle ? { viaGoogle: channel.viaGoogle } : {}) };
+        found = r.found; units = 1; if (r.costUsd != null) { cost = r.costUsd; measured = true; } else cost = channel.estUsd; summary = { query: q, via: "treg", shape: r.shape, ...(r.sketch ? { sketch: r.sketch } : {}), ...(channel.viaGoogle ? { viaGoogle: channel.viaGoogle } : {}) };
       }
       else if (inp.provider === "google_lens") {
         const path = inp.assetImage?.storage_path ?? inp.uploadPath;

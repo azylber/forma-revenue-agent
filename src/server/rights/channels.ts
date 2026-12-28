@@ -12,7 +12,7 @@ import { tregRows, tregSearch } from "./websearch";
 
 type FetchFn = typeof fetch;
 type Row = Record<string, unknown>;
-export interface ChannelRun { found: Found[]; costUsd: number | null; shape: string }
+export interface ChannelRun { found: Found[]; costUsd: number | null; shape: string; /** Outline of an answer that brought nothing (key names and list sizes only), to tell "nothing there" from "read wrong". */ sketch?: string }
 export interface Channel { id: string; label: string; viaGoogle?: string; estUsd: number; run: (q: string, f: FetchFn, tag?: string) => Promise<ChannelRun> }
 
 const str = (v: unknown, n = 300) => (typeof v === "string" && v.trim() ? v.replace(/<[^>]+>/g, "").trim().slice(0, n) : typeof v === "number" ? String(v) : undefined);
@@ -64,6 +64,13 @@ const assertReadable = (name: string, data: unknown, rows: Row[], emptyKeys: Reg
   const keys = (v: unknown, d: number): string[] => (v && typeof v === "object" && !Array.isArray(v) && d < 3 ? Object.entries(v as Row).flatMap(([k, x]) => [k, ...keys(x, d + 1)]) : []);
   if (!keys(data, 0).some((k) => emptyKeys.test(k))) throw new HttpError(502, `${name} answered in a format we could not read`);
 };
+/** Key names and list sizes of an answer, four levels deep, no values. */
+export function sketch(v: unknown, depth = 0): string {
+  if (Array.isArray(v)) return `[${v.length}${v.length && depth < 4 ? `:${sketch(v[0], depth + 1)}` : ""}]`;
+  if (v && typeof v === "object") return depth >= 4 ? "{…}" : `{${Object.entries(v as Row).slice(0, 14).map(([k, x]) => `${k.slice(0, 24)}${x && typeof x === "object" ? sketch(x, depth + 1) : ""}`).join(",")}}`;
+  return "";
+}
+const out = (found: Found[], costUsd: number | null, shape: string, data: unknown): ChannelRun => ({ found, costUsd, shape: shapeOf(shape, data), ...(found.length ? {} : { sketch: sketch(data).slice(0, 700) }) });
 const shapeOf = (shape: string, data: unknown) => shape || Object.keys(data as object).slice(0, 6).join(",");
 
 async function shopping(q: string, f: FetchFn, tag?: string): Promise<ChannelRun> {
@@ -76,7 +83,7 @@ async function shopping(q: string, f: FetchFn, tag?: string): Promise<ChannelRun
     if (!url || !/^https?:\/\//i.test(url)) continue;
     found.push({ url, title: str(x.title), seller: str(first(x, ["source", "seller", "merchant", "store"]), 120), ...readPrice(first(x, ["price", "extracted_price"])), imageUrl: https(first(x, ["imageUrl", "thumbnail", "image"])), raw: { match: "listing", kind: "shopping", query: q } });
   }
-  return { found, costUsd, shape: shapeOf(shape, data) };
+  return out(found, costUsd, shape, data);
 }
 
 async function metaAds(q: string, f: FetchFn, tag?: string): Promise<ChannelRun> {
@@ -99,7 +106,7 @@ async function metaAds(q: string, f: FetchFn, tag?: string): Promise<ChannelRun>
     found.push({ url, title: page ? `${page}${text ? `: ${text.slice(0, 160)}` : ""}` : text, seller: page, imageUrl: https(first(x, ["image_url", "snapshot.images.0.original_image_url", "thumbnail", "media.0.url", "images.0"])),
       raw: { match: "listing", kind: "meta_ad", query: q, snippet: text, landing: str(first(x, ["link_url", "snapshot.link_url", "landing_page", "cta_link"]), 300), started: str(first(x, ["ad_delivery_start_time", "start_date", "started_at"]), 40) } });
   }
-  return { found, costUsd, shape: shapeOf(shape, data) };
+  return out(found, costUsd, shape, data);
 }
 
 async function amazon(q: string, f: FetchFn, tag?: string): Promise<ChannelRun> {
@@ -115,7 +122,7 @@ async function amazon(q: string, f: FetchFn, tag?: string): Promise<ChannelRun> 
     if (!url || !/^https?:\/\//i.test(url)) continue;
     found.push({ url: url.split("/ref=")[0], title: str(x.title), seller: str(first(x, ["seller", "brand", "sold_by"]), 120), ...readPrice(first(x, ["price", "extracted_price", "price_string"])), imageUrl: https(first(x, ["image", "thumbnail", "image_url", "imageUrl"])), raw: { match: "listing", kind: "amazon", query: q, asin, sponsored: x.sponsored === true || x.is_sponsored === true } });
   }
-  return { found, costUsd, shape: shapeOf(shape, data) };
+  return out(found, costUsd, shape, data);
 }
 
 async function tiktokShop(q: string, f: FetchFn, tag?: string): Promise<ChannelRun> {
@@ -131,7 +138,7 @@ async function tiktokShop(q: string, f: FetchFn, tag?: string): Promise<ChannelR
     found.push({ url, title: str(first(x, ["title", "product_name", "name"])), seller: str(first(x, ["seller_info.shop_name", "shop_name", "seller.name", "shop.name"]), 120),
       ...readPrice(first(x, ["product_price_info.sale_price_format", "price.sale_price_format", "price_info.price", "format_price", "price"])), imageUrl: https(first(x, ["image.url_list.0", "cover.url_list.0", "image_url", "cover", "images.0"])), raw: { match: "listing", kind: "tiktok_shop", query: q } });
   }
-  return { found, costUsd, shape: shapeOf(shape, data) };
+  return out(found, costUsd, shape, data);
 }
 
 /** Marketplace sweep through Google Images restricted to the marketplace's site: each hit comes with the listing's
@@ -151,7 +158,7 @@ const viaGoogle = (site: string, kind: string) => async (q: string, f: FetchFn, 
       seen.add(url);
       found.push({ url, title: str(x.title), imageUrl: https(x.imageUrl) ?? https(x.thumbnailUrl), raw: { match: "listing", kind, query: q, via: "google_images" } });
     }
-    return { found, costUsd, shape: shapeOf(shape, data) };
+    return out(found, costUsd, shape, data);
   } catch (e) {
     if (e instanceof HttpError && (e.status === 503 || e.status === 429)) throw e; // no key, no balance, limit: the fallback would fail the same way
     const r = await tregSearch(query, f, { tag, count: 20 });
@@ -161,8 +168,8 @@ const viaGoogle = (site: string, kind: string) => async (q: string, f: FetchFn, 
 
 export const CHANNELS: Channel[] = [
   { id: "google_shopping", label: "Google Shopping", estUsd: 0.002, run: shopping },
-  { id: "meta_ads", label: "Meta ads", estUsd: 0.0015, run: metaAds },
-  { id: "amazon", label: "Amazon", estUsd: 0.004, run: amazon },
+  { id: "meta_ads", label: "Meta ads", estUsd: 0.01, run: metaAds },
+  { id: "amazon", label: "Amazon", estUsd: 0.0135, run: amazon },
   { id: "tiktok_shop", label: "TikTok Shop", estUsd: 0.001, run: tiktokShop },
   { id: "shopee", label: "Shopee", viaGoogle: "shopee.com.br", estUsd: 0.002, run: viaGoogle("shopee.com.br", "shopee") },
   { id: "mercadolivre_web", label: "Mercado Livre", viaGoogle: "mercadolivre.com.br", estUsd: 0.002, run: viaGoogle("mercadolivre.com.br", "mercadolivre") },

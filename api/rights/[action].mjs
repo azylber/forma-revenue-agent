@@ -237,13 +237,13 @@ var clean = (t) => t?.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim().slice(
 var https = (u) => u && /^https:\/\//i.test(u) ? u : void 0;
 var logosOf = (a) => (a ?? []).filter((x) => x.description).map((x) => ({ description: x.description.slice(0, 80), score: Math.round((x.score ?? 0) * 100) / 100 })).slice(0, 10);
 function mapWebDetection(w) {
-  const out = [];
+  const out2 = [];
   const onPages = /* @__PURE__ */ new Set();
   for (const p of w.pagesWithMatchingImages ?? []) {
     if (!/^https?:\/\//i.test(p.url)) continue;
     const full2 = (p.fullMatchingImages ?? []).map((x) => x.url), partial2 = (p.partialMatchingImages ?? []).map((x) => x.url);
     full2.concat(partial2).forEach((u) => onPages.add(u));
-    out.push({
+    out2.push({
       url: p.url,
       title: clean(p.pageTitle),
       imageUrl: https(full2[0]) ?? https(partial2[0]),
@@ -255,14 +255,14 @@ function mapWebDetection(w) {
     for (const x of list ?? []) {
       if (n >= cap) break;
       if (!/^https?:\/\//i.test(x.url) || onPages.has(x.url)) continue;
-      out.push({ url: x.url, imageUrl: https(x.url), raw: { match, kind: "image" } });
+      out2.push({ url: x.url, imageUrl: https(x.url), raw: { match, kind: "image" } });
       n++;
     }
     return n;
   };
-  const pages = out.length;
+  const pages = out2.length;
   const full = loose(w.fullMatchingImages, "full", 15), partial = loose(w.partialMatchingImages, "partial", 15), similar = loose(w.visuallySimilarImages, "similar", 15);
-  return { findings: out, counts: { pages, full, partial, similar } };
+  return { findings: out2, counts: { pages, full, partial, similar } };
 }
 async function visionWebDetection(image, f = fetch, opts = {}) {
   const features = [{ type: "WEB_DETECTION", maxResults: 50 }];
@@ -610,13 +610,13 @@ var imgOf = (v) => {
   return typeof x === "string" ? x : x && typeof x === "object" && typeof x.url === "string" ? x.url : void 0;
 };
 function jsonLd(html) {
-  const out = [];
+  const out2 = [];
   for (const m of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     try {
       const walk = (x) => {
         if (Array.isArray(x)) x.forEach(walk);
         else if (x && typeof x === "object") {
-          out.push(x);
+          out2.push(x);
           const g = x["@graph"];
           if (g) walk(g);
           const it = x.itemListElement;
@@ -629,7 +629,7 @@ function jsonLd(html) {
     } catch {
     }
   }
-  return out;
+  return out2;
 }
 var isType = (o, t) => {
   const v = o["@type"];
@@ -807,10 +807,10 @@ async function readCatalog(raw, f = fetch) {
     if (items.length) method = "page";
   }
   const seen = /* @__PURE__ */ new Set();
-  const out = (items ?? []).filter((x) => x.images.length && !seen.has(x.url ?? x.name) && seen.add(x.url ?? x.name)).slice(0, MAX_ITEMS);
-  const noImg = (items ?? []).length - out.length;
+  const out2 = (items ?? []).filter((x) => x.images.length && !seen.has(x.url ?? x.name) && seen.add(x.url ?? x.name)).slice(0, MAX_ITEMS);
+  const noImg = (items ?? []).length - out2.length;
   if (noImg > 0) notes.push(`skipped_without_image:${noImg}`);
-  return { method: method || "none", items: out, logo: hm.logo, brand: brand?.slice(0, 80), notes };
+  return { method: method || "none", items: out2, logo: hm.logo, brand: brand?.slice(0, 80), notes };
 }
 var EXT2 = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 async function POST6(req) {
@@ -1011,9 +1011,9 @@ function containment(piece, page) {
   return n ? hit / n : 0;
 }
 function shingles(text2) {
-  const w = words(text2), out = /* @__PURE__ */ new Set();
-  for (let i = 0; i + 5 <= w.length; i++) out.add(w.slice(i, i + 5).join(" "));
-  return out;
+  const w = words(text2), out2 = /* @__PURE__ */ new Set();
+  for (let i = 0; i + 5 <= w.length; i++) out2.add(w.slice(i, i + 5).join(" "));
+  return out2;
 }
 var OFFICIAL = /\b(?:loja|site|outlet|store|shop|revendedor|distribuidor|representante)\s+(?:oficial|autorizad[oa])\b|\bofficial\s+(?:store|shop|outlet|site|website|reseller|dealer)\b|\bauthori[sz]ed\s+(?:reseller|dealer|store)\b/i;
 function cloneSignals(i) {
@@ -1060,16 +1060,16 @@ function brandQueries(b, products = [], max = 12) {
   } catch {
   }
   const minus = host3 ? ` -site:${host3}` : "";
-  const out = [];
+  const out2 = [];
   const add = (q) => {
     const v = `${clean2(q)}${minus}`.slice(0, 120);
-    if (!out.some((x) => x.toLowerCase() === v.toLowerCase())) out.push(v);
+    if (!out2.some((x) => x.toLowerCase() === v.toLowerCase())) out2.push(v);
   };
   for (const i of pt ? INTENTS_PT : INTENTS_EN) add(`${name} ${i}`);
   for (const alt of (b.alt_names ?? []).map(clean2).filter((x) => x.length >= 3).slice(0, 2)) add(`${alt} ${pt ? "loja" : "store"}`);
   for (const p of products.map(clean2).filter((x) => x.length >= 3).slice(0, 6)) add(p.toLowerCase().includes(name.toLowerCase()) ? p : `${name} ${p}`);
   for (const k of (b.keywords ?? []).map(clean2).filter((x) => x.length >= 3).slice(0, 4)) add(k.toLowerCase().includes(name.toLowerCase()) ? k : `${name} ${k}`);
-  return out.slice(0, max);
+  return out2.slice(0, max);
 }
 function cleanProfile(raw) {
   const r = raw && typeof raw === "object" ? raw : {};
@@ -1417,20 +1417,20 @@ async function webSearch(query, f = fetch, opts = {}) {
   if (!r.ok) throw new HttpError(502, `web search failed: HTTP ${r.status}`);
   const data = await r.json().catch(() => null);
   if (!data || typeof data !== "object") throw new HttpError(502, "web search returned an unreadable answer");
-  const out = [];
+  const out2 = [];
   for (const x of data.web?.results ?? []) {
     const url = typeof x.url === "string" ? x.url : "";
     if (!/^https?:\/\//i.test(url)) continue;
     const thumb = x.thumbnail;
     const img = typeof thumb?.original === "string" ? thumb.original : typeof thumb?.src === "string" ? thumb.src : void 0;
-    out.push({
+    out2.push({
       url: url.slice(0, 600),
       title: typeof x.title === "string" ? x.title.replace(/<[^>]+>/g, "").slice(0, 300) : void 0,
       imageUrl: img && /^https:\/\//.test(img) ? img.slice(0, 600) : void 0,
       raw: { match: "page", kind: "web_search", query: q, snippet: typeof x.description === "string" ? x.description.replace(/<[^>]+>/g, "").slice(0, 400) : void 0 }
     });
   }
-  return out;
+  return out2;
 }
 
 // src/server/rights/channels.ts
@@ -1498,6 +1498,12 @@ var assertReadable = (name, data, rows, emptyKeys) => {
   const keys = (v, d) => v && typeof v === "object" && !Array.isArray(v) && d < 3 ? Object.entries(v).flatMap(([k, x]) => [k, ...keys(x, d + 1)]) : [];
   if (!keys(data, 0).some((k) => emptyKeys.test(k))) throw new HttpError(502, `${name} answered in a format we could not read`);
 };
+function sketch(v, depth = 0) {
+  if (Array.isArray(v)) return `[${v.length}${v.length && depth < 4 ? `:${sketch(v[0], depth + 1)}` : ""}]`;
+  if (v && typeof v === "object") return depth >= 4 ? "{\u2026}" : `{${Object.entries(v).slice(0, 14).map(([k, x]) => `${k.slice(0, 24)}${x && typeof x === "object" ? sketch(x, depth + 1) : ""}`).join(",")}}`;
+  return "";
+}
+var out = (found, costUsd, shape, data) => ({ found, costUsd, shape: shapeOf(shape, data), ...found.length ? {} : { sketch: sketch(data).slice(0, 700) } });
 var shapeOf = (shape, data) => shape || Object.keys(data).slice(0, 6).join(",");
 async function shopping(q, f, tag) {
   const { data, costUsd } = await tregCall("Google Shopping", { endpoint: "serper.google.serp.shopping", input: { q, gl: "br", hl: "pt-br", num: 40 } }, f, tag);
@@ -1509,7 +1515,7 @@ async function shopping(q, f, tag) {
     if (!url || !/^https?:\/\//i.test(url)) continue;
     found.push({ url, title: str2(x.title), seller: str2(first2(x, ["source", "seller", "merchant", "store"]), 120), ...readPrice(first2(x, ["price", "extracted_price"])), imageUrl: https3(first2(x, ["imageUrl", "thumbnail", "image"])), raw: { match: "listing", kind: "shopping", query: q } });
   }
-  return { found, costUsd, shape: shapeOf(shape, data) };
+  return out(found, costUsd, shape, data);
 }
 async function metaAds(q, f, tag) {
   const { data, costUsd } = await tregCall("Meta ads", { endpoint: "treg.meta-ads.library.search", input: { q, country: "BR" } }, f, tag);
@@ -1534,7 +1540,7 @@ async function metaAds(q, f, tag) {
       raw: { match: "listing", kind: "meta_ad", query: q, snippet: text2, landing: str2(first2(x, ["link_url", "snapshot.link_url", "landing_page", "cta_link"]), 300), started: str2(first2(x, ["ad_delivery_start_time", "start_date", "started_at"]), 40) }
     });
   }
-  return { found, costUsd, shape: shapeOf(shape, data) };
+  return out(found, costUsd, shape, data);
 }
 async function amazon(q, f, tag) {
   const { data, costUsd } = await tregCall("Amazon", { endpoint: "treg.amazon.search.products", input: { q, country: "br" } }, f, tag);
@@ -1549,7 +1555,7 @@ async function amazon(q, f, tag) {
     if (!url || !/^https?:\/\//i.test(url)) continue;
     found.push({ url: url.split("/ref=")[0], title: str2(x.title), seller: str2(first2(x, ["seller", "brand", "sold_by"]), 120), ...readPrice(first2(x, ["price", "extracted_price", "price_string"])), imageUrl: https3(first2(x, ["image", "thumbnail", "image_url", "imageUrl"])), raw: { match: "listing", kind: "amazon", query: q, asin, sponsored: x.sponsored === true || x.is_sponsored === true } });
   }
-  return { found, costUsd, shape: shapeOf(shape, data) };
+  return out(found, costUsd, shape, data);
 }
 async function tiktokShop(q, f, tag) {
   const { data, costUsd } = await tregCall("TikTok Shop", { endpoint: "tikhub.tiktok-shop-web-fetch-search-products-list-v2", method: "GET", input: { search_word: q, offset: 0, region: "BR" } }, f, tag);
@@ -1570,7 +1576,7 @@ async function tiktokShop(q, f, tag) {
       raw: { match: "listing", kind: "tiktok_shop", query: q }
     });
   }
-  return { found, costUsd, shape: shapeOf(shape, data) };
+  return out(found, costUsd, shape, data);
 }
 var viaGoogle = (site, kind) => async (q, f, tag) => {
   const query = `${q} site:${site}`.slice(0, 200);
@@ -1586,7 +1592,7 @@ var viaGoogle = (site, kind) => async (q, f, tag) => {
       seen.add(url);
       found.push({ url, title: str2(x.title), imageUrl: https3(x.imageUrl) ?? https3(x.thumbnailUrl), raw: { match: "listing", kind, query: q, via: "google_images" } });
     }
-    return { found, costUsd, shape: shapeOf(shape, data) };
+    return out(found, costUsd, shape, data);
   } catch (e) {
     if (e instanceof HttpError && (e.status === 503 || e.status === 429)) throw e;
     const r = await tregSearch(query, f, { tag, count: 20 });
@@ -1595,8 +1601,8 @@ var viaGoogle = (site, kind) => async (q, f, tag) => {
 };
 var CHANNELS = [
   { id: "google_shopping", label: "Google Shopping", estUsd: 2e-3, run: shopping },
-  { id: "meta_ads", label: "Meta ads", estUsd: 15e-4, run: metaAds },
-  { id: "amazon", label: "Amazon", estUsd: 4e-3, run: amazon },
+  { id: "meta_ads", label: "Meta ads", estUsd: 0.01, run: metaAds },
+  { id: "amazon", label: "Amazon", estUsd: 0.0135, run: amazon },
   { id: "tiktok_shop", label: "TikTok Shop", estUsd: 1e-3, run: tiktokShop },
   { id: "shopee", label: "Shopee", viaGoogle: "shopee.com.br", estUsd: 2e-3, run: viaGoogle("shopee.com.br", "shopee") },
   { id: "mercadolivre_web", label: "Mercado Livre", viaGoogle: "mercadolivre.com.br", estUsd: 2e-3, run: viaGoogle("mercadolivre.com.br", "mercadolivre") },
@@ -1767,7 +1773,7 @@ async function runScan(db, ws, s, inp) {
           cost = r.costUsd;
           measured = true;
         } else cost = channel.estUsd;
-        summary = { query: q, via: "treg", shape: r.shape, ...channel.viaGoogle ? { viaGoogle: channel.viaGoogle } : {} };
+        summary = { query: q, via: "treg", shape: r.shape, ...r.sketch ? { sketch: r.sketch } : {}, ...channel.viaGoogle ? { viaGoogle: channel.viaGoogle } : {} };
       } else if (inp.provider === "google_lens") {
         const path = inp.assetImage?.storage_path ?? inp.uploadPath;
         const r = await lensSearch(path ? await db.signedUrl(path, 900) : String(inp.imageUrl), fetch, { tag: ws });
@@ -1874,7 +1880,7 @@ async function GET(req) {
   const { url, service } = env();
   const db = new Db(url, service);
   const t0 = Date.now();
-  const out = [];
+  const out2 = [];
   const rows = await db.select("rights_settings?weekly_scan=eq.true&select=*");
   for (const row of rows) {
     if (Date.now() - t0 > 4e4) break;
@@ -1930,9 +1936,9 @@ async function GET(req) {
         }
       }
     }
-    out.push(res);
+    out2.push(res);
   }
-  return json({ workspaces: out.length, results: out });
+  return json({ workspaces: out2.length, results: out2 });
 }
 
 // src/api/rights/[action].ts
