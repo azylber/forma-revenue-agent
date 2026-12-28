@@ -88,6 +88,18 @@ function Limits() {
   );
 }
 
+/** Plain words for the failures of a search by image address. Anything else is shown as it came. */
+function imageError(m: string): string {
+  const code = /image fetch failed \((\d+)\)/.exec(m)?.[1];
+  if (code === "403" || code === "401") return tx("O site recusou o acesso a esse endereço (erro " + code + "). Confira se é o endereço da foto, não o da página do produto. Se for, salve a foto e use \"Enviar imagem\".", "The site refused access to this address (error " + code + "). Check that it is the picture's address, not the product page's. If it is, save the picture and use \"Upload image\".");
+  if (code === "404") return tx("Esse endereço não existe mais (erro 404).", "This address no longer exists (error 404).");
+  if (code) return tx(`Não foi possível abrir a imagem nesse endereço (erro ${code}). Salve a foto e use "Enviar imagem".`, `Could not open the image at this address (error ${code}). Save the picture and use "Upload image".`);
+  if (/not a supported image/.test(m)) return tx("Esse endereço é de uma página, não de uma foto. Clique com o botão direito na foto e escolha \"Copiar endereço da imagem\".", "This address is a page, not a picture. Right-click the picture and choose \"Copy image address\".");
+  if (/image too large/.test(m)) return tx("A imagem passa de 8 MB.", "The image is over 8 MB.");
+  if (/image url not allowed|invalid image url/.test(m)) return tx("Use um endereço público que comece com https://.", "Use a public address that starts with https://.");
+  return m;
+}
+
 function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: string; onDone: (r: DiscoverResult) => void }) {
   const s = useStore();
   const a = useAction();
@@ -101,6 +113,7 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
   const [engine, setEngine] = useState<"both" | "google_vision" | "google_lens">("both");
   const eng = lensOn ? engine : "google_vision";
   const engines: ("google_vision" | "google_lens")[] = eng === "both" ? ["google_vision", "google_lens"] : [eng];
+  const scans = method === "catalog" || method === "batch" || method === "upload" || method === "image_url" ? engines.length : 1;
   const [url, setUrl] = useState(""); const [q, setQ] = useState("");
   useEffect(() => { if (pre) { setAssetId(pre.asset_id); setImg(pre.id); } }, [pre?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const imgs = s.images.filter((i) => i.asset_id === assetId);
@@ -141,10 +154,11 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
     let r: DiscoverResult; let lensError = "";
     if (!payload.provider) {
       // Image search: one call per engine on the same image. If the second fails, the first one's results stay.
-      r = await s.c.client.post<DiscoverResult>("/api/rights/discover", { ...payload, provider: engines[0] });
+      try { r = await s.c.client.post<DiscoverResult>("/api/rights/discover", { ...payload, provider: engines[0] }); }
+      catch (e) { throw new Error(imageError(e instanceof Error ? e.message : String(e))); }
       if (engines[1]) {
         try { const r2 = await s.c.client.post<DiscoverResult>("/api/rights/discover", { ...payload, provider: engines[1] }); r = { ...r, pairedRunId: r2.runId, found: r.found + r2.found, newCandidates: r.newCandidates + r2.newCandidates, seenAgain: r.seenAgain + r2.seenAgain, cached: Boolean(r.cached && r2.cached) }; }
-        catch (e) { lensError = e instanceof Error ? e.message : String(e); }
+        catch (e) { lensError = imageError(e instanceof Error ? e.message : String(e)); }
       }
     } else r = await s.c.client.post<DiscoverResult>("/api/rights/discover", payload);
     await s.refresh();
@@ -191,7 +205,8 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
           <input type="file" accept={ACCEPT} className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} data-testid="discover-file" />
         </label>
       )}
-      {method === "image_url" && <label className="block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Endereço da imagem", "Image address")}</span><input className={field} placeholder="https://…/imagem.jpg" value={url} onChange={(e) => setUrl(e.target.value)} data-testid="discover-url" /></label>}
+      {method === "image_url" && <label className="block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Endereço da imagem", "Image address")}</span><input className={field} placeholder="https://…/imagem.jpg" value={url} onChange={(e) => setUrl(e.target.value)} data-testid="discover-url" />
+        <span className="mt-1.5 block text-[12.5px] text-r-muted">{tx("Cole o endereço da foto em si, não o da página do produto: clique com o botão direito na foto e escolha \"Copiar endereço da imagem\". Se o site recusar o acesso, salve a foto e use \"Enviar imagem\".", "Paste the address of the picture itself, not of the product page: right-click the picture and choose \"Copy image address\". If the site refuses access, save the picture and use \"Upload image\".")}</span></label>}
       {method === "brand" && <div data-testid="brand-search">
         <label className="block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("O que buscar na web", "What to search on the web")}</span><input className={field} placeholder={tx("Ex.: minha marca outlet", "e.g. my brand outlet")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="web-query" /></label>
         {suggested.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{suggested.map((x) => <button key={x} type="button" onClick={() => setQ(x)} className="rounded-full border border-r-line px-2.5 py-1 text-[12.5px] text-r-muted hover:border-r-accent/60 hover:text-r-text" data-testid="web-suggestion">{x}</button>)}</div>}
@@ -200,7 +215,7 @@ function SearchForm({ method, imageId, onDone }: { method: Method; imageId?: str
       {method === "keywords" && <label className="block"><span className="mb-1.5 block text-[12.5px] text-r-muted">{tx("Palavras-chave", "Keywords")}</span><input className={field} placeholder={tx("Ex.: bolsa linha verão", "e.g. summer line bag")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="ml-query" /></label>}
       <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-r-line pt-4">
         <button className={btn.primary} disabled={a.busy || !ready || over} onClick={go} data-testid="run-search">{a.busy ? tx("Buscando…", "Searching…") : <><Icon name="scan" size={16} /> {tx("Buscar", "Search")}</>}</button>
-        <span className="text-[12.5px] text-r-muted">{over ? tx("Limite mensal atingido.", "Monthly limit reached.") : tx(`Usa ${units} ${units === 1 ? "requisição" : "requisições"} do provedor e 1 varredura do limite mensal.`, `Uses ${units} provider ${units === 1 ? "request" : "requests"} and 1 scan from the monthly limit.`)}</span>
+        <span className="text-[12.5px] text-r-muted">{over ? tx("Limite mensal atingido.", "Monthly limit reached.") : tx(`Usa ${units} ${units === 1 ? "requisição" : "requisições"} do provedor e ${scans} ${scans === 1 ? "varredura" : "varreduras"} do limite mensal${method === "batch" ? " por produto" : ""}.`, `Uses ${units} provider ${units === 1 ? "request" : "requests"} and ${scans} ${scans === 1 ? "scan" : "scans"} from the monthly limit${method === "batch" ? " per product" : ""}.`)}</span>
       </div>
       {(a.err || a.msg) && <div className="mt-3"><Note tone={a.err ? "bad" : "good"}>{a.err || a.msg}</Note></div>}
     </div>
