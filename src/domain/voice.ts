@@ -129,7 +129,7 @@ export function voiceFilter(c: VoiceCard, text: string, ctx: { first: boolean; r
   out = out.replace(EMOJI, (m) => (c.emoji === "none" || seen++ >= 1 ? "" : m));
   let bangs = 0;
   out = out.replace(/!+/g, () => (bangs++ === 0 ? "!" : "."));
-  out = out.replace(/[ \t]+([.,!?])/g, "$1").replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").replace(/^[\s,.;:]+/, "").trim();
+  out = out.replace(/[ \t]+([.,!?])/g, "$1").replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").replace(/^[\s,.;:]+/, "").replace(/^(?:\p{Extended_Pictographic}\uFE0F?\s*)+(?=\S)/u, "").trim();
   if (out && /^[a-zà-ú]/.test(out)) out = out[0].toUpperCase() + out.slice(1);
   return out.length >= 2 ? out : text;
 }

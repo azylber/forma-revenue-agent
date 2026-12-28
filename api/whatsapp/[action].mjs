@@ -1062,7 +1062,7 @@ function voiceFilter(c, text2, ctx) {
   out = out.replace(EMOJI, (m) => c.emoji === "none" || seen++ >= 1 ? "" : m);
   let bangs = 0;
   out = out.replace(/!+/g, () => bangs++ === 0 ? "!" : ".");
-  out = out.replace(/[ \t]+([.,!?])/g, "$1").replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").replace(/^[\s,.;:]+/, "").trim();
+  out = out.replace(/[ \t]+([.,!?])/g, "$1").replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").replace(/^[\s,.;:]+/, "").replace(new RegExp("^(?:\\p{Extended_Pictographic}\\uFE0F?\\s*)+(?=\\S)", "u"), "").trim();
   if (out && /^[a-zà-ú]/.test(out)) out = out[0].toUpperCase() + out.slice(1);
   return out.length >= 2 ? out : text2;
 }
@@ -1960,7 +1960,12 @@ var HOT_OPEN = "Prato pronto para agora eu n\xE3o vendo por aqui: aqui s\xE3o s\
 var HOT_CLOSED = "Para prato pronto, agora estamos fora do hor\xE1rio de atendimento.";
 var WEEKEND_NOTE = "No fim de semana a \xE1rea de entrega \xE9 reduzida.";
 var TAKE_ONE = /\b(tira|tirar|tire|remove|remover|retira|retirar|menos)\s+(s[oó]\s+)?(um|uma|1)\b/i;
-var withoutInvite = (text2) => text2.replace(/\s*Voc[eê] gostaria de fazer (o )?seu pedido\?\s*É só clicar no bot[aã]o abaixo para ver o nosso card[aá]pio[^.!?\n]*[.!?]+/gi, "").replace(/^\s*(Oi|Ol[aá])!?\s*Que bom ter voc[eê] por aqui\s*(😊)?\s*(?=\S)/i, "").trim();
+var withoutInvite = (text2) => {
+  const noAsk = text2.replace(/\s*Voc[eê] gostaria de fazer (o )?seu pedido\?/gi, "");
+  const INVITE = /\s*É só clicar no bot[aã]o abaixo para ver o nosso card[aá]pio[^.!?\n]*[.!?]+/gi;
+  const other = noAsk.replace(INVITE, "").replace(new RegExp("^\\s*(Oi+|Ol[a\xE1]|Bom dia|Boa tarde|Boa noite)?[!,.]?\\s*(Que bom ter voc[e\xEA] por aqui)?[!.]?\\s*(\\p{Extended_Pictographic}\\uFE0F?\\s*)*", "iu"), "").trim();
+  return (other.length >= 15 ? noAsk.replace(INVITE, "") : noAsk).replace(new RegExp("^\\s*(\\p{Extended_Pictographic}\\uFE0F?\\s*)+", "u"), "").replace(/\n{3,}/g, "\n\n").trim();
+};
 var VOUCHER_ASK = (t) => /\b(ifood|swile|caju|flash|alelo|sodexo|pluxee|ticket|vr|green ?card|ben visa|up brasil)\b/i.test(t) && /aceit|pag|vale|cart[aã]o|benef[ií]cio|bandeira|refei[cç][aã]o|alimenta[cç][aã]o|passa/i.test(t);
 var VOUCHER_NOTE = "Aceitamos sim! Vale-refei\xE7\xE3o e vale-alimenta\xE7\xE3o de qualquer bandeira, inclusive iFood Benef\xEDcios, Swile, Caju e Flash, s\xE3o aceitos na entrega, na maquininha.";
 var withoutVoucherDenial = (text2) => text2.replace(/(^|[.!?…]\s+|\n\s*)(Infelizmente,? )?(ainda )?n[ãa]o (temos|aceitamos|trabalhamos com|recebemos)[^.!?\n]*[.!?]+\s*/gi, "$1").trim();

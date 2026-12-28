@@ -515,7 +515,10 @@ test("comparação de voz de 28/12: 'tira um' diminui 1 e não esvazia o carrinh
     assert.equal(whole.cart, "vazio");
   } finally { voiceTest.reply = "RESPOSTA DA IA"; voiceTest.emptyCart = false; }
   const scripted = "Oi! Que bom ter você por aqui 😊 Você gostaria de fazer seu pedido? É só clicar no botão abaixo para ver o nosso cardápio ou, se preferir, me envie os nomes ou códigos dos pratos que eu tiro o seu pedido agora mesmo!\n\nEntregamos sim na Barra.";
-  assert.equal(withoutInvite(scripted), "Entregamos sim na Barra.");
+  assert.equal(withoutInvite(scripted), "Oi! Que bom ter você por aqui 😊\n\nEntregamos sim na Barra.", "fica no máximo uma frase curta de boas-vindas");
+  // "quero fazer um pedido": o convite de abrir o cardápio é a resposta; só a pergunta repetida sai (comparação de 28/12)
+  assert.equal(withoutInvite("Que bom ter você por aqui 😊 Você gostaria de fazer seu pedido? É só clicar no botão abaixo para ver o nosso cardápio ou, se preferir, me envie os nomes ou códigos dos pratos que eu tiro o seu pedido agora mesmo!"), "Que bom ter você por aqui 😊 É só clicar no botão abaixo para ver o nosso cardápio ou, se preferir, me envie os nomes ou códigos dos pratos que eu tiro o seu pedido agora mesmo!");
+  assert.equal(withoutInvite("😊\n\nEntregamos sim em *Barra da Tijuca*!"), "Entregamos sim em *Barra da Tijuca*!", "emoji solto no começo sai");
   assert.equal(withoutInvite("Entregamos sim! Me passa seu CEP."), "Entregamos sim! Me passa seu CEP.");
   try {
     voiceTest.reply = scripted;

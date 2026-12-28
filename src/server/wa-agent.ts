@@ -340,7 +340,14 @@ const HOT_CLOSED = "Para prato pronto, agora estamos fora do horário de atendim
 const WEEKEND_NOTE = "No fim de semana a área de entrega é reduzida.";
 const TAKE_ONE = /\b(tira|tirar|tire|remove|remover|retira|retirar|menos)\s+(s[oó]\s+)?(um|uma|1)\b/i;
 /** O convite completo de boas-vindas é para quem só cumprimenta: sai da resposta a quem chegou perguntando ou pedindo. */
-export const withoutInvite = (text: string) => text.replace(/\s*Voc[eê] gostaria de fazer (o )?seu pedido\?\s*É só clicar no bot[aã]o abaixo para ver o nosso card[aá]pio[^.!?\n]*[.!?]+/gi, "").replace(/^\s*(Oi|Ol[aá])!?\s*Que bom ter voc[eê] por aqui\s*(😊)?\s*(?=\S)/i, "").trim();
+export const withoutInvite = (text: string) => {
+  // A pergunta "Você gostaria de fazer seu pedido?" sai sempre: o cliente já disse o que quer. O convite de abrir o
+  // cardápio só sai quando a resposta tem outro conteúdo; para "quero fazer um pedido", ele é a própria resposta.
+  const noAsk = text.replace(/\s*Voc[eê] gostaria de fazer (o )?seu pedido\?/gi, "");
+  const INVITE = /\s*É só clicar no bot[aã]o abaixo para ver o nosso card[aá]pio[^.!?\n]*[.!?]+/gi;
+  const other = noAsk.replace(INVITE, "").replace(/^\s*(Oi+|Ol[aá]|Bom dia|Boa tarde|Boa noite)?[!,.]?\s*(Que bom ter voc[eê] por aqui)?[!.]?\s*(\p{Extended_Pictographic}\uFE0F?\s*)*/iu, "").trim();
+  return (other.length >= 15 ? noAsk.replace(INVITE, "") : noAsk).replace(/^\s*(\p{Extended_Pictographic}\uFE0F?\s*)+/u, "").replace(/\n{3,}/g, "\n\n").trim();
+};
 export const VOUCHER_ASK = (t: string) => /\b(ifood|swile|caju|flash|alelo|sodexo|pluxee|ticket|vr|green ?card|ben visa|up brasil)\b/i.test(t) && /aceit|pag|vale|cart[aã]o|benef[ií]cio|bandeira|refei[cç][aã]o|alimenta[cç][aã]o|passa/i.test(t);
 export const VOUCHER_NOTE = "Aceitamos sim! Vale-refeição e vale-alimentação de qualquer bandeira, inclusive iFood Benefícios, Swile, Caju e Flash, são aceitos na entrega, na maquininha.";
 /** Tira do texto a frase que nega a forma de pagamento ("Não temos essa opção.", "Não aceitamos o vale do iFood."). */

@@ -33,6 +33,8 @@ test("voz: o filtro tira frase proibida, saudação repetida e excesso de emoji 
   assert.equal(f("Oi! Que bom ter você por aqui 😊 Me passa seu CEP que eu confiro.", true), "Oi! Que bom ter você por aqui 😊 Me passa seu CEP que eu confiro.");
   // preço, código e número não são tocados
   assert.equal(f("O C7 sai por R$ 38,00. Com 10 pratos tem 10% de desconto."), "O C7 sai por R$ 38,00. Com 10 pratos tem 10% de desconto.");
+  // emoji que sobraria sozinho no começo sai (comparação de 28/12)
+  assert.equal(f("Que bom ter você por aqui 😊\n\nEntregamos sim em *Barra da Tijuca*."), "Entregamos sim em *Barra da Tijuca*.");
   // resposta que seria apagada inteira volta como veio
   assert.equal(f("Fico feliz em ajudar!"), "Fico feliz em ajudar!");
   assert.equal(f(""), "");
