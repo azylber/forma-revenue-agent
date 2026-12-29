@@ -106,6 +106,19 @@ test("CEP: o ViaCEP dá a rua e o bairro; CEP que não existe é 'não achei', s
   assert.deepEqual(await geocodeArea("20540-006", net({ viacep: 500 }), {}), { ok: false, why: "unavailable" });
 });
 
+test("CEP: o ViaCEP que falha numa chamada e responde na seguinte ainda dá o endereço (bateria de 29/12/2026)", async () => {
+  let n = 0; const ok = { logradouro: "Rua Visconde de Pirajá", bairro: "Ipanema", localidade: "Rio de Janeiro", uf: "RJ" };
+  const flaky = (async () => (++n === 1 ? { ok: false, status: 503, json: async () => ({}) } : { ok: true, status: 200, json: async () => ok })) as unknown as typeof fetch;
+  assert.deepEqual(await cepAddress("22410-003", flaky), { street: "Rua Visconde de Pirajá", district: "Ipanema", city: "Rio de Janeiro", uf: "RJ" });
+  assert.equal(n, 2);
+  let m = 0; const thrown = (async () => { if (++m === 1) throw new Error("timeout"); return { ok: true, status: 200, json: async () => ok }; }) as unknown as typeof fetch;
+  assert.ok(await cepAddress("22410-003", thrown));
+  let k = 0; const down = (async () => { k++; return { ok: false, status: 503, json: async () => ({}) }; }) as unknown as typeof fetch;
+  assert.equal(await cepAddress("22410-003", down), null); assert.equal(k, 2, "duas tentativas e só");
+  let z = 0; const none = (async () => { z++; return { ok: true, status: 200, json: async () => ({ erro: "true" }) }; }) as unknown as typeof fetch;
+  assert.equal(await cepAddress("00000-000", none), false); assert.equal(z, 1, "CEP que não existe não é tentado de novo");
+});
+
 const LAM = { catalogClient: "leveamesa", flow: null } as const;
 const repoAt = (origin: { lat: number; lng: number }, area: Awaited<ReturnType<typeof geocodeArea>>, street?: { lat: number; lng: number }) => ({
   locate: async (a: string) => (/matoso/i.test(a) ? { ok: true as const, point: origin, label: "" } : street ? { ok: true as const, point: street, label: "" } : { ok: false as const, why: "not_found" as const }),

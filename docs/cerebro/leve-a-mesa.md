@@ -326,6 +326,14 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Teste: `bateria de 28/12, caso 'objetivo': frase que anuncia pratos nunca fica sem os pratos`
 - Bateria: `objetivo`
 
+### E8 — CEP: o serviço de CEP é tentado duas vezes e a falha fica registrada
+- Regra: a consulta do CEP (ViaCEP) é tentada duas vezes antes de responder "Não consegui consultar a distância agora", e o motivo de cada falha fica nos registros da Vercel (`[geocode] viacep`). CEP que não existe não é tentado de novo. A resposta ao cliente não muda. Onde: `src/server/geocode.ts` (`cepAddress`).
+- Origem: bateria de 29/12/2026, 9h, versão 6784fc5 (73 de 76): os três casos de CEP responderam "Não consegui consultar a distância agora", os mesmos da noite de 28/12, desta vez sem baterias seguidas antes (a última tinha sido 11 horas antes). Bairro e rua (Nominatim) responderam certo; falhou o ViaCEP, e o Google recusa a chave (`REQUEST_DENIED`, sem pagamento), então não havia reserva.
+- Garante: sistema
+- Teste: `CEP: o ViaCEP que falha numa chamada e responde na seguinte ainda dá o endereço (bateria de 29/12/2026)`
+- Bateria: `area-cep`, `cep-so-numero`, `amanha-cep`
+- Não resolvido: se o ViaCEP estiver fora de verdade (ou recusando os endereços da Vercel), o cliente que manda CEP continua recebendo "Não consegui consultar…" e vai para o WhatsApp principal. A saída definitiva é o Google Maps com pagamento ativo (`forma.md`, Em aberto).
+
 ## Em aberto
 
 - Rascunho curto no pedido vindo do cardápio (só códigos) e resposta só com o resumo: aguardando o Adriano (23/12/2026).

@@ -1554,18 +1554,24 @@ var CEP = /\b(\d{5})-?(\d{3})\b/;
 var AREA_TYPES = /* @__PURE__ */ new Set(["suburb", "neighbourhood", "quarter", "city_district", "borough", "city", "town", "municipality", "village", "residential", "administrative"]);
 var G_AREA = /* @__PURE__ */ new Set(["sublocality", "sublocality_level_1", "neighborhood", "locality", "administrative_area_level_2", "postal_code"]);
 async function cepAddress(cep, f = fetch) {
-  try {
-    const r = await f(`https://viacep.com.br/ws/${cep.replace(/\D/g, "")}/json/`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(3e3) });
-    if (r.status === 400) return false;
-    if (!r.ok) return null;
-    const j = await r.json();
-    if (!j || j.erro === true || j.erro === "true") return false;
-    const s = (k) => typeof j[k] === "string" ? j[k].trim() : "";
-    if (!s("localidade")) return false;
-    return { street: s("logradouro"), district: s("bairro"), city: s("localidade"), uf: s("uf") };
-  } catch {
-    return null;
+  for (let i = 0; i < 2; i++) {
+    try {
+      const r = await f(`https://viacep.com.br/ws/${cep.replace(/\D/g, "")}/json/`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(3e3) });
+      if (r.status === 400) return false;
+      if (!r.ok) {
+        console.error("[geocode] viacep", r.status, `tentativa ${i + 1}`);
+        continue;
+      }
+      const j = await r.json();
+      if (!j || j.erro === true || j.erro === "true") return false;
+      const s = (k) => typeof j[k] === "string" ? j[k].trim() : "";
+      if (!s("localidade")) return false;
+      return { street: s("logradouro"), district: s("bairro"), city: s("localidade"), uf: s("uf") };
+    } catch (e) {
+      console.error("[geocode] viacep", e instanceof Error ? e.name : "erro", `tentativa ${i + 1}`);
+    }
   }
+  return null;
 }
 async function areaOsm(name, city, f, anywhere = false) {
   const u = new URL("https://nominatim.openstreetmap.org/search");
