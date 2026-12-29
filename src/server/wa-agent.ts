@@ -355,8 +355,11 @@ export const afterCep = (text: string) => text
   .replace(/\b(a )?rua, (o )?n[uú]mero, (o )?complemento e (o )?bairro\b/gi, "o número e o complemento");
 /** Pedido de comida pronta para comer agora. */
 export const HOT_ASK = /prato(s)? (pronto|quente)|quentinh|marmita quente|comida pronta|(almo[cç]ar|jantar|comer|receber|pedir)\s+(pra|para)?\s*agora|pr(a|o) agora|para agora/i;
-const HOT_OPEN = "Prato pronto para agora eu não vendo por aqui: aqui são só os congelados, com entrega em até 2 dias úteis.";
-const HOT_CLOSED = "Para prato pronto, agora estamos fora do horário de atendimento.";
+// Adriano, 29/12/2026: "consumo imediato" em vez de "prato pronto"; uma mensagem curta só, com o botão; e o botão não
+// diz "Falar com a gente" (o cliente já está falando com a gente).
+export const HOT_OPEN = "Por aqui são só os pratos congelados. Para pratos de consumo imediato, o atendimento é pelo nosso WhatsApp principal: é só tocar no botão abaixo. 👇";
+export const HOT_LABEL = "WhatsApp principal";
+const HOT_CLOSED = "Para pratos de consumo imediato, agora estamos fora do horário de atendimento.";
 const WEEKEND_NOTE = "No fim de semana a área de entrega é reduzida.";
 /** Frase que anuncia pratos que viriam logo abaixo. */
 export const PROMISES_DISHES = /\b(sugiro|recomendo|indico|separei|selecionei|olha|veja|confira|seguem|aqui est[aã]o|te mostro)\b[^.!?\n]*\b(pratos?|op[cç][oõ]es|sugest[oõ]es)\b[^.!?\n]*(:|abaixo|aqui embaixo)/i;
@@ -1163,10 +1166,10 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       else if (order && kind === "order") { const why = pixPending(order, s); if (why) await send("system", why); }
       const business = typeof s.flow?.params?.businessName === "string" && s.flow.params.businessName.trim() ? s.flow.params.businessName.trim() : s.catalogClient === "leveamesa" ? BUSINESS.name : null;
       const prefill = `${forwardedTag(business)}\n${order ? orderHandoffText(order, ref) : personHandoffText(ref, kind === "person" ? reason : null, c.orderData?.name ?? c.contactName)}${pix ? `\nPix: código copia e cola de ${brl(orderTotal(order!) ?? order!.subtotal)} já enviado ao cliente pelo atendente virtual` : ""}`;
-      const ctaBody = kind === "order" ? (oneStep ? FIXED.orderLinkOnly : FIXED.orderLink) : kind === "fallback" ? FIXED.fallbackLink : body === FIXED.file ? body : extra ? `${extra}\n\n${FIXED.personLink}`.slice(0, 1024) : FIXED.personLink;
+      const ctaBody = kind === "order" ? (oneStep ? FIXED.orderLinkOnly : FIXED.orderLink) : kind === "fallback" ? FIXED.fallbackLink : body === FIXED.file || body === HOT_OPEN ? body : extra ? `${extra}\n\n${FIXED.personLink}`.slice(0, 1024) : FIXED.personLink;
       // Leve à Mesa: os botões também não citam a equipe (Vinicius e Adriano, 28/12/2026).
       const noTeamLabels = s.catalogClient === "leveamesa" && !s.flow?.params;
-      const label = kind === "order" ? (noTeamLabels ? "Enviar pedido" : "Enviar para a equipe") : (noTeamLabels ? "Falar com a gente" : "Falar com a equipe");
+      const label = kind === "order" ? (noTeamLabels ? "Enviar pedido" : "Enviar para a equipe") : (body === HOT_OPEN ? HOT_LABEL : noTeamLabels ? "Falar com a gente" : "Falar com a equipe");
       const direct = waLink(human, prefill);
       const url = (trackable ? await repo.trackOrderLink!(c.id, direct).catch(() => null) : null) ?? direct;
       if (trackable && url === direct) await repo.update(c.id, { order_sent_at: now.toISOString() }).catch(() => undefined); // sem rastreio, não dá para cobrar o envio

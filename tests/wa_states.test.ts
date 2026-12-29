@@ -458,15 +458,23 @@ test("bateria de 28/12 (71 de 74): prato pronto dentro do horário leva o contat
   const all = (r: Awaited<ReturnType<typeof run>>) => [...r.texts, ...r.buttons.map((b) => b.body), ...r.ctaBodies].join("\n");
   // a IA do teste nunca passa o contato: quem garante é o sistema (NOW do teste é dentro do horário)
   const hot = await run("sem pedido", "oi", "logo", null, "quero um almoço quentinho pra agora, vocês têm prato pronto?");
-  assert.equal(hot.outcome, "handoff"); assert.match(all(hot), /falar com a gente no WhatsApp principal/); assert.doesNotMatch(all(hot), /equipe/i);
+  assert.equal(hot.outcome, "handoff"); assert.match(all(hot), /pelo nosso WhatsApp principal/); assert.doesNotMatch(all(hot), /equipe/i);
   // a frase inteira é do sistema: a resposta da IA ("RESPOSTA DA IA", no teste) não vai para o cliente
-  assert.equal(all(hot), "Prato pronto para agora eu não vendo por aqui: aqui são só os congelados, com entrega em até 2 dias úteis.\n\nToque no botão pra falar com a gente no WhatsApp principal. A mensagem já vai com o resumo da conversa.");
+  // Adriano 29/12: "consumo imediato", uma mensagem curta só, e o botão não diz "Falar com a gente"
+  assert.equal(all(hot), "Por aqui são só os pratos congelados. Para pratos de consumo imediato, o atendimento é pelo nosso WhatsApp principal: é só tocar no botão abaixo. 👇");
+  assert.deepEqual(hot.ctas, ["WhatsApp principal"]); assert.equal(hot.texts.length, 0, "uma mensagem só, a do botão");
+  assert.doesNotMatch(all(hot), /prato pronto|falar com a gente|resumo da conversa/i);
+  const typo = await run("sem pedido", "oi", "logo", null, "Mas e se eu quiser enconmendar um prato pra comer agora?");
+  assert.equal(typo.outcome, "handoff"); assert.deepEqual(typo.ctas, ["WhatsApp principal"]);
   assert.match(all(await run("sem pedido", "oi", "logo", null, "vocês entregam no sábado?")), /área de entrega (é )?reduzida/);
 });
 
 test("28/12: botões da Leve à Mesa sem citar a equipe ('Enviar pedido', 'Falar com a gente'); pedido enviado com o rótulo antigo continua reconhecido", async () => {
   const person = await run("sem pedido", "oi", "logo", null, "quero um almoço quentinho pra agora, vocês têm prato pronto?");
-  assert.deepEqual(person.ctas, ["Falar com a gente"]);
+  // desde 29/12 o prato de consumo imediato tem botão próprio (Adriano: "ele já está falando com a gente")
+  assert.deepEqual(person.ctas, ["WhatsApp principal"]);
+  const human = await run("sem pedido", "oi", "logo", null, "quero falar com um atendente");
+  if (human.ctas.length) assert.deepEqual(human.ctas, ["Falar com a gente"]);
   // "acabou de fechar" tem no histórico o botão com o rótulo antigo: o sistema ainda entende que o envio acabou de sair
   const closed = await run("acabou de fechar", "oi", "logo", null, "obrigado!");
   assert.ok(!closed.ctas.includes("Enviar pedido") && !closed.ctas.includes("Enviar para a equipe"), "não repete o botão de enviar");
