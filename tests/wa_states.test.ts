@@ -3,7 +3,7 @@
 // recebeu): o que este teste afirma é o que o SISTEMA garante sozinho, sem depender de o modelo acertar.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handleCustomerMessages, type Brain, type Conversation, type ConvPatch, type HistoryMsg, type WaRepo, type WaSettings } from "../src/server/wa-agent";
+import { handleCustomerMessages, withoutConfirmedClaim, FIXED, type Brain, type Conversation, type ConvPatch, type HistoryMsg, type WaRepo, type WaSettings } from "../src/server/wa-agent";
 import type { MenuItem, OrderData } from "../src/domain/wa-order";
 import type { WebhookEvent } from "../src/server/whatsapp/webhook";
 
@@ -576,4 +576,20 @@ test("bateria de 28/12, caso 'objetivo': frase que anuncia pratos nunca fica sem
   assert.equal(low.length, 2, "só os low carb, sem pacote");
   assert.equal(dishesFor("tem vegetariano?", menu).length, 1);
   assert.equal(dishesFor("me mostra umas opções", menu).length, 3, "sem marcação: pratos avulsos, com foto primeiro");
+});
+
+test("Adriano 29/12: ao confirmar, não sai 'Pedido confirmado' antes do botão; vai a mensagem do botão pedindo para enviar", async () => {
+  const r = await run("carrinho em montagem", "oi", "logo", { payload: "confirm:yes", title: "Confirmar pedido" });
+  assert.equal(r.outcome, "order");
+  assert.doesNotMatch(r.texts.join("\n"), /pedido confirmado/i, "nenhuma mensagem dá o pedido como confirmado");
+  assert.equal(r.ctas.at(-1), "Enviar pedido");
+  assert.match(r.ctaBodies.at(-1)!, /^Falta só um passo para concluir o pedido: toque no botão abaixo e envie pra gente\./);
+  assert.match(r.ctaBodies.at(-1)!, /confirma o dia da entrega com você/, "continua dizendo que o dia é confirmado depois");
+  assert.doesNotMatch(r.ctaBodies.at(-1)!, /equipe/i, "sem citar a equipe (Vinicius, 28/12)");
+  // O que a IA escrever dando o pedido como fechado sai; o resto da resposta fica.
+  assert.equal(withoutConfirmedClaim("Pedido confirmado! 😊"), "");
+  assert.equal(withoutConfirmedClaim("Pedido confirmado, Ana! 😊 A entrega é em até 2 dias úteis."), "A entrega é em até 2 dias úteis.");
+  assert.equal(withoutConfirmedClaim("Fechou! Seu pedido está anotado.\n\nSábado as entregas vão das 11h às 17h."), "Sábado as entregas vão das 11h às 17h.");
+  assert.equal(withoutConfirmedClaim("Anotei 2x Quibe de forno (C7)."), "Anotei 2x Quibe de forno (C7).");
+  assert.match(FIXED.orderLink, /^Falta só um passo: toque no botão abaixo/, "o texto dos outros clientes não muda");
 });

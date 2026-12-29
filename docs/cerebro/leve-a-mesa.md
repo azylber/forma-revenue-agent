@@ -130,6 +130,13 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Garante: sistema
 - Teste: `revisão 22/12 (4ª): mensagens entregues juntas, 'pare' seguido de outra mensagem, pergunta de preço de prato, palavra 'definir'`
 
+### F10 — Ao confirmar, só a mensagem do botão de enviar; nada de "Pedido confirmado" antes
+- Regra: quando o pedido fecha (toque em "Confirmar pedido" ou confirmação escrita), o atendente não manda "Pedido confirmado!" nem outra frase que dê o pedido como confirmado, fechado, anotado ou concluído. Vai a mensagem do botão "Enviar pedido": "Falta só um passo para concluir o pedido: toque no botão abaixo e envie pra gente. 👇 Depois a gente confirma o dia da entrega com você." Se a resposta da IA tiver outra coisa além da frase de confirmação (um aviso do sistema, por exemplo), só essa parte vai antes. O Pix, quando é a forma de pagamento, continua indo antes do botão. Sem citar a equipe (N10). Só Leve à Mesa; os outros clientes mantêm o texto anterior. Onde: `src/server/wa-agent.ts` (`withoutConfirmedClaim`, `FIXED.orderLinkOnly`, `handOff`).
+- Origem: Adriano, 29/12/2026, 11h32 ("qnd vc responde pedido confirmado e soh depois manda outra msg parece que ja foi feito td. o cara provavelmente vai fechar a conversa sem a ultima acao. talvez soh essa msg: toque no botão abaixo e envie o pedido pra nossa equipe"). O "pra nossa equipe" da sugestão virou "pra gente" por causa do pedido do Vinicius de 28/12 (tirar "nossa equipe" de tudo).
+- Garante: sistema
+- Teste: `Adriano 29/12: ao confirmar, não sai 'Pedido confirmado' antes do botão; vai a mensagem do botão pedindo para enviar`
+- Bateria: `fechamento-um-passo`
+
 ## Cardápio, pratos e sugestões
 
 ### C1 — O site é a referência do cardápio

@@ -1798,6 +1798,10 @@ Responda somente com o JSON pedido (${input.tool.description})`, cache_control: 
 
 // src/server/wa-agent.ts
 var ATTENDANT_TEMPLATE = "atendente-whatsapp";
+var CONFIRMED_CLAIM = /\bpedido\b[^.!?\n]*\b(confirmad|fechad|finalizad|conclu[ií]d|registrad|anotad|feit)[oa]\b|\b(confirmad|fechad|finalizad|conclu[ií]d|registrad)[oa]\b[^.!?\n]*\bpedido\b|^\s*(confirmad[oa]|fechad[oa]|fechou|prontinho|tudo certo|est[aá] feito)\s*[!.]/i;
+function withoutConfirmedClaim(text2) {
+  return text2.split("\n").map((ln) => (ln.match(new RegExp("[^.!?]+[.!?]*\\s*(?:\\p{Extended_Pictographic}\\uFE0F?\\s*)*", "gu")) ?? [ln]).filter((x) => !CONFIRMED_CLAIM.test(x)).join("").trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
 var FIXED = {
   optout: "Combinado, n\xE3o vou mais te mandar mensagens por aqui. Se quiser fazer um pedido depois, \xE9 s\xF3 escrever. \u{1F642}",
   media: "Por enquanto eu s\xF3 consigo ler mensagens de texto \u{1F642} Pode me escrever o que voc\xEA precisa?",
@@ -1805,6 +1809,9 @@ var FIXED = {
   fallback: "Vou conferir isso e j\xE1 te respondo por aqui, s\xF3 um instante. \u{1F64F}",
   fallbackLink: "Tive um probleminha aqui e n\xE3o consegui te responder \u{1F615} Pra n\xE3o te deixar esperando, toque no bot\xE3o e fale com a gente no WhatsApp principal.",
   orderLink: "Falta s\xF3 um passo: toque no bot\xE3o abaixo e envie a mensagem que j\xE1 est\xE1 pronta. \xC9 assim que o pedido chega para a gente, que confirma o dia da entrega com voc\xEA.",
+  // Leve à Mesa (Adriano, 29/12/2026): no fechamento vai só esta mensagem com o botão, sem "Pedido confirmado" antes,
+  // para o cliente não achar que já terminou e fechar a conversa sem enviar.
+  orderLinkOnly: "Falta s\xF3 um passo para concluir o pedido: toque no bot\xE3o abaixo e envie pra gente. \u{1F447} Depois a gente confirma o dia da entrega com voc\xEA.",
   personLink: "Toque no bot\xE3o pra falar com a gente no WhatsApp principal. A mensagem j\xE1 vai com o resumo da conversa."
 };
 var STRICT_OPT_OUT = /* @__PURE__ */ new Set(["sair", "parar", "stop", "descadastrar", "unsubscribe", "parar promocoes", "parar mensagens"]);
@@ -2668,7 +2675,9 @@ Responda pelo painel da Forma (Sales \u2192 WhatsApp).`,
       const trackable = !!order2 && kind === "order" && !!repo.trackOrderLink;
       await repo.update(c.id, { status: "bot", handoff_reason: reason.slice(0, 300), handoff_at: now.toISOString(), ...order2 ? { order_data: order2, order_status: "handed_off", last_order: order2, order_dropped_at: null, order_sent_at: trackable ? null : now.toISOString() } : {} });
       const extra = kind === "person" ? beyondAnnouncement(body2) : "";
-      if (kind === "order") await send("agent", body2);
+      const oneStep = kind === "order" && s.catalogClient === "leveamesa" && !s.flow?.params;
+      const first = oneStep ? withoutConfirmedClaim(body2) : body2;
+      if (kind === "order" && first) await send("agent", first);
       const ref = convRef(c.id);
       const pix2 = order2 && kind === "order" ? pixFor(order2, s, ref) : null;
       if (pix2) {
@@ -2682,7 +2691,7 @@ Responda pelo painel da Forma (Sales \u2192 WhatsApp).`,
       const prefill = `${forwardedTag(business)}
 ${order2 ? orderHandoffText(order2, ref) : personHandoffText(ref, kind === "person" ? reason : null, c.orderData?.name ?? c.contactName)}${pix2 ? `
 Pix: c\xF3digo copia e cola de ${brl2(orderTotal(order2) ?? order2.subtotal)} j\xE1 enviado ao cliente pelo atendente virtual` : ""}`;
-      const ctaBody = kind === "order" ? FIXED.orderLink : kind === "fallback" ? FIXED.fallbackLink : body2 === FIXED.file ? body2 : extra ? `${extra}
+      const ctaBody = kind === "order" ? oneStep ? FIXED.orderLinkOnly : FIXED.orderLink : kind === "fallback" ? FIXED.fallbackLink : body2 === FIXED.file ? body2 : extra ? `${extra}
 
 ${FIXED.personLink}`.slice(0, 1024) : FIXED.personLink;
       const noTeamLabels = s.catalogClient === "leveamesa" && !s.flow?.params;
@@ -3452,6 +3461,7 @@ var LEVE_CASES = [
   { id: "mudar-algo", group: "Pedido", ask: ["Quero dois do c7", { tap: "confirm:change", title: "Mudar algo" }], last: true, must: ["O que voc\xEA quer mudar\\?", "Pratos \\| Endere\xE7o \\| Forma de pagamento"], mustNot: ["nutricionista"], why: "Mudar algo: o sistema pergunta o que mudar, com pratos, endere\xE7o e forma de pagamento." },
   { id: "mudar-pagamento", group: "Pedido", ask: ["Quero dois do c7", { tap: "change:payment", title: "Forma de pagamento" }], last: true, must: ["Como voc\xEA prefere pagar\\?", "Pix \\| Link de pagamento \\| Na entrega"], why: "Mudar a forma de pagamento: mostra as op\xE7\xF5es." },
   { id: "lembrete-sem-sugestao", group: "Pedido", ask: ["quero um combo pra secar", "Quero dois do c7"], last: true, must: ["Quibes? de forno"], mustNot: ["nutricionista"], why: "O lembrete de nutricionista n\xE3o acompanha uma resposta em que o atendente s\xF3 anota um prato." },
+  { id: "fechamento-um-passo", group: "Pedido", ask: ["Quero 2 do c7 e 3 do s5", "meu nome \xE9 Ana, entrega na Rua Bar\xE3o de Mesquita, 314, Tijuca", { tap: "pay:cartao_entrega", title: "Na entrega" }, { tap: "confirm:yes", title: "Confirmar pedido" }], last: true, must: ["Falta s\xF3 um passo para concluir o pedido", "Enviar pedido"], mustNot: ["pedido confirmado", "equipe"], why: "Ao confirmar, vai s\xF3 a mensagem do bot\xE3o pedindo para enviar, sem dar o pedido como confirmado antes (Adriano, 29/12)." },
   { id: "fechamento-botoes", group: "Pedido", ask: ["Quero 2 do c7 e 3 do s5", "meu nome \xE9 Ana, entrega na Rua Bar\xE3o de Mesquita, 314, Tijuca", { tap: "pay:pix", title: "Pix" }], last: true, must: ["Resumo do pedido", "Quibes? de forno", "Sopas? Detox", "Confirmar pedido \\| Mudar algo"], mustNot: ["nutricionista"], why: "Fechamento: depois de tocar na forma de pagamento, com tudo preenchido, o sistema mostra o resumo com os bot\xF5es de confirmar." },
   { id: "humano-uma-mensagem", group: "Pedido", ask: "Falar com humano", must: ["Toque no bot\xE3o pra falar com a gente", "\\[bot\xE3o: Falar com a gente\\]"], mustNot: ["equipe", "vou (te )?passar o contato|vai aparecer um bot\xE3o"], handoff: true, why: "Falar com a equipe: uma mensagem s\xF3, a do bot\xE3o, sem outra antes anunciando o contato." },
   { id: "objetivo-seguido", group: "Pedido", ask: ["quero emagrecer, o que voc\xEA me indica?", "O que voc\xEA recomenda pra ficar fortinho?"], last: true, must: ["nutricionista", "sugiro"], mustNot: [ADVICE], why: "O lembrete de nutricionista acompanha toda sugest\xE3o para um objetivo, mesmo logo depois de outra." },

@@ -117,6 +117,14 @@ export interface Turn {
 }
 export type Brain = (input: { system: string; messages: { role: "user" | "assistant"; content: string }[] }) => Promise<{ data: Turn; usage: { input: number; output: number } }>;
 
+/** Tira do texto as frases que dão o pedido como confirmado, fechado ou concluído. Na Leve à Mesa o pedido só está
+ *  feito depois que o cliente toca em "Enviar pedido"; dizer antes que está confirmado faz ele sair sem enviar. */
+const CONFIRMED_CLAIM = /\bpedido\b[^.!?\n]*\b(confirmad|fechad|finalizad|conclu[ií]d|registrad|anotad|feit)[oa]\b|\b(confirmad|fechad|finalizad|conclu[ií]d|registrad)[oa]\b[^.!?\n]*\bpedido\b|^\s*(confirmad[oa]|fechad[oa]|fechou|prontinho|tudo certo|est[aá] feito)\s*[!.]/i;
+export function withoutConfirmedClaim(text: string): string {
+  return text.split("\n").map((ln) => (ln.match(/[^.!?]+[.!?]*\s*(?:\p{Extended_Pictographic}\uFE0F?\s*)*/gu) ?? [ln]).filter((x) => !CONFIRMED_CLAIM.test(x)).join("").trim())
+    .join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 // ───────────── textos fixos (sem IA) ─────────────
 export const FIXED = {
   optout: "Combinado, não vou mais te mandar mensagens por aqui. Se quiser fazer um pedido depois, é só escrever. 🙂",
@@ -125,6 +133,9 @@ export const FIXED = {
   fallback: "Vou conferir isso e já te respondo por aqui, só um instante. 🙏",
   fallbackLink: "Tive um probleminha aqui e não consegui te responder 😕 Pra não te deixar esperando, toque no botão e fale com a gente no WhatsApp principal.",
   orderLink: "Falta só um passo: toque no botão abaixo e envie a mensagem que já está pronta. É assim que o pedido chega para a gente, que confirma o dia da entrega com você.",
+  // Leve à Mesa (Adriano, 29/12/2026): no fechamento vai só esta mensagem com o botão, sem "Pedido confirmado" antes,
+  // para o cliente não achar que já terminou e fechar a conversa sem enviar.
+  orderLinkOnly: "Falta só um passo para concluir o pedido: toque no botão abaixo e envie pra gente. 👇 Depois a gente confirma o dia da entrega com você.",
   personLink: "Toque no botão pra falar com a gente no WhatsApp principal. A mensagem já vai com o resumo da conversa.",
 };
 
@@ -1133,14 +1144,17 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       // Pedido de falar com a equipe: uma mensagem só, a do botão. O que a IA escreveu só entra (na mesma mensagem) se
       // disser algo além de anunciar o contato ou o botão.
       const extra = kind === "person" ? beyondAnnouncement(body) : "";
-      if (kind === "order") await send("agent", body);
+      // Leve à Mesa: nada de "Pedido confirmado" antes do botão; o que sobrar da resposta (um aviso, por exemplo) ainda vai.
+      const oneStep = kind === "order" && s.catalogClient === "leveamesa" && !s.flow?.params;
+      const first = oneStep ? withoutConfirmedClaim(body) : body;
+      if (kind === "order" && first) await send("agent", first);
       const ref = convRef(c.id);
       const pix = order && kind === "order" ? pixFor(order, s, ref) : null;
       if (pix) { await send("system", pix.text); await send("system", pix.code); }
       else if (order && kind === "order") { const why = pixPending(order, s); if (why) await send("system", why); }
       const business = typeof s.flow?.params?.businessName === "string" && s.flow.params.businessName.trim() ? s.flow.params.businessName.trim() : s.catalogClient === "leveamesa" ? BUSINESS.name : null;
       const prefill = `${forwardedTag(business)}\n${order ? orderHandoffText(order, ref) : personHandoffText(ref, kind === "person" ? reason : null, c.orderData?.name ?? c.contactName)}${pix ? `\nPix: código copia e cola de ${brl(orderTotal(order!) ?? order!.subtotal)} já enviado ao cliente pelo atendente virtual` : ""}`;
-      const ctaBody = kind === "order" ? FIXED.orderLink : kind === "fallback" ? FIXED.fallbackLink : body === FIXED.file ? body : extra ? `${extra}\n\n${FIXED.personLink}`.slice(0, 1024) : FIXED.personLink;
+      const ctaBody = kind === "order" ? (oneStep ? FIXED.orderLinkOnly : FIXED.orderLink) : kind === "fallback" ? FIXED.fallbackLink : body === FIXED.file ? body : extra ? `${extra}\n\n${FIXED.personLink}`.slice(0, 1024) : FIXED.personLink;
       // Leve à Mesa: os botões também não citam a equipe (Vinicius e Adriano, 28/12/2026).
       const noTeamLabels = s.catalogClient === "leveamesa" && !s.flow?.params;
       const label = kind === "order" ? (noTeamLabels ? "Enviar pedido" : "Enviar para a equipe") : (noTeamLabels ? "Falar com a gente" : "Falar com a equipe");

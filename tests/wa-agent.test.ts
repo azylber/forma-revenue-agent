@@ -493,7 +493,7 @@ test("fechamento com botões: pagamento, mesmo endereço e confirmar (resumo só
   const callsBefore = b.calls.length;
   assert.deepEqual(await handleCustomerMessages([msg("Confirmar pedido", undefined, { kind: "interactive", payload: "confirm:yes" })], repo, b.brain, NOW), ["order"]);
   assert.equal(b.calls.length, callsBefore, "não chama a IA");
-  assert.equal(st.sent.at(-1), "Pedido confirmado! 😊");
+  assert.doesNotMatch(st.sent.join("\n"), /Pedido confirmado/, "Adriano 29/12: nada de 'Pedido confirmado' antes do botão de enviar");
   assert.match(new URL(ctas[0]).searchParams.get("text")!, /5x Frango ao mel[\s\S]*Endereço: Rua Silva Castro, 40[\s\S]*Pagamento: Cartão na entrega/);
   assert.equal(st.sent.filter((t) => /Resumo do pedido/.test(t)).length, 0, "nenhum texto solto com o resumo");
 });
@@ -835,7 +835,8 @@ test("o botão 'Enviar para a equipe' passa pelo nosso servidor: até o toque, o
   assert.match(ctas[0], /^https:\/\/app\.agentsbyforma\.com\/api\/whatsapp\/go\?c=c1&s=abc$/);
   assert.match(tracked[0], /^https:\/\/wa\.me\/\d+\?text=/);
   assert.equal(st.patches.find((p) => p.last_order)?.order_sent_at, null, "confirmado aqui, ainda não enviado");
-  assert.match(st.sent.join("\n"), /Falta só um passo: toque no botão abaixo e envie a mensagem que já está pronta\. É assim que o pedido chega para a gente/);
+  assert.match(st.sent.join("\n"), /Falta só um passo para concluir o pedido: toque no botão abaixo e envie pra gente\./);
+  assert.doesNotMatch(st.sent.join("\n"), /Pedido anotado/, "Adriano 29/12: a frase que dá o pedido como feito não vai antes do botão");
 });
 
 test("conselho de emagrecer ou perder barriga: o sistema lembra que não substitui nutricionista sempre que o objetivo aparece", async () => {
