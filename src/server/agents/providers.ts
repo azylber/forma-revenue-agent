@@ -11,6 +11,7 @@ export const providers = () => ({
   googleVision: Boolean(process.env.GOOGLE_VISION_API_KEY),
   apify: Boolean(process.env.APIFY_TOKEN),
   webSearch: Boolean(process.env.TREG_TOKEN || process.env.BRAVE_SEARCH_API_KEY),
+  googleMaps: Boolean(process.env.GOOGLE_MAPS_API_KEY),
   googleLens: Boolean(process.env.TREG_TOKEN),
   channels: Boolean(process.env.TREG_TOKEN),
   webSearchVia: process.env.TREG_TOKEN ? "treg" : process.env.BRAVE_SEARCH_API_KEY ? "brave" : null,
