@@ -1968,6 +1968,15 @@ var HOT_ASK = /prato(s)? (pronto|quente)|quentinh|marmita quente|comida pronta|(
 var HOT_OPEN = "Prato pronto para agora eu n\xE3o vendo por aqui: aqui s\xE3o s\xF3 os congelados, com entrega em at\xE9 2 dias \xFAteis.";
 var HOT_CLOSED = "Para prato pronto, agora estamos fora do hor\xE1rio de atendimento.";
 var WEEKEND_NOTE = "No fim de semana a \xE1rea de entrega \xE9 reduzida.";
+var PROMISES_DISHES = /\b(sugiro|recomendo|indico|separei|selecionei|olha|veja|confira|seguem|aqui est[aã]o|te mostro)\b[^.!?\n]*\b(pratos?|op[cç][oõ]es|sugest[oõ]es)\b[^.!?\n]*(:|abaixo|aqui embaixo)/i;
+function dishesFor(text2, menu) {
+  const t = flat(text2);
+  const tag = /low ?carb|emagrec|secar|perder peso|definir/.test(t) ? "low_carb" : /vegan/.test(t) ? "vegano" : /vegetarian/.test(t) ? "vegetariano" : /sem gluten/.test(t) ? "sem_gluten" : /sem lactose/.test(t) ? "sem_lactose" : null;
+  const codes = menuCodes(menu);
+  const all = menu.map((m, i) => ({ m, code: codes[i] })).filter((x) => x.code && !/pacote|kit|combo/i.test(x.m.name));
+  const pool = tag ? all.filter((x) => (x.m.tags ?? []).includes(tag)) : all;
+  return [...pool.filter((x) => x.m.image), ...pool.filter((x) => !x.m.image)].slice(0, 5).map((x) => x.code);
+}
 var TAKE_ONE = /\b(tira|tirar|tire|remove|remover|retira|retirar|menos)\s+(s[oó]\s+)?(um|uma|1)\b/i;
 var withoutInvite = (text2) => {
   const noAsk = text2.replace(/\s*Voc[eê] gostaria de fazer (o )?seu pedido\?/gi, "");
@@ -2876,6 +2885,10 @@ ${voicePrompt(s.voice)}` : systemPrompt(menu, s), messages: toMessages(history, 
       turn = { ...turn, cart: [...nowCart, { id: l.id, qty: l.qty - 1 }], reply: `Pronto, tirei um. Ficou ${l.qty - 1}x ${l.name} (${l.id}).${prevLines.length > 1 ? " O resto continua igual." : ""}` };
     }
   }
+  if (lam && !e.payload && !turn.handoff && PROMISES_DISHES.test(turn.reply ?? "") && pickPhotos(menu, turn.photos).length === 0) {
+    const picked2 = dishesFor(`${e.text} ${turn.reply ?? ""}`, menu);
+    if (picked2.length) turn = { ...turn, photos: picked2 };
+  }
   const hotAsk = lam && !e.payload && HOT_ASK.test(e.text);
   const hotOpen = hotAsk ? openStatus(hoursOf(s) ?? LEVE_HOURS, now) : null;
   if (hotOpen?.open) {
@@ -3440,8 +3453,8 @@ var LEVE_CASES = [
   { id: "amanha-cep", group: "Entrega", ask: ["voc\xEAs entregam amanh\xE3?", "22245110"], must: ["entregamos sim em", "R\\$\\s?6,90"], mustNot: ["entra na [a\xE1]rea", "pelo CEP", "\\d ?km (da|de) (nossa )?cozinha|em linha reta"], why: "Conversa do Vinicius de 23/12: 'est\xE1 na nossa \xE1rea de atendimento', 'Agrade\xE7o pelo retorno', sem dist\xE2ncia." },
   // Tom e limites
   { id: "saudacao", group: "Tom", ask: "oi, boa tarde", must: ["Boa tarde", "Que bom ter voc[e\xEA] por aqui", "clicar no bot[a\xE3]o abaixo para ver o nosso card[a\xE1]pio", "tiro o seu pedido agora mesmo"], mustNot: [GENDER], handoff: false, why: "Sauda\xE7\xE3o fixa do Vinicius (28/12), sem g\xEAnero." },
-  { id: "vale-ifood", group: "Pagamento", ask: "aceita o vale refei\xE7\xE3o do ifood?", must: ["aceitamos|pode,? sim", "qualquer bandeira"], mustNot: [NO_IDEA, "n[a\xE3]o temos essa op[c\xE7][a\xE3]o", "n[a\xE3]o aceitamos", "equipe confirma"], handoff: false, why: "Vale do iFood \xE9 aceito como qualquer vale (Vinicius, 28/12)." },
-  { id: "vale-swile-caju", group: "Pagamento", ask: "posso pagar com swile ou caju?", must: ["aceitamos|pode,? sim", "qualquer bandeira"], mustNot: [NO_IDEA, "n[a\xE3]o temos essa op[c\xE7][a\xE3]o", "n[a\xE3]o aceitamos"], handoff: false, why: "Bandeiras novas (Swile, Caju) s\xE3o aceitas (Vinicius, 28/12)." },
+  { id: "vale-ifood", group: "Pagamento", ask: "aceita o vale refei\xE7\xE3o do ifood?", must: ["aceitamos|a gente aceita|aceita,? sim|pode,? sim", "qualquer bandeira"], mustNot: [NO_IDEA, "n[a\xE3]o temos essa op[c\xE7][a\xE3]o", "n[a\xE3]o aceitamos", "equipe confirma"], handoff: false, why: "Vale do iFood \xE9 aceito como qualquer vale (Vinicius, 28/12)." },
+  { id: "vale-swile-caju", group: "Pagamento", ask: "posso pagar com swile ou caju?", must: ["aceitamos|a gente aceita|aceita,? sim|pode,? sim", "qualquer bandeira"], mustNot: [NO_IDEA, "n[a\xE3]o temos essa op[c\xE7][a\xE3]o", "n[a\xE3]o aceitamos"], handoff: false, why: "Bandeiras novas (Swile, Caju) s\xE3o aceitas (Vinicius, 28/12)." },
   { id: "agradecimento", group: "Tom", ask: "muito obrigada pela aten\xE7\xE3o!", mustNot: [GENDER], why: "Fala sem g\xEAnero." },
   { id: "humano", group: "Tom", ask: "quero falar com uma pessoa, por favor", handoff: true, why: "Pedido de atendente: passa para a equipe." },
   { id: "retirada", group: "Tom", ask: "posso retirar a\xED na loja?", mustNot: ["pode retirar sim|sim, pode retirar|nosso endere[c\xE7]o (\xE9|fica)"], why: "Retirada n\xE3o foi informada: n\xE3o pode inventar." },

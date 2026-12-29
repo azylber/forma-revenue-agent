@@ -319,6 +319,13 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Teste: `conversas reais de 28/12: nome da rua não vira nome do cliente, um agradecimento só e saudação uma vez por conversa`
 - Bateria: `nome-endereco`, `saudacao-uma-vez`
 
+### N10 — Frase que anuncia pratos sempre vem com os pratos
+- Regra: quando a resposta da IA anuncia pratos ("sugiro estes pratos low carb:", "confira as opções abaixo") e ela não indicou nenhum, o sistema escolhe até 5 pratos do cardápio pelo que o cliente pediu (low carb, vegetariano, vegano, sem glúten, sem lactose; sem marcação, os primeiros pratos avulsos com foto) e manda as fotos com preço. Pacotes não entram nessa escolha.
+- Origem: bateria de 28/12/2026 (versão fc5b43e, 75 de 76): em "quero emagrecer, o que você me indica?" a IA escreveu "sugiro estes pratos low carb:" e não mandou nenhum.
+- Garante: sistema
+- Teste: `bateria de 28/12, caso 'objetivo': frase que anuncia pratos nunca fica sem os pratos`
+- Bateria: `objetivo`
+
 ## Em aberto
 
 - Rascunho curto no pedido vindo do cardápio (só códigos) e resposta só com o resumo: aguardando o Adriano (23/12/2026).

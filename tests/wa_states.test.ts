@@ -563,3 +563,17 @@ test("conversas reais de 28/12: nome da rua não vira nome do cliente, um agrade
     assert.match(later, /Boa tarde/);
   } finally { voiceTest.reply = "RESPOSTA DA IA"; }
 });
+
+test("bateria de 28/12, caso 'objetivo': frase que anuncia pratos nunca fica sem os pratos", async () => {
+  const { PROMISES_DISHES, dishesFor } = await import("../src/server/wa-agent");
+  for (const t of ["Para emagrecer, sugiro estes pratos low carb, bem leves e saborosos:", "Te mostro umas opções aqui embaixo.", "Confira as opções abaixo!"]) assert.ok(PROMISES_DISHES.test(t), t);
+  for (const t of ["Anotei 2 do C7.", "Entregamos sim! Me passa seu CEP.", "Qual prato você quer?"]) assert.ok(!PROMISES_DISHES.test(t), t);
+  const menu = [
+    { name: "Pacote Leve Clássicos", price: 300, tags: [], image: "https://x/p.jpg" }, { name: "Frango com legumes", price: 34, tags: ["low_carb"], image: "https://x/1.jpg" },
+    { name: "Lasanha", price: 38, tags: ["vegetariano"], image: "https://x/2.jpg" }, { name: "Peixe grelhado", price: 40, tags: ["low_carb"] },
+  ] as never;
+  const low = dishesFor("quero emagrecer, o que você me indica?", menu);
+  assert.equal(low.length, 2, "só os low carb, sem pacote");
+  assert.equal(dishesFor("tem vegetariano?", menu).length, 1);
+  assert.equal(dishesFor("me mostra umas opções", menu).length, 3, "sem marcação: pratos avulsos, com foto primeiro");
+});

@@ -338,6 +338,17 @@ export const HOT_ASK = /prato(s)? (pronto|quente)|quentinh|marmita quente|comida
 const HOT_OPEN = "Prato pronto para agora eu não vendo por aqui: aqui são só os congelados, com entrega em até 2 dias úteis.";
 const HOT_CLOSED = "Para prato pronto, agora estamos fora do horário de atendimento.";
 const WEEKEND_NOTE = "No fim de semana a área de entrega é reduzida.";
+/** Frase que anuncia pratos que viriam logo abaixo. */
+export const PROMISES_DISHES = /\b(sugiro|recomendo|indico|separei|selecionei|olha|veja|confira|seguem|aqui est[aã]o|te mostro)\b[^.!?\n]*\b(pratos?|op[cç][oõ]es|sugest[oõ]es)\b[^.!?\n]*(:|abaixo|aqui embaixo)/i;
+/** Até 5 pratos do cardápio para o que foi pedido: pela marcação (low carb, vegetariano…) quando há uma, senão os primeiros com foto. */
+export function dishesFor(text: string, menu: MenuItem[]): string[] {
+  const t = flat(text);
+  const tag = /low ?carb|emagrec|secar|perder peso|definir/.test(t) ? "low_carb" : /vegan/.test(t) ? "vegano" : /vegetarian/.test(t) ? "vegetariano" : /sem gluten/.test(t) ? "sem_gluten" : /sem lactose/.test(t) ? "sem_lactose" : null;
+  const codes = menuCodes(menu);
+  const all = menu.map((m, i) => ({ m, code: codes[i] })).filter((x) => x.code && !/pacote|kit|combo/i.test(x.m.name));
+  const pool = tag ? all.filter((x) => (x.m.tags ?? []).includes(tag)) : all;
+  return [...pool.filter((x) => x.m.image), ...pool.filter((x) => !x.m.image)].slice(0, 5).map((x) => x.code);
+}
 const TAKE_ONE = /\b(tira|tirar|tire|remove|remover|retira|retirar|menos)\s+(s[oó]\s+)?(um|uma|1)\b/i;
 /** O convite completo de boas-vindas é para quem só cumprimenta: sai da resposta a quem chegou perguntando ou pedindo. */
 export const withoutInvite = (text: string) => {
@@ -1330,6 +1341,12 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
       const l = gone[0];
       turn = { ...turn, cart: [...nowCart, { id: l.id, qty: l.qty - 1 }], reply: `Pronto, tirei um. Ficou ${l.qty - 1}x ${l.name} (${l.id}).${prevLines.length > 1 ? " O resto continua igual." : ""}` };
     }
+  }
+  // A IA anunciou pratos ("sugiro estes pratos low carb:") e não mandou nenhum: o sistema escolhe os pratos do cardápio
+  // pelo que o cliente pediu, para a frase não ficar no ar (bateria de 28/12, caso "objetivo": faltou o carrossel).
+  if (lam && !e.payload && !turn.handoff && PROMISES_DISHES.test(turn.reply ?? "") && pickPhotos(menu, turn.photos).length === 0) {
+    const picked = dishesFor(`${e.text} ${turn.reply ?? ""}`, menu);
+    if (picked.length) turn = { ...turn, photos: picked };
   }
   const hotAsk = lam && !e.payload && HOT_ASK.test(e.text);
   const hotOpen = hotAsk ? openStatus(hoursOf(s) ?? LEVE_HOURS, now) : null;
