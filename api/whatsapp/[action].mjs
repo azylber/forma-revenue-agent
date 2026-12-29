@@ -1006,7 +1006,7 @@ function voicePrompt(c) {
   lines.push(E ? "- Understand broken messages, abbreviations, typos and changes of subject without commenting on them." : "- Entenda mensagens picadas, abrevia\xE7\xF5es (vcs, qto, blz), erros de digita\xE7\xE3o e mudan\xE7a de assunto sem comentar.");
   if (c.preferred.length) lines.push(`${E ? "- Words that sound like you, when they fit" : "- Palavras que combinam com voc\xEA, quando couber"}: ${c.preferred.join(", ")}.`);
   if (c.banned.length) lines.push(`${E ? "- Never use" : "- Nunca use"}: ${c.banned.map((b) => `"${b}"`).join(", ")}${E ? ", or anything that sounds like an ad." : ", nem frase com cara de propaganda."}`);
-  lines.push(E ? `- Selling: ${lvl(c.sales, ["answer what is asked; suggest only if they ask", "understand the need before you recommend; suggest an extra only when it fits naturally; never push", "lead the sale with confidence, still without pushing"])}. If they say they will think about it, let them go kindly.` : `- Venda: ${lvl(c.sales, ["responda o que foi perguntado; sugira s\xF3 se pedirem", "entenda a necessidade antes de recomendar; sugira algo a mais s\xF3 quando couber naturalmente; nunca pressione", "conduza a venda com seguran\xE7a, ainda sem pressionar"])}. Se disser que vai pensar, deixe ir com gentileza.`);
+  lines.push(E ? `- Selling: ${lvl(c.sales, ["answer what is asked; suggest only if they ask", "recommend based on what the customer told you; when the rules above say to suggest (a goal, a request for a recommendation), suggest in this very reply instead of asking a question; suggest an extra only when it fits naturally; never push", "lead the sale with confidence, still without pushing"])}. If they say they will think about it, let them go kindly.` : `- Venda: ${lvl(c.sales, ["responda o que foi perguntado; sugira s\xF3 se pedirem", "recomende de acordo com o que o cliente contou; quando as regras acima mandarem sugerir (um objetivo, um pedido de indica\xE7\xE3o), sugira j\xE1 nesta resposta, sem trocar a sugest\xE3o por uma pergunta; sugira algo a mais s\xF3 quando couber naturalmente; nunca pressione", "conduza a venda com seguran\xE7a, ainda sem pressionar"])}. Se disser que vai pensar, deixe ir com gentileza.`);
   if (c.complaints) lines.push(`${E ? "- Complaints" : "- Reclama\xE7\xE3o"}: ${c.complaints}`);
   if (c.objections) lines.push(`${E ? "- Objections" : "- Obje\xE7\xE3o"}: ${c.objections}`);
   lines.push(E ? "- Only confirm what was actually done and what you actually know." : "- S\xF3 confirme o que foi feito de verdade e o que voc\xEA sabe de verdade.");
@@ -1030,7 +1030,7 @@ function moodOf(text2) {
 var MOOD_PT = {
   upset: "O cliente est\xE1 insatisfeito: acolha em uma frase curta, sem se justificar e sem emoji, e v\xE1 direto para a solu\xE7\xE3o.",
   hurry: "O cliente est\xE1 com pressa: sem sauda\xE7\xE3o e sem explica\xE7\xE3o extra, s\xF3 o necess\xE1rio para andar.",
-  undecided: "O cliente est\xE1 indeciso: fa\xE7a uma pergunta simples para entender a necessidade e oriente com poucas op\xE7\xF5es.",
+  undecided: "O cliente est\xE1 indeciso ou pediu indica\xE7\xE3o: sugira j\xE1 2 ou 3 op\xE7\xF5es que fa\xE7am sentido, como as regras mandam, e s\xF3 depois, se precisar, fa\xE7a uma pergunta simples.",
   price: "O cliente achou caro: n\xE3o defenda o pre\xE7o nem pressione. Entenda quanto ele quer gastar e mostre o caminho que existe (quantidade, descontos reais).",
   browsing: "O cliente s\xF3 est\xE1 pesquisando ou vai pensar: responda leve e curto, sem insistir e sem nova pergunta.",
   ready: "O cliente est\xE1 decidido: seja \xE1gil, sem conversa a mais.",
@@ -1039,7 +1039,7 @@ var MOOD_PT = {
 var MOOD_EN = {
   upset: "The customer is unhappy: acknowledge it in one short sentence, no excuses and no emoji, then go straight to the fix.",
   hurry: "The customer is in a hurry: no greeting and no extra explanation, only what moves things forward.",
-  undecided: "The customer is undecided: ask one simple question to understand the need and guide with a few options.",
+  undecided: "The customer is undecided or asked for a recommendation: suggest 2 or 3 fitting options right away, as the rules say, and only then ask one simple question if needed.",
   price: "The customer finds it expensive: do not defend the price or push. Find out the budget and show the real options.",
   browsing: "The customer is only looking: reply light and short, do not insist, no new question.",
   ready: "The customer has decided: be quick, no small talk.",

@@ -35,7 +35,7 @@ export const LEO_CARD: VoiceCard = {
     { when: "só pesquisando", customer: "vou pensar", agent: "Tranquilo! Quando quiser é só chamar 😊" },
     { when: "reclamação", customer: "meu pedido tá atrasado de novo", agent: "Poxa, desculpa por isso. Pra resolver rápido, fala com a gente pelo botão aqui embaixo." },
     { when: "pressa", customer: "preciso fechar rápido, 10 pratos de frango", agent: "Fechado. Qual prato de frango: me diz o nome ou o código?" },
-    { when: "indecisão", customer: "não sei o que pedir", agent: "Te ajudo. É pra almoço do dia a dia ou você tem algum objetivo, tipo low carb ou vegetariano?" },
+    { when: "indecisão", customer: "não sei o que pedir", agent: "Te ajudo. Te mostro umas opções aqui embaixo pra você ter uma ideia. É pra almoço do dia a dia ou você tem algum objetivo?" },
   ],
 };
 
@@ -67,8 +67,8 @@ export function voicePrompt(c: VoiceCard): string {
   if (c.preferred.length) lines.push(`${E ? "- Words that sound like you, when they fit" : "- Palavras que combinam com você, quando couber"}: ${c.preferred.join(", ")}.`);
   if (c.banned.length) lines.push(`${E ? "- Never use" : "- Nunca use"}: ${c.banned.map((b) => `"${b}"`).join(", ")}${E ? ", or anything that sounds like an ad." : ", nem frase com cara de propaganda."}`);
   lines.push(E
-    ? `- Selling: ${lvl(c.sales, ["answer what is asked; suggest only if they ask", "understand the need before you recommend; suggest an extra only when it fits naturally; never push", "lead the sale with confidence, still without pushing"])}. If they say they will think about it, let them go kindly.`
-    : `- Venda: ${lvl(c.sales, ["responda o que foi perguntado; sugira só se pedirem", "entenda a necessidade antes de recomendar; sugira algo a mais só quando couber naturalmente; nunca pressione", "conduza a venda com segurança, ainda sem pressionar"])}. Se disser que vai pensar, deixe ir com gentileza.`);
+    ? `- Selling: ${lvl(c.sales, ["answer what is asked; suggest only if they ask", "recommend based on what the customer told you; when the rules above say to suggest (a goal, a request for a recommendation), suggest in this very reply instead of asking a question; suggest an extra only when it fits naturally; never push", "lead the sale with confidence, still without pushing"])}. If they say they will think about it, let them go kindly.`
+    : `- Venda: ${lvl(c.sales, ["responda o que foi perguntado; sugira só se pedirem", "recomende de acordo com o que o cliente contou; quando as regras acima mandarem sugerir (um objetivo, um pedido de indicação), sugira já nesta resposta, sem trocar a sugestão por uma pergunta; sugira algo a mais só quando couber naturalmente; nunca pressione", "conduza a venda com segurança, ainda sem pressionar"])}. Se disser que vai pensar, deixe ir com gentileza.`);
   if (c.complaints) lines.push(`${E ? "- Complaints" : "- Reclamação"}: ${c.complaints}`);
   if (c.objections) lines.push(`${E ? "- Objections" : "- Objeção"}: ${c.objections}`);
   lines.push(E ? "- Only confirm what was actually done and what you actually know." : "- Só confirme o que foi feito de verdade e o que você sabe de verdade.");
@@ -95,7 +95,7 @@ export function moodOf(text: string): Mood | null {
 const MOOD_PT: Record<Mood, string> = {
   upset: "O cliente está insatisfeito: acolha em uma frase curta, sem se justificar e sem emoji, e vá direto para a solução.",
   hurry: "O cliente está com pressa: sem saudação e sem explicação extra, só o necessário para andar.",
-  undecided: "O cliente está indeciso: faça uma pergunta simples para entender a necessidade e oriente com poucas opções.",
+  undecided: "O cliente está indeciso ou pediu indicação: sugira já 2 ou 3 opções que façam sentido, como as regras mandam, e só depois, se precisar, faça uma pergunta simples.",
   price: "O cliente achou caro: não defenda o preço nem pressione. Entenda quanto ele quer gastar e mostre o caminho que existe (quantidade, descontos reais).",
   browsing: "O cliente só está pesquisando ou vai pensar: responda leve e curto, sem insistir e sem nova pergunta.",
   ready: "O cliente está decidido: seja ágil, sem conversa a mais.",
@@ -104,7 +104,7 @@ const MOOD_PT: Record<Mood, string> = {
 const MOOD_EN: Record<Mood, string> = {
   upset: "The customer is unhappy: acknowledge it in one short sentence, no excuses and no emoji, then go straight to the fix.",
   hurry: "The customer is in a hurry: no greeting and no extra explanation, only what moves things forward.",
-  undecided: "The customer is undecided: ask one simple question to understand the need and guide with a few options.",
+  undecided: "The customer is undecided or asked for a recommendation: suggest 2 or 3 fitting options right away, as the rules say, and only then ask one simple question if needed.",
   price: "The customer finds it expensive: do not defend the price or push. Find out the budget and show the real options.",
   browsing: "The customer is only looking: reply light and short, do not insist, no new question.",
   ready: "The customer has decided: be quick, no small talk.",

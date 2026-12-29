@@ -6,7 +6,8 @@ import { LEO_CARD, moodLine, moodOf, parseVoice, voiceFilter, voicePrompt } from
 test("voz: a ficha vira instruções com nome, tom, tamanho, palavras proibidas e exemplos; e diz que as regras valem sempre", () => {
   const p = voicePrompt(LEO_CARD);
   for (const re of [/As regras e os textos combinados acima valem sempre/, /Seu nome é Leo\. Você é um assistente virtual/, /nunca finja ser uma pessoa/, /Tom: informal, caloroso/, /Pergunta curta recebe uma ou duas frases curtas/, /Uma pergunta por vez/, /no máximo um, e não em toda mensagem/, /responda a pergunta primeiro: nada de roteiro de boas-vindas/, /Nunca use: "Excelente escolha"/, /"Fico feliz em ajudar"/, /Cliente: "vou pensar" → Leo: "Tranquilo! Quando quiser é só chamar 😊"/, /Só confirme o que foi feito de verdade/]) assert.match(p, re);
-  assert.ok(p.length < 4200, `instruções enxutas (${p.length})`);
+  assert.match(p, /sugira já nesta resposta, sem trocar a sugestão por uma pergunta/); // bateria com a voz ligada, 28/12: "objetivo-seguido"
+  assert.ok(p.length < 4600, `instruções enxutas (${p.length})`);
   // outra empresa, outro idioma: mesma estrutura, outra personalidade
   const roof = voicePrompt({ ...LEO_CARD, name: "Sam", language: "en-US", region: "Texas", formality: 3, warmth: 3, humor: 0, emoji: "none", preferred: ["sure thing"], banned: ["Great choice"], style: "A straight-talking roofing estimator.", complaints: undefined, objections: undefined, examples: [{ customer: "how much for a new roof?", agent: "Depends on size and material. What's the address?" }] });
   for (const re of [/HOW YOU TALK/, /Your name is Sam\. You are a virtual assistant/, /Tone: neutral, friendly; humor: none\. Speak like people from Texas/, /Emoji: never/, /Never use: "Great choice"/, /Customer: "how much for a new roof\?" → Sam:/]) assert.match(roof, re);
