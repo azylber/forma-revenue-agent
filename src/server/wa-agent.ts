@@ -125,6 +125,15 @@ export function withoutConfirmedClaim(text: string): string {
     .join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
+export const SAME_ADDRESS_ASK = "Posso entregar no mesmo endereço do último pedido?";
+/** A mensagem é o pedido pronto da página do cardápio e o carrinho ficou exatamente com a lista enviada (mesma
+ *  quantidade de linhas e de unidades). */
+export function menuOrderMatches(heard: string, lines: { qty: number }[]): boolean {
+  if (!/quero fazer este pedido pelo card[aá]pio/i.test(heard)) return false;
+  const sent = [...heard.matchAll(/^\s*(\d{1,3})\s*x\s+\S/gim)].map((m) => Number(m[1]));
+  return sent.length > 0 && sent.length === lines.length && sent.reduce((a, b) => a + b, 0) === lines.reduce((a, l) => a + l.qty, 0);
+}
+
 // ───────────── textos fixos (sem IA) ─────────────
 export const FIXED = {
   optout: "Combinado, não vou mais te mandar mensagens por aqui. Se quiser fazer um pedido depois, é só escrever. 🙂",
@@ -742,7 +751,7 @@ ${lam ? `COMO VENDER (vale para sugestões, pacotes, descontos e fechamento)
 - Cada prato tem um código (a primeira coluna do cardápio, ex.: F9, PC2). Muitos clientes pedem pelo código: entenda "F9", "f9", "2x F9", "2 do F9" e também o nome ou parte do nome do prato. Use sempre esses códigos em "cart" e "photos".
 - Só escreva o código para o cliente se ele mesmo usou códigos na conversa; senão, fale só o nome do prato.${menu.some((m) => !m.code) ? ` Códigos que começam com P seguido de número são internos: nunca os escreva para o cliente.` : " Use sempre o código exatamente como está na primeira coluna do cardápio."}
 - Se o cliente pedir o cardápio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o cardápio com fotos no botão e dizendo que dá para montar o pedido lá ou mandar aqui o código ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o botão "Ver cardápio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
-- Quando chegar a mensagem "Quero fazer este pedido pelo cardápio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endereço e pagamento (se houver último pedido, pergunte se pode usar o mesmo endereço e pagamento).
+- Quando chegar a mensagem "Quero fazer este pedido pelo cardápio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endereço e pagamento (se houver último pedido, pergunte se pode usar o mesmo endereço e pagamento). Não repita a lista de pratos que o cliente acabou de enviar: ele já sabe o que pediu; vá direto para o que falta.
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}${lam ? (menuPage ? ` Se ele quiser ver tudo, marque ask_category=true com menu_filter (o sistema manda o botão do cardápio); não mande link do site.` : ` Se ele quiser ver tudo, mande o link ${BUSINESS.site}.`) : ""}
 ${lam ? `- Se o cliente disser um gosto (ex.: "frutos do mar", "algo leve"): mande direto até 5 pratos em "photos", no mesmo formato da regra acima (uma frase curta na primeira linha e, abaixo, os pratos com nome e preço). Objetivo de corpo ou saúde e pedido de sugestão sem dizer o prato seguem a regra "Pacote montado" (exatamente 5 pratos, suggest_pack=true). Não pergunte se ele quer ver sugestões: mande.` : `- Se o cliente disser um objetivo ou gosto (ex.: "quero perder gordura" → low carb; "ganhar massa" → pratos com mais proteína; "frutos do mar"; "algo leve") ou pedir uma sugestão: sugira direto, na mesma resposta, de 3 a 5 pratos com nome e preço, preencha "photos" e, se fizer sentido ver mais, marque ask_category=true com menu_filter no filtro certo (ex.: "low_carb"). Não pergunte se ele quer ver sugestões: mande.`}
 - Sempre que marcar ask_category=true depois de o cliente falar de um tipo de prato, preencha menu_filter para o cardápio abrir já filtrado.
@@ -819,7 +828,7 @@ COMO MOSTRAR O CARDÁPIO
 - Cada prato tem um código (a primeira coluna do cardápio, ex.: F9, PC2). Muitos clientes pedem pelo código: entenda "F9", "f9", "2x F9", "2 do F9" e também o nome ou parte do nome do prato. Use sempre esses códigos em "cart" e "photos".
 - Só escreva o código para o cliente se ele mesmo usou códigos na conversa; senão, fale só o nome do prato. Códigos que começam com P seguido de número são internos: nunca os escreva para o cliente.
 - Se o cliente pedir o cardápio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o cardápio com fotos no botão e dizendo que dá para montar o pedido lá ou mandar aqui o código ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o botão "Ver cardápio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
-- Quando chegar a mensagem "Quero fazer este pedido pelo cardápio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endereço e pagamento (se houver último pedido, pergunte se pode usar o mesmo endereço e pagamento).
+- Quando chegar a mensagem "Quero fazer este pedido pelo cardápio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endereço e pagamento (se houver último pedido, pergunte se pode usar o mesmo endereço e pagamento). Não repita a lista de pratos que o cliente acabou de enviar: ele já sabe o que pediu; vá direto para o que falta.
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}
 - Se o cliente disser um objetivo ou gosto (ex.: "quero perder gordura" → low carb; "ganhar massa" → pratos com mais proteína; "frutos do mar"; "algo leve") ou pedir uma sugestão: sugira direto, na mesma resposta, de 3 a 5 pratos com nome e preço, preencha "photos" e, se fizer sentido ver mais, marque ask_category=true com menu_filter no filtro certo (ex.: "low_carb"). Não pergunte se ele quer ver sugestões: mande.
 - Sempre que marcar ask_category=true depois de o cliente falar de um tipo de prato, preencha menu_filter para o cardápio abrir já filtrado.
@@ -1474,7 +1483,12 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
     crossWanted && !hasCross(sent) ? CROSS_NOTE : null, goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null].filter(Boolean).join("\n\n");
   // Prato que entrou no pedido (ou mudou de quantidade) nesta resposta sai sempre com o nome, não só com o código.
   const touched = order.lines.filter((l) => prev?.lines?.find((x) => x.id === l.id)?.qty !== l.qty);
-  const saidNamed = turn.ask === "confirm" ? said : nameDishes(said, touched, order.lines);
+  // Pedido que veio pronto da página do cardápio, de quem já tem endereço do último pedido: o cliente acabou de escrever
+  // os pratos, então o atendente não repete o que anotou nem pergunta do pagamento junto; vai só a pergunta do endereço,
+  // escrita pelo sistema (Adriano, 29/12/2026). Só quando o carrinho ficou igual à lista enviada: se faltou algum
+  // prato, vale o que a IA escreveu, que é onde ela avisa.
+  const pageOrder = lam && turn.ask === "address_same" && !!c.lastOrder?.address && menuOrderMatches(heard, order.lines);
+  const saidNamed = pageOrder ? SAME_ADDRESS_ASK : turn.ask === "confirm" ? said : nameDishes(said, touched, order.lines);
   // A IA devolveu resposta vazia e o sistema tem o que dizer: vai só o aviso do sistema, sem "Pode me contar um pouco mais?".
   const blank = !(turn.reply ?? "").trim() && !!notesFor("");
   const reply = blank ? notesFor("") : [saidNamed, notesFor(saidNamed)].filter(Boolean).join("\n\n");
@@ -1517,7 +1531,7 @@ async function handleOne(e: Extract<WebhookEvent, { type: "message" }>, repo: Wa
   }
   const buttons = sender.sendButtons ? askButtons(turn.ask, order, c.lastOrder, s) : null;
   if (buttons) {
-    const sameAddr = turn.ask === "address_same" && c.lastOrder?.address && !text.includes(c.lastOrder.address) ? `\n\n📍 Endereço do último pedido: ${c.lastOrder.address}` : "";
+    const sameAddr = turn.ask === "address_same" && c.lastOrder?.address && !text.includes(c.lastOrder.address) ? (pageOrder ? `\n\n📍 ${c.lastOrder.address}` : `\n\n📍 Endereço do último pedido: ${c.lastOrder.address}`) : "";
     const body = turn.ask === "confirm" ? `${text}\n\n${orderSummary(order)}` : `${text}${sameAddr}`;
     try {
       const r = await sender.sendButtons!(e.from, body.slice(0, 1024), buttons);

@@ -91,7 +91,7 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Bateria: `mudar-algo`
 
 ### F4 — Prato sempre com nome, nunca só o código
-- Regra: todo prato que entra no pedido, muda de quantidade ou é citado pelo código sai com o nome e o código.
+- Regra: todo prato que entra no pedido, muda de quantidade ou é citado pelo código sai com o nome e o código. Exceção (Adriano, 29/12/2026, F11): pedido que veio pronto da página do cardápio, em que o cliente acabou de escrever os nomes.
 - Origem: Adriano, 23/12/2026, 17h25 ("anotei 2 do C7 de novo").
 - Garante: sistema
 - Teste: `pedido por código: a resposta sempre traz o nome do prato`
@@ -136,6 +136,13 @@ Formato de cada entrada: `Regra`, `Origem`, `Garante` (sistema ou IA), `Teste` (
 - Garante: sistema
 - Teste: `Adriano 29/12: ao confirmar, não sai 'Pedido confirmado' antes do botão; vai a mensagem do botão pedindo para enviar`
 - Bateria: `fechamento-um-passo`
+
+### F11 — Pedido da página do cardápio: não repete o que anotou, só pergunta do endereço
+- Regra: quando a mensagem é o pedido pronto da página ("Quero fazer este pedido pelo cardápio…") e o cliente tem endereço do último pedido, a resposta é escrita pelo sistema: "Posso entregar no mesmo endereço do último pedido?", o endereço e os botões Mesmo endereço / Outro endereço. Sem "Anotei…" e sem perguntar do pagamento junto (o pagamento é o passo seguinte, F5). Só vale quando o carrinho ficou igual à lista enviada (mesmas linhas e unidades); se faltou algum prato, vai o que a IA escreveu, que é onde ela avisa. Para quem não tem último pedido, a instrução da IA diz para não repetir a lista (depende da IA). Onde: `src/server/wa-agent.ts` (`menuOrderMatches`, `SAME_ADDRESS_ASK`).
+- Origem: Adriano, 29/12/2026, 11h35, com print ("o cara acabou de fazer o pedido, não precisa repetir para ele de novo o que você anotou. Só pergunta se confirma o mesmo endereço ou não").
+- Garante: sistema
+- Teste: `fechamento com botões: pagamento, mesmo endereço e confirmar (resumo só uma vez); toque em Confirmar fecha sem IA`
+- Bateria: `cardapio-mesmo-endereco`
 
 ## Cardápio, pratos e sugestões
 

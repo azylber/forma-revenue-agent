@@ -1802,6 +1802,12 @@ var CONFIRMED_CLAIM = /\bpedido\b[^.!?\n]*\b(confirmad|fechad|finalizad|conclu[i
 function withoutConfirmedClaim(text2) {
   return text2.split("\n").map((ln) => (ln.match(new RegExp("[^.!?]+[.!?]*\\s*(?:\\p{Extended_Pictographic}\\uFE0F?\\s*)*", "gu")) ?? [ln]).filter((x) => !CONFIRMED_CLAIM.test(x)).join("").trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
+var SAME_ADDRESS_ASK = "Posso entregar no mesmo endere\xE7o do \xFAltimo pedido?";
+function menuOrderMatches(heard, lines) {
+  if (!/quero fazer este pedido pelo card[aá]pio/i.test(heard)) return false;
+  const sent = [...heard.matchAll(/^\s*(\d{1,3})\s*x\s+\S/gim)].map((m) => Number(m[1]));
+  return sent.length > 0 && sent.length === lines.length && sent.reduce((a, b) => a + b, 0) === lines.reduce((a, l) => a + l.qty, 0);
+}
 var FIXED = {
   optout: "Combinado, n\xE3o vou mais te mandar mensagens por aqui. Se quiser fazer um pedido depois, \xE9 s\xF3 escrever. \u{1F642}",
   media: "Por enquanto eu s\xF3 consigo ler mensagens de texto \u{1F642} Pode me escrever o que voc\xEA precisa?",
@@ -2300,7 +2306,7 @@ ${lam ? `COMO VENDER (vale para sugest\xF5es, pacotes, descontos e fechamento)
 - Cada prato tem um c\xF3digo (a primeira coluna do card\xE1pio, ex.: F9, PC2). Muitos clientes pedem pelo c\xF3digo: entenda "F9", "f9", "2x F9", "2 do F9" e tamb\xE9m o nome ou parte do nome do prato. Use sempre esses c\xF3digos em "cart" e "photos".
 - S\xF3 escreva o c\xF3digo para o cliente se ele mesmo usou c\xF3digos na conversa; sen\xE3o, fale s\xF3 o nome do prato.${menu.some((m) => !m.code) ? ` C\xF3digos que come\xE7am com P seguido de n\xFAmero s\xE3o internos: nunca os escreva para o cliente.` : " Use sempre o c\xF3digo exatamente como est\xE1 na primeira coluna do card\xE1pio."}
 - Se o cliente pedir o card\xE1pio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o card\xE1pio com fotos no bot\xE3o e dizendo que d\xE1 para montar o pedido l\xE1 ou mandar aqui o c\xF3digo ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o bot\xE3o "Ver card\xE1pio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
-- Quando chegar a mensagem "Quero fazer este pedido pelo card\xE1pio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endere\xE7o e pagamento (se houver \xFAltimo pedido, pergunte se pode usar o mesmo endere\xE7o e pagamento).
+- Quando chegar a mensagem "Quero fazer este pedido pelo card\xE1pio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endere\xE7o e pagamento (se houver \xFAltimo pedido, pergunte se pode usar o mesmo endere\xE7o e pagamento). N\xE3o repita a lista de pratos que o cliente acabou de enviar: ele j\xE1 sabe o que pediu; v\xE1 direto para o que falta.
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}${lam ? menuPage ? ` Se ele quiser ver tudo, marque ask_category=true com menu_filter (o sistema manda o bot\xE3o do card\xE1pio); n\xE3o mande link do site.` : ` Se ele quiser ver tudo, mande o link ${BUSINESS.site}.` : ""}
 ${lam ? `- Se o cliente disser um gosto (ex.: "frutos do mar", "algo leve"): mande direto at\xE9 5 pratos em "photos", no mesmo formato da regra acima (uma frase curta na primeira linha e, abaixo, os pratos com nome e pre\xE7o). Objetivo de corpo ou sa\xFAde e pedido de sugest\xE3o sem dizer o prato seguem a regra "Pacote montado" (exatamente 5 pratos, suggest_pack=true). N\xE3o pergunte se ele quer ver sugest\xF5es: mande.` : `- Se o cliente disser um objetivo ou gosto (ex.: "quero perder gordura" \u2192 low carb; "ganhar massa" \u2192 pratos com mais prote\xEDna; "frutos do mar"; "algo leve") ou pedir uma sugest\xE3o: sugira direto, na mesma resposta, de 3 a 5 pratos com nome e pre\xE7o, preencha "photos" e, se fizer sentido ver mais, marque ask_category=true com menu_filter no filtro certo (ex.: "low_carb"). N\xE3o pergunte se ele quer ver sugest\xF5es: mande.`}
 - Sempre que marcar ask_category=true depois de o cliente falar de um tipo de prato, preencha menu_filter para o card\xE1pio abrir j\xE1 filtrado.
@@ -2386,7 +2392,7 @@ COMO MOSTRAR O CARD\xC1PIO
 - Cada prato tem um c\xF3digo (a primeira coluna do card\xE1pio, ex.: F9, PC2). Muitos clientes pedem pelo c\xF3digo: entenda "F9", "f9", "2x F9", "2 do F9" e tamb\xE9m o nome ou parte do nome do prato. Use sempre esses c\xF3digos em "cart" e "photos".
 - S\xF3 escreva o c\xF3digo para o cliente se ele mesmo usou c\xF3digos na conversa; sen\xE3o, fale s\xF3 o nome do prato. C\xF3digos que come\xE7am com P seguido de n\xFAmero s\xE3o internos: nunca os escreva para o cliente.
 - Se o cliente pedir o card\xE1pio, perguntar o que tem ou estiver indeciso sem dizer o que procura: ${menuPage ? 'responda em uma frase convidando a abrir o card\xE1pio com fotos no bot\xE3o e dizendo que d\xE1 para montar o pedido l\xE1 ou mandar aqui o c\xF3digo ou o nome dos pratos (ex.: "2 F77 e 1 PC2"); marque ask_category=true (o sistema manda o bot\xE3o "Ver card\xE1pio")' : "responda em uma frase convidando a escolher uma categoria e marque ask_category=true (o sistema mostra a lista de categorias)"}.
-- Quando chegar a mensagem "Quero fazer este pedido pelo card\xE1pio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endere\xE7o e pagamento (se houver \xFAltimo pedido, pergunte se pode usar o mesmo endere\xE7o e pagamento).
+- Quando chegar a mensagem "Quero fazer este pedido pelo card\xE1pio" com a lista de itens, monte o carrinho exatamente com esses itens e quantidades e siga para nome, endere\xE7o e pagamento (se houver \xFAltimo pedido, pergunte se pode usar o mesmo endere\xE7o e pagamento). N\xE3o repita a lista de pratos que o cliente acabou de enviar: ele j\xE1 sabe o que pediu; v\xE1 direto para o que falta.
 - Quando o cliente escolher uma categoria ou pedir um tipo de prato (ex.: "frango", "algo vegano", "low carb"): ${photoRule(menu)}
 - Se o cliente disser um objetivo ou gosto (ex.: "quero perder gordura" \u2192 low carb; "ganhar massa" \u2192 pratos com mais prote\xEDna; "frutos do mar"; "algo leve") ou pedir uma sugest\xE3o: sugira direto, na mesma resposta, de 3 a 5 pratos com nome e pre\xE7o, preencha "photos" e, se fizer sentido ver mais, marque ask_category=true com menu_filter no filtro certo (ex.: "low_carb"). N\xE3o pergunte se ele quer ver sugest\xF5es: mande.
 - Sempre que marcar ask_category=true depois de o cliente falar de um tipo de prato, preencha menu_filter para o card\xE1pio abrir j\xE1 filtrado.
@@ -2993,7 +2999,8 @@ ${voicePrompt(s.voice)}` : systemPrompt(menu, s), messages: toMessages(history, 
     goalWanted && !/nutricionista/i.test(sent) ? GOAL_NOTE : null
   ].filter(Boolean).join("\n\n");
   const touched = order.lines.filter((l) => prev?.lines?.find((x) => x.id === l.id)?.qty !== l.qty);
-  const saidNamed = turn.ask === "confirm" ? said : nameDishes(said, touched, order.lines);
+  const pageOrder = lam && turn.ask === "address_same" && !!c.lastOrder?.address && menuOrderMatches(heard, order.lines);
+  const saidNamed = pageOrder ? SAME_ADDRESS_ASK : turn.ask === "confirm" ? said : nameDishes(said, touched, order.lines);
   const blank = !(turn.reply ?? "").trim() && !!notesFor("");
   const reply = blank ? notesFor("") : [saidNamed, notesFor(saidNamed)].filter(Boolean).join("\n\n");
   const sentLately = history.some((m) => m.author === "system" && /\[botão: (Enviar para a equipe|Enviar pedido)/.test(m.body) && (!m.at || now.getTime() - Date.parse(m.at) < 2 * 36e5));
@@ -3033,7 +3040,9 @@ ${bill}` : reply;
   }
   const buttons = sender.sendButtons ? askButtons(turn.ask, order, c.lastOrder, s) : null;
   if (buttons) {
-    const sameAddr = turn.ask === "address_same" && c.lastOrder?.address && !text2.includes(c.lastOrder.address) ? `
+    const sameAddr = turn.ask === "address_same" && c.lastOrder?.address && !text2.includes(c.lastOrder.address) ? pageOrder ? `
+
+\u{1F4CD} ${c.lastOrder.address}` : `
 
 \u{1F4CD} Endere\xE7o do \xFAltimo pedido: ${c.lastOrder.address}` : "";
     const body2 = turn.ask === "confirm" ? `${text2}
@@ -3461,6 +3470,7 @@ var LEVE_CASES = [
   { id: "mudar-algo", group: "Pedido", ask: ["Quero dois do c7", { tap: "confirm:change", title: "Mudar algo" }], last: true, must: ["O que voc\xEA quer mudar\\?", "Pratos \\| Endere\xE7o \\| Forma de pagamento"], mustNot: ["nutricionista"], why: "Mudar algo: o sistema pergunta o que mudar, com pratos, endere\xE7o e forma de pagamento." },
   { id: "mudar-pagamento", group: "Pedido", ask: ["Quero dois do c7", { tap: "change:payment", title: "Forma de pagamento" }], last: true, must: ["Como voc\xEA prefere pagar\\?", "Pix \\| Link de pagamento \\| Na entrega"], why: "Mudar a forma de pagamento: mostra as op\xE7\xF5es." },
   { id: "lembrete-sem-sugestao", group: "Pedido", ask: ["quero um combo pra secar", "Quero dois do c7"], last: true, must: ["Quibes? de forno"], mustNot: ["nutricionista"], why: "O lembrete de nutricionista n\xE3o acompanha uma resposta em que o atendente s\xF3 anota um prato." },
+  { id: "cardapio-mesmo-endereco", group: "Pedido", ask: "Ol\xE1! Quero fazer este pedido pelo card\xE1pio (pratos congelados):\n2x C7 Quibe de forno", returning: true, must: ["Posso entregar no mesmo endere\xE7o do \xFAltimo pedido\\?", "Bar\xE3o de Mesquita", "Mesmo endere\xE7o \\| Outro endere\xE7o"], mustNot: ["anotei", "pagamento"], why: "Pedido que veio pronto da p\xE1gina do card\xE1pio: n\xE3o repete o que anotou, s\xF3 pergunta do endere\xE7o (Adriano, 29/12)." },
   { id: "fechamento-um-passo", group: "Pedido", ask: ["Quero 2 do c7 e 3 do s5", "meu nome \xE9 Ana, entrega na Rua Bar\xE3o de Mesquita, 314, Tijuca", { tap: "pay:cartao_entrega", title: "Na entrega" }, { tap: "confirm:yes", title: "Confirmar pedido" }], last: true, must: ["Falta s\xF3 um passo para concluir o pedido", "Enviar pedido"], mustNot: ["pedido confirmado", "equipe"], why: "Ao confirmar, vai s\xF3 a mensagem do bot\xE3o pedindo para enviar, sem dar o pedido como confirmado antes (Adriano, 29/12)." },
   { id: "fechamento-botoes", group: "Pedido", ask: ["Quero 2 do c7 e 3 do s5", "meu nome \xE9 Ana, entrega na Rua Bar\xE3o de Mesquita, 314, Tijuca", { tap: "pay:pix", title: "Pix" }], last: true, must: ["Resumo do pedido", "Quibes? de forno", "Sopas? Detox", "Confirmar pedido \\| Mudar algo"], mustNot: ["nutricionista"], why: "Fechamento: depois de tocar na forma de pagamento, com tudo preenchido, o sistema mostra o resumo com os bot\xF5es de confirmar." },
   { id: "humano-uma-mensagem", group: "Pedido", ask: "Falar com humano", must: ["Toque no bot\xE3o pra falar com a gente", "\\[bot\xE3o: Falar com a gente\\]"], mustNot: ["equipe", "vou (te )?passar o contato|vai aparecer um bot\xE3o"], handoff: true, why: "Falar com a equipe: uma mensagem s\xF3, a do bot\xE3o, sem outra antes anunciando o contato." },

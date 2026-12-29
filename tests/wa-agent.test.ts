@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { menuOrderMatches } from "../src/server/wa-agent";
 import { orderComplete, orderSummary, priceOrder, type MenuItem, type OrderData } from "../src/domain/wa-order";
 import {
   chunks, FIXED, handleCustomerMessages, isStrictOptOut, menuLink, nowSP, photoRule, stateLine, systemPrompt, toMessages,
@@ -480,6 +481,8 @@ test("fechamento com botões: pagamento, mesmo endereço e confirmar (resumo só
   await handleCustomerMessages([msg("Olá! Quero fazer este pedido pelo cardápio:\n5x F77 Frango ao mel")], repo, b.brain, NOW);
   assert.deepEqual(sentButtons[0].ids, ["addr:same", "addr:new"]);
   assert.doesNotMatch(sentButtons[0].body, /Resumo do pedido/);
+  // Adriano 29/12: o cliente acabou de mandar o pedido; não repete o que anotou, só pergunta do endereço.
+  assert.equal(sentButtons[0].body, "Posso entregar no mesmo endereço do último pedido?\n\n📍 Rua Silva Castro, 40");
   // 2) toca "Mesmo endereço": aplicado sem depender da IA
   await handleCustomerMessages([msg("Mesmo endereço", undefined, { kind: "interactive", payload: "addr:same" })], repo, b.brain, NOW);
   assert.equal(st.conv.orderData?.address, "Rua Silva Castro, 40");
@@ -1319,4 +1322,12 @@ test("carrinho esvaziado não leva a observação do pedido antigo para o próxi
   await handleCustomerMessages([msg("tira tudo", "e2")], repo, b.brain, NOW);
   await handleCustomerMessages([msg("quero 1 do P2", "e3")], repo, b.brain, NOW);
   assert.equal(st.conv.orderData?.notes, undefined);
+});
+
+test("Adriano 29/12: pedido da página do cardápio só troca o texto quando o carrinho ficou igual à lista enviada", () => {
+  const page = "Olá! Quero fazer este pedido pelo cardápio (pratos congelados):\n1x PC2 Pacote Leve Clássicos (10 pratos)";
+  assert.equal(menuOrderMatches(page, [{ qty: 1 }]), true);
+  assert.equal(menuOrderMatches(`${page}\n2x C7 Quibe de forno`, [{ qty: 1 }]), false, "faltou um prato: vale o que a IA escreveu, que é onde ela avisa");
+  assert.equal(menuOrderMatches(page, [{ qty: 2 }]), false);
+  assert.equal(menuOrderMatches("quero 1 do PC2", [{ qty: 1 }]), false, "pedido digitado na conversa segue como antes");
 });
