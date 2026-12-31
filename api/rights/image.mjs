@@ -402,11 +402,48 @@ async function ensureThumb(db, ws, c, f = fetch) {
   return img;
 }
 
+// src/server/rights/ref.ts
+import { createHash } from "node:crypto";
+var refFromAddress = (r) => r.source_kind === "image_url" && typeof r.summary?.upload_path !== "string" && /^https:\/\/\S+$/i.test(r.query ?? "");
+async function runReference(db, ws, run, get = fetchRemoteImage) {
+  const kept = typeof run.summary?.upload_path === "string" ? run.summary.upload_path : null;
+  if (kept) {
+    assertPath(kept, ws, "rights");
+    return db.download(kept);
+  }
+  if (!refFromAddress(run)) return null;
+  let got;
+  try {
+    got = await get(run.query);
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 400) return null;
+    throw new HttpError(502, "the searched image is no longer available at its address");
+  }
+  const ext = got.type === "image/png" ? "png" : got.type === "image/webp" ? "webp" : got.type === "image/gif" ? "gif" : "jpg";
+  const path = `${ws}/rights/ref-${createHash("sha256").update(got.bytes).digest("hex").slice(0, 32)}.${ext}`;
+  try {
+    await db.upload(path, got.bytes, got.type);
+  } catch {
+    await db.download(path);
+  }
+  const same = await db.select(`rights_discovery_runs?workspace_id=eq.${ws}&source_kind=eq.image_url&query=eq.${encodeURIComponent(run.query)}&select=id,source_kind,query,summary`);
+  for (const r of same.length ? same : [run]) if (typeof r.summary?.upload_path !== "string") await db.update("rights_discovery_runs", `id=eq.${r.id}&workspace_id=eq.${ws}`, { summary: { ...r.summary ?? {}, upload_path: path } });
+  return got;
+}
+
 // src/api/rights/image.ts
 async function GET(req) {
   return handle(async () => {
     const u = new URL(req.url);
     const ctx = await authorize(req, u.searchParams.get("ws"), "rights", false);
+    const runId = u.searchParams.get("run");
+    if (runId) {
+      if (!isUuid(runId)) throw new HttpError(400, "invalid run");
+      const run = await ctx.db.one(`rights_discovery_runs?id=eq.${runId}&workspace_id=eq.${ctx.ws}&select=id,source_kind,query,summary`);
+      const ref = await runReference(ctx.db, ctx.ws, run);
+      if (!ref) throw new HttpError(404, "no reference image");
+      return new Response(ref.bytes, { headers: { "content-type": ref.type, "cache-control": "private, max-age=300", "x-content-type-options": "nosniff" } });
+    }
     const id = u.searchParams.get("id");
     if (!isUuid(id)) throw new HttpError(400, "invalid candidate");
     const c = await ctx.db.one(`rights_candidates?id=eq.${id}&workspace_id=eq.${ctx.ws}&select=id,url,image_url,storage_path,raw`);

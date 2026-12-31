@@ -251,7 +251,7 @@ export function Review({ openId }: { openId?: string }) {
                           {!r.evidence.complete && <Badge tone="muted" title={evidenceNote(r.evidence)}>{tx("Evidência incompleta", "Incomplete evidence")}</Badge>}
                           {tab !== "new" && tab !== "later" && <Badge tone={STATUS[r.f.status]?.tone}>{STATUS[r.f.status]?.label()}</Badge>}</span>}
                       </span>
-                      <span className={cx("shrink-0 text-[12.5px] tabular-nums", r.sim == null ? "text-r-muted" : r.sim >= 88 ? "font-semibold text-r-bad" : r.sim >= 75 ? "font-medium text-r-warn" : "text-r-muted")} title={r.sim == null ? tx("Sem imagem para medir a semelhança", "No image to measure similarity") : tx("Semelhança com a imagem mais próxima do seu catálogo", "Similarity to the closest image in your catalog")} data-testid="row-sim">{r.sim == null ? "—" : `${r.sim}%`}</span>
+                      <span className={cx("shrink-0 text-[12.5px] tabular-nums", shownSim(r) == null ? "text-r-muted" : shownSim(r) >= 88 ? "font-semibold text-r-bad" : shownSim(r) >= 75 ? "font-medium text-r-warn" : "text-r-muted")} title={shownSim(r) == null ? tx("Sem imagem para medir a semelhança", "No image to measure similarity") : tx("Semelhança com a imagem mais próxima do seu catálogo", "Similarity to the closest image in your catalog")} data-testid="row-sim">{shownSim(r) == null ? "—" : `${shownSim(r)}%`}</span>
                       {(r.risk.level === "critical" || r.risk.level === "high") && <span className="h-2 w-2 shrink-0 rounded-full bg-r-bad" title={tx("Sinais fortes: veja primeiro", "Strong signals: look at this first")} data-testid="row-hot" />}
                     </button>
                   </li>,
@@ -284,6 +284,10 @@ function BulkBar({ ids, busy, onDecide, onClear }: { ids: string[]; busy: boolea
     </div>
   );
 }
+
+/** The percentage is the fingerprint distance to the closest catalog image. A result of a one-off picture search is
+ *  about that picture, not about the catalog: showing that number next to it would be measuring against another image. */
+const shownSim = (r: Enriched): number | null => (r.uploadRef && !r.best ? null : r.sim);
 
 // ───────────── what the agent found, and what it recommends (sentences for the codes in rights-queue) ─────────────
 const WHY: Record<string, () => string> = {
@@ -393,7 +397,7 @@ function Detail({ r, group, pos, onMove, onPick, quick, clearQuick, onDecide, on
     <Panel className="flex flex-col xl:sticky xl:top-6 xl:max-h-[calc(100dvh-48px)]" data-testid="detail" data-risk={r.risk.score} data-priority={r.prio.level} data-category={r.risk.category}>
       <div className="flex items-start gap-2 border-b border-r-line p-4">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] text-r-muted" data-testid="detail-facts"><Badge tone={STATUS[f.status]?.tone}>{STATUS[f.status]?.label() ?? f.status}</Badge><Badge tone={CLS[r.cls].tone}>{CLS[r.cls].label()}</Badge><span data-testid="detail-sim"><Badge tone={r.sim == null ? "muted" : r.sim >= 88 ? "bad" : r.sim >= 75 ? "warn" : "muted"} title={tx("Semelhança entre a imagem encontrada e a mais próxima do seu catálogo, pela impressão digital. Não é probabilidade de infração.", "Similarity between the found image and the closest one in your catalog, by fingerprint. Not a probability of infringement.")}>{r.sim == null ? tx("Semelhança: sem medida", "Similarity: no measure") : `${tx("Semelhança", "Similarity")} ${r.sim}%`}</Badge></span><span>{platformOf(f) ?? f.domain ?? sourceLabel(f.source)} · {tx("encontrada em", "found on")} {fmtDate(f.created_at)}</span></div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] text-r-muted" data-testid="detail-facts"><Badge tone={STATUS[f.status]?.tone}>{STATUS[f.status]?.label() ?? f.status}</Badge><Badge tone={CLS[r.cls].tone}>{CLS[r.cls].label()}</Badge><span data-testid="detail-sim"><Badge tone={shownSim(r) == null ? "muted" : shownSim(r) >= 88 ? "bad" : shownSim(r) >= 75 ? "warn" : "muted"} title={tx("Semelhança entre a imagem encontrada e a mais próxima do seu catálogo, pela impressão digital. Não é probabilidade de infração.", "Similarity between the found image and the closest one in your catalog, by fingerprint. Not a probability of infringement.")}>{shownSim(r) == null ? tx("Semelhança: sem medida", "Similarity: no measure") : `${tx("Semelhança", "Similarity")} ${shownSim(r)}%`}</Badge></span><span>{platformOf(f) ?? f.domain ?? sourceLabel(f.source)} · {tx("encontrada em", "found on")} {fmtDate(f.created_at)}</span></div>
           <h2 className="mt-2 break-words text-[17px] font-semibold leading-snug">{f.title || f.domain || tx("Sem título", "Untitled")}</h2>
           <SourceLinks f={f} className="mt-0.5 max-w-full" />
         </div>

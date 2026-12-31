@@ -142,6 +142,13 @@
 - Onde: `src/ui/agents/rights-discover.tsx`
 - Teste: `busca por endereço de imagem guarda a foto buscada como referência, e as outras buscas do mesmo clique apontam para ela`
 
+### R25 — A imagem buscada vale também para buscas antigas e na Fila de revisão
+- Regra: um achado de busca com foto avulsa mostra a imagem buscada em "Sua imagem" também na Fila de revisão, inclusive o de busca feita antes de 28/12/2026 12h05 (quando a imagem passou a ser guardada). Busca antiga por endereço de imagem guardou só o endereço: na primeira vez que o achado é aberto, o servidor baixa a imagem desse endereço, guarda, e grava a referência em todas as buscas do mesmo endereço naquela empresa (`/api/rights/image?run=`). Se o endereço saiu do ar, a tela mostra erro em vez de imagem vazia. Para achado de foto avulsa, a tela não mostra a porcentagem de semelhança medida contra o catálogo (seria contra outra imagem): fica "sem medida".
+- Origem: Adriano, 31/12/2026, com print da Fila de revisão ("como q n tem a nossa imagem original? vc n tinha dito q tinha fix isso?"; "corrigi retroativo tb"). O R24 só cobria a tela Descobrir e buscas novas, e isso não foi dito a ele. Lição: ao corrigir como um dado é gravado, dizer o que acontece com o que já estava gravado e corrigir junto.
+- Onde: `src/server/rights/ref.ts`
+- Teste: `busca antiga por endereço de imagem: a imagem buscada é baixada uma vez, guardada e gravada em todas as buscas do mesmo endereço`
+- Dados acertados à mão em 31/12/2026 (Osklen): as 12 buscas do clique de 28/12 11h57 (foto do short da Nike, palavras "Osklen underpants") receberam a referência que já estava guardada desde 12h10 (mesma imagem). As 4 buscas das duas fotos da Lululemon (11h23 e 11h28) se acertam sozinhas na primeira abertura. Nada foi apagado.
+
 ## Em aberto
 
 - Automação acima de 98% de semelhança; botão "Anexar print"; CLIP; busca no Mercado Livre (faltam `ML_CLIENT_ID` e `ML_CLIENT_SECRET`); contador na barra lateral; rótulos; catálogos em PDF; texto do modelo de e-mail.

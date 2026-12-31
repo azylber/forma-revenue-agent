@@ -146,7 +146,7 @@ export function findingImage(c: AgentCtx, f: Finding): (() => Promise<Blob>) | n
 /** Fingerprint verdicts that mean "this is that catalog image" (identical file, same image, or a possible edit of it). */
 export const MATCHING = new Set(["exact_copy", "same_image", "possible"]);
 /** An image uploaded for a one-off search (not in the catalog). */
-export const uploadImage = (c: AgentCtx, path: string) => () => cached(`s:${path}`, () => c.client.file(path));
+export const uploadImage = (c: AgentCtx, path: string) => () => path.startsWith("run:") ? cached(path, () => c.client.runImage(path.slice(4))) : cached(`s:${path}`, () => c.client.file(path));
 export const assetImage = (c: AgentCtx, img: AssetImage) => () => cached(`s:${img.storage_path}`, () => c.client.file(img.storage_path));
 function cached(k: string, load: () => Promise<Blob>) {
   if (!blobs.has(k)) blobs.set(k, load().catch((e) => { blobs.delete(k); throw e; }));
@@ -325,7 +325,8 @@ export function useEnriched() {
       const run = runs.get(f.discovery_run_id ?? "");
       // A search made with a one-off picture (upload or address) is about that picture: it is the reference, even
       // when some catalog image happens to look close.
-      const uploadRef = !f.asset_image_id && typeof run?.summary?.upload_path === "string" ? run.summary.upload_path : null;
+      // Older searches by image address kept only the address: the server fetches and stores the picture on first view.
+      const uploadRef = f.asset_image_id ? null : typeof run?.summary?.upload_path === "string" ? run.summary.upload_path : run?.source_kind === "image_url" && /^https:\/\/\S+$/i.test(run.query ?? "") ? `run:${run.id}` : null;
       const evidence = evidenceOf(f, best?.asset_image_id ?? null, runs.get(f.discovery_run_id ?? "")?.asset_image_id ?? null, imageIds);
       const asset = assets.get(f.asset_id ?? best?.asset_id ?? "") ?? null;
       const { cls, layers } = classify(f, best, asset);

@@ -58,6 +58,11 @@ export class AgentClient {
     const r = await this.ok(await this.f(`/api/rights/image?ws=${this.ws}&id=${id}`, { headers: { authorization: `Bearer ${await this.token()}` } }));
     return r.blob();
   }
+  /** The picture a one-off search was made with, for a search that only kept its address. */
+  async runImage(id: string): Promise<Blob> {
+    const r = await this.ok(await this.f(`/api/rights/image?ws=${this.ws}&run=${id}`, { headers: { authorization: `Bearer ${await this.token()}` } }));
+    return r.blob();
+  }
   async providers(): Promise<Providers> {
     try { const r = await this.f("/api/agents/status"); return r.ok ? ((await r.json()) as Providers) : NONE; } catch { return NONE; }
   }
